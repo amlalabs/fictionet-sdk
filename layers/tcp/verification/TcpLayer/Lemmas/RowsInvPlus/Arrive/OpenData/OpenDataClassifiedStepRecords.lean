@@ -192,7 +192,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- **Unified open-data arrival step carrying `RecordsStep` across all three classifier outcomes
 (`reset`, `nonProc`, and `ackStage/.Go`), for both `hasFin = false` and `hasFin = true`,
 and both quiet and post-kept-tick hosts.** -/
-theorem openData_classified_step_records [noCookie : NoCookieKey cookieKey]
+theorem openData_classified_step_records
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now1 : U64) (b : Bl)
@@ -252,8 +252,6 @@ theorem openData_classified_step_records [noCookie : NoCookieKey cookieKey]
       r.At now1.val es ∧
       OnTime r l es now1.val now1.val ∧
       RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   have h4t0 : HasFourTuple row0.state := open_data_has_four_tuple hopen
   have hne0 := open_data_state_ne hopen
@@ -475,7 +473,7 @@ theorem openData_classified_step_records [noCookie : NoCookieKey cookieKey]
     have hclk_eq' : s'.clock.val = r.clock l now1 := by rw [hL]; exact congrArg UScalar.val hclk_s
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :
         ∃ ceHon q samp rest inc' urg,
-          ProcOut mem laws config key none s' cs l (r.clock l now1) at_ row0 final init inc
+          ProcOut mem laws config key cookieKey s' cs l (r.clock l now1) at_ row0 final init inc
             (openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m rest inc' urg := by
       cases hasFin with
       | false =>

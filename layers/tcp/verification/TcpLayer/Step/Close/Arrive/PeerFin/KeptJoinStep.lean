@@ -84,9 +84,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` past the kept one** (`PeerFinKeptJoinCase`), through
 the kept-join steps (module docstring). -/
-theorem peerFinKeptJoinStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinKeptJoinStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem peerFinKeptJoinStep_holds : (PeerFinKeptJoinStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv
@@ -110,8 +108,8 @@ theorem peerFinKeptJoinStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinK
       arrive.Seg → U64 → Prop),
       OtherGoKeptStepOf none S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key none s' cs l
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) at_ c c' init inc
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg :=
     fun S step hS => step hS hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec
       hsg hbts harv hrep hdisc hceF hceB hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk

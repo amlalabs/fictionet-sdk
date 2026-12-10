@@ -26,7 +26,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The passive SYN retry on a SYN-RECEIVED row, as a taken arrival. -/
-theorem synRecv_arm_retry_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -79,8 +79,6 @@ theorem synRecv_arm_retry_taken [noCookie : NoCookieKey cookieKey] {mem : memory
         .replyAck false rs.queued none) = false) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
   · have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
       unfold TcpEffect.passiveSynRetryReply

@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type}
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
 components (`ClockInv`, `HostQueueInv`, `HostReads`, `RowsInv`, `NotBeforeInv`,
 `DueInv`), and `OnTime`. -/
-theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
+theorem live_dataUser_step_invs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -196,8 +196,6 @@ theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
     NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
     DueInv mem laws s' cs' (l ++ [ev]) ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t ev cs'
   let hev : HostEv Msg := .conn (tcpNameId nm) ⟨none, none, .entry e⟩
   let last' : Inc Msg := { last with own := last.own ++ [.entry e] }
@@ -217,7 +215,7 @@ theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
     simp only [hev, names, List.mem_append, List.mem_singleton]
     exact ⟨fun hor => hor.elim id (fun heq => heq ▸ hmatch0.in_names), Or.inl⟩
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hto_snoc]
     have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
@@ -297,7 +295,7 @@ theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
     exact Nat.le_max_right _ _
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
-  have hclock' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -561,7 +559,7 @@ theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
     · rw [show cs' (slotRecordId i r0) = cs (slotRecordId i r0) by
         simp [cs', hother_id_ne i r0 different]] at chosen
       exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
     refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
       exact hnm_l)

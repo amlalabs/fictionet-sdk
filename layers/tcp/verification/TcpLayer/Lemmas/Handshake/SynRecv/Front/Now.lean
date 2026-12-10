@@ -47,7 +47,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rel_row_now_bump [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rel_row_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
@@ -64,7 +64,7 @@ theorem rel_row_now_bump [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
       (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0))
 
 /-- `rel_row_now_bump` at a named witness `cs`: the witness is kept. -/
-theorem rel_row_now_bump_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rel_row_now_bump_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64} {cs : Nat → List (Inc Msg)}

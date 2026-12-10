@@ -100,7 +100,7 @@ RST whose effective send MSS would be zero is answered with
 of the grown log asked only of the record logs `cs` the call names (`hrfc`), so a
 caller that knows that record's last log (here: the log the reset step left)
 can give them. -/
-theorem close_rel_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
@@ -179,15 +179,13 @@ theorem close_rel_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   have hE := closeEntries_close now.val adv fresh expired cause r
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ :=
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := fun h0 => by rw [h0] at hft; exact hft
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -210,16 +208,16 @@ theorem close_rel_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection (proj_closeEntries now.val adv fresh expired cause r) notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
-      ClockInv mem laws config.receive_bytes key none (raiseFlags row1 { s with rows := back (some row1) })
+      ClockInv mem laws config.receive_bytes key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      RowsInv mem laws config key none (raiseFlags row1 { s with rows := back (some row1) }) cs'
+      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs'
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
@@ -367,8 +365,7 @@ theorem owedItem_rstTx_closed {Bf Rn : Type}
     (hseq : x.seg.header.ack = UInt32.ofNat o.seq.val) (hak : o.ack = 0#u32)
     (hfl : o.flags = arrive.RST)
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
-    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port)
-    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
+    (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :
     OwedItemMatches o (.conn inc.pair.localSocket.address inc.pair.remoteSocket.address
       (rstTx net x.seg t (rstStamp present ecr) held) { rstMore inc x m with diffserv := 0 }) := by
   have hinfo := TcpLayerTopCloseHelpers.network_of_endsToPair (hm.pair_eq hft)

@@ -237,8 +237,7 @@ theorem take_general_synSent_process
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } decoded.options.mss
       decoded.options.window_scale decoded.options.sack_permitted sg bytes
-      row.agreed.receive_shift = ok (.None, after))
-    (noKey : s.cookies = none := by cookie_none) :
+      row.agreed.receive_shift = ok (.None, after)) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -318,8 +317,7 @@ theorem take_general_synSent_zeroMss_bare
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (stampsOff : row.agreed.stamps = .Off)
-    (noKey : s.cookies = none := by cookie_none) :
+    (stampsOff : row.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item reply,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with
@@ -453,8 +451,7 @@ theorem take_general_synSent_zeroMss_synAck
     (capPos : 0 < ((owedLaw laws).view s.owed).length)
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (noKey : s.cookies = none := by cookie_none) :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     ∃ after closed rowsFinal ends present ecr tos hop item,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

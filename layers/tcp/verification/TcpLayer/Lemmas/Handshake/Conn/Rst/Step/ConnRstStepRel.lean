@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A SYN-SENT or SYN-RECEIVED row's arrival answered by a queued reset
 `rstTx` (either form of `RstFormOk`), as a `TcpTopRel` step. -/
-theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
+theorem connRst_step_rel_rstTx_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -155,8 +155,6 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t tx ev
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
@@ -164,10 +162,10 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
   have hft : HasFourTuple row.state := by rcases hst with h0 | h0 <;> rw [h0] <;> trivial
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val := hclk.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val := hclk.clock_eq.symm
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hxt' : x.t = t := hxt
   have hle_l : r.latest l ≤ t := latest_le_clock l now
@@ -211,7 +209,7 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := hproto2
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, toHostLog_connRst]; exact hR'0
   -- The record's log after the step, read against the log before it.
   have hquiet_tx := TcpLayerTopHandshakeSynRecvRstObs.quietRst_rstTx net x.seg t stamp hold (tsval := tsval)
@@ -252,7 +250,7 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
       (fun e0 he0 te hte => time_le_clock_of_mem (receiveBytes := config.receive_bytes) (key := key)
         now he0 hte)
       (fun te hte => by simp only [hev_time, Option.some.injEq] at hte; exact hte.symm)
-  have hclk' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
+  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hclk.frame [.log, .clock, .owed, .owedLen, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
@@ -370,7 +368,7 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
         (by rw [hproto2']; simp) hne))
   -- `Allowed` and `Kept`.
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [ev]) (tcpCookieTags none) := by
+      (l ++ [ev]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro e member ti prot equal
     rw [List.mem_singleton] at member
@@ -439,7 +437,7 @@ theorem connRst_step_rel_rstTx_of_tcb [noCookie : NoCookieKey cookieKey]
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/
-theorem connRst_step_rel_rstTx [noCookie : NoCookieKey cookieKey]
+theorem connRst_step_rel_rstTx
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -543,7 +541,7 @@ theorem connRst_step_rel_rstTx [noCookie : NoCookieKey cookieKey]
 
 /-- A SYN-SENT or SYN-RECEIVED row's bad ACK and its queued reset, as a
 `TcpTopRel` step. -/
-theorem connRst_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
+theorem connRst_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -631,10 +629,8 @@ theorem connRst_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) stamp hold hack] at hitem hmatch'
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold hack] at hitem hmatch'
   have step := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_gen := hs'_gen) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
     (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
     (fun h => by rw [hack] at h; cases h)
@@ -642,7 +638,7 @@ theorem connRst_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
 
 /-- The queued reset step for a bad ACK after the connection leaves start. -/
-theorem connRst_step_rel [noCookie : NoCookieKey cookieKey]
+theorem connRst_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

@@ -60,7 +60,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_out_r2_with_reads [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_r2_with_reads
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
@@ -90,14 +90,12 @@ theorem tick_row_out_r2_with_reads [noCookie : NoCookieKey cookieKey]
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, holds, atNow, own, cs', reads, rows, notBefore, due, other, _⟩ :=
     tick_row_out_r2_with_timing hR hRows oldNotBefore oldDue rel clock slot wake notIdle
       retransmit outstanding reached retry direct tick
   exact ⟨out, es, holds, atNow, own, cs', reads, rows, notBefore, due, other⟩
 
-theorem tick_row_out_r2 [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -113,15 +111,13 @@ theorem tick_row_out_r2 [noCookie : NoCookieKey cookieKey]
       TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
   exact (tick_row_out_r2_with_reads hR hRows oldNotBefore oldDue rel clock slot wake notIdle retransmit outstanding reached retry direct tick).1
 
 #print axioms tick_row_out_r2_with_reads
 
 /-- Before SYN acknowledgment, the R2 clock and limit come from the actual SYN send fold. -/
-theorem tick_row_out_syn_r2 [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_syn_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -140,8 +136,6 @@ theorem tick_row_out_syn_r2 [noCookie : NoCookieKey cookieKey]
       TcpLayerReturnsToListen.returnsToListen row = true))
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have limit := inv.retrans_limits_wf
@@ -151,7 +145,7 @@ theorem tick_row_out_syn_r2 [noCookie : NoCookieKey cookieKey]
   exact ⟨elapsed.1, counted, by rw [seq.FAR_val]; decide, elapsed.2⟩
 
 /-- A SYN-SENT R2 expiry closes directly; its invariant supplies the unacknowledged SYN. -/
-theorem tick_row_out_syn_sent_r2 [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_syn_sent_r2
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -167,8 +161,6 @@ theorem tick_row_out_syn_sent_r2 [noCookie : NoCookieKey cookieKey]
     (retry : R2RetryMatches laws l at_ row now)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have live : HasFourTuple row.state := by rw [state]; trivial

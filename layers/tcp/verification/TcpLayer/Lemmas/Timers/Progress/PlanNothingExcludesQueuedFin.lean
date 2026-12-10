@@ -342,7 +342,7 @@ theorem row_matches_planner_writeback
 
 /-- A selected fallback acknowledgment keeps the slot ready while denial clears
 only resend and a reached persist deadline. No send event is credited here. -/
-theorem slotInv_denied_ack_selected [noCookie : NoCookieKey cookieKey]
+theorem slotInv_denied_ack_selected
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
@@ -362,8 +362,6 @@ theorem slotInv_denied_ack_selected [noCookie : NoCookieKey cookieKey]
         persist := if reached then seq.FAR else row.timers.persist
         wake := wake } }
     SlotInv laws config key cookieKey cs l eff ro ao i after := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
   have clockEq : (if eff > row.now then eff else row.now) = eff := by
     split

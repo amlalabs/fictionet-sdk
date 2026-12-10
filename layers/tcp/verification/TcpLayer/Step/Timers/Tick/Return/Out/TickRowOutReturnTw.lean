@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_out_return_listen_of_run_with_reads [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -81,15 +81,13 @@ theorem tick_row_out_return_listen_of_run_with_reads [noCookie : NoCookieKey coo
           RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
     tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
-theorem tick_row_out_return_listen_of_run [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -106,14 +104,12 @@ theorem tick_row_out_return_listen_of_run [noCookie : NoCookieKey cookieKey] {s 
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   exact (tick_row_out_return_listen_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick).1
 
 #print axioms tick_row_out_return_listen_of_run_with_reads
 
-theorem tick_row_out_return_listen_with_reads [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -138,15 +134,13 @@ theorem tick_row_out_return_listen_with_reads [noCookie : NoCookieKey cookieKey]
           RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
     tick_row_out_return_listen_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue retry htick
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
-theorem tick_row_out_return_listen [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -157,8 +151,6 @@ theorem tick_row_out_return_listen [noCookie : NoCookieKey cookieKey] {s s' : Tc
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   exact (tick_row_out_return_listen_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue (retry cs hR hRows) htick).1
 

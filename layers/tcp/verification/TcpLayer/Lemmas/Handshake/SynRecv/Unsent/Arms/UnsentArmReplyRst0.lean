@@ -189,7 +189,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `TcpLayerTopHandshakeConnRstStep.connRst_step_rel` for a SYN-RECEIVED row
 that answers a reset and stays as it was. -/
-theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
+theorem unsent_replyRst_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -282,8 +282,6 @@ theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t tx ev
   set hold := TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x])
     with hhold_def
@@ -292,10 +290,10 @@ theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hst]; simp
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val := hclk.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val := hclk.clock_eq.symm
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   have hss := hmatch0.state_sync hft
@@ -343,7 +341,7 @@ theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
     hst (TcpLayerTopTimersTickRfc.rmi_now_bump hmatch0 hn) hact hack hnc hq hrn hflt_row
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) stamp hold hack tsval] at hitem
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold hack tsval] at hitem
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack tsval] at hmatch'
   have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (ow := row.owes)
     hrel hR hRows hNB hDue hslot (Or.inr hst) hcs_nm hmatch0 hph hnet hact
@@ -354,7 +352,7 @@ theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack) (tsval := tsval)]
     using step
 
-theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -402,8 +400,6 @@ theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : mem
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   rw [← hack0] at hopen
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hrel.clock_inv
@@ -490,7 +486,7 @@ theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : mem
   rw [hlen3] at hlen4
   let x : Rx := openRx (offRow { row with now := eff }) eff.val segIn.bytes
     (arrOf srcA dstA segIn seg).arrival .replyRst false rs.queued none
-  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := F.clock_eq.symm
+  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
   have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
     rw [hbelow, ← hpair, show x.input segIn.ip = segIn from
@@ -517,11 +513,11 @@ theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : mem
     rw [h0]
     exact (hm.ecn_sync hft).2.2.2.1
   have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
-    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl
     F.clock_eq.symm
   have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     present ecr (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
     hm hft hnetR (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
     (by
@@ -548,7 +544,7 @@ theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : mem
   exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_replyRst0 [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -626,7 +622,7 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
 check answering `false`: the row takes the segment, answers
 `<SEQ=0><CTL=RST>` and stays as it was, and the full ring drops the reset.
 The segment is offered back. -/
-theorem unsent_arm_replyRst0_full [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -660,8 +656,6 @@ theorem unsent_arm_replyRst0_full [noCookie : NoCookieKey cookieKey] {mem : memo
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hRel.clock_inv
   have hle : row.now.val ≤ eff.val := by
@@ -696,7 +690,7 @@ theorem unsent_arm_replyRst0_full [noCookie : NoCookieKey cookieKey] {mem : memo
   have howes_prep : OwesPrepare (tcpTakes mem) s now :=
     hprep (by rw [hlen_eq]; exact hclk.owed_cap_pos)
   -- Only the control path reads the segment: an <ACK> with no RST in SYN-RECEIVED.
-  have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
+  have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
     obtain ⟨cs, reads, rows, _, _⟩ := hRel.witness
@@ -721,7 +715,7 @@ theorem unsent_arm_replyRst0_full [noCookie : NoCookieKey cookieKey] {mem : memo
         rowMatches.not_ended, localAddr, remoteAddr, localPort, remotePort,
         Or.inl ⟨Or.inr (Or.inl phaseEq), by rw [parsed, decodeFlags]; exact hackF⟩⟩)⟩
   -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let ev : CallsEv Msg := .clockTick t
   have heff : eff.val = max s.clock.val (callTime now) := by rw [F.eff_eq, Nat.max_comm]
   obtain ⟨hRel1, hAt, hOT⟩ := TcpLayerTopHandshakeSpecs.step_noop_event

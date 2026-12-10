@@ -427,7 +427,7 @@ non-`RowMatchesInc` `slot_wf` conjuncts, all 10 `NotBeforeInv` clauses, all 10 `
 including `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`, `unacked_rto_armed`,
 and `pending_report_pullable`, and `from_tw_clear`) given `RowMatchesInc` and the row/timer
 readbacks already proved above. -/
-theorem peerFin_procRowOk_of_match [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -525,8 +525,6 @@ theorem peerFin_procRowOk_of_match [noCookie : NoCookieKey cookieKey] {s s' : Tc
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro es rest inc' l'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1

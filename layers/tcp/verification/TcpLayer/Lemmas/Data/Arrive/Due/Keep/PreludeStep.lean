@@ -496,7 +496,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The arrival's clock event, when the take does not mark the segment CE:
 the host keeps `TcpTopRel`, the event is at the clock and on time, and the
 clock does not move. -/
-theorem prelude_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
     (P : List (CallsEv Msg))
     (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)]) :
@@ -507,8 +507,6 @@ theorem prelude_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} 
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ P) n =
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hst : TcpLayerStepClock.stepped s n = s :=
     TcpLayerStepClock.stepped_of_le s n (by rw [hc]; exact TcpLayerStepClock.callTime_le n)
   cases ce
@@ -517,9 +515,9 @@ theorem prelude_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} 
     obtain ⟨c1, c2, c3⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core n []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
     refine ⟨by simpa only [hst, List.append_nil] using c1, c2, c3, ?_⟩
-    have hl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest
-        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n)]) =
-        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n :=
+    have hl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest
+        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)]) =
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) L n) rfl
     unfold Machines.Rfc.clock at hl ⊢
@@ -543,7 +541,7 @@ theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
 
 /-- The take's answer after the clock, tick and re-entered take, as one
 step on the original host. -/
-theorem keep_finish [noCookie : NoCookieKey cookieKey] {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {effective : U64} {i' : Usize}
     {L0 E1 P es' : List (CallsEv Msg)} {h : List LayerEv} {b : Bl} {t τ1 τ2 : Nat}
     (htake : Tcp.take_general mem base net bytes sy ce effective = ok (.Row i', A))
@@ -560,8 +558,6 @@ theorem keep_finish [noCookie : NoCookieKey cookieKey] {base A A' : Tcp M Bf Rn 
       TcpTopRel mem laws config key cookieKey after (L0 ++ es) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L0 es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst h1 h2
   refine ⟨i', A, E1 ++ (P ++ es'), htake,
     tcpTopRel_of_obsEq obs (by simpa only [List.append_assoc] using relA), ?_, ?_⟩

@@ -154,7 +154,7 @@ structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_on_time [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
@@ -194,11 +194,9 @@ theorem unsent_on_time [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hrec
-  have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now := by
+  have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [ev]) =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now := by
     rw [← hci2.clock_eq, hclk'', hclk_eq_form]
   have hsub : ∀ z ∈ l ++ es, z ∈ l ++ es ++ [ev] := fun _ hz => List.mem_append_left _ hz
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step hrec hci' hreads' hRows' hci2 hq2 hreads2 hRows2

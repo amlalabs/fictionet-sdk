@@ -184,7 +184,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unified quiet `Tcp.take_general` step for any `IsOpenDataState` row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
-theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
+theorem dataQuiet_open_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -226,9 +226,7 @@ theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t : Nat := r.clock l now
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   let L0 : List (CallsEv Msg) := l ++ prelude
@@ -275,7 +273,7 @@ theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
   have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
     rw [TcpLayerStepClock.stepped_eq, ← hnow1_eff]
   let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
-  have rel1 : TcpTopRel mem laws config key none s1 L h := by
+  have rel1 : TcpTopRel mem laws config key cookieKey s1 L h := by
     rw [hs1_eq]
     simpa only [L, L0, List.append_nil, hclk] using relC0
   have atC : r.At t [.clockTick t] := by
@@ -319,7 +317,7 @@ theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
       at_row := by
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) at_ = _
         rw [eread]; simp }
-  have rel1b : TcpTopRel mem laws config key none s1b L h :=
+  have rel1b : TcpTopRel mem laws config key cookieKey s1b L h :=
     TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump rel1 ⟨n1, hcount1, hi1, hread1⟩ hup rfl rfl
       hle (le_refl _)
   have hslot1b : SlotSome mem s1b at_ row0 :=
@@ -735,7 +733,7 @@ theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
     let es : List (CallsEv Msg) := procEv (slotRecordId at_ row0) inc.pair
       (TcpLayerTopDataGeneralRx.openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q
         samp) m :: rest
-    have relA : TcpTopRel mem laws config key none after (L ++ es) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key cookieKey after (L ++ es) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS
     refine ⟨at_, after, [.clockTick t] ++ es, htake, ?_, ?_, ?_⟩
     · exact (by simpa only [L, L0, prelude, List.append_assoc] using relA)
@@ -761,7 +759,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 not due at `effNow base effective`, unicast destination): requires only
 `challengeCountOk` and `DataQuietGoInputs` (zero `unaIssCrossingOffers`, zero
 `closeCrossingSynAck`). -/
-theorem dataQuietEst_live [noCookie : NoCookieKey cookieKey]
+theorem dataQuietEst_live
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -791,8 +789,6 @@ theorem dataQuietEst_live [noCookie : NoCookieKey cookieKey]
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce _ rel hclk htarg hest hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hest]

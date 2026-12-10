@@ -47,7 +47,7 @@ private theorem dataUser_ne_cong {Message : Type} {e : Entry Message} (he : IsDa
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tcpTopRel_snoc_hostRefused [noCookie : NoCookieKey cookieKey]
+theorem tcpTopRel_snoc_hostRefused
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -80,8 +80,6 @@ theorem tcpTopRel_snoc_hostRefused [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t ev
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   obtain ⟨rel, at_, on, -⟩ := tcpTopRel_snoc_hostRefused_with (hs'_ck := hs'_ck) hrel hreads hrows hnb hdue now now1 q err why

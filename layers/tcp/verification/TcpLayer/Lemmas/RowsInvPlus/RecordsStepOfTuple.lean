@@ -218,15 +218,13 @@ def CallOblPlus (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- **The carried call.** A call whose obligation holds at every witness with its
 records step holds over the carried relation. -/
-theorem callOblPlus_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {q : HostQ} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       CallOblRecords mem laws config key cookieKey s cs l h now q) :
     CallOblPlus mem laws config key cookieKey s l h now q := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   obtain ⟨x, s', es, call, rel, at_, on, recs⟩ := step cs reads rows notBefore due
   exact ⟨x, s', es, call, TcpTopInvPlus.of_step rel recs records, at_, on⟩
@@ -270,15 +268,13 @@ theorem ArriveOblPlus.toArriveObl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 /-- **The carried arrival.** An arrival whose obligation holds at every witness
 with its records steps holds over the carried relation. -/
-theorem arriveOblPlus_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
     (step cs reads rows notBefore due)

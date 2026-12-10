@@ -59,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_empty_queue_offers_at_prior`. -/
-theorem prepare_records_of_empty_queue_offers_at_prior_plus [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_empty_queue_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -80,12 +80,10 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus [noCookie : NoCookie
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r
   let time := r.clock l now
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
-    ∃ events, TcpTopInvPlus mem laws config key none state (l ++ events) h ∧
+    ∃ events, TcpTopInvPlus mem laws config key cookieKey state (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time ∧
       ∀ len, length = some len → Selected len state (l ++ events)
   have initial : Ready none s := by
@@ -123,7 +121,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus [noCookie : NoCookie
   cases header with
   | none =>
     obtain ⟨cs, reads, rows, notBefore, due⟩ := kept.witness
-    have keptFinal : TcpTopInvPlus mem laws config key none { after with prepared := .Nothing } (l ++ events) h :=
+    have keptFinal : TcpTopInvPlus mem laws config key cookieKey { after with prepared := .Nothing } (l ++ events) h :=
       { kept := kept.kept
         clock_inv := { kept.clock_inv with }
         host_queue := { kept.host_queue with }
@@ -137,7 +135,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus [noCookie : NoCookie
       by cases (Option.some.inj same); exact selected hd.len rfl⟩
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_deferred_owed_offers_at_prior`. -/
-theorem prepare_records_of_deferred_owed_offers_at_prior_plus [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (positive : 0 < s.owed_len.val)
@@ -155,12 +153,10 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus [noCookie : NoCook
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   let time := r.clock l now
   let Ready (current : Tcp M Bf Rn Rw Ow) : Prop :=
-    ∃ events, TcpTopInvPlus mem laws config key none current (l ++ events) h ∧
+    ∃ events, TcpTopInvPlus mem laws config key cookieKey current (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time
   let clocked := stepped s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -188,7 +184,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus [noCookie : NoCook
   have finish (len : Usize) (prepared : Prepared)
       (chosen : Tcp.choose_len mem s now = ok (some len, { scanned with prepared := prepared })) :
       ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
-        TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+        TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
         r.At time events ∧ OnTime r l events time time := by
     obtain ⟨header, run, _⟩ := TcpLayerTopTimersProgressWrap.prepare_some_of_choose_len
       mem now len H.toRel chosen
@@ -211,7 +207,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus [noCookie : NoCook
     exact finish len (.Row i) selected
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_offers_at_prior`. -/
-theorem prepare_records_of_offers_at_prior_plus [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_offers_at_prior_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
@@ -227,8 +223,6 @@ theorem prepare_records_of_offers_at_prior_plus [noCookie : NoCookieKey cookieKe
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   by_cases empty : s.owed_len = 0#usize
   · obtain ⟨header, after, events, run, kept, timed, onTime, _⟩ :=
@@ -261,7 +255,7 @@ theorem prepare_records_of_offers_at_prior_plus [noCookie : NoCookieKey cookieKe
       | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩
 
 /-- `TcpTopInvPlus` upgrade of `prepare_none_continuations`. -/
-theorem prepare_none_continuations_plus [noCookie : NoCookieKey cookieKey]
+theorem prepare_none_continuations_plus
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))

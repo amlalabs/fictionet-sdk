@@ -100,7 +100,7 @@ theorem copy_into_free_spec {B : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tcpTopRel_replace_recv_buf_free [noCookie : NoCookieKey cookieKey]
+theorem tcpTopRel_replace_recv_buf_free
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
@@ -128,8 +128,6 @@ theorem tcpTopRel_replace_recv_buf_free [noCookie : NoCookieKey cookieKey]
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
       (j = at_ ∧ r = row2 ∧ SlotSome mem s_b at_ row) ∨ (j ≠ at_ ∧ SlotSome mem s_b j r) := by

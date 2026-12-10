@@ -22,7 +22,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs after : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
-theorem handoff_onTime [noCookie : NoCookieKey cookieKey]
+theorem handoff_onTime
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (beforeClock : ClockInv mem laws config.receive_bytes key cookieKey host l)
@@ -53,8 +53,6 @@ theorem handoff_onTime [noCookie : NoCookieKey cookieKey]
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey final after lf →
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l calls rx.t rx.t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   intro frame donorAfter listenerAfter recipient afterClock boundAfter afterQueue afterReads afterRows recovery
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recovery beforeClock reads rows

@@ -206,7 +206,7 @@ private theorem prepare_reset_continuations
 (`prepare_owed_reset_spec`): `prepare` answers the owed head's header, keeps `TcpTopRel` with the
 clock step's events, and its `emit`, `unsent` and `deferred` keep it too
 (`TcpLayerTopTimersReset.emit_reset_rel`, `unsent_reset_rel`, `deferred_reset_rel`). -/
-theorem prepare_owed_reset_step [noCookie : NoCookieKey cookieKey]
+theorem prepare_owed_reset_step
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -294,7 +294,7 @@ theorem prepare_owed_reset_step [noCookie : NoCookieKey cookieKey]
 selection or to exhaustion, forwarding `priorAt : r.At (r.clock l now) prior` to
 each slot offer callback. The selected length keeps the evidence for completing
 the corresponding output continuation. -/
-theorem prepare_records_of_empty_queue_offers_at_prior [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_empty_queue_offers_at_prior
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -601,7 +601,7 @@ theorem owes_prepare_of_deferred_owed_of_cold_walk
 
 /-- The full deferred queue runs the native cold walk before preparing its
 head. A quiet walk keeps the owed head and all three output continuations. -/
-theorem prepare_full_deferred_owed_reset_step [noCookie : NoCookieKey cookieKey]
+theorem prepare_full_deferred_owed_reset_step
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey s l h)

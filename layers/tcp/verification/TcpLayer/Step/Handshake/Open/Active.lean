@@ -68,7 +68,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem call_open_active_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
@@ -76,9 +76,7 @@ theorem call_open_active_impl [noCookie : NoCookieKey cookieKey] {mem : memory.M
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨onet, hnet⟩ := network_of_spec la ra
   cases onet with
@@ -196,7 +194,7 @@ theorem call_open_active_impl [noCookie : NoCookieKey cookieKey] {mem : memory.M
                       rw [hoa, bind_ok]
                       simp only [bind_ok, uncurry_apply_pair]
                       rfl)
-                  have hRel_comb : TcpTopRel mem laws config key none s'' (l ++ [ev_fl, ev])
+                  have hRel_comb : TcpTopRel mem laws config key cookieKey s'' (l ++ [ev_fl, ev])
                       (h ++ [.above (.call (.OpenActive row la lp ra rp, data)),
                              .up (.answer (.Named { row := row, generation := g }, []))]) := by
                     simpa [List.append_assoc] using hRel''

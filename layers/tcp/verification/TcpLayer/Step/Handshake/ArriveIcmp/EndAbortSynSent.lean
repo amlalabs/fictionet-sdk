@@ -75,7 +75,7 @@ open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -114,12 +114,10 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let row2 : conn.Conn Bf Rn :=
     synSentAbortedRow row rs
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let nm : Nat := slotRecordId at_ row
@@ -303,7 +301,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
       exact hgo (entries r0.log) last hlast_mem
     obtain ⟨e0, he0, ht0⟩ := hmem_e
     rw [← ht0]; exact hent_r0 e0 he0
-  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags none) := by
+  have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine hostReads_append2_existing_conn hreads nm x1 x2 init inc hrm.in_names hcs_nm
       (fun _ => by
@@ -366,7 +364,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
   have hrep_eq : pendingReports (l ++ es) = pendingReports l := by
     unfold pendingReports; rw [pendingReportsFrom_append]; cases pendingReportsFrom [] l <;> rfl
   have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es) (tcpCookieTags none) := by
+      (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1
     intro ev member time error eq
     subst ev
@@ -456,7 +454,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
       simp only [cs', hne_id, ↓reduceIte] at hlast
       exact ⟨hja, hsj, hne, hlast, hrm_other_back _ _ _ hne_id hm0⟩
   have hcm_bits := cold_mask_clear_deferred_bits row.cold_mask
-  have hClk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
@@ -594,7 +592,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
     rw [show cs' (slotRecordId j r) = cs (slotRecordId j r) by
       simp [cs', hslot_ne_nm j r different old.1]] at chosen
     exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key none s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
     (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
         rw [hnames_iff] at hmem
         exact hmem)
@@ -885,7 +883,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
         obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 (hact_other j rj c0 ha).2 hnp
         refine ⟨hp1, ?_⟩
         rw [hf_ro]; cases row.reports.pending <;> simp [hp2] }
-  have hRel' : TcpTopRel mem laws config key none s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by

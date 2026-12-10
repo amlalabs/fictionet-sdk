@@ -64,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A reset at RCV.NXT on an actively opened SYN-RECEIVED row: `ArriveObl` by
 its first disjunct. -/
-theorem synRecv_arm_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -114,8 +114,6 @@ theorem synRecv_arm_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memor
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl

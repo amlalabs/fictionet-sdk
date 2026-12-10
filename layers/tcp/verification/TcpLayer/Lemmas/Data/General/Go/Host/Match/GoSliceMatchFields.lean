@@ -102,7 +102,7 @@ arrival appended: every field except `ts_sync`, `ack_timer_unacked` and
 `retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`) and `cubic_sync`, which
 reads the reaction log. The premises are
 the same-ACK take path's. -/
-theorem go_slice_match_fields [noCookie : NoCookieKey cookieKey]
+theorem go_slice_match_fields
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -164,8 +164,6 @@ theorem go_slice_match_fields [noCookie : NoCookieKey cookieKey]
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →
       f ≠ .retrans_timer_ge_lastSend → f ≠ .cubic_sync → f ≠ .stream_closed → f ≠ .ka_owed_rxs_due →
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0

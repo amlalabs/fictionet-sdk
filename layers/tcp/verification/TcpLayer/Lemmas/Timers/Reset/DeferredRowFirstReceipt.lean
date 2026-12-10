@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The selected first lower callback writes its row and records the same
 retry position, clock and count in the last host incarnation. -/
-theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
+theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -94,8 +94,6 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   obtain ⟨slot, live, lastSelected, matched⟩ := active
   let tick := effNow s now
@@ -113,10 +111,10 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
     unfold mid
     rw [toHostLog_append]
     exact List.append_nil _
-  have retained' : TcpTopRel mem laws config key none s' mid h := retained
+  have retained' : TcpTopRel mem laws config key cookieKey s' mid h := retained
   have names : nm ∈ names (toHostLog mid) := by rw [sameHost]; exact matched.in_names
   have reads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog mid) cs (tcpCookieTags none) := by rw [sameHost]; exact reads
+      (toHostLog mid) cs (tcpCookieTags cookieKey) := by rw [sameHost]; exact reads
   have calls : ∀ ev ∈ mid, ∀ t, ev.time = some t → t ≤ tick.val := by
     rw [← nowEq]
     exact calls_time_le_clock retained'.clock_inv

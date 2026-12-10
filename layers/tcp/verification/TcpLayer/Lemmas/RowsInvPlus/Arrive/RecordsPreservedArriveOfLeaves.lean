@@ -299,7 +299,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq hnet_pair
       hbelow_eq htake_arr hreads hrows hnb hdue)
 
-theorem arrive_transport_ignored_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -2061,7 +2061,7 @@ theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
 - group decode-error arrival (discharged via `arrive_transport_discarded_same_plus`),
 - unicast decode-error arrival (`discardedUnicast`),
 - unicast decoded arrival (dispatched through `arrive_transport_decoded_plus`). -/
-theorem arrive_transport_of_decoded_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_transport_of_decoded_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (H : TcpTopInvPlus mem laws config key cookieKey host log events)
@@ -2094,8 +2094,6 @@ theorem arrive_transport_of_decoded_plus [noCookie : NoCookieKey cookieKey]
         (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
@@ -2103,7 +2101,7 @@ theorem arrive_transport_of_decoded_plus [noCookie : NoCookieKey cookieKey]
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
   obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log now := by
+      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now := by
     intro event member time recorded
     have before := rel.clock_inv.host_time_le event member time recorded
     rw [rel.clock_inv.clock_eq] at before

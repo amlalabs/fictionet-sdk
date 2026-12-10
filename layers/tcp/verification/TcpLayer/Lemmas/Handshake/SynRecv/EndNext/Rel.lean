@@ -55,7 +55,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -84,8 +84,6 @@ theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t ev
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
@@ -96,8 +94,8 @@ theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
   have hreop' := endNext_reopClean H hRows
   have htimed : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ endCs cs nm init inc x m d nm0,
       ended inc0.proto = true →
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev])
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])) →
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
         AckDeadlinesOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto) :=
     fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
@@ -113,10 +111,10 @@ theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     simp only [ev, endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
   have hlat' : r.latest (l ++ [ev]) = t := by
     rw [← hclk'.clock_eq, H.clk]
-    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
+    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
     rw [← hclk.clock_eq]
   have hicmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ [ev]) (tcpCookieTags none) := by
+      tcpEndpointConfig (l ++ [ev]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro x0 hx ti err
     rw [List.mem_singleton] at hx

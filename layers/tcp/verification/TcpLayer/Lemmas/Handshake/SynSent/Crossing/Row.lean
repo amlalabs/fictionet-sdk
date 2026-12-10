@@ -423,8 +423,7 @@ theorem take_general_synSent_crossing
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock, owes := true }
       decoded.options.mss (core.option.Option.is_some sg.stamps) = ok v)
-    (positive : v ≠ 0#u64) (hshift : row.agreed.receive_shift.val ≤ 14)
-    (noKey : s.cookies = none := by cookie_none) :
+    (positive : v ≠ 0#u64) (hshift : row.agreed.receive_shift.val ≤ 14) :
     ∃ (after : conn.Conn Bf Rn) (rows_final : _),
       arrive.Conn.arrive_syn_sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

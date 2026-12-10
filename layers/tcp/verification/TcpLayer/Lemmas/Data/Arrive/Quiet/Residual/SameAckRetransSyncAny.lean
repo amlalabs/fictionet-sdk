@@ -136,7 +136,7 @@ on `established_same_quiet` whenever `¬ eceCut c sg`:
 - when `c.congestion.recovery = .Fast`, `hlatch` holds immediately (`fun _ _ => hfast`) and
   `same_ack_record_step` with `reduced := false` discharges `hstep` (with `hthird` vacuous
   since `inRecovery = true ∨ (lossEpisode _).1.isSome = true` from `RowMatchesInc.cong_sync`). -/
-theorem est_same_ack_quiet_step_and_latch_of_no_eceCut [noCookie : NoCookieKey cookieKey]
+theorem est_same_ack_quiet_step_and_latch_of_no_eceCut
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -188,8 +188,6 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut [noCookie : NoCookieKey c
         [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none)
           m]) = true →
       c.congestion.recovery = .Fast) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have timerWf := hRows.slot_wf at_ c hslot
   have recvLe := (timerWf.connected hft).next_le_edge

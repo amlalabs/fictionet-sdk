@@ -702,7 +702,7 @@ reads the record's log with the arrival, its own reactions and the reactions
 `close_go_procOut`'s first conclusion. The field reads only the log, so it
 holds for any row and call log, and for any CE decision `ceHon` and
 out-of-order queue `q` the decision reports. -/
-theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
@@ -744,8 +744,6 @@ theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory
     ∀ (l' : List (CallsEv Msg)) (nm' : Nat) (row : conn.Conn Bf Rn),
       Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) l' nm' row
         (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x es l' nm' row
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1
@@ -765,7 +763,7 @@ theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega

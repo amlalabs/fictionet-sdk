@@ -101,7 +101,7 @@ theorem raiseFlags_ao {s2 : Tcp M Bf Rn Rw Ow} {row1 : conn.Conn Bf Rn} :
 
 /-- **The quiet arrival tick**, at a named witness `cs`. No timer is due: only the row
 clock moves to `now` (the host clock); nothing is logged, and `cs` still reads the log. -/
-theorem tick_row_quiet_rel_with_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_quiet_rel_with_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -115,8 +115,6 @@ theorem tick_row_quiet_rel_with_records [noCookie : NoCookieKey cookieKey] {s : 
     let after := raiseFlags row0 { s with rows := back (some row0) }
     TcpTopRel mem laws config key cookieKey after l h ∧ RowsInv mem laws config key cookieKey after cs l ∧
       NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro row0 after
   have hup := slotUpdate_raise (laws := laws) (row1 := row0) hmut
   have hle : row.now.val ≤ row0.now.val := by
@@ -137,7 +135,7 @@ theorem tick_row_quiet_rel_with_records [noCookie : NoCookieKey cookieKey] {s : 
 
 /-- **The quiet arrival tick.** No timer is due: only the row clock moves to `now`
 (the host clock); nothing is logged. -/
-theorem tick_row_quiet_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_row_quiet_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -146,8 +144,6 @@ theorem tick_row_quiet_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn R
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back)) :
     let row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     TcpTopRel mem laws config key cookieKey (raiseFlags row0 { s with rows := back (some row0) }) l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_quiet_rel_with_records hRel reads rows notBefore due hnow hslot hmut).1
 

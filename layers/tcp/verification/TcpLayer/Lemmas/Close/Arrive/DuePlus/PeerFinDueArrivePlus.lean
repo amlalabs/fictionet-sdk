@@ -96,7 +96,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Lift a plain `SelectedTickReceipt` (with `events := none`) into `SelectedTickPlusReceipt`,
 discharging `closed = true` automatically via `recordsInv_out_gone` and asking for `RecordsInv`
 preservation only when `closed = false`. -/
-theorem selectedTickPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {guard : conn.Conn Bf Rn → U64 → Prop}
     (plain : SelectedTickReceipt laws config key cookieKey guard)
     (keepRecords : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
@@ -113,8 +113,6 @@ theorem selectedTickPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {law
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
       RecordsInv laws s' cs') :
     SelectedTickPlusReceipt laws config key cookieKey guard := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s s' cs l h i r closed rel reads rowsPlus nb due present hg htick
   obtain ⟨out, es, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
     plain s s' cs l h i r closed rel reads rowsPlus.1 nb due present hg htick
@@ -132,7 +130,7 @@ theorem selectedTickPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {law
 
 /-- Lift a plain `TickDeferredReceipt` into `TickDeferredPlusReceipt` by supplying `RecordsInv`
 preservation only on non-closing (`closed = false`) deferred-RTO backoff steps. -/
-theorem tickDeferredPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}
     (plain : TickDeferredReceipt laws config key cookieKey)
     (keepUnheld : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))

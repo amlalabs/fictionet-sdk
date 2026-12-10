@@ -76,7 +76,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Fresh passive OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 exposing `(row', back, ev)` so both `call_open_passive_fresh_plus` and the
 `Reset.Owed` flush+open branch compose cleanly. -/
-theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
+theorem step_fresh_open_passive_plus
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
@@ -104,10 +104,8 @@ theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hgen_in : s_in.generation = s.generation := heq_in.generation
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, -⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
@@ -167,7 +165,7 @@ theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
       (by rw [H.clock_inv.clock_eq]; exact Nat.le_max_right _ _)
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then [inc] else cs n
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     refine TcpLayerTopHandshakeHostLog.hostReads_snoc_fresh_conn hreads nm tg inc hfresh rfl rfl rfl
       (fun h => by rw [hinc_proto] at h; cases h)
@@ -394,7 +392,7 @@ theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
       rcases hact_cases j rj c0 active with ⟨rfl, rfl, rfl⟩ | ⟨_, oldActive⟩
       · exact Or.inl ⟨rfl, hr'_ftw⟩
       · exact Or.inr oldActive)
-  have hrows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) :=
+  have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) :=
     { count_ok := by obtain ⟨n, h1, h2⟩ := hrows.count_ok; exact ⟨n, hcnt'.trans h1, h2⟩
       handOffs_complete := complete
       handoff_recipient := recipient
@@ -644,7 +642,7 @@ theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact False.elim (hnp hrm_new.no_pending_obl)
         · dsimp only [s']; rw [hi_rep]; exact hdue.pending_report_pullable j rj c0 ha0 hnp }
-  have hPlus' : TcpTopInvPlus mem laws config key none s' (l ++ [ev]) (h ++ xs) :=
+  have hPlus' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) :=
     { kept := hKept'
       no_wire_close := by
         rw [hthl]

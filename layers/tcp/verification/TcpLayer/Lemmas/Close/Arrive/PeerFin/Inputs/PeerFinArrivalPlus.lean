@@ -140,7 +140,7 @@ automatically extracts `RowRecords` on the bumped row `row0` (via `TcpLayerTopDa
 RFC 5961 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, discharges
 `CrossingOffers` via `RowMatchesInc.crossing_offers`, and routes the `.Go` branch through
 `PeerFinGoPlusStep` (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_quiet_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -151,18 +151,16 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (goPlus : (PeerFinGoPlusStep cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := relPlus.toRel
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, true, selected.target, .inr ⟨openRow, rfl⟩⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
-  let t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
-    show now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+    show now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
     hign, hfind, hslot, hfin_eq⟩ := selected.target
@@ -194,11 +192,11 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
       by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
-  have relPlus1 : TcpTopInvPlus mem laws config key none s1 L h :=
+  have relPlus1 : TcpTopInvPlus mem laws config key cookieKey s1 L h :=
     tcpTopInvPlus_of_obsEq hobs relPlusClk
   have rel1 := relPlus1.toRel
-  have hL : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now1 = t := by
-    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest L = t :=
+  have hL : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1 = t := by
+    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock
@@ -358,7 +356,7 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
   have outcome := TcpLayerTopDataGeneralClassifyRun.classify_general_with config.receive_bytes key
     (netSwap (TcpSegmentRfc.netOf net)) (bufLaw laws) (runsLaw laws) env now1.val (tcpOcts bytes.val)
     arv hsr rfl hrecv hdisc hce' hrun hnow0_far
-  have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now1 := by
+  have hnow0 : row0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1 := by
     rw [hL]; exact hnow1_t
   cases outcome with
   | reset hnone hrecvR hseq hrst =>
@@ -440,7 +438,7 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
     refine ⟨.Done, afterR, harrive_of afterR htake, trivial, Or.inl ⟨[.clockTick t] ++ [ev1, ev2], ?_, ?_,
       ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact (by simpa only [L, List.append_assoc] using hR1 :
-        TcpTopRel mem laws config key none afterR (l ++ ([.clockTick t] ++ [ev1, ev2])) (h ++ [.below b]))
+        TcpTopRel mem laws config key cookieKey afterR (l ++ ([.clockTick t] ++ [ev1, ev2])) (h ++ [.below b]))
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact atC event inClock at' time
@@ -560,7 +558,7 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
     refine ⟨.Done, afterN, harrive_of afterN htake, trivial, Or.inl ⟨[.clockTick t] ++ [evN], ?_, ?_, ?_,
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact (by simpa only [L, List.append_assoc] using hR1 :
-        TcpTopRel mem laws config key none afterN (l ++ ([.clockTick t] ++ [evN])) (h ++ [.below b]))
+        TcpTopRel mem laws config key cookieKey afterN (l ++ ([.clockTick t] ++ [evN])) (h ++ [.below b]))
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact atC event inClock at' time
@@ -592,7 +590,7 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
         (s.reports_owed || row.reports.pending || final.reports.pending)
       cases final.reports.pending <;> cases row.reports.pending <;> cases s.reports_owed <;> rfl
     have hadv' : s'.advice_owed = s1b.advice_owed := hadvice
-    have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now1 := by
+    have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1 := by
       rw [hL]; exact hnow1_t
     have hcnt' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1b.rows := ecount'
@@ -635,12 +633,12 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
         · rw [hotherF j hj, hother' j hj, hup.other j hj]
     let es : List (CallsEv Msg) := procEv (slotRecordId i row0) inc.pair
       (openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m :: rest
-    have relA : TcpTopRel mem laws config key none after (L ++ es) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key cookieKey after (L ++ es) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS
     refine ⟨.Done, after, harrive_of after htake, trivial, Or.inl ⟨[.clockTick t] ++ es, ?_, ?_, ?_,
       (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact (by simpa only [L, List.append_assoc] using relA :
-        TcpTopRel mem laws config key none after (l ++ ([.clockTick t] ++ es)) (h ++ [.below b]))
+        TcpTopRel mem laws config key cookieKey after (l ++ ([.clockTick t] ++ es)) (h ++ [.below b]))
     · intro event member at' time
       rcases List.mem_append.mp member with inClock | inStep
       · exact atC event inClock at' time
@@ -653,7 +651,7 @@ theorem peerFin_arrival_quiet_plus [noCookie : NoCookieKey cookieKey]
 /-- **Top-level peer-`<FIN>` arrival over `TcpTopInvPlus`**: combines
 `peerFin_arrival_quiet_plus` on the quiet branch with `onDue` on the due branch
 (zero `challengeCountOk`, zero `unaIssCrossingOffers`). -/
-theorem peerFin_arrival_plus [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -665,8 +663,6 @@ theorem peerFin_arrival_plus [noCookie : NoCookieKey cookieKey]
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   by_cases quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR)
   · exact peerFin_arrival_quiet_plus now b relPlus selected openRow quiet goPlus
   · exact onDue (Classical.not_not.mp quiet)

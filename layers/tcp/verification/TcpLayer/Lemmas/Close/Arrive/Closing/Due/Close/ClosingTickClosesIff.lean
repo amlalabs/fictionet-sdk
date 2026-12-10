@@ -259,7 +259,7 @@ theorem closing_due_controlOnly_of_log
 /-- A non-reset segment targeting a `CLOSING` or `LAST-ACK` row is `controlOnly`
 on the pre-arrival log whenever `SND.UNA < SND.MAX` or both user-timeout and
 keep-alive are configured. -/
-theorem closing_due_controlOnly [noCookie : NoCookieKey cookieKey]
+theorem closing_due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -281,8 +281,6 @@ theorem closing_due_controlOnly [noCookie : NoCookieKey cookieKey]
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine closing_due_controlOnly_of_log rel state (fun _ _ rows0 inc0 _ matched0 => ?_)
     addr network data decode segment find selected noReset
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial

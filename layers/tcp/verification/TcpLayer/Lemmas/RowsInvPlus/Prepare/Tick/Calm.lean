@@ -297,7 +297,7 @@ theorem rowRecords_tick_calm
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
 
 /-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_calm_with_records`. -/
-theorem tick_row_out_calm_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -313,8 +313,6 @@ theorem tick_row_out_calm_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M 
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have H := TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records hRel reads rows.1
     notBefore due hnow hslot hdue hcalm htick
   obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
@@ -324,7 +322,7 @@ theorem tick_row_out_calm_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M 
     rw [hrd] at hr; rw [hmut, ok_inj hr]
   have hsi := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue
     rows.1 notBefore due hslot
-  have hsi_now : TcpLayerTopTimersTickSlot.SlotInv laws config key none cs l now
+  have hsi_now : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l now
       s.reports_owed s.advice_owed at_ row := hnow ▸ hsi
   have hft := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due hsi_now hdue
   obtain ⟨row1, hrun⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists

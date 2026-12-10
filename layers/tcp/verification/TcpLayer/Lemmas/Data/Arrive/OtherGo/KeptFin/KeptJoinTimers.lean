@@ -581,7 +581,7 @@ theorem kept_join_timers
 queue (none left: the FIN's run was the last held run), `rcv_sync`, the ring and
 early-run bytes from `TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`,
 and `early_above_next` and `kept_fin_backed` (no early runs, the FIN taken). -/
-theorem kept_join_recv [noCookie : NoCookieKey cookieKey]
+theorem kept_join_recv
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -639,8 +639,6 @@ theorem kept_join_recv [noCookie : NoCookieKey cookieKey]
     Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x _ inc'
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1

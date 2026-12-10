@@ -24,7 +24,7 @@ namespace TcpLayerCookieListenSplit
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveOblPlus` from the seated step's `SeatOut`. -/
-theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey} [NoCookieKey cookieKey]
+theorem arriveOblPlus_of_seatOut {cookieKey : Option TcpCookieKey}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after start : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}

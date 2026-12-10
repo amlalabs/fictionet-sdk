@@ -83,7 +83,7 @@ variable {M Bf Rn Rw Ow : Type}
 host `s1` at the arrival clock `now1`, when `row.timers.wake` is due,
 `Tcp.tick_row_for_take` runs `TickRun`, preserves `TcpTopRel` via Phase 4's
 `TickRowOut`, sets `row1.now = now1`, and leaves `row1` in `row.state` or `Closed`. -/
-theorem open_data_due_tick [noCookie : NoCookieKey cookieKey]
+theorem open_data_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
@@ -110,8 +110,6 @@ theorem open_data_due_tick [noCookie : NoCookieKey cookieKey]
       SlotSome mem s2 i row1 ∧
       (closed = true ↔ row1.state = .Closed) ∧
       (row1.state = row.state ∨ row1.state = .Closed) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s1.rows i
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows i =
       ok (some row, back) := by

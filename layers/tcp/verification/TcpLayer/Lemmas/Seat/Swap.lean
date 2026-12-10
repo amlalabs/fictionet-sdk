@@ -70,7 +70,7 @@ theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {row : conn.Conn Bf R
     (f : InitialRowFacts laws config row) : rowPendingReports row = [] := by
   simp [rowPendingReports, f.reports, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq]
 
-theorem swap_keeps [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (t : Rw) (p : Prepared)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
@@ -81,8 +81,6 @@ theorem swap_keeps [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r) :
     TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := t, prepared := p }
   have back : ∀ j r, SlotSome mem s' j r → SlotSome mem s j r ∨ InitialRowFacts laws config r := by
     rintro j r ⟨n, hn, hlt, hr⟩

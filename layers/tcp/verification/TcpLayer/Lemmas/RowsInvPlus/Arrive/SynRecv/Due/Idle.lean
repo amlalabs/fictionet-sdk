@@ -112,7 +112,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A due sent `SYN-RECEIVED` row whose idle / user-timeout test holds at the tick clock:
 `tick_row_for_take` closes it. -/
-theorem synRecv_idle_tick_closed [noCookie : NoCookieKey cookieKey] {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
     {closed : Bool} {after : Tcp M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
@@ -125,8 +125,6 @@ theorem synRecv_idle_tick_closed [noCookie : NoCookieKey cookieKey] {s0 : Tcp M 
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock)
     (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after)) :
     closed = true := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩
   have hinv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hNB
     hDue hslot

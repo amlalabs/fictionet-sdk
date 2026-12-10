@@ -273,7 +273,7 @@ theorem twAnchor_cw (cr : Bool) (t : Nat) (p : List Event) (a : Agreed) :
     cases seen : timeWait a p <;> simp [seen]
 
 /-- Backoff leaves the retransmission evidence available to every later slot. -/
-theorem TickBackoffOut.other_timer_resent_range [noCookie : NoCookieKey cookieKey]
+theorem TickBackoffOut.other_timer_resent_range
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {r row : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -288,8 +288,6 @@ theorem TickBackoffOut.other_timer_resent_range [noCookie : NoCookieKey cookieKe
       NotBeforeInv mem laws s' cs' (l ++ suffix) ∧ DueInv mem laws s' cs' (l ++ suffix) ∧
       ∀ j later, i < j → SlotSome mem s' j later → ∀ init next,
         cs' (slotRecordId j later) = init ++ [next] → TimerResentRange later next := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨_, _, _, _, _, _, _, frame, _, cs', reads, rows, notBefore, due, records⟩ := tick
   refine ⟨cs', reads, rows, notBefore, due, ?_⟩
   intro j later laterIndex present init next latest

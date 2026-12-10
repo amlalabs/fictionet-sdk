@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The context of a row emit**, from the step's hypotheses. -/
-theorem emitRecCtx_of [noCookie : NoCookieKey cookieKey]
+theorem emitRecCtx_of
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -124,8 +124,6 @@ theorem emitRecCtx_of [noCookie : NoCookieKey cookieKey]
         loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
       (rowSendMore row inc.pair) end1 := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot

@@ -80,7 +80,7 @@ either SND.NXT stays and an answered segment is no passive SYN retry, or SND.NXT
 goes back to ISS on a row whose SYN is unacknowledged, the row owes output, and
 the step gives the owed replies of the rewound row (the passive SYN retry).
 The last conjunct names the witness of the grown log, for a step that carries row records. -/
-theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
+theorem arrive_nonProcess_step_rel_of_cursor
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -236,8 +236,6 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev
   have hs_next : row'.send.next = nx := by rw [hsend]
   have hs_una : row'.send.una = row.send.una := by rw [hsend]
@@ -257,10 +255,10 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
   have hclk := hrel.clock_inv
   have hq_inv := hrel.host_queue
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val := hclk.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val := hclk.clock_eq.symm
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hle_l : r.latest l ≤ t := latest_le_clock l now
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
@@ -395,7 +393,7 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
       (by change (sndState inc.agreed inc'.proto).iss = _; rw [hproto_inc', sndState_snoc_nonProcess _ _ _ hne])
       hinc'_ok
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm hmatch0.not_ended hopen
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
@@ -413,7 +411,7 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
     intro te hte
     simp only [ev, CallsEv.time, HostEv.time, Ev.time, Entry.time, Option.some.injEq] at hte
     exact hte.symm.trans hxt
-  have hclk' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
+  have hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hclk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs'_clk]; omega
@@ -554,7 +552,7 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
     rw [show inc'.toConn.proto = inc.proto ++ [.received x] from hproto_inc',
       List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _), List.getLast?_singleton]
     rcases hact with h | h <;> simp [h]
-  have changed : ChangedRows mem laws config key none s' cs' (l ++ [ev]) at_ row' inc' := by
+  have changed : ChangedRows mem laws config key cookieKey s' cs' (l ++ [ev]) at_ row' inc' := by
     refine
       { toRowClauses := ?_
         reopen_no_syn_data := hRows.reopen_no_syn_data nm hmatch0.in_names inc hinc_mem
@@ -636,7 +634,7 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
       have old := active_before H (fun closed => hne_cl closed)
       obtain ⟨syn, passive, seated⟩ := hRows.reopen_saved_sync at_ row inc old (hreopen ▸ reopened)
       exact ⟨hstate.trans syn, hopened.trans passive, ReopenSeatIss.frame seated hs_iss (by rw [hreopen]) (fun due => ⟨hisn.trans due, hs_max⟩)⟩
-  have hRows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) :=
     rowsInv_after H hR hRows hR' hclk' changed (changedPairs_of_same H hRows hends hstate)
       hne_cl (fun _ => hreopen) (by
         intro record tag atTime member impossible
@@ -923,7 +921,7 @@ theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
         exact ⟨h1, by rw [hs'_rep]; exact h2⟩
   -- 9. `Allowed` & `Kept`:
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ [ev]) (tcpCookieTags none) := by
+      (l ++ [ev]) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro e member
     rw [List.mem_singleton] at member

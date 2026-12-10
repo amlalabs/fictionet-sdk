@@ -75,7 +75,7 @@ open TcpLayerTopHandshakeSynRecvEndNextListenSlot in
 /-- The positive pending-send arm validates and queues the report at the
 selected passive reset, then preserves the arrival relation and timing
 with the row back in LISTEN. -/
-theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
@@ -121,8 +121,6 @@ theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B 
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   classical
   intro pending report listener cold same es form t
   let nm := slotRecordId slot row
@@ -253,8 +251,8 @@ theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B 
   have notClosed {α : Prop} : after.state = .Closed → α := fun closed => by
     rw [listening] at closed; cases closed
   have slotRecords :
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) final (tcpCookieTags none) ∧
-      SlotInv laws config key none final (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) final (tcpCookieTags cookieKey) ∧
+      SlotInv laws config key cookieKey final (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
       (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after next) := by
     have reopens := incReopens_end_next inc ending next init oldReopens
       (matched.syn_recv_not_resumed state) rfl (by change Start.listen ≠ .reopened; nofun)
@@ -356,7 +354,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN, with the
 LISTEN row's cold mask `cm` and `changed` flag as the row's step left them. -/
-theorem arrive_toListen_listen_step_rel_cm [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -408,8 +406,6 @@ theorem arrive_toListen_listen_step_rel_cm [noCookie : NoCookieKey cookieKey] {m
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t ev
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst hcs_nm hm hact
     hxt hfits hretRoute hchallenge hrecv

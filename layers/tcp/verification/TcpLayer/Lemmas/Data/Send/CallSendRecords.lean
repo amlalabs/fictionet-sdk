@@ -33,7 +33,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Phase 2 `call_send`: the in-place SEND of `data` on the name `nm`. -/
-theorem call_send_records [noCookie : NoCookieKey cookieKey]
+theorem call_send_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -45,8 +45,6 @@ theorem call_send_records [noCookie : NoCookieKey cookieKey]
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.SendWritten nm count urgent, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_room : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =

@@ -69,7 +69,7 @@ of the grown log and the row records over the step (`CallOblRecords`), so
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Phase 2 `call_receive`: `Tcp.host_call` on `TcpHostCall.Receive nm`. -/
-theorem call_receive_records [noCookie : NoCookieKey cookieKey]
+theorem call_receive_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -80,9 +80,7 @@ theorem call_receive_records [noCookie : NoCookieKey cookieKey]
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.ReceiveRead nm count, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let q : HostQ := (.ReceiveRead nm count, data)
   -- Step 1: `Tcp.step_clock`
@@ -252,7 +250,7 @@ theorem call_receive_records [noCookie : NoCookieKey cookieKey]
           by_cases hgt : now1 > row.now
           · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
           · simp [now', hgt]
-        have C : LiveReceive mem laws config key none s l h now nm count data cs now1 s2 row init last ans out' :=
+        have C : LiveReceive mem laws config key cookieKey s l h now nm count data cs now1 s2 row init last ans out' :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
             h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck'⟩

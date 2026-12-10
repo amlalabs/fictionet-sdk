@@ -142,7 +142,7 @@ theorem arrive_data_of_general_step [noCookie : NoCookieKey cookieKey]
     datagram syns marked route baseRel clock target state
 
 /-- Assemble the data phase from its arrival proof and the native host calls. -/
-theorem phase_two_data [noCookie : NoCookieKey cookieKey]
+theorem phase_two_data
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (arrive : ∀ {s l h} (now : U64) (b : Bl),

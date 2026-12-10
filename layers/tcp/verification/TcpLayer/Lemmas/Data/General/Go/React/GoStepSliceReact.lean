@@ -85,7 +85,7 @@ urgent report: the host reads the receive, the report and one `reactCall` per
 reaction, the record's last log becoming
 `procInc inc (.received x m :: (ur ++ rs))`, given that the reaction is
 justified after the receive and the report (`hstep`). -/
-theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -144,8 +144,6 @@ theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (ke
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let ur : List (CallsEv Msg) := match optUrg with
     | none => []
@@ -208,7 +206,7 @@ optional urgent report: the record's new last log is
 `procEv` are the report's and `rs.map (reactCall nm)`. `hrs`: each entry of
 `rs` is a reaction at the call's clock; `hstep`: the reaction is justified
 after the receive and any urgent prefix. -/
-theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -311,8 +309,6 @@ theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memor
           v ≤ (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1
@@ -322,7 +318,7 @@ theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memor
   have hkept : keptPeerFin c' = keptPeerFin c6 := by rw [hframe]; rfl
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
   -- The host's times are at most the call's clock.
@@ -354,7 +350,7 @@ urgent report: the run's row `c'` with the record's new last log
 `procEv :: (urgent report ++ rs.map reactCall)` meets every clause of
 `ProcOut` given the row's `ProcRowOk`. `hrs` and `hstep` as in
 `goStep_slice_react_reads`. -/
-theorem goStep_slice_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -459,8 +455,6 @@ theorem goStep_slice_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_slice_react_reads (hcompat := hcompat)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp

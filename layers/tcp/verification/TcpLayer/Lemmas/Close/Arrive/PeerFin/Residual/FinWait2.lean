@@ -247,7 +247,7 @@ the owed ACK's serial window, `retrans_sync` and `retrans_timer_ge_lastSend` vac
 `rto_sync`, `last_send_rto`, `karn_sync`, `urgent_sync`, `time_wait_exact`, `tw_una_max`,
 `tw_probe_clear`, `tw_retransmit_clear`), leaving only `cong_sync`, `ecn_sync`,
 `hpr_off`, and `ReactionStep`. -/
-theorem peerFin_finWait2_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_finWait2_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -322,8 +322,6 @@ theorem peerFin_finWait2_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tc
         rs ∧
       ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧ TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw2]
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   obtain ⟨hum, _, at0, hfin0, hat0_lt⟩ :=

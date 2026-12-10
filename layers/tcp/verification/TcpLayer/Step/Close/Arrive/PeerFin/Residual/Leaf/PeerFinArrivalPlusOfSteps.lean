@@ -130,7 +130,7 @@ section LeafResidual
 variable {cookieKey : Option TcpCookieKey}
 
 /-- **`PeerFinGoInputsResidual` holds**: every peer-`<FIN>` `.Go` slice it routes is proved. -/
-theorem peerFinGoInputsResidual_holds [noCookie : NoCookieKey cookieKey] : PeerFinGoInputsResidual cookieKey where
+theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
   closeWait_dup := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow
@@ -537,7 +537,7 @@ theorem peerFinGoInputsResidual_holds [noCookie : NoCookieKey cookieKey] : PeerF
           htaken _ _ _, hftA⟩
 
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
-theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFinGoPlusStep_of_steps
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
@@ -545,7 +545,7 @@ theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Quiet peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_quiet_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -560,7 +560,7 @@ theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
   peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_plus_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

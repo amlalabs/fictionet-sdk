@@ -169,7 +169,7 @@ ISS included):
 `syn_probe_unanswered` (`close_go_syn_probe_unanswered`), `hunseen` by
 `unseen_of_reads`. The record's endpoint trace comes from `hR`, SND.MAX past
 ISS from `iss_lt_max_of_slot`, SND.UNA <= SND.NXT from the slot. -/
-theorem close_go_procRowOk_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l r : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -230,8 +230,6 @@ theorem close_go_procRowOk_reads [noCookie : NoCookieKey cookieKey] {mem : memor
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
     ProcRowOk mem laws config key cookieKey s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by

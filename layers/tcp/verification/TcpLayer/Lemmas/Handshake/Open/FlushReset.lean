@@ -91,7 +91,7 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -117,9 +117,7 @@ theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memo
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let nm_old := slotRecordId at_ row
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
@@ -234,7 +232,7 @@ theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memo
       obtain rfl := Option.some.inj (ok_inj hr2); exact hne hcl
     exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne, hid,
       rowMatchesInc_of_toHostLog_eq hthl hrm0⟩
-  have hrows' : RowsInv mem laws config key none s_fl cs (l ++ [ev_fl]) := by
+  have hrows' : RowsInv mem laws config key cookieKey s_fl cs (l ++ [ev_fl]) := by
     refine
         (hrows.keep_of_host_append (suffix := []) (gen := hgen_fl) (fun n hmem => by
             rw [hthl] at hmem
@@ -317,7 +315,7 @@ theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memo
           reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 }
         (fun j rj c0 ha => ⟨rj, (hact_cases j rj c0 ha).2, rfl, rfl⟩)
         (by rw [hthl, List.append_nil]) (fun _ _ _ gone => nomatch gone))
-  have hRel' : TcpTopRel mem laws config key none s_fl (l ++ [ev_fl]) h := by
+  have hRel' : TcpTopRel mem laws config key cookieKey s_fl (l ++ [ev_fl]) h := by
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close

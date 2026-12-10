@@ -48,7 +48,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem rel_of_slot_reincarnate_fit [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_fit {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     {recordsFit : (Nat → List (Inc Msg)) → Prop}
@@ -113,8 +113,6 @@ theorem rel_of_slot_reincarnate_fit [noCookie : NoCookieKey cookieKey] {s s' : T
       NotBeforeInv mem laws (s') cs' (l ++ es) ∧
       DueInv mem laws (s') cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ recordsFit cs' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have before := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hnb hdueBefore hslot
   obtain ⟨postCs, ie, cn, history, f1, f2, f3, f4, f5, f6, f7, f8, f9, fitted⟩ := hnew cs hR hRows before
   have fixed := rel_of_slot_reincarnate_with_records (cs' := postCs) (ie := ie) (cn := cn)
@@ -124,7 +122,7 @@ theorem rel_of_slot_reincarnate_fit [noCookie : NoCookieKey cookieKey] {s s' : T
   exact ⟨fixed.1, postCs, fixed.2.1, fixed.2.2.1, fixed.2.2.2.1, fixed.2.2.2.2.1,
     fixed.2.2.2.2.2, fitted⟩
 
-theorem rel_of_slot_reincarnate [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -187,8 +185,6 @@ theorem rel_of_slot_reincarnate [noCookie : NoCookieKey cookieKey] {s s' : Tcp M
       NotBeforeInv mem laws (s') cs' (l ++ es) ∧
       DueInv mem laws (s') cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨rel, postCs, reads, rows, notBefore, due, off, _⟩ :=
     rel_of_slot_reincarnate_fit (recordsFit := fun _ => True) hRel hR hRows hnb hdueBefore hslot
       hup hro hao hgen hends hbound hreset hst_old hst_new hdefer hhost hwire hwire_nrc hxopen

@@ -171,7 +171,7 @@ Inputs beyond the arm's premises:
 * `hmay`: the SYN,ACK does not make ECN marking allowed where it was not;
 * `hquiet`: the awaited row owes no ECN-Echo and its log has sent no ECT
   (read where a non-ECN-setup SYN,ACK turns ECN off). -/
-theorem synRecvCrossing_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -226,8 +226,6 @@ theorem synRecvCrossing_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memo
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hle : row.now.val ≤ eff.val := by
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega

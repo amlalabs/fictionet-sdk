@@ -82,7 +82,7 @@ open TcpLayerArrive (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The awaited sent dispatch over the carried relation** (see the module comment). -/
-theorem synRecv_sent_awaited_dispatch [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -136,8 +136,6 @@ theorem synRecv_sent_awaited_dispatch [noCookie : NoCookieKey cookieKey] {mem : 
     (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey))
     (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -290,7 +288,7 @@ theorem synRecv_sent_awaited_dispatch [noCookie : NoCookieKey cookieKey] {mem : 
             config.receive_bytes key⟩).toArriveOblPlus
 
 /-- **Route 15** (`synRecv_sent_crossing_carried`): the awaited sent row, no timer due. -/
-theorem synRecv_sent_awaited_route [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -318,8 +316,6 @@ theorem synRecv_sent_awaited_route [noCookie : NoCookieKey cookieKey] {mem : mem
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing = .Awaited) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨sent, wake, awaited⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=

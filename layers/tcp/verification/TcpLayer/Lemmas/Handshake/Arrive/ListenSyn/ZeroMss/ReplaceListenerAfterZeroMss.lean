@@ -586,7 +586,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
-theorem listener_slot_inv_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -610,8 +610,6 @@ theorem listener_slot_inv_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem
       host.reports_owed host.advice_owed slot row) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -775,7 +773,7 @@ theorem listener_slot_inv_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem
 
 /-- Install the actually restored listener in the same record after the
 host reply is recorded. -/
-theorem replace_listener_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -798,8 +796,6 @@ theorem replace_listener_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem 
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
     TcpTopRel mem laws config key cookieKey next log events := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

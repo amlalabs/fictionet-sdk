@@ -176,7 +176,7 @@ private theorem open_rto_backoff_extra_fields
 
 /-- `RowRecords` across an RTO backoff on an open data row (both open-window
 and zero-window probe modes). -/
-theorem rowRecords_open_rto_backoff [noCookie : NoCookieKey cookieKey]
+theorem rowRecords_open_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -199,8 +199,6 @@ theorem rowRecords_open_rto_backoff [noCookie : NoCookieKey cookieKey]
     (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)

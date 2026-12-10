@@ -91,7 +91,7 @@ runs at the host clock (`now = clk`) and takes a branch that logs nothing
 four-tuple, binding, state, reset, reports, advice flag and deferred bit, and matches
 every incarnation `row` matched. When the delayed-ACK timer fires, the newly owed ACK
 is backed by `RowMatchesInc.ack_timer_unacked`. -/
-theorem slotInv_tick_calm [noCookie : NoCookieKey cookieKey]
+theorem slotInv_tick_calm
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -109,8 +109,6 @@ theorem slotInv_tick_calm [noCookie : NoCookieKey cookieKey]
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,

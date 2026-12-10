@@ -575,7 +575,7 @@ theorem synAcked_prefix_false (a : Agreed) {pre tr : List (Entry Msg)}
 (discharging Branch 2 `SynRetryMatches` + `R2RetryMatchesCs` on in-flight rows, Branch 3, the
 timer-resent range from `RowRecovery.resent_sync`, and `BackoffRetry`'s `rtoExpiryCount`,
 `rtoStallSince`, and `smssCap`). -/
-theorem tickRecordInputsCs_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
+theorem tickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -586,8 +586,6 @@ theorem tickRecordInputsCs_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
     (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s i r) :
     TickRecordInputsCs laws config key cookieKey cs i r clk := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
     ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
@@ -635,7 +633,7 @@ theorem tickRecordInputsCs_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
       r2RetryMatchesCs_of_rowsInvPlus rowsPlus slot four flight hit⟩
 
 /-- Direct producer of `TickRecordInputsCs` at `effNow s now` from `RowsInvPlus`. -/
-theorem timerTickRecordInputsCs_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
+theorem timerTickRecordInputsCs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

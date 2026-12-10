@@ -268,7 +268,7 @@ Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
 `reactionStep_nil` when the reaction is empty), `halive`,
 `hretrans`, `hrtimer_armed`. -/
-theorem take_general_go_same_ack_quiet [noCookie : NoCookieKey cookieKey]
+theorem take_general_go_same_ack_quiet
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -409,8 +409,6 @@ theorem take_general_go_same_ack_quiet [noCookie : NoCookieKey cookieKey]
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn

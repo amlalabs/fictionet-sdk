@@ -76,7 +76,7 @@ def OpenPassive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
 
 /-- Phase 1 from its ICMP arrivals, its transport arrivals and the two open
 calls. `ProbeDue`, `Status` and `Set` come from their checked producers. -/
-theorem phase_one_handshake [noCookie : NoCookieKey cookieKey]
+theorem phase_one_handshake
     (icmpArrive : IcmpArrive mem laws config key cookieKey)
     (handshakeTransport : HandshakeTransport mem laws config key cookieKey)
     (openActive : OpenActive mem laws config key cookieKey)
@@ -99,7 +99,7 @@ theorem phase_one_handshake [noCookie : NoCookieKey cookieKey]
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/
-theorem phase_two_data [noCookie : NoCookieKey cookieKey] (dataArrive : DataArrive mem laws config key cookieKey) :
+theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey) :
     Phase2Data mem laws config key cookieKey where
   arrive_data := dataArrive
   call_send := TcpLayerTopDataSend.call_send
@@ -122,7 +122,7 @@ theorem phase_three_close [noCookie : NoCookieKey cookieKey] (closeInputs : Clos
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/
-theorem phase_four_timers [noCookie : NoCookieKey cookieKey] (prepare : PrepareStep mem laws config key cookieKey) :
+theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey) :
     Phase4Timers mem laws config key cookieKey where
   prepare_step :=
   prepare

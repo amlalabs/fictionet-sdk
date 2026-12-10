@@ -108,7 +108,7 @@ theorem tcp_new_inv_plus
     (fun _ _ rows => recordsInv_of_empty rows)
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/
-theorem rowsInvPlus_after [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
@@ -167,7 +167,7 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
 
 /-- **The connection reset reply step, carried**
 (`TcpLayerTopHandshakeConnRstRows.rowsInv_after`). -/
-theorem connRst_rowsInvPlus_after [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn}
     {ow : Bool} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopHandshakeConnRstSlots.ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init

@@ -307,7 +307,7 @@ theorem arrive_transport_discarded_same_with {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 /-- `arrive_transport_discarded_same_with` at the relation's own witness. -/
-theorem arrive_transport_discarded_same [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_same {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -328,8 +328,6 @@ theorem arrive_transport_discarded_same [noCookie : NoCookieKey cookieKey] {mem 
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.drop (decodeErrorOf decErr))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
     (arrive_transport_discarded_same_with now eff proto dg srcA dstA net bytes segIn decErr hRel heff
@@ -387,7 +385,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩, ⟨_, [.host event], arrived, nextRel, timing, onTime⟩⟩
 
 /-- `arrive_transport_group_with` at the relation's own witness. -/
-theorem arrive_transport_group [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_group {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -410,8 +408,6 @@ theorem arrive_transport_group [noCookie : NoCookieKey cookieKey] {mem : memory.
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsKept
     (arrive_transport_group_with now eff proto dg src dst net bytes input seg rel effVal hostTime

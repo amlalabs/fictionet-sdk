@@ -38,7 +38,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **`call_receive`, carried** over `TcpTopInvPlus`. -/
-theorem call_receive_plus [noCookie : NoCookieKey cookieKey]
+theorem call_receive_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

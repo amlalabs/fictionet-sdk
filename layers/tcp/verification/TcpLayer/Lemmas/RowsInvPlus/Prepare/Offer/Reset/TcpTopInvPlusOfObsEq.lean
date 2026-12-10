@@ -53,13 +53,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-! # TcpLayerTopRowsInvPlusPrepare: offer_reset and the offer tail's reset or quiet case -/
 
 /-- Transfer `TcpTopInvPlus` across `TcpObsEq`. -/
-theorem tcpTopInvPlus_of_obsEq [noCookie : NoCookieKey cookieKey] {a b : Tcp M Bf Rn Rw Ow}
+theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b)
     (H : TcpTopInvPlus mem laws config key cookieKey b l h) :
     TcpTopInvPlus mem laws config key cookieKey a l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := H.witness
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus hobs H.toRel hR hRows hNB hDue

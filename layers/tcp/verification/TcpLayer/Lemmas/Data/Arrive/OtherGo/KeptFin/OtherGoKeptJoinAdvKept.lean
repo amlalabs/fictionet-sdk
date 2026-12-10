@@ -155,7 +155,7 @@ peer's FIN comes from the retained FIN (`TcpLayerTopInv.kept_fin_backed`),
 not from the segment, and the text before it is written to the ring. Also
 returns the new state and the kept reports, which the `ProcOut` wrapper
 reads. -/
-theorem peerFin_est_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem peerFin_est_kept_adv_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -245,8 +245,6 @@ theorem peerFin_est_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro samp optRtt x u es rest
   let cv : CongestionVars :=
     ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩
@@ -369,7 +367,7 @@ theorem peerFin_est_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -474,7 +472,7 @@ theorem peerFin_est_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -777,9 +775,7 @@ from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and
 `TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk`: no
 queued position (`receiveQueueOk_nil`), no urgent report (URG clear), the
 reports kept, no further reaction (`no_further_reactions`). -/
-theorem otherGoKeptJoinAdv_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @KeptJoinSlice (fun _ _ => KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoKeptJoinAdv_kept : OtherGoKeptStepOf cookieKey @KeptJoinSlice (fun _ _ => KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -815,7 +811,7 @@ theorem otherGoKeptJoinAdv_kept [noCookie : NoCookieKey cookieKey] : OtherGoKept
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

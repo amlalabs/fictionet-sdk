@@ -51,7 +51,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `Received` branch of `call_receive_records`: a live row with octets
 ready (or not yet closed by the peer) hands over `n = min count len` octets,
 consumes them from the receive ring, and logs the user receive. -/
-theorem receive_taken [noCookie : NoCookieKey cookieKey]
+theorem receive_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -90,12 +90,10 @@ theorem receive_taken [noCookie : NoCookieKey cookieKey]
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.ReceiveRead nm count, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
     h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck'⟩ := C
-  set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   set now' : U64 := if now1 > row.now then now1 else row.now
   set row0 : conn.Conn Bf Rn := { row with now := now' }
   have hicmp := hrel.kept.allowed.2.2.2.2.1

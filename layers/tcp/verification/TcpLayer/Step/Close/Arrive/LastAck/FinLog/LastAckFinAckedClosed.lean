@@ -114,7 +114,7 @@ private theorem decodedArrival_unique {b : Bl}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem lastAck_finAckedLog [noCookie : NoCookieKey cookieKey]
+theorem lastAck_finAckedLog
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -144,8 +144,6 @@ theorem lastAck_finAckedLog [noCookie : NoCookieKey cookieKey]
       FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now

@@ -122,7 +122,7 @@ duplicate `<FIN>` or bare in-order `<FIN>` on `Established`/`FinWait1`/`FinWait2
 discharges 49 of the 59 fields of `RowMatchesInc` directly (including `no_pending_obl`
 from `AdvReactionOk` + `ReactionStep` via `go_slice_trace_open_compatible` and `ts_sync`),
 taking only `PeerFinOpenFields` (the 10 remaining slice-specific fields). -/
-theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -254,8 +254,6 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x es
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
@@ -328,7 +326,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
@@ -336,7 +334,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
         (by rw [hcs_nm]; simp)
     have hchallenge : ChallengeArrivalOk (tcpLocalConfigOf config.receive_bytes key) tcpEndpointConfig
         inc.agreed (entries inc.log) x := by constructor <;> intro h <;> cases h
-    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := none) (x := x) hR hmatch0.in_names hmem
+    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := cookieKey) (x := x) hR hmatch0.in_names hmem
       ⟨hdst, hsrc⟩
     have hlocal := hloc.trans (TcpLayerTopRecoverable.network_localAddress hnet).symm
     obtain ⟨htr_b, hnpo_b⟩ := go_slice_trace_open_compatible config.receive_bytes key net
@@ -803,7 +801,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
 
 /-- `peerFin_rowMatchesInc_arm` from the old row's unacknowledged count kept or raised by one and
 the delayed-ACK timer kept or armed over unacknowledged segments. -/
-theorem peerFin_rowMatchesInc [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -938,11 +936,9 @@ theorem peerFin_rowMatchesInc [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf R
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (cookieKey := none) (hawaits := hawaits) (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := peerFin_ackArm_of_tw htw_ack' fun htw hne => by
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
@@ -951,7 +947,7 @@ theorem peerFin_rowMatchesInc [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf R
 
 /-- `peerFin_rowMatchesInc_arm` when an armed delayed-ACK timer after the step is either
 the one before it or backed by unacknowledged segments (including on entry to TIME-WAIT). -/
-theorem peerFin_rowMatchesInc_of_ackTimer [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1085,11 +1081,9 @@ theorem peerFin_rowMatchesInc_of_ackTimer [noCookie : NoCookieKey cookieKey] {s 
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
-  apply peerFin_rowMatchesInc_arm (cookieKey := none) (hawaits := hawaits) (hunack_le := hunack'.2)
+  apply peerFin_rowMatchesInc_arm (cookieKey := cookieKey) (hawaits := hawaits) (hunack_le := hunack'.2)
     (hack_arm := fun hne => by
       rcases hack_timer' hne with hsame | hpos
       · rw [hsame] at hne

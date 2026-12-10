@@ -388,7 +388,7 @@ theorem ack_deadline_backoff {cs : Nat → List (Inc Msg)} {l es : List (CallsEv
 /-- The retransmission retains the idle obligations established by the actual
 preceding idle step. Outstanding text makes both idle formulas independent of
 the newly backed-off RTO. -/
-theorem idle_bounds_backoff [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem idle_bounds_backoff {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn}
     (slot : SlotInv laws config key cookieKey cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
@@ -407,8 +407,6 @@ theorem idle_bounds_backoff [noCookie : NoCookieKey cookieKey] {cs : Nat → Lis
     (row.idle = .On → row.keep_alive_at.val = keepAliveDeadline row ∧
       row.user_timeout_at.val = userTimeoutDeadline row) ∧
     KaOwedDue row := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨backoffValues, backoffRun⟩ := tick_rto_shape _ _ _ _ slot rfl branch run
   have four := backoffRun.four_tuple
   have idle := backoffRun.idle.kept

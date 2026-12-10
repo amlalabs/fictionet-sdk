@@ -83,7 +83,7 @@ local notation "net⟦" n "⟧" => (match n with
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -134,8 +134,6 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let nm := slotRecordId at_ row
   let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
   let x_tag : TcpProtoSpec.HostForm.Tagged Msg := ⟨some inc.pair, none, .entry (.sent hcond.tx hcond.more)⟩
@@ -160,7 +158,7 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
   have hq' := hRel'.host_queue
   have hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val := by
     rw [TcpLayerStepClock.effNow_val]; exact le_max_right _ _
-  have hclk_eq_form : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now =
+  have hclk_eq_form : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now =
       (TcpLayerStepClock.effNow s' now).val := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci']
   have heff_val : (TcpLayerStepClock.effNow s' now).val = max (callTime now) s'.clock.val :=
@@ -395,7 +393,7 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
     rw [← floorEq, Option.some.inj newIss]
     exact above
   have hreads2 : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (toHostLog (l ++ es ++ [ev])) cs' (tcpCookieTags none) := by
+      tcpEndpointConfig (toHostLog (l ++ es ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, hev_log]
     refine TcpLayerTopHandshakeHostLog.hostReads_snoc_existing_conn hreads' nm x_tag init inc
       hmatch0.in_names hcs_nm ?_ hcond.reopen_ok htag2 hRows'.handOffs_complete
@@ -499,9 +497,9 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
       have huniq_old := hreads'.2.2.2.1 (toHostLog (l ++ es)).length nm nm' inc.pair (Ne.symm hne_nm)
       rw [List.take_length] at huniq_old
       exact huniq_old hmem_old
-  have hci2 : ClockInv mem laws config.receive_bytes key none s'' (l ++ es ++ [ev]) := by as_aux_lemma =>
-    have hclock_eq2 : s''.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) := by
-      have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
+  have hci2 : ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ es ++ [ev]) := by as_aux_lemma =>
+    have hclock_eq2 : s''.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [ev]) := by
+      have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [ev]) =
           (TcpLayerStepClock.effNow s' now).val := by
         rw [TcpLayerTopTimersReset.latest_append,
           TcpLayerTopTimersReset.latest_singleton _ _ hcond.tx.t (by simp [tcpHostForm, TcpProtoSpec.HostCalls.form, ev, CallsEv.time]),
@@ -598,7 +596,7 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
     cases flagEq
     cases floorEq
     rfl
-  have hRows2 : RowsInv mem laws config key none s'' cs' (l ++ es ++ [ev]) :=
+  have hRows2 : RowsInv mem laws config key cookieKey s'' cs' (l ++ es ++ [ev]) :=
     rowsInv_after_handoff hslot_step hreads' hRows' hreads2 hci2 hcond.changed_rows hchanged_pairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB2 : NotBeforeInv mem laws s'' cs' (l ++ es ++ [ev]) :=
@@ -711,9 +709,9 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
           · rw [← hrec]; unfold slotRecordId; rw [hrow'_gen]
           · rw [← hpend]; exact hmem
         · exact ⟨j, rj, (hslot_back j rj hje).mp hsj, hrec, hmem⟩
-  have hKept2 : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ es ++ [ev])
+  have hKept2 : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) := by
-    have hhost2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Allowed (l ++ es ++ [ev]) := by
+    have hhost2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed (l ++ es ++ [ev]) := by
       refine ⟨⟨cs', hreads2⟩, ⟨hq2.owed_match.choose, hq2.owed_match.choose_spec.1⟩,
         ⟨hq2.pending_reports_match.choose, hq2.pending_reports_match.choose_spec.1⟩, hnd, ?_, ?_⟩
       · exact TcpProtoSpec.HostCalls.unmatchedIcmpOk_append hRel'.kept.allowed.2.2.2.2.1
@@ -764,18 +762,18 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
     refine OpenFirstLog.appendCalls hRel'.open_first ?_
     rw [hev_log]
     exact NoActiveOpen.conn (fun _ _ _ _ impossible => by cases impossible)
-  have hRel2 : TcpTopRel mem laws config key none s'' (l ++ es ++ [ev])
+  have hRel2 : TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ [ev])
       (h ++ [.down (.request hd.requested), .unsent f]) :=
     ⟨hKept2, hci2, hq2, ⟨cs', hreads2, hRows2, hNB2, hDue2⟩, hnw2, hnw2_nrc, hOpen2⟩
-  have hAt2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) [ev] := by
+  have hAt2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) [ev] := by
     intro e he t' ht'
     rw [List.mem_singleton] at he; subst he
     change some hcond.tx.t = some t' at ht'
     rw [← Option.some.inj ht', hcond.t_eq, hclk_eq_form]
-  have hOn2 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) (l ++ es) [ev]
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) :=
+  have hOn2 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) :=
     unsent_on_time now at_ hclk_le hclk_eq_form hclk'' hci' hreads' hRows' hci2 hq2 hreads2 hRows2
       hslot_step hslot' hcs_nm hmatch0 hmatch2_ex hrow'_gen hrow'_ft hready.live
       hcond.ack_deadlines_live hKept2.allowed.2.2.2.2.1

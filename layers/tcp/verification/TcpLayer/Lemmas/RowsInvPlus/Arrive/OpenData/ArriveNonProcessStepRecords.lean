@@ -114,7 +114,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- **Carried non-`.process` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopRowsInvPlusProc.arrive_process_step_records` with `rest := []`, `urg := none`
 and `rowRecords_nonProcess_open`. -/
-theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_nonProcess_step_records
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -201,8 +201,6 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev
   let row' : conn.Conn Bf Rn := owing row ak ow ch ece cm invAt
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -217,7 +215,7 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
   have hpeer := TcpLayerTopHandshakeSynRecvEndNextResumed.peerSyn_isSome_of_synchronized _ _ hphase
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock l now
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
@@ -327,7 +325,7 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
   have hntw_log : timeWait inc.agreed inc.proto = false := by
     rw [(hmatch0.state_sync hft).1]; cases hs : row.state <;> first | exact absurd hs hne_st.2.1 | rfl
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm hmatch0.not_ended (Or.inl hph_ne)
       (fun ev0 hev0 te hte => Nat.le_trans (hclk.host_time_le ev0 hev0 te hte) (by rw [hxt]; exact hnow_le_t))
@@ -439,7 +437,7 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
     | true =>
       have h0 := hRows.reopen_saved_sync at_ row inc hact0 hftw
       exact absurd h0.1 hne_st.2.2.2.1
-  have hok : ProcRowOk mem laws config key none s' (l ++ [ev]) at_ row' inc' :=
+  have hok : ProcRowOk mem laws config key cookieKey s' (l ++ [ev]) at_ row' inc' :=
     { cold_mask_sound := hcold'
       live_no_reset := hRows.live_no_reset at_ row hslot
       live_no_close_report := hRows.live_no_close_report at_ row hslot
@@ -593,7 +591,7 @@ theorem arrive_nonProcess_step_records [noCookie : NoCookieKey cookieKey]
 
 /-- **Carried accepted-`<RST>` arrival step on an open-data row (`RecordsStep` + `TcpTopRel`).**
 Uses `TcpLayerTopDataArriveRst.arrive_reset_step_with` + `arrive_reset_recordsStep`. -/
-theorem arrive_reset_step_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_reset_step_records
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -676,8 +674,6 @@ theorem arrive_reset_step_records [noCookie : NoCookieKey cookieKey]
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev1 ev2
   have hft : HasFourTuple row.state := hopen.four
   have hne_st := hopen.ne_all

@@ -262,7 +262,7 @@ queue whose receive moves SND.UNA to the ACK (`hunaq`, `adv_post_una_any`):
 its log's trace (`HostReads`), the timestamp offset of the pair (`ts_offset_of_pair`) and the
 arrival's ports (`connectionPortsOk_snoc_rx`). A non-SYN arrival leaves whether Timestamps are
 in use. -/
-theorem adv_honce_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -304,8 +304,6 @@ theorem adv_honce_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, rttOf c sg.stamps ack tv = some r := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
@@ -315,7 +313,7 @@ theorem adv_honce_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem

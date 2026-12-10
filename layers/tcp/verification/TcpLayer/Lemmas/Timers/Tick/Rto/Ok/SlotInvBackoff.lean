@@ -201,7 +201,7 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
 
 /-- The actual live timeout installs a well-formed, ready slot whose
 incarnation is the one extended by the host write. -/
-theorem slot_inv_backoff [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
+theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotInv laws config key cookieKey cs l clk s.reports_owed s.advice_owed i r)
@@ -220,8 +220,6 @@ theorem slot_inv_backoff [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn 
         (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry))) :
     SlotInv laws config key cookieKey cs' (l ++ (rtoEntries inc r row.congestion clk).map
       (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only at step matched
   let es := rtoEntries inc r row.congestion clk
   let after := Inc.appendOwn inc (es.map Ev.entry)

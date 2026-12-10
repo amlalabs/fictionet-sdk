@@ -343,7 +343,7 @@ deadlines of the old log), the reactions and their RFC justifications
 (`hreact`, `hrs`, `hstep`). `hoff` is the row's `ShiftOff` (`RowReads.shift_off`),
 which settles the send shift of a crossed handshake whose options are not
 settled yet (`crossing_settlement_options`). -/
-theorem close_go_procOut [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -429,8 +429,6 @@ theorem close_go_procOut [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' none) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x es rest inc' l'
   obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> trivial
@@ -475,7 +473,7 @@ theorem close_go_procOut [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
@@ -656,7 +654,7 @@ The ACK deadlines of the old log (`hfresh`) come from the recoverable log
 is neither rejected by PAWS nor missing its TSopt, so the receive test accepted it or it is
 outside the window with the processing action right for it (the zero-window allowance,
 `zeroWindow_of_actionOk`). -/
-theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -745,8 +743,6 @@ theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memo
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
   -- (RFC 7323 section 4.1: the echoed timestamp, at an ACK of new data).
   have hseg : SegRel sg arv.segment :=
@@ -754,11 +750,11 @@ theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memo
   have hrtt := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config) (key := key)
     hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
   -- the ACK deadlines of the old log, from the recoverable log
-  have hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) →
+  have hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r := by
@@ -766,10 +762,10 @@ theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memo
     have hmem : inc ∈ cs (slotRecordId at_ c) := by
       rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)
     have hhost : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te →
-        te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+        te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       omega
     exact (TcpLayerTopDataAlign.ackDeadlines_and_fresh_of_recoverable hrec hR hmatch0.in_names
@@ -795,9 +791,7 @@ theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memo
 
 /-- **The producer of `CloseGoStep`** from the named inputs (`CloseGoInputs`), through
 `close_go_procOut_of_parts` at the ACK as the run lifts it and the run's TSval. -/
-theorem closeGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (CloseGoInputs cookieKey)) : (CloseGoStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem closeGoStep_of_inputs (inputs : (CloseGoInputs cookieKey)) : (CloseGoStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce

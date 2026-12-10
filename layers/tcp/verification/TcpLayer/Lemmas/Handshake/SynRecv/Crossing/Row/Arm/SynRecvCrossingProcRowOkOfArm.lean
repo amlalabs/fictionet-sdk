@@ -166,7 +166,7 @@ variable {M Bf Rn Rw Ow : Type}
 with the "may mark" test proved (`ecnMayMark_snoc_crossing`) and the awaited-row
 reads taken from `RowReads.awaited_fresh` and `RowReads.awaited_quiet` of the
 row against its last log. -/
-theorem synRecvCrossing_procRowOk_of_arm [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -220,8 +220,6 @@ theorem synRecvCrossing_procRowOk_of_arm [noCookie : NoCookieKey cookieKey] {mem
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hsa := (TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross).1
   have haw : row.incarnation.send_cold.crossing = .Awaited := crossing.awaited
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

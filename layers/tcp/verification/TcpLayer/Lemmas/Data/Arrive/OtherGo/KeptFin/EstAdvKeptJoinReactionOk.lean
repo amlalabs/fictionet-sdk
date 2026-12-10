@@ -229,7 +229,7 @@ Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), a
 `TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` for the tails
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
-theorem est_adv_kept_join_reaction_ok [noCookie : NoCookieKey cookieKey]
+theorem est_adv_kept_join_reaction_ok
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -271,8 +271,6 @@ theorem est_adv_kept_join_reaction_ok [noCookie : NoCookieKey cookieKey]
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   obtain ⟨hest, -, hverd, -, hadv, -⟩ := hslice
@@ -344,7 +342,7 @@ with the FIN taken, RCV.NXT one past the FIN, the early runs cleared, the
 window edge, IRS, reports and clock kept, the ACK owed, the unacknowledged
 count stepped by the text (`text_taken`, saturating), and the ring holding
 the octets through the FIN (`BackedFinReceiveBytes`). -/
-theorem kept_join_step [noCookie : NoCookieKey cookieKey]
+theorem kept_join_step
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
@@ -393,8 +391,6 @@ theorem kept_join_step [noCookie : NoCookieKey cookieKey]
         beforeFin sg bytes textPosition ∧
       c'.recv_buffer = beforeFin.recv_buffer ∧
       ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hest, hkept, hverd, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -562,7 +558,7 @@ theorem kept_join_step [noCookie : NoCookieKey cookieKey]
 retained FIN (`TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`), no
 close was requested on the ESTABLISHED row and our FIN is not queued, so the log
 after the receive is in CLOSE-WAIT. -/
-theorem kept_join_state_sync [noCookie : NoCookieKey cookieKey]
+theorem kept_join_state_sync
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -612,8 +608,6 @@ theorem kept_join_state_sync [noCookie : NoCookieKey cookieKey]
     let samp := sampOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro _ x
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -634,7 +628,7 @@ theorem kept_join_state_sync [noCookie : NoCookieKey cookieKey]
 
 /-- **`ts_sync` of the CLOSE-WAIT row** (item 4): the receive tail keeps the
 Timestamps state `note_timestamp` left (`ts_recent`, `recv_cold.ts_recent_at`). -/
-theorem kept_join_ts_sync [noCookie : NoCookieKey cookieKey]
+theorem kept_join_ts_sync
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -687,8 +681,6 @@ theorem kept_join_ts_sync [noCookie : NoCookieKey cookieKey]
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro _ _ _
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
@@ -719,7 +711,7 @@ theorem kept_join_ts_sync [noCookie : NoCookieKey cookieKey]
 /-- **The receive ring of the CLOSE-WAIT row** (item 5): `BackedFinReceiveBytes`
 keeps the storage and writes the octets up to the FIN, so the shift and capacity
 carry and the window to the old edge fits the free room. -/
-theorem kept_join_ring [noCookie : NoCookieKey cookieKey]
+theorem kept_join_ring
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -772,8 +764,6 @@ theorem kept_join_ring [noCookie : NoCookieKey cookieKey]
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, _, _, beforeFin, -, -, hb, hring, -⟩ :=
     kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
   obtain ⟨hwf', hlen, -, hblen, -⟩ := hb

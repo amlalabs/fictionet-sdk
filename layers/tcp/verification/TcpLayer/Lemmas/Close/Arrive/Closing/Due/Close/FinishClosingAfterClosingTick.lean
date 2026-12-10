@@ -257,7 +257,7 @@ theorem closing_public_take_general
 incarnation satisfies `TimerCloseCond ... .r2Timeout` (including a `CLOSING` row
 whose deferred first send reached R2) is `controlOnly` on the pre-arrival log,
 using the exact `earliestRtoPosition` origin witnessed inside `TimerCloseCond`. -/
-theorem closing_due_controlOnly_of_timerCloseCond [noCookie : NoCookieKey cookieKey]
+theorem closing_due_controlOnly_of_timerCloseCond
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -282,8 +282,6 @@ theorem closing_due_controlOnly_of_timerCloseCond [noCookie : NoCookieKey cookie
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine closing_due_controlOnly_of_log rel state (fun cs reads _ inc last _ => ?_)
     addr network data decode segment find selected noReset
   obtain ⟨_, ⟨episode⟩, _⟩ := r2Cond cs reads inc last

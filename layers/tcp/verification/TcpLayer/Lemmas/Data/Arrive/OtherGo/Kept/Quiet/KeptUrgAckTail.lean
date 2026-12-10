@@ -199,7 +199,7 @@ theorem kept_quiet_adv_reaction_ok
 /-- **What the receive tail of a `KeptJoinText` step keeps of the row the ACK check
 left**: `FinTailKeep` (`kept_join_step`), the tail's ECN steps (`peerFin_tail_ecn`), the
 retransmission timer (`kept_join_timers`); the ACK check keeps the row ESTABLISHED. -/
-theorem kept_join_ack_tail [noCookie : NoCookieKey cookieKey]
+theorem kept_join_ack_tail
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -248,8 +248,6 @@ theorem kept_join_ack_tail [noCookie : NoCookieKey cookieKey]
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     FinTailKeep c2 c' ∧ c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce ∧
       c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨htk, -⟩ := TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst
     hsyn hack hfin hgo hrun hbytes hslice
   obtain ⟨-, -, -, hrt_k, -, -, -, -, -, -, -, -, -, -, -, hftw, -⟩ :=
@@ -278,7 +276,7 @@ the recovery state kept (`nonAdv_entered_of_nodup`; with an ECN-Echo cut
 `est_quiet_cut_step_and_latch_tail`, without one
 `est_same_ack_quiet_step_and_latch_of_no_eceCut_tail`). The text carries octets, so it is no
 duplicate ACK. -/
-theorem kept_reaction_step [noCookie : NoCookieKey cookieKey]
+theorem kept_reaction_step
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -317,8 +315,6 @@ theorem kept_reaction_step [noCookie : NoCookieKey cookieKey]
         Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) [] none) m ::
           burstEs c.now.val none u none false)
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hest, -, -, -, textPosition, -, -, -, newText, -⟩ := htext
   have hnoadv := peerFin_noadv_of_le env hseg hlift hle
   have htext0 : sg.text ≠ 0#usize := by
@@ -360,7 +356,7 @@ theorem kept_reaction_step [noCookie : NoCookieKey cookieKey]
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -465,7 +461,7 @@ theorem kept_urg_tail_keep
 `TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` (in fast recovery
 `adv_fast_reaction_ok_any`) with the tail facts of `kept_urg_tail_keep`; it holds for
 every urgent report. -/
-theorem kept_urg_adv_reaction_ok [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_adv_reaction_ok
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -517,8 +513,6 @@ theorem kept_urg_adv_reaction_ok [noCookie : NoCookieKey cookieKey]
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_urg_tail_keep hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
   have hadv : c.send.una.val < ack.val := hcls
@@ -560,7 +554,7 @@ theorem kept_urg_adv_reaction_ok [noCookie : NoCookieKey cookieKey]
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes
 only RCV.UP, the reports, the cold receive fields and the cold mask, none of
 `FinTailKeep`'s fields, the ECN state or the timers. -/
-theorem kept_urg_ack_tail [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_ack_tail
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -618,7 +612,7 @@ theorem kept_urg_ack_tail [noCookie : NoCookieKey cookieKey]
 row is CLOSE-WAIT; when `note_urgent` signalled (`urgentReport = some n`) the urgent
 report is set with `n` octets left to the urgent pointer (`UrgentSet`), otherwise the
 reports are kept (`arrive_fin` on ESTABLISHED and the final `owes` write no report). -/
-theorem kept_urg_reports [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_reports
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -669,8 +663,6 @@ theorem kept_urg_reports [noCookie : NoCookieKey cookieKey]
     (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
       TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
     (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = none → c'.reports = c.reports) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨-, hcw', -, -, -, -, -, -, hrepU, -⟩ :=
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo
       hrun hbytes (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)

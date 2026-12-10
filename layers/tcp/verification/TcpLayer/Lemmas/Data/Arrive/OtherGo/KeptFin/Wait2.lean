@@ -192,7 +192,7 @@ theorem ecn_sync_of_withRetransmit {bR : core.convert.AsRef Bf (Slice U8)}
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, -, e9, e10, e11⟩ := h hf
   exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hne => absurd htw hne, e9, e10, e11⟩
 
-theorem fw2_kept_join_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem fw2_kept_join_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -272,8 +272,6 @@ theorem fw2_kept_join_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hbts
   intro x rs u es rest
   have htext' := htext
@@ -629,10 +627,8 @@ theorem fw2_kept_join_procRowOk [noCookie : NoCookieKey cookieKey]
 receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in TIME-WAIT. -/
-theorem otherGoKeptJoinFw2_kept [noCookie : NoCookieKey cookieKey] :
+theorem otherGoKeptJoinFw2_kept :
     OtherGoKeptStepOf cookieKey @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

@@ -166,7 +166,7 @@ theorem tick_row_out_of_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- **The arrival tick with nothing due.** Neither the wake is reached nor TIME-WAIT is
 due: `Conn::tick` only moves the row clock, nothing is logged. -/
-theorem tick_row_out_not_due [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnow : s.clock = now)
@@ -174,8 +174,6 @@ theorem tick_row_out_not_due [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf
     (hnd : ¬ TickDue row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by

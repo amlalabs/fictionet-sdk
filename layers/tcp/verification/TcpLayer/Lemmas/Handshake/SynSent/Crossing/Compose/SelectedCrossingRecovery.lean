@@ -339,11 +339,9 @@ theorem crossing_issGuard {B E : Type}
 
 /-- `CrossingRowOk` from the SYN-SENT row facts: the match of the SYN-RECEIVED
 row through the generic producer, then the other clauses. -/
-theorem crossingRowOk_of [noCookie : NoCookieKey cookieKey]
+theorem crossingRowOk_of
     (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
     (extra : (CrossingSynSentExtra cookieKey)) : (CrossingRowOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
     clock x m rowsFinal rel reads rows notBefore due records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch

@@ -58,9 +58,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- `SynAckTextProcRowOk`: the record without an urgent report, the reactions
 after the arrival. -/
-theorem synAckTextProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem synAckTextProcRowOk : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp staleOffer handedOff cookie htr hmatch'
@@ -75,9 +73,7 @@ theorem synAckTextProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHan
 
 /-- `SynAckUrgProcRowOk`: the record with the urgent report `urg` the run
 queued, the reactions then the report after the arrival. -/
-theorem synAckUrgProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem synAckUrgProcRowOk : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata

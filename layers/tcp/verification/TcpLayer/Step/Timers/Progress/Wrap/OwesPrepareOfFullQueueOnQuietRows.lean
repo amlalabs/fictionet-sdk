@@ -72,7 +72,7 @@ theorem owes_prepare_of_owed_pos_no_def_owed
 /-- The native tail preserves the host history for a quiet row, or
 records its reset when the queue has space. This applies to the row
 written by a due tick as well as to a row that was already quiet. -/
-theorem offer_tail_reset_or_quiet_records [noCookie : NoCookieKey cookieKey]
+theorem offer_tail_reset_or_quiet_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -83,8 +83,6 @@ theorem offer_tail_reset_or_quiet_records [noCookie : NoCookieKey cookieKey]
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   obtain ⟨count, counted, inside, read⟩ := slot
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
@@ -93,7 +91,7 @@ theorem offer_tail_reset_or_quiet_records [noCookie : NoCookieKey cookieKey]
   have emptySuffix
       (run : TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, written)) :
       ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-        TcpTopRel mem laws config key none after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
         OnTime r l es (r.clock l now) (r.clock l now) := by
     refine ⟨none, written, [], run, by simpa only [List.append_nil] using kept, ?_, ?_⟩
     · intro e member
@@ -156,7 +154,7 @@ theorem choose_len_of_first_row_offer
 #print axioms choose_len_of_first_row_offer
 
 /-- A fresh output selected by the first native offer supplies the actual prepare header and preserves its event suffix. -/
-theorem prepare_first_fresh_offer [noCookie : NoCookieKey cookieKey]
+theorem prepare_first_fresh_offer
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i count : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -188,8 +186,6 @@ theorem prepare_first_fresh_offer [noCookie : NoCookieKey cookieKey]
     ∃ hd, (tcpTakes mem).LayerInst.prepare s now = ok (some hd, after) ∧ hd.len = len ∧
       TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ SlotSome mem after i nextRow ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r es nextRow after
   obtain ⟨offered, kept, nextSlot, atEvents, timed⟩ :=
     TcpLayerTopTimersProgress.offer_fresh_records mem now relation slot mutable notDue owes noReset
@@ -210,7 +206,7 @@ theorem prepare_first_fresh_offer [noCookie : NoCookieKey cookieKey]
 /-- The native empty-queue scan carries the actual host log up to its first
 selection or to exhaustion. The selected length keeps the evidence for
 completing the corresponding output continuation. -/
-theorem prepare_records_of_empty_queue_offers [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_empty_queue_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -238,7 +234,7 @@ theorem prepare_records_of_empty_queue_offers [noCookie : NoCookieKey cookieKey]
 
 /-- With an empty owed queue and no deferrals, the first visited reset row
 supplies the public header and all three prepare continuations. -/
-theorem prepare_first_pending_reset_step [noCookie : NoCookieKey cookieKey]
+theorem prepare_first_pending_reset_step
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (i count : Usize) (row : conn.Conn Bf Rn)
@@ -272,8 +268,6 @@ theorem prepare_first_pending_reset_step [noCookie : NoCookieKey cookieKey]
           Rel after' (l ++ es ++ es') h ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   have room : s.owed_len.val < ((owedLaw laws).view s.owed).length := by
     rw [empty]

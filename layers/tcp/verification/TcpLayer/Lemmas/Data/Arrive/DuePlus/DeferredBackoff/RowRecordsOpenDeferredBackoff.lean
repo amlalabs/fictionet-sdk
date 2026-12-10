@@ -102,7 +102,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-! # TcpLayerTopDataArriveDuePlus: the deferred waiting RTO backoff keeping TcpTopInvPlus -/
 
 /-- `RowRecords` across a waiting deferred RTO backoff on an open data row. -/
-theorem rowRecords_open_deferred_backoff [noCookie : NoCookieKey cookieKey]
+theorem rowRecords_open_deferred_backoff
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     {rtt' : fictionet_core.rtt.Tcp} {deadline : U64}
@@ -133,8 +133,6 @@ theorem rowRecords_open_deferred_backoff [noCookie : NoCookieKey cookieKey]
     let entriesB := waitingBackoffEntries row now
     let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
     RowRecords (runsLaw laws) row1 inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
   let rep : Bool := na && !row.retrans.r1_advised &&

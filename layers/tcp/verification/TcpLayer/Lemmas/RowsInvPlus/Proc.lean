@@ -53,7 +53,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The processed-row arrival step, carried.** -/
-theorem arrive_process_step_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_process_step_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -147,8 +147,6 @@ theorem arrive_process_step_records [noCookie : NoCookieKey cookieKey]
     r.At t es ∧
     OnTime r l es t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t es
   obtain ⟨rel, at_t, on, rows, notBefore, due⟩ :=
     TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with (hs'_ck := hs'_ck)
@@ -172,7 +170,7 @@ theorem arrive_process_step_records [noCookie : NoCookieKey cookieKey]
 /-- `TcpLayerTopDataGeneralGo.arrive_process_step_rel_of_out` with its records step: the
 processed-row host step from the row's `ProcOut`, the new row's records from the old
 row's (`hrecords`) (`TcpLayerTopRowsInvPlusProc.arrive_process_step_records`). -/
-theorem arrive_process_step_records_of_out [noCookie : NoCookieKey cookieKey]
+theorem arrive_process_step_records_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -223,14 +221,12 @@ theorem arrive_process_step_records_of_out [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (hs'_ck := hs'_ck) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     (handoffIssued := handoffIssued)
     (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := none) (receiveBytes := config.receive_bytes)
+        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := cookieKey) (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
         exact h2) hss)
@@ -243,11 +239,11 @@ theorem arrive_process_step_records_of_out [noCookie : NoCookieKey cookieKey]
     obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
     rw [hnone] at hn
     cases hn
-  · have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
+  · have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
       unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-      have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
+      have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
         hrel.clock_inv.clock_eq.symm
-      change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+      change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
       rw [hlat]
     rw [hs'_clk, ← hclk_t]; exact hout.now_le
 

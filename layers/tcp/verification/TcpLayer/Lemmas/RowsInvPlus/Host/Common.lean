@@ -293,7 +293,7 @@ theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- Lift a refused host call (returning `.Refused te` with unchanged rows and
 `es = [.hostRefused t ask err]`) directly to `CallOblPlus`. -/
-theorem callOblPlus_of_refused_rowsEquiv [noCookie : NoCookieKey cookieKey]
+theorem callOblPlus_of_refused_rowsEquiv
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
@@ -303,9 +303,7 @@ theorem callOblPlus_of_refused_rowsEquiv [noCookie : NoCookieKey cookieKey]
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
     (hmatch : tcpErrorMatches te err) :
     CallOblPlus mem laws config key cookieKey s l h now (c, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let ask : HostForm.Above := tcpReading.above (ups h) (.call (c, data))
   let ev : CallsEv Msg := .hostRefused t ask err
   have hup_ev : List.Forall₂ tcpReading.up
@@ -325,14 +323,14 @@ theorem callOblPlus_of_refused_rowsEquiv [noCookie : NoCookieKey cookieKey]
   have hsame : toHostLog (l ++ [ev]) = toHostLog l := by rw [toHostLog_append]; simp [toHostLog, ev]
   have hclk : s.clock.val ≤ s'.clock.val := by
     rw [heq.2.2.2.2.2.2.2.2.2.2.2.1]; change s.clock.val ≤ eff.val; omega
-  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev]) := by
+  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   have hneu : TcpLayerTopCloseLog.Neutral ev := ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev])
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
       (fun _ _ h0 => nomatch h0) hlatle
   refine ⟨(.Refused te, []), s', [ev], hcall, ?_, hAt, hOT⟩

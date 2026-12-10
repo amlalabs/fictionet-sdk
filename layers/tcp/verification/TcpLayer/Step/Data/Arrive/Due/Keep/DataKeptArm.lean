@@ -70,7 +70,7 @@ is settled and a fixed point of the tick (`tick_settles_open`,
 clock (`take_general_retake`), whose arrival the quiet producers give:
 `dataQuietEst` / `dataQuietOther` (their exact types) when the ticked row is
 not due, `dataStillDue` when its persist timer is still reached. -/
-theorem data_kept_arm [noCookie : NoCookieKey cookieKey]
+theorem data_kept_arm
     (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -145,8 +145,6 @@ theorem data_kept_arm [noCookie : NoCookieKey cookieKey]
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b at_ row net bytes sy ce rows after1 cT0 events cs' _ _ openRow due _ relS
     hex targetS publicRun hstep htick frame curSlot curState rel1 _ rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
@@ -161,7 +159,7 @@ theorem data_kept_arm [noCookie : NoCookieKey cookieKey]
     unfold TcpLayerStepClock.stepped TcpLayerStepClock.effNow
     split_ifs <;> rfl
   have heffT : (TcpLayerStepClock.effNow base now).val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
     rw [TcpLayerStepClock.effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]

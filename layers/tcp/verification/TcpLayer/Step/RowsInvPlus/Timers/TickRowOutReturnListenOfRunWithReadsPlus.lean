@@ -631,7 +631,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** closing tick with endpoint records. -/
-theorem tick_row_out_close_with_reads_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_close_with_reads_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -664,8 +664,6 @@ theorem tick_row_out_close_with_reads_plus [noCookie : NoCookieKey cookieKey]
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, lift_tuple (fun cs' off => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
@@ -697,7 +695,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_reads`. -/
-theorem tick_row_out_r2_with_reads_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_r2_with_reads_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -730,8 +728,6 @@ theorem tick_row_out_r2_with_reads_plus [noCookie : NoCookieKey cookieKey]
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, lift_tuple (fun cs' off => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
@@ -758,7 +754,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_of_run_with_reads`. -/
-theorem tick_row_out_return_listen_of_run_with_reads_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_return_listen_of_run_with_reads_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -793,8 +789,6 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus [noCookie : NoCookieKe
           RowsInvPlus mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, a3, lift_tuple (fun cs' off => recordsInv_out_gone hrec hslot out hgone off) rest⟩
 

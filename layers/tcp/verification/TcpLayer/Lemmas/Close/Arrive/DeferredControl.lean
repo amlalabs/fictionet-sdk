@@ -185,7 +185,7 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
 /-- A due deferred RTO supplies the pre-arrival control position for a segment
 targeting a four-tuple row. The unheld case reads the deferred first handoff
 from the same incarnation that supplies row recovery. -/
-theorem fourTuple_deferred_controlOnly_of_plus [noCookie : NoCookieKey cookieKey]
+theorem fourTuple_deferred_controlOnly_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -208,8 +208,6 @@ theorem fourTuple_deferred_controlOnly_of_plus [noCookie : NoCookieKey cookieKey
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
     exact slot

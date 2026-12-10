@@ -59,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
-theorem choose_len_tw [noCookie : NoCookieKey cookieKey] {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
@@ -67,8 +67,6 @@ theorem choose_len_tw [noCookie : NoCookieKey cookieKey] {s s1 : Tcp M Bf Rn Rw 
     s1.clock = effNow s now ∧
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       TwLive (effNow s now) c := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRows := laws.rows
   simp only [TcpEffect.Tcp.choose_len_eq] at hcl
   rw [TcpLayerStepClock.clock_at_eq, bind_ok] at hcl
@@ -78,7 +76,7 @@ theorem choose_len_tw [noCookie : NoCookieKey cookieKey] {s s1 : Tcp M Bf Rn Rw 
     have hst_rows : (stepped s now).rows = s.rows := by unfold stepped; split <;> rfl
     have relSt := (TcpLayerTopTimersReset.step_clock_rel now rel).1
     obtain ⟨s2, hs2, hcl⟩ := bind_ok_inv hcl
-    have hs2_fields : (∃ l2 h2, TcpTopRel mem laws config key none s2 l2 h2) ∧ s2.clock = effNow s now ∧
+    have hs2_fields : (∃ l2 h2, TcpTopRel mem laws config key cookieKey s2 l2 h2) ∧ s2.clock = effNow s now ∧
         (s2.deferred_mask ≠ 0#u8 → s2.deferred_at = effNow s now) ∧
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows = ok count := by
       by_cases hdm : ((stepped s now).deferred_mask != 0#u8) = true
@@ -184,15 +182,13 @@ theorem choose_len_tw [noCookie : NoCookieKey cookieKey] {s s1 : Tcp M Bf Rn Rw 
       cases hprep
 
 /-- **The prepared row is live in TIME-WAIT** at the prepared host's clock. -/
-theorem prepare_row_tw_live [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_) :
     effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨_, _, hRows, _, _⟩ := rel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
   change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =

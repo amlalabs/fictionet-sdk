@@ -301,16 +301,14 @@ private theorem nonDecreasing_snoc {l0 : List (CallsEv Msg)} {ev : CallsEv Msg} 
   rw [ht tb htb]
   exact hle a ha ta hta
 
-theorem endNext_clock [noCookie : NoCookieKey cookieKey] (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+theorem endNext_clock (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
     (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l) :
     ClockInv mem laws config.receive_bytes key cookieKey s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  set r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  set r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   set t := r.clock l now
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     rw [Rfc.clock, ← hclk.clock_eq]
   have hle_l : r.latest l ≤ t := latest_le_clock (config := config) (key := key) l now
   have hev_time : (endEv (slotRecordId at_ row) inc.pair x m).time = some t := by

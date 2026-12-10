@@ -95,7 +95,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `RowRecords` across `TickEcnRelease` (with `first_handoff = .None`) on an open data row. -/
-theorem rowRecords_open_ecn_release [noCookie : NoCookieKey cookieKey]
+theorem rowRecords_open_ecn_release
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -111,8 +111,6 @@ theorem rowRecords_open_ecn_release [noCookie : NoCookieKey cookieKey]
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
     let extended := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
     RowRecords (runsLaw laws) row1 extended ∧ OrphanDeadlineStep row row1 inc extended := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := open_four openRow
   have huna : row.send.una = row.send.max := by
     have := (hinv.slot_wf.connected hft)

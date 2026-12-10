@@ -122,11 +122,9 @@ theorem go_inc_ok
   exact records.2.2.2.2.2.2.2.2 inc' (by simp)
 
 /-- Loss detection in the updated incarnation is backed by its endpoint trace. -/
-theorem go_loss_ok [noCookie : NoCookieKey cookieKey]
+theorem go_loss_ok
     (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg) :
     LossDetectedOk inc'.agreed (entries inc'.log) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨_, -, -, trace⟩ := go_inc_ok hout
   rcases trace with ⟨_, _, _, _, _, _, _, _, _, _,
     _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _,

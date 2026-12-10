@@ -360,7 +360,7 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
     connected.next_le_edge connected.congestion_wf.1 flight queuedEnd connected.iss_min
 
-theorem prepared_sent_post_of_run [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
     {i : Usize} {row after : conn.Conn Bf Rn}
@@ -377,8 +377,6 @@ theorem prepared_sent_post_of_run [noCookie : NoCookieKey cookieKey] {mem : memo
     SentCorePreserved (rowAtClock (effNow s' now) row) after ∧
     SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) after s'.built.plan := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨selectedRow, selectedSlot, ready, _, span, _, effective, clock, _⟩ :=
     prepare_row_origin_spec now hd i rel prep selected nextRel
   have same : selectedRow = row := by
@@ -397,7 +395,7 @@ theorem prepared_sent_post_of_run [noCookie : NoCookieKey cookieKey] {mem : memo
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -438,8 +436,6 @@ theorem emit_row_exec_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
       s''.cookies = s'.cookies ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness
@@ -519,7 +515,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -548,8 +544,6 @@ theorem emit_row_wire_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
           (.segment (tcpOcts out'.val)
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   have ⟨_, _, _, hr0⟩ := hslot0

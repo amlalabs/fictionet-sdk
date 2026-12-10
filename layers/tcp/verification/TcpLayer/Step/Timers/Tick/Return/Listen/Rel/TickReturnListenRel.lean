@@ -53,7 +53,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_return_listen_rel_with_reads [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_listen_rel_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -87,15 +87,13 @@ theorem tick_return_listen_rel_with_reads [noCookie : NoCookieKey cookieKey] {s 
           RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState,
     kept, suffix, postCs, postReads, postRows, postNb, postDue, sameOther, _⟩ :=
     tick_return_listen_rel_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick hsyn_pa
   exact ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState,
     kept, suffix, postCs, postReads, postRows, postNb, postDue, sameOther⟩
 
-theorem tick_return_listen_rel [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_listen_rel {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -119,8 +117,6 @@ theorem tick_return_listen_rel [noCookie : NoCookieKey cookieKey] {s s' : Tcp M 
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Listen ∧
       ∃ row', SlotSome mem s' at_ row' ∧ (closed = true ↔ row'.state = .Closed) ∧
         (closed = false → row' = row1)  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   obtain ⟨es, relation, atNow, own, generation, ends, state, finalRow, slot, closedState, kept, _, _⟩ :=
     tick_return_listen_rel_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick hsyn_pa

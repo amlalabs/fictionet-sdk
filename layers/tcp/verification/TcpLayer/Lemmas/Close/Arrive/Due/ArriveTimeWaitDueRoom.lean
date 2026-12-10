@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- With room in the reset ring, the real closed-port continuation follows
 the timer close. Both bursts belong to the same effective arrival time. -/
-theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
+theorem finish_time_wait_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -87,8 +87,6 @@ theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨src', dst', net', bytes', sy', ce', input, addresses', network', data', syns', mark',
     inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
       TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
@@ -108,7 +106,7 @@ theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept segment) := by
     cases net <;> exact received
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) clock = clock.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) clock = clock.val := by
     unfold Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter]
     exact max_eq_right (TcpLayerStepClock.callTime_le clock)

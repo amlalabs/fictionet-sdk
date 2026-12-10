@@ -152,7 +152,7 @@ theorem take_with_ce_due_to_general_received
 /-- A transport arrival selecting a row uses the decoded group verdict before
 touching the row (`TcpLayerTopCloseArrivalRoute.arrive_close_transport`, from a
 `TargetsRow` of either `<FIN>` flag). -/
-theorem arrive_data_transport [noCookie : NoCookieKey cookieKey]
+theorem arrive_data_transport
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -161,8 +161,6 @@ theorem arrive_data_transport [noCookie : NoCookieKey cookieKey]
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
     (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
     _, _, _, _, _⟩ := target
   subst b
@@ -179,7 +177,7 @@ theorem arrive_data_transport [noCookie : NoCookieKey cookieKey]
   | true =>
       obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         intro event member time recorded
         have before := rel.clock_inv.host_time_le event member time recorded
         rw [rel.clock_inv.clock_eq] at before

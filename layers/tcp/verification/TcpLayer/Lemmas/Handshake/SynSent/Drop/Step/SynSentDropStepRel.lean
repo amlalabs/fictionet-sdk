@@ -71,8 +71,7 @@ theorem take_general_synSent_reset_ack
     (rstSet : ((sg.flags &&& arrive.RST) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
       (((ack <= row.send.iss) || (ack > row.send.max)) ||
-        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false)
-    (noKey : s.cookies = none := by cookie_none) :
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false) :
     ∃ after rows_final,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -155,7 +154,7 @@ theorem take_general_synSent_reset_ack
 
 /-- Append the silent drop to the selected active-open record.
 The row keeps its state and send and receive fields, and only its clock and owes flag change. -/
-theorem synSent_drop_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
+theorem synSent_drop_step_rel_of_tcb
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -227,8 +226,6 @@ theorem synSent_drop_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hne : x.d.action ≠ .process := by rw [hdrop]; decide
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
@@ -258,7 +255,7 @@ theorem synSent_drop_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     exact hmatch0.invalid_ack_sync hft rb k
 
 /-- A quiet drop after the local SYN has been sent. -/
-theorem synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
+theorem synSent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

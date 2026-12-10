@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Fresh passive OPEN (`reset = None`) over `TcpTopInvPlus`. -/
-theorem call_open_passive_fresh_plus [noCookie : NoCookieKey cookieKey]
+theorem call_open_passive_fresh_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
@@ -60,9 +60,7 @@ theorem call_open_passive_fresh_plus [noCookie : NoCookieKey cookieKey]
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
     CallOblPlus mem laws config key cookieKey s l h now (.OpenPassive at_ lp bound, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := slotSome_row hslot
   obtain ⟨reuse, reusable, reuse_iff⟩ := TcpLayerTopHandshakeSpecs.row_reusable_spec laws s at_

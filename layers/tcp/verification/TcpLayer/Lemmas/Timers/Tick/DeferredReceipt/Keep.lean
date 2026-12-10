@@ -143,15 +143,13 @@ theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
 
 /-- A tick that leaves no connection in its slot keeps the records. -/
-theorem keep_of_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')
     (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩ := rec
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed,
     fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
@@ -165,7 +163,7 @@ theorem slot_eq {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
   exact Option.some.inj (ok_inj rb)
 
 /-- `keep_of_gone` paired with its tick outcome. -/
-theorem keep_pair_of_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
     (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')

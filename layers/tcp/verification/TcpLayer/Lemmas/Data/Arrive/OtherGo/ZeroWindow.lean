@@ -121,9 +121,7 @@ variable {cookieKey : Option TcpCookieKey}
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
-theorem otherGoEstZeroWindowStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoEstZeroWindowStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -332,9 +330,7 @@ theorem otherGoEstZeroWindowStep_holds [noCookie : NoCookieKey cookieKey] : (Oth
 is not taken (`textAckKept_of_not_advancing`, `takesText_recv_fin`); by ACK class: an ECN-Echo
 cut (`est_quiet_cut_procOut`), the third duplicate ACK, a SACK entry, or a quiet
 ACK keeping the recovery state (an ACK below SND.UNA always keeps it: `same_ack_congestion`). -/
-theorem otherGoTakesTextQuietStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoTakesTextQuietStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoTakesTextQuietStep_holds : (OtherGoTakesTextQuietStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

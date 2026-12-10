@@ -45,7 +45,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem call_open_active_refused_conn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -59,8 +59,6 @@ theorem call_open_active_refused_conn [noCookie : NoCookieKey cookieKey] {mem : 
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -84,7 +82,7 @@ theorem call_open_active_refused_conn [noCookie : NoCookieKey cookieKey] {mem : 
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data te err
     hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
-theorem call_open_active_refused_not_reusable [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_not_reusable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -98,8 +96,6 @@ theorem call_open_active_refused_not_reusable [noCookie : NoCookieKey cookieKey]
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -122,7 +118,7 @@ theorem call_open_active_refused_not_reusable [noCookie : NoCookieKey cookieKey]
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_owed_matches [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_owed_matches {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -137,8 +133,6 @@ theorem call_open_active_refused_owed_matches [noCookie : NoCookieKey cookieKey]
     (hreus : Tcp.row_reusable mem s row = ok true)
     (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -163,7 +157,7 @@ theorem call_open_active_refused_owed_matches [noCookie : NoCookieKey cookieKey]
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_passive_refused_conn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_conn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
@@ -175,8 +169,6 @@ theorem call_open_passive_refused_conn [noCookie : NoCookieKey cookieKey] {mem :
     (href : user.Conn.open_passive_refusal c = ok (some e))
     (hne : e ≠ .PortInUse) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -193,7 +185,7 @@ theorem call_open_passive_refused_conn [noCookie : NoCookieKey cookieKey] {mem :
   exact call_refused_of_rowsEquiv now eff (.OpenPassive row lp bound) data te err
     hRel heff hcall (tcpRowsEquiv_refl mem s1) herr
 
-theorem call_open_passive_refused_not_reusable [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_not_reusable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
@@ -205,8 +197,6 @@ theorem call_open_passive_refused_not_reusable [noCookie : NoCookieKey cookieKey
     (href : user.Conn.open_passive_refusal c = ok none)
     (hreus : Tcp.row_reusable mem s row = ok false) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl

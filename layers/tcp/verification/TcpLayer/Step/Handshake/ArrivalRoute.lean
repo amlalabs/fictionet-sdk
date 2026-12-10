@@ -421,7 +421,7 @@ theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
 
 /-- Classify decoded group traffic before dispatching to rows. Invalid
 segments retain the decoder's exact reason for either destination. -/
-theorem arrive_transport_of_decoded [noCookie : NoCookieKey cookieKey]
+theorem arrive_transport_of_decoded
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -438,15 +438,13 @@ theorem arrive_transport_of_decoded [noCookie : NoCookieKey cookieKey]
         (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
       arrive_transport_setup mem proto dg events
   obtain ⟨read, decode, decodedWire⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
   obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log now := by
+      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now := by
     intro event member time recorded
     have before := rel.clock_inv.host_time_le event member time recorded
     rw [rel.clock_inv.clock_eq] at before

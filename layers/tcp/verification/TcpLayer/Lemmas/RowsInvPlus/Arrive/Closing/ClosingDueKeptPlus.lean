@@ -172,7 +172,7 @@ closes the row goes through `finish_open_after_closing_tick_plus`.
 discharges all arrival outcomes (`reset`, `nonProc`, `Go`, and `LAST-ACK -> CLOSED`) on the
 post-tick host `(after1, cs1, l ++ events)` using `rowsPlus1 : RowsInvPlus` directly, with
 **zero** `challengeCountOk`, **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
-theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
+theorem closing_due_kept_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -219,8 +219,6 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
     ArriveObl mem laws config key cookieKey s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rows1 := rowsPlus1.1
   obtain ⟨proto, dg, src, dst, decoded, hb_eq, haddr, hnet, hbytes, hdec, hsy, hign,
     hfind, hslot, hce⟩ := observed
@@ -236,8 +234,8 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
       decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem start _ net _ _ rfl (fun _ => rfl) _ hfind
   have hclk1 : after1.clock = now1 := frame.clock.trans (by rw [hstepped])
-  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
-    show (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    show (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     rw [effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
@@ -362,13 +360,13 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
       simp [hng]
   -- Extract segment, record, and `RowRecords` facts on `(after1, cs1, L1, cT0)`
   let L1 : List (CallsEv Msg) := l ++ events
-  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L1 now1 = now1.val := by
-    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest L1 :=
+  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 = now1.val := by
+    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L1 :=
       rel1.clock_inv.clock_eq
     unfold Machines.Rfc.clock
     rw [← hclock, hclk1]
     exact TcpLayerStepClock.max_callTime_self _
-  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L1 now1 := by
+  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
@@ -477,9 +475,9 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
       (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       Rel afterF (L1 ++ es') (h ++ [.below b]) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At now1.val es' →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) L1 es' now1.val now1.val →
-      TcpLayerTopArriveOver.ArriveOblOver mem config key none Rel s l h now b := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now1.val es' →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
+      TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey Rel s l h now b := by
     intro Rel afterF es' htake hrelF hatF honF
     refine ⟨.Done, afterF, publicRun _ _ htake, trivial,
       Or.inl ⟨events ++ es', ?_, ?_, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
@@ -565,8 +563,8 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
     obtain ⟨⟨hR1, hAt, hOT⟩, stepR⟩ := H
     rw [hL1] at hR1 hAt hOT stepR
     have recR := TcpLayerTopRowsInvPlusClose.arrive_reset_recordsStep (s' := afterR) hcount hotherF curSlot hrowF rfl stepR
-    exact ⟨finish (TcpTopRel mem laws config key none) afterR _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key none) afterR _ htake
+    exact ⟨finish (TcpTopRel mem laws config key cookieKey) afterR _ htake hR1 hAt hOT,
+      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) afterR _ htake
         (TcpTopInvPlus.of_step hR1 recR rowsPlus1.2) hAt hOT⟩
   | nonProc act throttled _ hact hrecvN hrowN hece_eq hchal_sync hreply hthrottle hinv_at =>
     have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
@@ -655,8 +653,8 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto hmatch.invalid_ack_sync h4t1 hcT0_far
         (congrArg UScalar.val hnow1).symm hinv_at)
     rw [hL1] at hAt hOT
-    exact ⟨finish (TcpTopRel mem laws config key none) afterN _ htake hR1 hAt hOT,
-      fun _ => finish (TcpTopInvPlus mem laws config key none) afterN _ htake
+    exact ⟨finish (TcpTopRel mem laws config key cookieKey) afterN _ htake hR1 hAt hOT,
+      fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) afterN _ htake
         (TcpTopInvPlus.of_step hR1 recN rowsPlus1.2) hAt hOT⟩
   | ackStage hverd hflags hact hstep _ =>
     obtain ⟨ack, step, c2, hgo, hlift, hlo, hhi, hnotgo, _⟩ := hstep
@@ -681,7 +679,7 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
           | false =>
             have := rel1.host_queue.reports_owed_sound hro i cT0 curSlot
             rw [hp] at this; cases this
-      have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L1 now1 := by
+      have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
         rw [hL1]; exact congrArg UScalar.val hclk1
       have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
@@ -731,10 +729,10 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
       let esP : List (CallsEv Msg) := procEv (slotRecordId i cT0) inc.pair
         (TcpLayerTopDataGeneralRx.openRx cT0 cT0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
         rest
-      have relA : TcpTopRel mem laws config key none afterP (L1 ++ esP) (h ++ [.below b]) :=
+      have relA : TcpTopRel mem laws config key cookieKey afterP (L1 ++ esP) (h ++ [.below b]) :=
         tcpTopRel_of_obsEq hobs' relS'
       rw [hL1] at atS' onS'
-      refine ⟨finish (TcpTopRel mem laws config key none) afterP esP htake relA atS' onS', fun goRecords => ?_⟩
+      refine ⟨finish (TcpTopRel mem laws config key cookieKey) afterP esP htake relA atS' onS', fun goRecords => ?_⟩
       obtain ⟨relS'', -, -, stepS'⟩ := TcpLayerTopRowsInvPlusProc.arrive_process_step_records_of_out
         (hss := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
         (handoffIssued := Or.inl (by rcases state1 with h0 | h0 <;> rw [h0] <;> intro h1 <;> cases h1))
@@ -750,7 +748,7 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
             exact (TcpLayerArrive.ok_inj h1).trans (by rw [← hsr.flags]; exact hflags.2.2))) hout)
         (TcpLayerTopOpenGoRetry.open_go_retry rows1 curSlot h4t1 hmatch hrec1 env hgo hrun hsr hflags
           hverd (by rw [hnow1]; exact hact) (by omega) hout)
-      exact finish (TcpTopInvPlus mem laws config key none) afterP esP htake
+      exact finish (TcpTopInvPlus mem laws config key cookieKey) afterP esP htake
         (TcpLayerTopDataArriveQuietInputs.tcpTopInvPlus_of_obsEq hobs'
           (TcpTopInvPlus.of_step relS'' stepS' rowsPlus1.2)) atS' onS'
     · -- `step ≠ .Go`: only reachable when `cT0.state = .LastAck` and our FIN is ACKed -> `CLOSED`.
@@ -816,7 +814,7 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
               hsy, hign, hfind1, curSlot, hfin_target⟩
           have hact1 : ActiveRowInc mem laws after1 cs1 L1 i cT0 inc :=
             ⟨curSlot, (close_state_ne (.inr hla)).1, hlast, hmatch⟩
-          have hsel1 : SelectedCloseArrival mem laws config key none after1 L1 b i cT0 hasFin :=
+          have hsel1 : SelectedCloseArrival mem laws config key cookieKey after1 L1 b i cT0 hasFin :=
             ⟨htarget1, ⟨cs1, inc, reads1, rows1, nb1, due1, hact1⟩⟩
           have harr_clk1 : arrivalClock after1 now1 = now1 :=
             (TcpLayerStepClock.effNow_of_le after1 now1 (by
@@ -914,8 +912,8 @@ theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
           rw [hL1] at hat htime
           have recL := TcpLayerTopRowsInvPlusClose.lastAck_close_recordsStep (s' := afterS) hcount hotherF curSlot hrowF
             hclose tupleL
-          exact ⟨finish (TcpTopRel mem laws config key none) afterT es htake (by rw [heq]; exact hrel') hat htime,
-            fun _ => finish (TcpTopInvPlus mem laws config key none) afterT es htake
+          exact ⟨finish (TcpTopRel mem laws config key cookieKey) afterT es htake (by rw [heq]; exact hrel') hat htime,
+            fun _ => finish (TcpTopInvPlus mem laws config key cookieKey) afterT es htake
               (by rw [heq]; exact TcpTopInvPlus.of_step hrel' recL rowsPlus1.2) hat htime⟩
       · exact absurd (afterFin.1 (Bool.eq_false_iff.mpr finished)).1 hstepGo
 

@@ -39,7 +39,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Phase 2 `call_send`.** -/
-theorem call_send [noCookie : NoCookieKey cookieKey]
+theorem call_send
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -47,8 +47,6 @@ theorem call_send [noCookie : NoCookieKey cookieKey]
     (urgent : Bool) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.SendWritten nm count urgent, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_send_records now nm count urgent data hrel hreads hrows hnb hdue).toCallObl
 

@@ -57,7 +57,7 @@ open TcpLayerArrive (ok_inj)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_nonProc [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -126,7 +126,7 @@ theorem unsent_arm_nonProc [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
     rs uenv hopen act throttled hact hchallenge hrecvN hrow hece hreply hinv_at).toArriveObl
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}

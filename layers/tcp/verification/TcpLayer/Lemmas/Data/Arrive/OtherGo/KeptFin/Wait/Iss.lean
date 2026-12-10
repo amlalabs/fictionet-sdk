@@ -184,7 +184,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the row
 moves to CLOSING. -/
-theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem fw1_iss_kept_quiet_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -270,8 +270,6 @@ theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) ∧ c'.send.una = c.send.una := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hbts
   intro x rs u es rest
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
@@ -381,7 +379,7 @@ theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
   have htimeH0 : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime0 : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -570,7 +568,7 @@ theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -738,13 +736,11 @@ theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING. -/
-theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssNonAdv_kept : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val)
     (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -853,7 +849,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : Ot
       (by rw [hs0, hr0]; exact hestR)⟩
 
 /-- `otherGoKeptJoinFw1IssNonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssNonAdv [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssNonAdv : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val) :=

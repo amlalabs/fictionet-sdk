@@ -57,7 +57,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_fresh_open_active [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
@@ -93,8 +93,6 @@ theorem step_fresh_open_active [noCookie : NoCookieKey cookieKey] {mem : memory.
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href
@@ -103,7 +101,7 @@ theorem step_fresh_open_active [noCookie : NoCookieKey cookieKey] {mem : memory.
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
 initial SYN row and its forward timing, including the timestamp offset. -/
-theorem call_open_active_fresh [noCookie : NoCookieKey cookieKey]
+theorem call_open_active_fresh
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -122,10 +120,8 @@ theorem call_open_active_fresh [noCookie : NoCookieKey cookieKey]
     (howed : Tcp.owed_matches_ends mem s
       { network := net, local_port := lp, remote_port := rp } = ok false) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := by
     obtain ⟨_, _, _, read⟩ := hslot

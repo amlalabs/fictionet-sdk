@@ -141,7 +141,7 @@ open TcpLayerTopCloseArriveUnaSpec (DuplicateFirstGuard) in
 (RFC 6675 section 5; not the third duplicate ACK, `hnt`; the ACK check changed the recovery
 state, `hentered`), with or without URG: the record's new last log is the arrival, its optional
 urgent report `u` and `lossSuffix`. -/
-theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -218,8 +218,6 @@ theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s'
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).agreed
           (entries (procInc inc (Entry.received x m ::
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).log)).estimate := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x rs
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
@@ -324,7 +322,7 @@ theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s'
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -513,9 +511,7 @@ theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s'
 /-- **The ESTABLISHED SACK-entry arm of `other_go`** (`EstSackEntrySlice`): ISS < SND.UNA on an
 ESTABLISHED row (`RowsInv.syn_una_iss_sync`), the history of a retained FIN from `HostReads`, then
 `est_same_ack_sack_entry_procOut`. -/
-theorem otherGoEstSackEntryStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoEstSackEntryStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoEstSackEntryStep_holds : (OtherGoEstSackEntryStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

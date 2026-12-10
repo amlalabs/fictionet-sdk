@@ -82,7 +82,7 @@ open TcpLayerTopTimersTickSlot (SlotInv) in
 open TcpLayerTopTimersTickReads (tickTag) in
 /-- A positive abandoned SEND report is carried through the slot written back
 after the arrival. -/
-theorem passive_reset_report_step_rel [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
@@ -144,8 +144,6 @@ theorem passive_reset_report_step_rel [noCookie : NoCookieKey cookieKey] {M B E 
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -185,7 +183,7 @@ theorem passive_reset_report_step_rel [noCookie : NoCookieKey cookieKey] {M B E 
     intro empty
     rw [empty] at member
     cases member
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags none) := by
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e present t feedback impossible
     change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
@@ -245,7 +243,7 @@ theorem passive_reset_report_step_rel [noCookie : NoCookieKey cookieKey] {M B E 
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
   obtain ⟨post, postReads, postRows, postNotBefore, postDue, otherRecords⟩ := out
   -- The slot is LISTEN or CLOSED after the step: the other rows keep their records.
-  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) :=
+  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) :=
     ⟨cs', postReads, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_gone hold update.count update.other oldSlot update.at_row
         (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords⟩
@@ -422,7 +420,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The records step of an `EndNextStep`: the witness `endCs`, the record's next log `d`
 the slot's row's, its records from the SYN-RECEIVED row's against its last log (`hnew`,
 `endNext_rowsInvPlus`). -/
-theorem endNextStep_recordsStep [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}

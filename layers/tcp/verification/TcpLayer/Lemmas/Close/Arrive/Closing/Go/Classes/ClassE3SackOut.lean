@@ -90,7 +90,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix lossSuffix_reaction lossSuffix_no
 the receive's own reactions, and the loss reaction `lossSuffix` after them
 (`classE3_third_step`), assembled by `out_of_parts` with the reaction of an ACK of nothing new
 (`nonadv_reaction`), `classE3_third_cong` and `classE3_third_ecn`. -/
-theorem classE3_third_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack)
+theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack)
     (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))
@@ -120,7 +120,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix lossSuffix_reaction lossSuffix_no
 /-- **Class E3 at a SACK entry** on an ACK of nothing new that is no third duplicate ACK (RFC 6675
 section 5): as `classE3_third_out`, with the entry's loss reaction (`classE3_sack_step`,
 `classE3_sack_cong`, `classE3_sack_ecn`) and the SACK arguments of the run (`hsack`). -/
-theorem classE3_sack_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
+theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE3.1 hretx none false (lossSuffix c c2 c.now.val (ecnOn c))

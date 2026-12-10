@@ -107,7 +107,7 @@ the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the 
 -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
-theorem crossingRowOk_of_records [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) :=
+theorem crossingRowOk_of_records : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) :=
   TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
     TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
@@ -516,7 +516,7 @@ theorem crossing_recovery_unsent {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synSent_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
+theorem synSent_unsent_after_quiet_native_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -554,8 +554,6 @@ theorem synSent_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey
         extra current ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=

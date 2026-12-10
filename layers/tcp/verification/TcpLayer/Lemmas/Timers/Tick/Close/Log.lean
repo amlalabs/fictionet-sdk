@@ -246,7 +246,7 @@ theorem closeEvs_prs {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Timing for the exact call events of a closing row, using its selected histories and frame. -/
-theorem onTime_of_closeEvs [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {E : List (Entry Msg)} {cause : CloseCause}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
@@ -276,8 +276,6 @@ theorem onTime_of_closeEvs [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
     (hproto : inc'.proto = inc.proto ++ proj E) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hproto' : inc'.proto = inc.proto ++ [.closed t cause] := by rw [hproto, hproj]
   refine ⟨?_, ?_⟩
   · rw [hes]

@@ -76,7 +76,7 @@ the steps before the text leave; then across `arrive_text`
 (`TcpLayerTopHandshakeSynSentEstText.SynAckAfter` and its `TextShape`,
 `synAck_text_keep`). The new log's endpoint trace (`htr`, with the urgent
 report `urg` if any) gives `est_fin_none`. -/
-theorem synAck_text_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
@@ -136,8 +136,6 @@ theorem synAck_text_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.M
     ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       at_ after inc' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial

@@ -123,9 +123,7 @@ at most one reduction per window of data).
 (`FinWaitSameSlice`): the row takes text and keeps its state (`TextAckKept` from
 `textAckKept_of_not_advancing`), the peer's FIN is not taken (`takesText_recv_fin`), the history
 of a retained FIN from `HostReads`; then the duplicate-ACK producer or the quiet producer. -/
-theorem otherGoFinWaitSameStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoFinWaitSameStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoFinWaitSameStep_holds : (OtherGoFinWaitSameStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

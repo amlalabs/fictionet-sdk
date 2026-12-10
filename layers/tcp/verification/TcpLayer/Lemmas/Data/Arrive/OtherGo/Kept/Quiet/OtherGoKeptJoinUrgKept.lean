@@ -168,7 +168,7 @@ fields of `TcpLayerTopCloseArrivePeerFinResidual.peerFin_est_bare_nonAdv_procRow
 (`peerFin_nonAdv_rto_last_karn_urgent`, the same-ACK walk for the retransmission fields)
 and the same-ACK row lemmas over the receive tail (`same_ack_cong_sync_slice_tail`,
 `same_ack_ecn_sync_quiet_tail`). -/
-theorem peerFin_est_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem peerFin_est_kept_quiet_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -251,8 +251,6 @@ theorem peerFin_est_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hbts
   intro x rs u es rest
   have htext' := htext
@@ -478,7 +476,7 @@ theorem peerFin_est_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -717,9 +715,7 @@ theorem peerFin_est_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
 `kept_quiet_reaction_step`, `peerFin_est_kept_quiet_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, no urgent report (URG
 clear), the reports kept. -/
-theorem otherGoKeptJoinQuiet_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @KeptJoinQuietSlice (fun _ _ => KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoKeptJoinQuiet_kept : OtherGoKeptStepOf cookieKey @KeptJoinQuietSlice (fun _ _ => KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -803,7 +799,7 @@ RFC 9293 section 3.10.7.4, sixth check): `urgentReport c c' sg` is the report
 `TcpLayerTopDataGeneralGoTextUrg.urgent_report_log`: the retained FIN is not yet taken
 in the log (`peerFinSeq` is none), and the run's `note_urgent` reads the row the ACK
 and ECN steps left, whose RCV.NXT, RCV.UP, receive buffer and signalled flag are `c`'s. -/
-theorem kept_urg_report_log [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_report_log
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -872,8 +868,6 @@ theorem kept_urg_report_log [noCookie : NoCookieKey cookieKey]
                decide (v < uOff)) = true →
           ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧
             n = uOff - (receivedStream (entries inc.log)).length) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro q samp x
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -901,7 +895,7 @@ theorem kept_urg_report_log [noCookie : NoCookieKey cookieKey]
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on an advancing
 ACK**: `peerFin_est_kept_adv_procRowOk` with the urgent report
 `urgentReport c c' sg` in the burst. -/
-theorem kept_urg_adv_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_adv_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -964,8 +958,6 @@ theorem kept_urg_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x u es rest
   obtain ⟨hurg_ok, hurg_new⟩ := kept_urg_report_log (s' := s') (m := m) (tv := tv) hrel hR hRows
     hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet
@@ -982,7 +974,7 @@ theorem kept_urg_adv_procRowOk [noCookie : NoCookieKey cookieKey]
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on a quiet ACK**
 `peerFin_est_kept_quiet_procRowOk` with the urgent report
 `urgentReport c c' sg` in the burst. -/
-theorem kept_urg_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem kept_urg_quiet_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1042,8 +1034,6 @@ theorem kept_urg_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro x u rs es rest
   have hest : c.state = .Established := hslice.1
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hcls
@@ -1080,9 +1070,7 @@ retained FIN carries URG (RFC 9293 section 3.10.7.4, sixth check: RCV.UP is
 raised and the user is told of urgent data, then the eighth check takes the
 FIN), on the advancing ACK of `otherGoKeptJoinAdv` or the quiet ACK of
 `otherGoKeptJoinQuiet`; the urgent report is `urgentReport c c' sg`. -/
-theorem otherGoKeptJoinUrg_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @KeptJoinUrgSlice (fun _ _ => KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoKeptJoinUrg_kept : OtherGoKeptStepOf cookieKey @KeptJoinUrgSlice (fun _ _ => KeptFinStepOk) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -1126,7 +1114,7 @@ theorem otherGoKeptJoinUrg_kept [noCookie : NoCookieKey cookieKey] : OtherGoKept
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

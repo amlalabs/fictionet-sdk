@@ -130,7 +130,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Closing a selected row extends its record and carries the other slots forward. -/
-theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {events : List (Entry Msg)} {cause : CloseCause}
@@ -211,14 +211,12 @@ theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M 
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         (events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ :=
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := fun h0 => by rw [h0] at hft; exact hft
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -231,16 +229,16 @@ theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M 
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection hproj notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
-      ClockInv mem laws config.receive_bytes key none (raiseFlags row1 { s with rows := back (some row1) })
+      ClockInv mem laws config.receive_bytes key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      RowsInv mem laws config key none (raiseFlags row1 { s with rows := back (some row1) }) cs'
+      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs'
         (l ++ events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         (events.map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
@@ -299,7 +297,7 @@ theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M 
         TcpLayerTopTimersTickCloseInc.entries_map_entry])).2
 
 /-- **A tick that closes a live row keeps `TcpTopRel` (scoped to the given `cs`).** -/
-theorem tick_close_rel_of_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
@@ -378,8 +376,6 @@ theorem tick_close_rel_of_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hlive : row.state ≠ .Closed := fun state => by rw [state] at hft; exact hft
   have hci := hRel.clock_inv
   -- the row was live, so it had no close report

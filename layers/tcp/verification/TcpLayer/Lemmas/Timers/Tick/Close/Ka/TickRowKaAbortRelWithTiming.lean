@@ -106,7 +106,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The keep-alive probe-limit active-RST abort of a row tick.** -/
-theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
+theorem tick_row_ka_abort_rel_with_timing
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -143,8 +143,6 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hidle_exact :
       row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧
@@ -237,7 +235,7 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
   obtain ⟨net, hnet, hinc_mem_own, htr0⟩ := (hR.1 _ hnm).2.2.2.2.2.2.2.2 inc hmem
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -540,7 +538,7 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
         exact TcpLayerTopRecoverable.subLog_take_length_le nm (toHostLog l) j
       · simp [csAppend, named]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags none) := by
+      (toHostLog (l ++ es)) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) := by
     rw [hhost_eq]
     have h1 := hostReads_append_entries hR hnm hcs xs hhost_t hE_time hE_tag hE_open hE_evok
       (notRebuilt := fun x hx en h => by
@@ -569,7 +567,7 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
   have hgen1 : row1.generation = row.generation := by rw [hrow]
   have hends1 : row1.ends = row.ends := by rw [hrow]
   have hid : slotRecordId at_ row1 = nm := by simp only [nm, slotRecordId, hgen1]
-  have hslot1 : SlotInv laws config key none cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
+  have hslot1 : SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed at_ row1 := by
     refine slotInv_after_discard (now := now)
       (reports := { row.reports with close := .Aborted, pending := true }) row1.reset hS hft ?_ ?_
     · conv_lhs => rw [hrow]
@@ -767,10 +765,10 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
         simpa only [cs', csAppend, ite_eq_right hid_ne] using ha.2.2.1
       exact ⟨hj, hid_ne, hs, ha.2.1, hlast',
         rmi_last_of_slot (slotInv_of_invs hci hq hRows oldNotBefore oldDue hs) ha.2.1 hlast'⟩
-  have honTime (nextClock : ClockInv mem laws config.receive_bytes key none s' (l ++ es))
+  have honTime (nextClock : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
       (nextQueue : HostQueueInv mem laws s' (l ++ es))
-      (nextRows : RowsInv mem laws config key none s' cs' (l ++ es)) :
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es now.val now.val := by
+      (nextRows : RowsInv mem laws config key cookieKey s' cs' (l ++ es)) :
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step hci hR hRows nextClock nextQueue hR' nextRows
       (by rw [hnow]) (by rw [hup.clock, hnow]) ⟨hslot, hlive, hlast, hrmi⟩ hcs hcs'_nm hcs'_ne
       hnames rfl (fun j r' c ha => Or.inr (hback_act j r' c ha))

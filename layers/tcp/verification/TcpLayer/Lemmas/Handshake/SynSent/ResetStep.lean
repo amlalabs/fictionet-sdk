@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type}
 Rust resets the row (clock stepped to `n'`, `owes` set) to `row'`; the log gains
 `.received x m` (`x.d.action = .reset`, with the decision fields of a segment
 that is not processed before the peer's SYN) and the `.aborted` report. -/
-theorem synSent_reset_step_rel [noCookie : NoCookieKey cookieKey]
+theorem synSent_reset_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -136,8 +136,6 @@ theorem synSent_reset_step_rel [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hne : x.d.action ≠ .process := by rw [hrst]; intro h0; cases h0
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0

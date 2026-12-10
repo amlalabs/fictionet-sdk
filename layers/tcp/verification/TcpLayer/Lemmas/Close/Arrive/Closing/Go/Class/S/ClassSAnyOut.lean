@@ -136,7 +136,7 @@ local notation "NM" => slotRecordId at_ c
 most the old window (`classS_stage`), within the initial window of its SMSS and at one SMSS after
 a lost SYN or SYN,ACK (`RowReads.fw1_syn_cong`, RFC 5681 section 3.1); no `cwndReduced`: at
 SND.UNA = ISS there is no ECN-Echo cut (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1). -/
-theorem classS_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
@@ -277,7 +277,7 @@ theorem classS_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS
 (`fw1_iss_dup_cong`), so the log stays unestablished: no congestion record, `cong_sync` holds
 vacuously; no ECN-Echo cut at SND.UNA = ISS (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1), so
 no `cwndReduced` (`same_ack_ecn_sync_open`). -/
-theorem classS_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
+theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
@@ -444,7 +444,7 @@ theorem classS_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : Cla
     (by rw [decide_eq_false hnc]; exact TcpLayerTopCloseArriveClosingGoClasses.quiet_es_closed _ _)⟩
 
 /-- **Class S**: SND.UNA = ISS, with or without an ECN-Echo cut. -/
-theorem classS_any_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) :
+theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classS_adv_out H hS hadv

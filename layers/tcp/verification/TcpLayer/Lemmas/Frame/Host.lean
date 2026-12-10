@@ -376,7 +376,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-theorem rowsInv_after_handoff [noCookie : NoCookieKey cookieKey]
+theorem rowsInv_after_handoff
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
@@ -391,8 +391,6 @@ theorem rowsInv_after_handoff [noCookie : NoCookieKey cookieKey]
       row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
         inc0.carried.getLast? = some (.entry (.received y m0))) →
@@ -615,7 +613,7 @@ theorem rowsInv_after_handoff [noCookie : NoCookieKey cookieKey]
     · exact C.reopen_saved_sync hact_i hftw
     · exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
 
-theorem rowsInv_after [noCookie : NoCookieKey cookieKey]
+theorem rowsInv_after
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)

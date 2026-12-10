@@ -665,7 +665,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
 
 /-- A selected passive hard error preserves the outer relation after the
 native slot is written back in LISTEN. The actual lower event is retained. -/
-theorem passive_hard_icmp_rel_of_settled_slot [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
+theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -712,8 +712,6 @@ theorem passive_hard_icmp_rel_of_settled_slot [noCookie : NoCookieKey cookieKey]
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -735,16 +733,16 @@ theorem passive_hard_icmp_rel_of_settled_slot [noCookie : NoCookieKey cookieKey]
   have noWire_nrc := passive_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie reported
     (passiveHardIcmpAbandon row)
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ logs)) final (tcpCookieTags none) := by
+      (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, host]
     exact finalReads
   have postNamed : nm ∈ names (toHostLog (l ++ logs)) := by
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ matched.in_names
   have latest := TcpLayerTopTimersTickShared.latest_append_const
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)) rel.clock_inv.clock_eq.symm atTime
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) rel.clock_inv.clock_eq.symm atTime
   have postTime : ∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ logs) := by
+      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs) := by
     intro e he te ht
     rw [latest]
     rw [toHostLog_append, host, List.mem_append] at he
@@ -778,7 +776,7 @@ theorem passive_hard_icmp_rel_of_settled_slot [noCookie : NoCookieKey cookieKey]
       ipv6 kind code reports prs old nodup
       (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup0 match0) belongs
   have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ logs) (tcpCookieTags none) := by
+      (l ++ logs) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e he te feedback equal
     subst e

@@ -53,7 +53,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The same over the carried relation: every state the arrival relates is reached by
 a records step from the witness, whose records carry to it. -/
-theorem arriveOblPlus_of_records_at [noCookie : NoCookieKey cookieKey]
+theorem arriveOblPlus_of_records_at
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
@@ -64,8 +64,6 @@ theorem arriveOblPlus_of_records_at [noCookie : NoCookieKey cookieKey]
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
       TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact TcpLayerTopArriveOver.ArriveOblOver.mono
     (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)

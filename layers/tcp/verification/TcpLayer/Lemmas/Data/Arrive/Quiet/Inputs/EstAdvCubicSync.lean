@@ -184,14 +184,12 @@ theorem recordsInv_of_obsEq
   exact hrec i row ⟨n, hobs.2.1.symm.trans hcnt, hi, (hobs.2.2 i).symm.trans hrow⟩
 
 /-- Observational row-table equality (`TcpObsEq`) preserves `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_of_obsEq [noCookie : NoCookieKey cookieKey]
+theorem tcpTopInvPlus_of_obsEq
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hRel : TcpTopInvPlus mem laws config key cookieKey b l h) :
     TcpTopInvPlus mem laws config key cookieKey a l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     tcpTopRel_of_obsEq_with_records hobs hRel.toRel hR hRows hNb hDue
@@ -241,7 +239,7 @@ structure OpenGoRecordsBundle (_s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
       AckDeferredBelow l (slotRecordId at_ c) r
 
 /-- Unconditional discharge of `OpenGoRecordsBundle` from `RowRecords` and `TcpTopRel`. -/
-theorem open_go_records_bundle [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -257,8 +255,6 @@ theorem open_go_records_bundle [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
     (hsyn : arv.segment.header.flags.syn = false) :
     OpenGoRecordsBundle (config := config) (key := key) (cookieKey := cookieKey)
       s l now at_ c inc net bts arv m sg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases hst with h0 | h0 | h0
     · exact open_data_has_four_tuple h0

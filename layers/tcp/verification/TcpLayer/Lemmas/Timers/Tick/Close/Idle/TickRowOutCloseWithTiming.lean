@@ -96,7 +96,7 @@ The RFC lemmas of the user timeout (`idle_due_true_rfc`,
 -/
 
 /-- **The user-timeout close of a row tick.** -/
-theorem tick_row_idle_rel_with_timing [noCookie : NoCookieKey cookieKey]
+theorem tick_row_idle_rel_with_timing
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -136,8 +136,6 @@ theorem tick_row_idle_rel_with_timing [noCookie : NoCookieKey cookieKey]
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hft : HasFourTuple row.state := by
     rcases hut with ⟨_, hlt⟩ | hfar
@@ -285,7 +283,7 @@ theorem tick_row_idle_rel_with_timing [noCookie : NoCookieKey cookieKey]
 
 #print axioms tick_row_idle_rel_with_timing
 /-- The orphan deadline closes the selected row and preserves its pending reports. -/
-theorem tick_row_orphan_rel_with_timing [noCookie : NoCookieKey cookieKey]
+theorem tick_row_orphan_rel_with_timing
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
@@ -315,8 +313,6 @@ theorem tick_row_orphan_rel_with_timing [noCookie : NoCookieKey cookieKey]
         DueInv mem laws next cs' (l ++ events) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore slot
   obtain ⟨_, state, deadline⟩ := TcpEffect.isFinWait2Due_iff.mp due
   have live : HasFourTuple row.state := by

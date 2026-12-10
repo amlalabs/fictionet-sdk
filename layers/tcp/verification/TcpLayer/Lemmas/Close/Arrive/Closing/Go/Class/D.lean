@@ -353,7 +353,7 @@ rows outside fast recovery. The reaction is the cut's congestion record and `cwn
 (`same_ack_record_step`, `cwndReduced` caused by the ECN-Echo receive itself:
 `eceCut_facts`); `cong_sync` is `nonadv_cong_rq` with that record; `ecn_sync` the cut arm of
 `same_ack_ecn_sync_open`. -/
-theorem classD_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
+theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
@@ -580,13 +580,13 @@ theorem classD_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : Cla
 
 /-! ### An advancing ACK with a cut -/
 
-theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassDAdv.classD_adv_out H hD hadv
 
 /-- **Class D**: the ECN-Echo cut outside fast recovery, on an advancing ACK or one of nothing
 new. -/
-theorem classD_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) :
+theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classD_adv_out H hD hadv

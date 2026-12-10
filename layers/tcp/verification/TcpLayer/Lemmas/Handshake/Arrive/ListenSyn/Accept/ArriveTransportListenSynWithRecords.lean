@@ -74,7 +74,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem listen_syn_records_of_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -159,9 +159,7 @@ theorem listen_syn_records_of_step [noCookie : NoCookieKey cookieKey] {mem : mem
       RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
     (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption) :
     ListenSynAcceptAt mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := by
     intro entry member time recorded
@@ -426,7 +424,7 @@ theorem listen_syn_records_of_step [noCookie : NoCookieKey cookieKey] {mem : mem
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
-  have hrows' : RowsInv mem laws config key none s2 cs' (l ++ [.host he]) :=
+  have hrows' : RowsInv mem laws config key cookieKey s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
         exact hmem_l)
@@ -546,7 +544,7 @@ theorem listen_syn_records_of_step [noCookie : NoCookieKey cookieKey] {mem : mem
         change row'.send.una = row'.send.max
         rw [same]
         exact una.trans maxEq.symm)
-  have hRel2 : TcpTopRel mem laws config key none s2 (l ++ [.host he]) (h ++ xs) :=
+  have hRel2 : TcpTopRel mem laws config key cookieKey s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)), hRel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; cases equal)),
       hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩

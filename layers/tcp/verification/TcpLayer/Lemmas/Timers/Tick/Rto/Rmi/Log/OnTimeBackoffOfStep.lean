@@ -661,7 +661,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual backoff frame preserves recoverability in the current host
 form, including its existing deferred ACK credit. -/
-theorem onTime_backoff_of_step [noCookie : NoCookieKey cookieKey]
+theorem onTime_backoff_of_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -684,8 +684,6 @@ theorem onTime_backoff_of_step [noCookie : NoCookieKey cookieKey]
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have extension : ∃ ext : List Event, next.proto = inc.proto ++ ext ∧
       (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
       (∀ e ∈ ext, e.time = s.clock.val) := by

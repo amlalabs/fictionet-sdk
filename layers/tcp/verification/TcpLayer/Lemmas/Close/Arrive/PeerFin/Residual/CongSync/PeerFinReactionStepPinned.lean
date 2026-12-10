@@ -537,7 +537,7 @@ SND.UNA: `peerFin_nonAdv_entered`) the entry's loss reaction (`same_ack_sack_ent
 a window not yet reduced from `sentNew_le_of_trace`). The tail keeps the ACK check's send and
 congestion state (`FinTailKeep`). `hclose`: on a cut, the receive leaves the log outside LAST-ACK
 (the cut may come on the way into TIME-WAIT: `eventOk_cwndReduced_of_rx`). -/
-theorem peerFin_nonAdv_reaction_step [noCookie : NoCookieKey cookieKey]
+theorem peerFin_nonAdv_reaction_step
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore}
@@ -574,8 +574,6 @@ theorem peerFin_nonAdv_reaction_step [noCookie : NoCookieKey cookieKey]
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
         burstEs c.now.val none optUrg none false)
       (pinReaction c c2 c' ack sg c.now.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hle : ack.val ≤ c.send.una.val := Nat.not_lt.mp hnadv
   have hft : HasFourTuple c.state := open_data_has_four_tuple hopen
   have hism : c.send.iss.val < c.send.max.val := Nat.lt_of_lt_of_le hiu env.una_le_max
@@ -723,7 +721,7 @@ theorem peerFin_nonAdv_reaction_step [noCookie : NoCookieKey cookieKey]
 open-data state past our SYN, with any queue and optional urgent report: advancing,
 `peerFin_est_bare_adv_reaction_step`; not advancing (no RTT sample, no congestion record, no
 `cwndReduced` in the burst: `pin_facts`), `peerFin_nonAdv_reaction_step`. -/
-theorem peerFin_reaction_step_pinned [noCookie : NoCookieKey cookieKey]
+theorem peerFin_reaction_step_pinned
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore}

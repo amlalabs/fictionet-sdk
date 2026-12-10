@@ -187,7 +187,7 @@ theorem offer_of_not_due
 #print axioms offer_of_not_due
 
 /-- A row that owes no output is written back with the same observations and histories. -/
-theorem offer_tail_not_owed_records [noCookie : NoCookieKey cookieKey]
+theorem offer_tail_not_owed_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -210,8 +210,6 @@ theorem offer_tail_not_owed_records [noCookie : NoCookieKey cookieKey]
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l []
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   have update := offer_slot_update mem (laws := laws) (row := row) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=

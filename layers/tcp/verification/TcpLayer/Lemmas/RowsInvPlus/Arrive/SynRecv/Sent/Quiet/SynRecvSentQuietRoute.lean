@@ -91,7 +91,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **Carried `synRecv_of_outcome`** on a sent row that awaits no crossing SYN,ACK: each
 outcome by its carried arm. -/
-theorem synRecv_of_outcome_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -169,8 +169,6 @@ theorem synRecv_of_outcome_plus [noCookie : NoCookieKey cookieKey] {mem : memory
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRel := H.toRel
   have hchallenge := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_challenge_of_rowsInvPlus hRowsPlus
     hslot hsr (by rw [hcs_nm]; simp) hm
@@ -268,7 +266,7 @@ theorem synRecv_of_outcome_plus [noCookie : NoCookieKey cookieKey] {mem : memory
 
 /-- **The quiet sent dispatch over the carried relation**: `synRecv_dispatch_crossing` on a row
 that awaits no crossing SYN,ACK, each arm carried. -/
-theorem synRecv_sent_quiet_dispatch [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -321,8 +319,6 @@ theorem synRecv_sent_quiet_dispatch [noCookie : NoCookieKey cookieKey] {mem : me
     (pending : row.incarnation.send_cold.crossing ≠ .Awaited)
     (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey)) (goRecords : (GoRowRecords cookieKey)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -442,7 +438,7 @@ theorem synRecv_sent_quiet_dispatch [noCookie : NoCookieKey cookieKey] {mem : me
 row whose SYN,ACK was sent, with no timer due and no crossing SYN,ACK awaited, meets
 `ArriveOblPlus` (`connected_synRecv_crossing_plus_joined`'s last branch over the carried
 relation). -/
-theorem synRecv_sent_quiet_route [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -469,8 +465,6 @@ theorem synRecv_sent_quiet_route [noCookie : NoCookieKey cookieKey] {mem : memor
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
       row.incarnation.send_cold.crossing ≠ .Awaited) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨sent, wake, pending⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=

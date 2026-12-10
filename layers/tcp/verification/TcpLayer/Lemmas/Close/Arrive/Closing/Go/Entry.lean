@@ -267,7 +267,7 @@ fast recovery `open_ack`'s record (Reno, `adv_reaction_ok_open`; CUBIC,
 `adv_cubic_reaction_ok_core` with the native CUBIC call's bound) or, with ECN-Echo, `handle_ece`'s
 values (`AdvShape`'s cut case; CUBIC: `adv_cubic_reaction_ok_frame`). The facts every advancing
 ACK reads are `adv_base_any`'s. -/
-theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
+theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
@@ -298,8 +298,6 @@ theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bo
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnsr : c.state ≠ .SynReceived := by
@@ -475,7 +473,7 @@ theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bo
 
 /-- **`AdvReactionOk` of the pre-entry record** on a CLOSE-WAIT, CLOSING or LAST-ACK row:
 `adv_entry_reaction_ok_any` with the receive tail of `adv_tail`. -/
-theorem entry_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
@@ -491,7 +489,7 @@ theorem entry_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.sen
 
 /-- **`ecn_sync` of the processed row on the SACK entry**: `peerFin_entry_ecn_sync` (any open
 data state) with the closing tail's ECN state (`close_tail_any`), as `adv_ecn`. -/
-theorem entry_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
@@ -595,7 +593,7 @@ theorem entry_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss
 /-- **`Out` on the SACK entry of an advancing ACK** (class C, and class B after a full ACK):
 `out_of_parts` with the pre-entry record (`exitCong`), no `cwndReduced` in the burst and the
 entry's loss reaction (`entryReaction`). -/
-theorem entry_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :

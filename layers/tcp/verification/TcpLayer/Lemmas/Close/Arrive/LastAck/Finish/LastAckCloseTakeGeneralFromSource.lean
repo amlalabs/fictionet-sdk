@@ -157,7 +157,7 @@ theorem lastAck_arrive_row_closed
 #print axioms lastAck_arrive_row_closed
 
 /-- The actual selected-row writer feeds the close history at the row clock. -/
-theorem lastAck_close_take_general [noCookie : NoCookieKey cookieKey]
+theorem lastAck_close_take_general
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -250,8 +250,6 @@ theorem lastAck_close_take_general [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro _
   obtain ⟨-, -, -, hclose⟩ := TcpLayerTopCloseArriveLastAckRow.lastAck_close_row_fin_acked laws config
     (hRows.slot_wf i row hact.1) env hla
@@ -276,7 +274,7 @@ theorem lastAck_close_take_general [noCookie : NoCookieKey cookieKey]
 #print axioms lastAck_close_take_general
 
 /-- The native general-call output supplies the selected close writeback. -/
-theorem lastAck_close_take_general_from_source [noCookie : NoCookieKey cookieKey]
+theorem lastAck_close_take_general_from_source
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -376,8 +374,6 @@ theorem lastAck_close_take_general_from_source [noCookie : NoCookieKey cookieKey
       TcpTopRel mem laws config key cookieKey
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro useWith sack sack_len ce' reply run r
   obtain ⟨ends, hends, -, -, -⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net
     decoded.fields.source_port decoded.fields.destination_port

@@ -342,7 +342,7 @@ theorem AcceptedHandoff.listener_ends
 
 /-- A positive native routing result identifies the first matching listener
 in the host log and takes the ordinary accepted SYN path. -/
-theorem accepted_handoff_of_selected [noCookie : NoCookieKey cookieKey]
+theorem accepted_handoff_of_selected
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
@@ -370,8 +370,6 @@ theorem accepted_handoff_of_selected [noCookie : NoCookieKey cookieKey]
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro pair
   obtain ⟨_, _, _, donorRead⟩ := donorSlot
   obtain ⟨next, found, nextRead, offer, fresh, room⟩ :=
@@ -413,7 +411,7 @@ theorem accepted_handoff_of_selected [noCookie : NoCookieKey cookieKey]
 
 /-- The live donor's native decision is total. The possible recipient is read
 by the ordinary listener scan, with the current listener's send-room check. -/
-theorem time_wait_handoff_decision [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem}
+theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {host : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E}
@@ -426,8 +424,6 @@ theorem time_wait_handoff_decision [noCookie : NoCookieKey cookieKey] {laws : Tc
     ∃ offers recipient,
       Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
         decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, recipient) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨_, counted, _, donorRead⟩ := donorSlot
   simp only [TcpEffect.time_wait_handoff_eq]
   split

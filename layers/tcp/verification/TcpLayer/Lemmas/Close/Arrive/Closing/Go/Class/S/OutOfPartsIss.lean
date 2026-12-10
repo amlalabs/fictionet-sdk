@@ -518,7 +518,7 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (show c'.last_rx_ack_window = c2.last_rx_ack_window by rw [hshape]).trans kept.last_rx_ack_window,
     by rw [hshape]⟩
 
-theorem out_of_parts_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.send.una = c.send.iss)
+theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hepoch : c'.state ≠ .TimeWait → c'.cc.cubic.epoch_active = false)
     (hretx : RetxArmed c' s'.clock)
@@ -725,7 +725,7 @@ theorem out_of_parts_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.s
     (Or.inr hepoch) (fun _ => hsingle)
     (fun hf => absurd hf hnf) hscRx hscEs
 
-theorem adv_ecn_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.send.una = c.send.iss)
+theorem adv_ecn_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hnoCong : congestionNow (entries inc.log) = none)

@@ -34,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The passive SYN retry past R1**: the take, the relation after the arrival and the negative
 advice, and the witness of the grown log. -/
-theorem synRecv_arm_retry_r1_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -106,8 +106,6 @@ theorem synRecv_arm_retry_r1_step [noCookie : NoCookieKey cookieKey] {mem : memo
         (toHostLog (l ++ [ev, adv])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev, adv]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev, adv]) ∧ DueInv mem laws s' cs' (l ++ [ev, adv]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r x nm t ev adv row' s' inc1
   have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow row eff) :=
     passiveSynRetryRow_of_reached reached

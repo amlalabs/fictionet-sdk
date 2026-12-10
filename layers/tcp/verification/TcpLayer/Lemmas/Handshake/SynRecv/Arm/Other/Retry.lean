@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The passive SYN retry on a SYN-RECEIVED row, the rewound row written back: the relation
 after it and the witness of the grown log. -/
-theorem synRecv_arm_retry_rewound [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -128,8 +128,6 @@ theorem synRecv_arm_retry_rewound [noCookie : NoCookieKey cookieKey] {mem : memo
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r x ev row' s'
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : x.d.action ≠ .process := by
@@ -222,7 +220,7 @@ theorem synRecv_arm_retry_rewound [noCookie : NoCookieKey cookieKey] {mem : memo
 
 /-- The passive SYN retry below R1: the take, the relation after it and the witness of the grown
 log. -/
-theorem synRecv_arm_retry_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -291,8 +289,6 @@ theorem synRecv_arm_retry_step [noCookie : NoCookieKey cookieKey] {mem : memory.
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r x ev row' s'
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.

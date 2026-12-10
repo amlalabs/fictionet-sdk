@@ -38,7 +38,7 @@ theorem proto_snoc_advice (inc : Inc Msg) (t : Nat) :
   rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry, proj_snoc]
 
 /-- **The slot's facts across a negative-advice entry.** -/
-theorem slotInv_snoc_advice [noCookie : NoCookieKey cookieKey] {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
@@ -52,8 +52,6 @@ theorem slotInv_snoc_advice [noCookie : NoCookieKey cookieKey] {cs cs' : Nat →
       { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }) :
     SlotInv laws config key cookieKey cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
       (advised row) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }
   have hproto : inc'.proto = inc.proto := proto_snoc_advice inc t
   have hid : slotRecordId i (advised row) = slotRecordId i row := rfl

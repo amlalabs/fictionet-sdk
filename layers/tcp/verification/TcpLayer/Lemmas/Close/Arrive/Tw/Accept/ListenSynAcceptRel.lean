@@ -18,7 +18,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A listener selected after a timeout uses the ordinary SYN accept and
 its records step. -/
-theorem listen_syn_accept_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -109,8 +109,6 @@ theorem listen_syn_accept_rel [noCookie : NoCookieKey cookieKey] {mem : memory.M
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       RecordsStep mem laws config key cookieKey s cs s2 (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
     listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc

@@ -325,7 +325,7 @@ any CE mark and queue and every urgent report: the cut's record (`est_adv_cut_co
 `cwndReduced`, which a processed ECN-Echo on a connection that may mark justifies in a window not
 yet reduced (`adv_reaction_ece_cut`, `eceCut_facts`), the log not in LAST-ACK after the receive
 (`hlast`, the caller's: `lastAck_of_fin_unsent` while our FIN is unsent). -/
-theorem adv_cut_reaction_ok_any [noCookie : NoCookieKey cookieKey]
+theorem adv_cut_reaction_ok_any
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -369,8 +369,6 @@ theorem adv_cut_reaction_ok_any [noCookie : NoCookieKey cookieKey]
       m (rttOf c sg.stamps ack tv) optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnss : c.state ≠ .SynSent := by
@@ -434,7 +432,7 @@ state** (`AdvKept`: ESTABLISHED, or FIN-WAIT-1 leaving our FIN unacknowledged), 
 recovery and with no SACK entry, for every queue and urgent report: `adv_cut_reaction_ok_any`,
 past our SYN (`advKept_iss_lt_una`), the log outside LAST-ACK after the receive
 (`lastAck_takesText_receive`). -/
-theorem est_adv_cut_reaction_ok [noCookie : NoCookieKey cookieKey]
+theorem est_adv_cut_reaction_ok
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -483,8 +481,6 @@ theorem est_adv_cut_reaction_ok [noCookie : NoCookieKey cookieKey]
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
   intro q optUrg

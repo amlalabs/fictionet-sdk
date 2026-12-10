@@ -55,7 +55,7 @@ cannot owe another reset. This also covers an expiry that leaves the host's
 reset ring full, since the native queue view is unchanged. The last conjunct
 names the one recorded event and its check at every witness of `s`, from which
 `TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
-theorem observe_closed_port_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -84,9 +84,7 @@ theorem observe_closed_port_reset [noCookie : NoCookieKey cookieKey] {mem : memo
         ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
   have valid : arr.Accepted := by
@@ -107,8 +105,8 @@ theorem observe_closed_port_reset [noCookie : NoCookieKey cookieKey] {mem : memo
     unfold form Rfc.clock
     rw [← related.clock_inv.clock_eq, atClock]; exact Nat.max_eq_right (TcpLayerStepClock.callTime_le clock)
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
-      RowsInv mem laws config key none s cs l → EvOk cs (toHostLog l) he :=
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → EvOk cs (toHostLog l) he :=
     fun cs reads rows => by
       obtain ⟨count, counted, _⟩ := rows.count_ok
       obtain ⟨found, read, _, absent⟩ := find_for_spec laws.rows s count counted net
@@ -147,7 +145,7 @@ theorem observe_closed_port_reset [noCookie : NoCookieKey cookieKey] {mem : memo
 
 /-- A listener that takes the segment (`ListenerTakes`) can take it without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
-theorem observe_listener_ignored_segment [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -179,9 +177,7 @@ theorem observe_listener_ignored_segment [noCookie : NoCookieKey cookieKey] {mem
         ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
@@ -195,8 +191,8 @@ theorem observe_listener_ignored_segment [noCookie : NoCookieKey cookieKey] {mem
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
-      RowsInv mem laws config key none s cs l → EvOk cs (toHostLog l) he true :=
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → EvOk cs (toHostLog l) he true :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]

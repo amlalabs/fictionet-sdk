@@ -816,7 +816,7 @@ theorem arrive_close_transport_cases
       exact broadcast.symm.trans group
 
 /-- A selected close arrival uses the decoded group verdict before touching a row. -/
-theorem arrive_close_transport [noCookie : NoCookieKey cookieKey]
+theorem arrive_close_transport
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

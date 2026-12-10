@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Before an arrival is dispatched, a live TIME-WAIT tick preserves the
 selected incarnation and frames all other slot records. -/
-theorem live_timeWait_tick_with_records [noCookie : NoCookieKey cookieKey]
+theorem live_timeWait_tick_with_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -59,12 +59,10 @@ theorem live_timeWait_tick_with_records [noCookie : NoCookieKey cookieKey]
     NotBeforeInv mem laws final cs (l ++ events) ∧ DueInv mem laws final cs (l ++ events) ∧
     (RecordsInv laws s cs → RecordsInv laws final cs) ∧
     form.At t events ∧ OnTime form l events t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let eff := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   let started : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows }
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
   have effVal : eff.val = max s.clock.val (callTime now) :=
     (TcpLayerStepClock.effNow_val s now).trans (Nat.max_comm _ _)
   obtain ⟨clockRel, atTime, onTime, reads1, rows1, nb1, due1⟩ :=
@@ -120,8 +118,8 @@ theorem live_timeWait_tick_with_records [noCookie : NoCookieKey cookieKey]
       exact (Nat.lt_irrefl _ finite).elim
   have stepped :
       let X := TcpLayerTickRowForTake.raiseFlags ticked { started with rows := back (some ticked) }
-      TcpTopRel mem laws config key none X (l ++ [event]) (h ++ xs) ∧
-        RowsInv mem laws config key none X cs (l ++ [event]) ∧
+      TcpTopRel mem laws config key cookieKey X (l ++ [event]) (h ++ xs) ∧
+        RowsInv mem laws config key cookieKey X cs (l ++ [event]) ∧
         NotBeforeInv mem laws X cs (l ++ [event]) ∧ DueInv mem laws X cs (l ++ [event]) := by
     intro X
     change (if (row.timers.wake.val ≤ eff.val ∧ row.timers.wake.val < seq.FAR.val) ∨
@@ -168,7 +166,7 @@ theorem live_timeWait_tick_with_records [noCookie : NoCookieKey cookieKey]
 
 /-- The live native tick supplies the donor row read and preserves its current
 incarnation for the handoff that follows. -/
-theorem live_timeWait_before_handoff [noCookie : NoCookieKey cookieKey]
+theorem live_timeWait_before_handoff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -196,8 +194,6 @@ theorem live_timeWait_before_handoff [noCookie : NoCookieKey cookieKey]
       NotBeforeInv mem laws stepped cs (l ++ events) ∧ DueInv mem laws stepped cs (l ++ events) ∧
       (RecordsInv laws s cs → RecordsInv laws stepped cs) ∧
       form.At t events ∧ OnTime form l events t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro form t events clock clocked
   have advanced := TcpLayerStepClock.step_clock_eq mem s now
   rw [TcpLayerStepClock.stepped_eq] at advanced

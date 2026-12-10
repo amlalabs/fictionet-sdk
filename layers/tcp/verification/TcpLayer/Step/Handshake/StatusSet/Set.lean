@@ -62,15 +62,13 @@ open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>
@@ -101,7 +99,7 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
         dsimp only [i_now]; split <;> scalar_tac
       have heff_le_now : eff.val ≤ i_now.val := by
         dsimp only [i_now]; split <;> scalar_tac
-      have ht_eq_eff : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = eff.val := by
+      have ht_eq_eff : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = eff.val := by
         rw [heff, hRel.clock_inv.clock_eq]; exact Nat.max_comm _ _
       let row_now : conn.Conn Bf Rn := { row with now := i_now }
       obtain ⟨row1, happly, hwf1, hreads1⟩ := apply_setting_wf
@@ -171,7 +169,7 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
         obtain ⟨_, same⟩ := stamped.rest
         rw [same]
         exact hkept1.retry_since
-      have hstep1 : RowStepOk row row1 ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) :=
+      have hstep1 : RowStepOk row row1 ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :=
         rowStepOk_of_settingWf (by simpa [row_now, hrow1_now] using hwf1)
           (by rw [ht_eq_eff, hrow1_now]; exact heff_le_now)
       have hdispatch_rfc : ∀ (uc : UserCall),
@@ -180,8 +178,8 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
           uc.toAsk = tcpSettingAsk setting →
           (∀ (tr : List (Entry Msg)),
             SettingsMatch tr row →
-            SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) uc]) row1) →
-          CallObl mem laws config key none s l h now (.Set nm setting, data) := by
+            SettingsMatch (tr ++ [.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc]) row1) →
+          CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
         intro uc huc hne_stat htoask hsyn
         have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
         obtain ⟨hRel', hAt, hOT, _⟩ := step_same_state_user_conn
@@ -200,7 +198,7 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
           (by simp [tookAbove, tcpReading, hnm_eq, htoask])
           (by
             have hup_uc : (HostEv.conn (Message := Msg) (slotRecordId nm.row row)
-                ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) uc)⟩).up =
+                ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up =
                 [.user (slotRecordId nm.row row) .taken] := by
               cases uc <;> simp [IsStatusOrSetting, UserCall.isSetting] at huc
               · exact absurd rfl hne_stat
@@ -220,7 +218,7 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
             row1.settings.r2_ms = row.settings.r2_ms ∧ row1.user_timeout_ms = row.user_timeout_ms ∧
             row1.keep_alive_ms = row.keep_alive_ms ∧ row1.settings.reports = row.settings.reports ∧
             row1.tos = row.tos ∧ row1.hop_limit = row.hop_limit) :
-          CallObl mem laws config key none s l h now (.Set nm setting, data) := by
+          CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
         apply hdispatch_rfc uc
         · cases uc <;> first | contradiction | trivial
         · cases uc <;> first | contradiction | exact fun eq => nomatch eq
@@ -234,7 +232,7 @@ theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
             hnagle, hcubic, hr2, huserTimeout, hkeepAlive, hreports, htos, httl]
           exact prior
       have hdispatch_local (hask : tcpSettingAsk setting = .setLocal) :
-          CallObl mem laws config key none s l h now (.Set nm setting, data) := by
+          CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
         have shape := TcpLayerTopRowsInvPlusSteps.local_setting_shape _ _ _ _ happly hask
         have kept : row2 = row1 := stamped.kept (takesOffset_of_local hask)
         obtain ⟨cs, before⟩ := hRel.witness

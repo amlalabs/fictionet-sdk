@@ -482,7 +482,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
         simp only [hz, ↓reduceIte, hne0, Bool.true_and]
 
 /-- Clock-stepped form of `echoesUnsentAt_eq_synSentUnsentEcho`. -/
-theorem echoesUnsent_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
+theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -504,8 +504,6 @@ theorem echoesUnsent_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M 
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

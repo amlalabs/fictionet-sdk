@@ -600,10 +600,8 @@ structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) : Prop where
 /-- **`PeerFinGoPlusStep` from `PeerFinGoInputsResidual`**: the FIN-WAIT-1 row of a
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
-theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (res : PeerFinGoInputsResidual cookieKey)
+theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual cookieKey)
     (untaken : (PeerFinUntakenStep cookieKey)) (keptJoin : (PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv hrep hdisc
@@ -674,10 +672,10 @@ theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (
     (optUrg = none → c'.reports.pending = c.reports.pending ∧
       rowPendingReports c' = rowPendingReports c) →
     (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) →
-    ProcRowOk mem laws config key none s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+    ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
     ∃ ceHon q samp rest inc' urg,
-      ProcOut mem laws config key none s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) at_ c c' init inc
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
     intro x es rest inc' l' hrq hsamp hcompat hurg_ok hurg_new hreact hrs hloss hstep
       gen ends hnc' hnl' clk defbit adv hnone hsome hok hest
@@ -700,7 +698,7 @@ theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       show te ≤ c.now.val
       rw [hnow]; omega

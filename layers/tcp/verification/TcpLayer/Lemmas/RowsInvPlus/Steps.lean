@@ -212,7 +212,7 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 /-- **Carried** `tick_row_out_calm_with_records`: the due tick with no host
 events keeps the logs; the ticked row keeps its records against them
 (`hnew`, for the row the tick leaves in the slot). -/
-theorem tick_row_out_calm_with_records_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (H : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
@@ -225,8 +225,6 @@ theorem tick_row_out_calm_with_records_plus [noCookie : NoCookieKey cookieKey] {
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, rel, rows, notBefore, due⟩ := H
   obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := id out
   exact ⟨out, rel,
@@ -237,7 +235,7 @@ theorem tick_row_out_calm_with_records_plus [noCookie : NoCookieKey cookieKey] {
 
 /-- **Carried** `tcpTopRel_of_obsEq_with_records`: the observed host has the
 same rows. -/
-theorem tcpTopRel_of_obsEq_with_records_plus [noCookie : NoCookieKey cookieKey] {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -245,8 +243,6 @@ theorem tcpTopRel_of_obsEq_with_records_plus [noCookie : NoCookieKey cookieKey] 
     (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l) :
     TcpTopRel mem laws config key cookieKey a l h ∧ RowsInvPlus mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨rel, rows, notBefore, due⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs hrel hR hRows.1 hNB hDue
   exact ⟨rel, ⟨rows, recordsInv_of_rows hRows.2 hobs.2.1 hobs.2.2⟩, notBefore, due⟩
@@ -258,7 +254,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The arrival clock advances without changing any row or the selected
 incarnation, under the same witness `cs`. The path record is read from that
 witness, as the row match is. -/
-theorem clock_step_selected_path [noCookie : NoCookieKey cookieKey]
+theorem clock_step_selected_path
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -280,8 +276,6 @@ theorem clock_step_selected_path [noCookie : NoCookieKey cookieKey]
       NotBeforeInv mem laws sClk cs lClk ∧ DueInv mem laws sClk cs lClk ∧
       ActiveRowInc mem laws sClk cs lClk at_ row inc ∧ TcpLayerTopRowPath.RowPathCong row inc ∧
       row.state ≠ .TimeWait ∧ r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t lClk sClk
   obtain ⟨clockRel, atTime, onTime, newReads, rows, newNotBefore, newDue⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
@@ -296,7 +290,7 @@ theorem clock_step_selected_path [noCookie : NoCookieKey cookieKey]
   obtain ⟨inc, last, rowMatch, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selectedClocked tuple
   have records : RecordsInv laws sClk cs := recordsInv_of_rows_eq oldRows.2 sameRows
-  have plus : RowsInvPlus mem laws config key none sClk cs lClk := ⟨rows, records⟩
+  have plus : RowsInvPlus mem laws config key cookieKey sClk cs lClk := ⟨rows, records⟩
   have active : ActiveRowInc mem laws sClk cs lClk at_ row inc :=
     ⟨selectedClocked, fun closed => by rw [closed] at tuple; exact tuple, last, rowMatch⟩
   have live : row.state ≠ .TimeWait := by

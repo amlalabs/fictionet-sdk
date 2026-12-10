@@ -38,7 +38,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The advice entry through the relation.** -/
-theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -67,8 +67,6 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
         (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst ht
   intro r nm ev
   let t := s.clock.val
@@ -103,7 +101,7 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
   have hcs'_nm : cs' nm = init ++ [inc'] := by simp [cs']
   have hcs'_other : ∀ n, n ≠ nm → cs' n = cs n := fun n hn => by simp [cs', hn]
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [show toHostLog (l ++ [ev]) = _ from toHostLog_advice l nm inc.pair t]
     have valid : inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc) :=
@@ -118,7 +116,7 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
         exact TcpLayerTopDataRfcTick.endpointTraceUntimed_snoc_timerOrAdvice (isTimerOrAdvice t)
           htr matched.no_pending_obl entryTimes (fun _ h0 => by simp [Entry.ecnHoldExpiry?] at h0))
     exact reads
-  have slotAfter : SlotInv laws config key none cs' (l ++ [ev]) s'.clock s'.reports_owed
+  have slotAfter : SlotInv laws config key cookieKey cs' (l ++ [ev]) s'.clock s'.reports_owed
       s'.advice_owed at_ (advised row) := by
     rw [hup.clock, hro, hao]
     exact slotInv_snoc_advice (pair := inc.pair) slot notListen hcs hcs'_nm matchAfter

@@ -275,7 +275,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` on a SYN-SENT row's record, the
 urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
-theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
+theorem synAck_urgProcOut
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
@@ -325,8 +325,6 @@ theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg) (synAckInc inc a' x m rtt cg urg)
       urg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   exact {
     time := hxt
     rest_internal := by

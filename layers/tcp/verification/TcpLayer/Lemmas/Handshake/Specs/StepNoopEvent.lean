@@ -349,7 +349,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
 
 /-- `step_noop_event_with` at the relation's own witness. -/
-theorem step_noop_event [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -371,8 +371,6 @@ theorem step_noop_event [noCookie : NoCookieKey cookieKey] {mem : memory.Memory 
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   obtain ⟨rel, at_, on, -⟩ := step_noop_event_with now eff ev hRel heff htime hthl howed hrep
     hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue

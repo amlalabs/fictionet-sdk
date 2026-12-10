@@ -432,7 +432,7 @@ theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes 
     (CodecMeaning.foldCarries_congr hmod_all (by omega)))
   rw [hsum] at ht; rw [ok_inj ht]; exact hth
 
-theorem tcpTopRel_clock_step_offered [noCookie : NoCookieKey cookieKey]
+theorem tcpTopRel_clock_step_offered
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

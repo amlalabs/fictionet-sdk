@@ -387,8 +387,7 @@ theorem take_general_synSent_unsent_zeroMss_bare
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (stampsOffSeat : rowSeat.agreed.stamps = .Off)
-    (noKey : s.cookies = none := by cookie_none) :
+    (stampsOffSeat : rowSeat.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item reply,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with

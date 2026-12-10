@@ -110,7 +110,7 @@ theorem handoff_close_donor
 
 /-- Close the donor, append the recipient SYN and queue the donor's report
 using one final record map. -/
-theorem handoff_host_reads [noCookie : NoCookieKey cookieKey]
+theorem handoff_host_reads
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (beforeClock : ClockInv mem laws config.receive_bytes tcpKey cookieKey host l)
@@ -155,8 +155,6 @@ theorem handoff_host_reads [noCookie : NoCookieKey cookieKey]
       after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened (retired.own.any Ev.isRebuilt) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro donorId listenerId report close receive opened retired lf
   have different : donorId ≠ listenerId :=
     TcpLayerTopFrameHost.other_id_ne (row := next) donor previous run.distinct.symm
@@ -212,7 +210,7 @@ theorem handoff_listener_match
 
 /-- The final record map reads the donor's former sender state and the
 listener's original SYN at the same host offsets after the report. -/
-theorem handoff_reported_receipt [noCookie : NoCookieKey cookieKey]
+theorem handoff_reported_receipt
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
@@ -243,8 +241,6 @@ theorem handoff_reported_receipt [noCookie : NoCookieKey cookieKey]
       (total listenerPre) opened,
       receipt.index = (toHostLog l).length ∧ receipt.previous.agreed = prevInc.agreed ∧
         receipt.previousLog = prevInc.log := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   intro frame donorAfter listenerAfter
   have different : slotRecordId donor previous ≠ slotRecordId listener next :=
@@ -308,7 +304,7 @@ theorem handoff_opened_inc_facts {waiting : Inc Msg} (pair : Lookup.Pair Address
 
 /-- The final history adds exactly the reported donor and the accepted
 listener incarnations. Both earlier prefixes keep their record facts. -/
-theorem handoff_record_facts [noCookie : NoCookieKey cookieKey]
+theorem handoff_record_facts
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     {donorId listenerId : Nat} {close receive report : Tagged Msg}
     (frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report)
@@ -322,8 +318,6 @@ theorem handoff_record_facts [noCookie : NoCookieKey cookieKey]
     (openedFacts : TcpLayerTopTimersTickFrameRe.IncFacts opened)
     (n : Nat) (named : n ∈ names (toHostLog lf)) (inc : Inc Msg) (member : inc ∈ after n) :
     TcpLayerTopTimersTickFrameRe.IncFacts inc := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have before : ∀ n ∈ names (toHostLog l), ∀ inc ∈ cs n,
       TcpLayerTopTimersTickFrameRe.IncFacts inc :=
     fun n named c member => ⟨rows.reopen_no_syn_data n named c member,
@@ -353,7 +347,7 @@ theorem handoff_record_facts [noCookie : NoCookieKey cookieKey]
 
 /-- The donor's report discharges its terminal obligations in the final
 host history. The timed read comes from the shared closed-record proof. -/
-theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
+theorem handoff_donor_closed_inc
     {inc : Inc Msg} {n t : Nat}
     (clock : ClockInv mem laws config.receive_bytes tcpKey cookieKey final lf)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
@@ -367,8 +361,6 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
       inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n
       (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨net, route, _, _⟩ := (reads.1 n named).incOk _ member
   have terminal := handoff_reported_proto inc t
   have endedNow : ended (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).proto =
@@ -386,7 +378,7 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
     exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _
 
 /-- A closed final record was closed before the handoff or is the retired donor. -/
-theorem handoff_closed_source [noCookie : NoCookieKey cookieKey]
+theorem handoff_closed_source
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
@@ -407,8 +399,6 @@ theorem handoff_closed_source [noCookie : NoCookieKey cookieKey]
     (unowned : ¬ ActiveRowOwns mem laws final lf n inc) :
     (n ∈ names (toHostLog l) ∧ inc ∈ cs n ∧ ¬ ActiveRowOwns mem laws host l n inc) ∨
       (n = slotRecordId donor previous ∧ inc = retired) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
 
   have beforeNamed := handoff_old_name frame donorNamed listenerNamed named
   have carry (prior : inc ∈ cs n) (unownedBefore : ¬ ActiveRowOwns mem laws host l n inc) :
@@ -463,7 +453,7 @@ theorem handoff_closed_source [noCookie : NoCookieKey cookieKey]
 
 /-- The two changed histories have exact last incarnations. Other closed
 records keep their terminal facts and read their timed clauses in the final log. -/
-theorem handoff_closed_inc_facts [noCookie : NoCookieKey cookieKey]
+theorem handoff_closed_inc_facts
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
@@ -490,8 +480,6 @@ theorem handoff_closed_inc_facts [noCookie : NoCookieKey cookieKey]
     (n : Nat) (named : n ∈ names (toHostLog lf)) (inc : Inc Msg) (member : inc ∈ after n)
     (unowned : ¬ ActiveRowOwns mem laws final lf n inc) :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
 
   rcases handoff_closed_source run reads donorSlot listenerSlot frame donorNamed listenerNamed
       donorBefore listenerBefore donorAfter listenerAfter recipient n named inc member unowned with

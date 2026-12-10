@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type}
 on a host whose send room the caller wrote `data` in (`hwrit`: on the live named row,
 counting the octets written makes the ring hold its octets then `data`). The RFC
 reading reads the SEND of `data`. -/
-theorem host_send_records [noCookie : NoCookieKey cookieKey]
+theorem host_send_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -52,9 +52,7 @@ theorem host_send_records [noCookie : NoCookieKey cookieKey]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let q : HostQ := (.SendWritten nm count urgent, data)
   -- Step 1: `Tcp.step_clock`

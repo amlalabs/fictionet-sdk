@@ -168,7 +168,7 @@ short of our FIN) or TIME-WAIT (the ACK covering it), the processed decision wit
 position (the FIN's run was the last held run), the urgent report `urgentReport c c' sg`, the
 ACK stage's sample, congestion record, ECN-Echo `cwndReduced` and SACK-entry reaction
 (`pinCong`, `pinCwndRed`, `pinReaction`). -/
-theorem fw1_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
+theorem fw1_kept_adv_procRowOk
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -260,8 +260,6 @@ theorem fw1_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hbts
   intro samp optRtt x u es rest
   let cv : CongestionVars :=
@@ -381,7 +379,7 @@ theorem fw1_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -876,13 +874,11 @@ entry: `adv_entry_reaction_ok_any`; fast recovery: `adv_fast_reaction_ok_any`; a
 `fw1_kept_adv_procRowOk` and `other_go_procOut_of_procRowOk`: no queued position, the urgent
 report `urgentReport c c' sg` (RFC 9293 section 3.10.7.4, sixth check), the row in CLOSING or
 TIME-WAIT. -/
-theorem otherGoKeptJoinFw1AdvPart_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1AdvPart_kept : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val)
     (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -923,7 +919,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept [noCookie : NoCookieKey cookieKey] : Othe
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

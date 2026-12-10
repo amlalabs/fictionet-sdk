@@ -445,7 +445,7 @@ and ECE steps, its `AckDuplicateOutcome`) gives the trigger and the record
 (`TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss`); the arrival leaves our FIN
 unacknowledged (`state_sync`, SND.UNA kept), so the log is in neither LAST-ACK with our FIN
 acknowledged nor TIME-WAIT. As `go_slice_third_duplicate_step` on ESTABLISHED. -/
-theorem classE3_third_step [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
+theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)
@@ -764,14 +764,12 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
 /-- **`ProcOut` of the processed row from `Out`** at any witnesses
 (`TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts`; the row's `ShiftOff` and the
 peer's FIN of a CLOSE-WAIT row from its `RowReads`). -/
-theorem procOut_of_out [noCookie : NoCookieKey cookieKey] (H : CTX) {optCong : Option CongestionVars}
+theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
     {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hrs, hstep, hreact, hok, est, hloss⟩ := hout
   exact TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts H.rel H.reads H.rows
     H.recs.2.1.shift_off H.slot H.st (fun _ => ctx_recv_fin H) H.cs_nm H.match0 H.env H.now_eq

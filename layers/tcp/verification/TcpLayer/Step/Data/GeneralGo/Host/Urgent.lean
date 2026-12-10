@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual row writer and native report ownership update publish the
 receive and its optional urgent report, given the ordinary post-row invariant. -/
-theorem take_general_go_slice_urgent [noCookie : NoCookieKey cookieKey]
+theorem take_general_go_slice_urgent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -182,8 +182,6 @@ theorem take_general_go_slice_urgent [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow
@@ -200,13 +198,13 @@ theorem take_general_go_slice_urgent [noCookie : NoCookieKey cookieKey]
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
-  have hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
+  have hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by rw [hclk]; exact hnow
+  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by rw [hclk]; exact hnow
   let s' : Tcp M Bf Rn Rw Ow := { s with
     clock := c.now, rows := rows',
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,

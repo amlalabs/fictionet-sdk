@@ -138,7 +138,7 @@ theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
   exact ⟨events, rel, atNow, own, next, reads, ⟨rows, preserve old⟩, nb, due, other, onTime⟩
 
 /-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
-theorem selectedDeferredTickReceiptsPlus_of_native [noCookie : NoCookieKey cookieKey]
+theorem selectedDeferredTickReceiptsPlus_of_native
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     (origins : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -151,8 +151,6 @@ theorem selectedDeferredTickReceiptsPlus_of_native [noCookie : NoCookieKey cooki
     SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   constructor
   · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
     obtain ⟨out, kept, installed, marker⟩ :=

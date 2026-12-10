@@ -736,7 +736,7 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
 
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
-theorem compose_arriveOblPlus_after_events [noCookie : NoCookieKey cookieKey]
+theorem compose_arriveOblPlus_after_events
     {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
@@ -748,9 +748,7 @@ theorem compose_arriveOblPlus_after_events [noCookie : NoCookieKey cookieKey]
     (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
     (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have relatedSf : TcpTopInvPlus mem laws config key none sf (l ++ (events ++ suffix))
+  have relatedSf : TcpTopInvPlus mem laws config key cookieKey sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
     simpa only [List.append_assoc] using
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
@@ -767,7 +765,7 @@ theorem compose_arriveOblPlus_after_events [noCookie : NoCookieKey cookieKey]
   · intro _ impossible; cases impossible
 
 /-- Full-queue untaken second-lookup arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_untaken_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_open_due_untaken_plus
     {s after sf : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -784,14 +782,12 @@ theorem finish_open_due_untaken_plus [noCookie : NoCookieKey cookieKey]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have positive : 0 < s.owed_len.val := by
     have cap := rel.clock_inv.owed_cap_pos
     rw [full, Slice.len_val]
     exact cap
-  have offered : TcpTopInvPlus mem laws config key none after (l ++ events) (h ++ [.offered b]) := by
-    have hKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ events) (h ++ [.offered b]) := by
+  have offered : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) (h ++ [.offered b]) := by
+    have hKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ events) (h ++ [.offered b]) := by
       refine ⟨kept.kept.allowed, ?_, ?_, ?_, ?_⟩
       · simpa [tookBelow_append, tookBelow] using kept.kept.below
       · simpa [tookAbove_append, tookAbove] using kept.kept.above

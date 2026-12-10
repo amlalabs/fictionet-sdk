@@ -348,7 +348,7 @@ theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
 
 /-- `Tcp.clear_deferred` preserves `TcpTopRel`, `RowsInvPlus`, `NotBeforeInv`, and `DueInv`
 at the same witness `cs`. -/
-theorem clear_deferred_keeps_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -361,8 +361,6 @@ theorem clear_deferred_keeps_with_reads [noCookie : NoCookieKey cookieKey] {s : 
       RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧
       DueInv mem laws s' cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   open TcpLayerTopTimersDeferred in
   have hcnt : ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true →
       ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n := by
@@ -375,7 +373,7 @@ theorem clear_deferred_keeps_with_reads [noCookie : NoCookieKey cookieKey] {s : 
   set b := ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) with hbdef
   have hRec' : RecordsInv laws (cleared s t') cs := recordsInv_clear_deferred hiff hrows.2
   obtain ⟨n0, hn0, hcfg⟩ := hrows.1.count_ok
-  have hRows' : RowsInv mem laws config key none (cleared s t') cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey (cleared s t') cs l :=
     (hrows.1.keep_same_history
     { count_ok := ⟨n0, by
           show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
@@ -560,7 +558,7 @@ theorem clear_deferred_keeps_with_reads [noCookie : NoCookieKey cookieKey] {s : 
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         rw [walkRow_reports]
         exact hdue.pending_report_pullable i row inc hrow hnp }
-  have hPlus : TcpTopInvPlus mem laws config key none (cleared s t') l h :=
+  have hPlus : TcpTopInvPlus mem laws config key cookieKey (cleared s t') l h :=
     ⟨hRel0.kept, hRel0.clock_inv, hRel0.host_queue,
       ⟨cs, hreads, ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel0.no_wire_close, hRel0.no_rtt_cleared, hRel0.open_first⟩
   exact ⟨cleared s t', hcd, hPlus, ⟨hRows', hRec'⟩, hnb', hdue'⟩

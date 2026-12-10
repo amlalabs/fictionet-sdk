@@ -111,7 +111,7 @@ private theorem time_wait_closed_slot {cs cs' : Nat → List (Inc Msg)}
     rfl rfl rfl rfl
 
 /-- Frame a TIME-WAIT close at its saved deadline, from the exact closed row. -/
-theorem close_expired_time_wait_frame [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -144,8 +144,6 @@ theorem close_expired_time_wait_frame [noCookie : NoCookieKey cookieKey] {s : Tc
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [htw.1]; trivial
   have hlive : row.state ≠ .Closed := by rw [htw.1]; exact fun h0 => by cases h0
   let bumped := if row.now.val < now.val then now else row.now

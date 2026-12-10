@@ -112,7 +112,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Advancing the host clock to `max now s.clock` with `.clockTick` preserves
 `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_clock_step [noCookie : NoCookieKey cookieKey]
+theorem tcpTopInvPlus_clock_step
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -122,15 +122,13 @@ theorem tcpTopInvPlus_clock_step [noCookie : NoCookieKey cookieKey]
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
     TcpTopInvPlus mem laws config key cookieKey sClk (l ++ [.clockTick t]) h ∧
       r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t sClk
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relC, atC, onC, hRC, hRowsC, hNbC, hDueC⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
       hRel.toRel hR hRows hNb hDue
-  have relC' : TcpTopRel mem laws config key none sClk (l ++ [.clockTick t]) h := by
+  have relC' : TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) h := by
     simpa only [List.append_nil, TcpLayerStepClock.stepped] using relC
   have hRecC : RecordsInv laws sClk cs := by
     dsimp only [sClk]

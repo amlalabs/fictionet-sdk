@@ -335,13 +335,11 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
 /-- The slot facts hold across `idle_due` with `closed = false`, run at the row's own
 clock `now = row.now`. -/
-theorem slotInv_idle_kept [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hnow : row.now = now) (howes : row.owes = true) (hk : IdleKept row row' now) :
     SlotInv laws config key cookieKey cs l clk ro ao i row' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact h
   rcases deadlines with ⟨ka, ut, it, wt⟩

@@ -114,7 +114,7 @@ private theorem rtoAfter_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t
 /-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_ecn_release_with_last`
 when `row.retrans.first_handoff = .None` (deriving `noRetry` directly from
 `TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus`). -/
-theorem tick_row_out_ecn_release_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -147,8 +147,6 @@ theorem tick_row_out_ecn_release_plus [noCookie : NoCookieKey cookieKey] {s s' :
           ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))]))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have noRetry := TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus
     hRows slot (clock.symm ▸ release) noHandoff
   obtain ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', rows', notBefore', due',

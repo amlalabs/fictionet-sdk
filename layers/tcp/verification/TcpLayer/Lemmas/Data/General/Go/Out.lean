@@ -433,7 +433,7 @@ holds the sequence floor of a TIME-WAIT hand-off has issued its ISS before the a
 held from the hand-off, the ISS issued when the <SYN,ACK> is pulled, so this is a fact of
 the arrival, not of the row: a SYN-RECEIVED step gives it from the ACK it took
 (`TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack`). -/
-theorem arrive_process_step_rel_of_out [noCookie : NoCookieKey cookieKey]
+theorem arrive_process_step_rel_of_out
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -479,15 +479,13 @@ theorem arrive_process_step_rel_of_out [noCookie : NoCookieKey cookieKey]
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none :=
     TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0 handoffIssued
-  have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
+  have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
@@ -498,7 +496,7 @@ theorem arrive_process_step_rel_of_out [noCookie : NoCookieKey cookieKey]
     (by rw [hs'_clk, ← hclk_t]; exact hout.now_le) hout.deferred hout.reports_none hout.reports_some
     hout.advice (procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := none) (receiveBytes := config.receive_bytes)
+        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := cookieKey) (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
         exact h2) hss) hout.ok issued

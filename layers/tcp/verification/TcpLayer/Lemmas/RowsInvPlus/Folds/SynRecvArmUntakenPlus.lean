@@ -131,7 +131,7 @@ open TcpLayerTopHandshakeSynRecvArmOtherUntaken
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synRecv_arm_untaken_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -175,7 +175,7 @@ theorem synRecv_arm_untaken_records [noCookie : NoCookieKey cookieKey] {mem : me
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynRecvArmOtherUntaken.synRecv_arm_untaken_with F hRel hslot hsr hprep hfull hwould hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue)
 
-theorem synRecv_arm_untaken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -242,7 +242,7 @@ open TcpLayerTopHandshakeSynSentCompose
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synSent_unsent_quiet_ack_arriveObl_records [noCookie : NoCookieKey cookieKey]
+theorem synSent_unsent_quiet_ack_arriveObl_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -276,7 +276,7 @@ theorem synSent_unsent_quiet_ack_arriveObl_records [noCookie : NoCookieKey cooki
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynSentCompose.synSent_unsent_quiet_ack_arriveObl_with rel owe full addresses network datagram decode unicast syns admitted find selected state unsent quiet noRst ackSet hreads hrows hnb hdue)
 
-theorem synSent_unsent_quiet_ack_arriveObl_plus [noCookie : NoCookieKey cookieKey]
+theorem synSent_unsent_quiet_ack_arriveObl_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -333,7 +333,7 @@ open TcpLayerTopHandshakeSynSentCompose
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synSent_zeroMss_full_reset_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_full_reset_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -371,7 +371,7 @@ theorem arrive_synSent_zeroMss_full_reset_records [noCookie : NoCookieKey cookie
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynSentCompose.arrive_synSent_zeroMss_full_reset_with rel prepare addresses network datagram decode unicast syns admitted find selected state sent quiet proc zero full hreads hrows hnb hdue)
 
-theorem arrive_synSent_zeroMss_full_reset_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_full_reset_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -438,7 +438,7 @@ open TcpLayerTopHandshakeSynSentProcess
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synSent_zeroMss_full_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_full_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -476,7 +476,7 @@ theorem arrive_synSent_zeroMss_full_records [noCookie : NoCookieKey cookieKey]
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
   arriveOblRecords_of_rowBump (TcpLayerTopHandshakeSynSentProcess.arrive_synSent_zeroMss_full_with rel prepare addresses network datagram decode unicast syns admitted find selected state sent quiet process zero full hreads hrows hnb hdue)
 
-theorem arrive_synSent_zeroMss_full_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_full_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}

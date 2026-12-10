@@ -212,7 +212,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-! ## `TcpTopRel` after `pull_report` returns `.Nothing` (clearing `reports_owed`) -/
 
-theorem rel_pull_nothing [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {now1 : U64} {t' : Rw} {count : Usize}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
@@ -222,8 +222,6 @@ theorem rel_pull_nothing [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw 
     (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
     TcpTopRel mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := false }
       (l ++ [.clockTick tEv]) h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
   let l' : List (CallsEv Msg) := l ++ [.clockTick tEv]
   have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -240,22 +238,22 @@ theorem rel_pull_nothing [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw 
   have ho := owedState_neutral hne l []
   have hp := pendingReports_neutral hne l []
   simp only [List.append_nil] at hh ho hp
-  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
+  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-  have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
+  have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' := by
     show now1.val = _
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
-    change now1.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) tEv
+    change now1.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) tEv
     omega
   have hk := kept_clockTick config.receive_bytes key hlt hrel.kept
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ l' :=
     fun _ _ hx => List.mem_append_left _ hx
-  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l'
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l') →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_drop_neutral config.receive_bytes key hne (fun _ _ h => nomatch h) hlatle
   have hnoPend : ∀ j r, SlotSome mem s' j r → r.reports.pending = false := by
     intro j r hsl

@@ -88,7 +88,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `RowRecords` across an ECN timer-hold release (`TickEcnRelease` with
 `first_handoff = .None`) on an unsent `SYN-RECEIVED` row (`send.max = send.iss`). -/
-theorem rowRecords_synRecv_ecn_release [noCookie : NoCookieKey cookieKey]
+theorem rowRecords_synRecv_ecn_release
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -107,8 +107,6 @@ theorem rowRecords_synRecv_ecn_release [noCookie : NoCookieKey cookieKey]
     RowRecords (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
       row1.state = .SynReceived := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] := by

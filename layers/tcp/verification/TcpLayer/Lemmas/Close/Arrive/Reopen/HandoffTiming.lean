@@ -77,7 +77,7 @@ theorem AcceptedHandoff.active_source
 /-- The paired handoff preserves timer and output obligations. The donor is
 closed, the recipient contributes the accepted-SYN clauses, and other slots
 retain their original active reads across both appends. -/
-theorem AcceptedHandoff.timing_after [noCookie : NoCookieKey cookieKey]
+theorem AcceptedHandoff.timing_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : NotBeforeInv mem laws host cs l) (due : DueInv mem laws host cs l)
@@ -92,8 +92,6 @@ theorem AcceptedHandoff.timing_after [noCookie : NoCookieKey cookieKey]
     (recipient : ChangedNotBefore mem laws final after lf listener accepted inc ∧
       ChangedDue mem laws final after lf listener accepted inc) :
     NotBeforeInv mem laws final after lf ∧ DueInv mem laws final after lf := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨recipientNB, recipientDue⟩ := recipient
   obtain ⟨donorNB, donorDue⟩ := changedTiming_closed_slot (inc := inc) closedSlot
   have clockLe : host.clock.val ≤ final.clock.val := by

@@ -57,7 +57,7 @@ open TcpLayerScoreboard (ok_inj)
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_records`, `arrive_icmp_plus`) -/
 
 /-- Compose the native call's clock step with the selected ICMP report step. -/
-theorem arrive_icmp_clocked_report [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
+theorem arrive_icmp_clocked_report {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -87,9 +87,7 @@ theorem arrive_icmp_clocked_report [noCookie : NoCookieKey cookieKey] {M B E W O
             (clockedLog ++ es)) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
       (.Upward (.Error p e)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have advance : TcpLayerStepClock.stepped s now = { s with clock := eff } := by
     have e : TcpLayerStepClock.effNow s now = eff :=

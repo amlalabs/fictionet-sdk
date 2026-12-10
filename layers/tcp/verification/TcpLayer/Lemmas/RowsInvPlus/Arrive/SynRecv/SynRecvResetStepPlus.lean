@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Carried `<RST>`-reply step on a `SYN-RECEIVED` row (`replyRst` or `replyRst0`). -/
-theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_connRst_step_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -169,8 +169,6 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm tx ev
   set hold := rstHeld inc.agreed (inc.proto ++ [.received x])
   have hRows := hRowsPlus.1
@@ -180,8 +178,8 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
   have hph : phase inc.agreed inc.proto ≠ .start := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rw [hsr]; simp
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = _
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = _
     rw [← hclk.clock_eq]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   have hss := hmatch0.state_sync hft
@@ -230,7 +228,7 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
     hsr (TcpLayerTopTimersTickRfc.rmi_now_bump hmatch0 hn) hact hack hnc hq hrn hflt_row
     (TcpLayerTopHandshakeSynRecvRstMatch.rstHeld_covers _ _) hno' hts_sync' hece_sync'
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) stamp hold hack tsval] at hitem
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) stamp hold hack tsval] at hitem
   have hmatchR := hmatch'
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp _ hack tsval] at hmatchR
   have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx (hs'_ck := hs'_ck) (ow := ow)
@@ -239,7 +237,7 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt
     hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at
     how hmatchR
-  have step' : TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧ r.At t [ev] ∧
+  have step' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧ r.At t [ev] ∧
       OnTime r l [ev] t t := by
     simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)
       (tsval := tsval)] using step
@@ -247,7 +245,7 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
   let inc2 := rstInc inc x m tx more
   let cs' : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, TcpLayerTopHandshakeConnRstHost.toHostLog_connRst]
     exact hR'0
   have hinc_mem : inc ∈ cs nm := by rw [hcs_nm]; simp
@@ -325,7 +323,7 @@ theorem synRecv_connRst_step_plus [noCookie : NoCookieKey cookieKey]
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 /-- Carried active `<RST>` refusal step (`reset`) on a `SYN-RECEIVED` row. -/
-theorem synRecv_reset_step_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_reset_step_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -402,8 +400,6 @@ theorem synRecv_reset_step_plus [noCookie : NoCookieKey cookieKey]
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev1 ev2
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial

@@ -57,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- A pending row reset with queue space is selected by the native offer.
 The initial row writeback preserves the observations used by the host relation. -/
-theorem offer_pending_reset_rel [noCookie : NoCookieKey cookieKey]
+theorem offer_pending_reset_rel
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (i : Usize) (row : conn.Conn Bf Rn)
@@ -77,8 +77,6 @@ theorem offer_pending_reset_rel [noCookie : NoCookieKey cookieKey]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
         len = TcpEffect.wireLen head := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨count, counted, bound, read⟩ := slot
   obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
   rw [read] at actualRead
@@ -104,7 +102,7 @@ theorem offer_pending_reset_rel [noCookie : NoCookieKey cookieKey]
 
 /-- With no queued resets or deferrals, visit quiet slots until the first
 pending reset or exhaustion. Both outcomes preserve the actual host log. -/
-theorem prepare_mixed_quiet_reset_rows [noCookie : NoCookieKey cookieKey]
+theorem prepare_mixed_quiet_reset_rows
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -133,8 +131,6 @@ theorem prepare_mixed_quiet_reset_rows [noCookie : NoCookieKey cookieKey]
           Rel after' (l ++ es ++ es') h ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   obtain ⟨_, _, rowInv, _, _⟩ := rel.witness
   obtain ⟨count, counted, _⟩ := rowInv.count_ok
@@ -176,7 +172,7 @@ theorem prepare_mixed_quiet_reset_rows [noCookie : NoCookieKey cookieKey]
         cases reset : row.reset with
         | None => exact (pending owes reset).elim
         | Owed ends sequence tos hop present value echo =>
-          have here : TcpTopRel mem laws config key none current l h :=
+          have here : TcpTopRel mem laws config key cookieKey current l h :=
             TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel
           have slot : SlotSome mem current i row := ⟨count, observed.2.1.trans counted, inside, read⟩
           have depth := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
@@ -232,7 +228,7 @@ theorem prepare_mixed_quiet_reset_rows [noCookie : NoCookieKey cookieKey]
 /-- Preparation across the actual slot scan and the owed queue's native
 priority, forwarding `priorAt : r.At (r.clock l now) prior` to each slot
 offer callback (`TcpLayerTopTimersOfferRow.offer_row_records_at_prior`). -/
-theorem prepare_records_of_offers_at_prior [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_offers_at_prior
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -249,8 +245,6 @@ theorem prepare_records_of_offers_at_prior [noCookie : NoCookieKey cookieKey]
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   by_cases empty : s.owed_len = 0#usize
   · obtain ⟨header, after, events, run, kept, timed, onTime, _⟩ :=
@@ -284,7 +278,7 @@ theorem prepare_records_of_offers_at_prior [noCookie : NoCookieKey cookieKey]
 
 /-- Preparation across the actual slot scan and the owed queue's native
 priority. Each visited offer contributes its own checked event suffix. -/
-theorem prepare_records_of_offers [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)

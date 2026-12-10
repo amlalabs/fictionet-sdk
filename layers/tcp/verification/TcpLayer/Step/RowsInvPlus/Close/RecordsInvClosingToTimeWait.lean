@@ -195,7 +195,7 @@ theorem lastRecords_lastAck_closed
 
 /-- `RecordsInv` preserved when `tick_row_for_take` closes a due `CLOSING` / `LAST-ACK` row
 before the second lookup (`TickRowOut ... true s'`). -/
-theorem recordsInv_closing_due_closed [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hold : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)

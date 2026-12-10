@@ -257,7 +257,7 @@ theorem slotInv_planned_nothing
 
 /-- At an unchanged host clock, the actual Nothing writeback uses the
 existing slot frame and keeps the protocol and layer histories. -/
-theorem offer_tail_planned_nothing_records [noCookie : NoCookieKey cookieKey]
+theorem offer_tail_planned_nothing_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
@@ -286,8 +286,6 @@ theorem offer_tail_planned_nothing_records [noCookie : NoCookieKey cookieKey]
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l []
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   have update := offer_slot_update mem (laws := laws) (row := { row with owes := false }) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=
@@ -311,7 +309,7 @@ theorem offer_tail_planned_nothing_records [noCookie : NoCookieKey cookieKey]
 
 /-- A non-due row preparing fresh output or an ACK updates its clock and
 keeps the current connection history until the selected segment goes. -/
-theorem offer_fresh_records [noCookie : NoCookieKey cookieKey]
+theorem offer_fresh_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -342,8 +340,6 @@ theorem offer_fresh_records [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
     SlotSome mem after i nextRow ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r es nextRow after
   have clock : row.now.val ≤ (effNow s now).val := by
     have prior := relation.clock_inv.row_now_le i row slot
@@ -399,7 +395,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Clause 4 of `progress_step` (both `r.clock l now < w.val` and rank drop / work on
 `prepare s' w`), given the post-`none` quietness characterization of `s'`. -/
-theorem progress_clause4_advance [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -417,8 +413,6 @@ theorem progress_clause4_advance [noCookie : NoCookieKey cookieKey] {s s' : Tcp 
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok

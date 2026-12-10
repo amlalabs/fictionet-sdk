@@ -196,8 +196,7 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
     (item : Owed)
     (hnet : HostForm.network arr.pair = some net_r)
     (hitem_net : endsToPair item.ends = arr.pair)
-    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none)
-    (hitem_mss : item.syn_mss = 0#u16 := by first | rfl | assumption) :
+    (hitem_tos : item.tos = 0#u8) (hitem_hop : item.hop_limit = none) :
     ∃ (r : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes),
       HostForm.ReplyOk arr (some (r, bs)) ∧
       OwedItemMatches item (.reply arr r bs) ∧

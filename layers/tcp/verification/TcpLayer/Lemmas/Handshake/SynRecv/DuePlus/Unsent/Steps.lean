@@ -124,7 +124,7 @@ theorem synRecv_unsent_idle_far
   refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
   rw [idle, hka, hut, Nat.min_self]
 
-private theorem synRecv_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
+private theorem synRecv_unsent_after_quiet_native_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -156,8 +156,6 @@ private theorem synRecv_unsent_after_quiet_native_tick [noCookie : NoCookieKey c
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock inv selected
@@ -193,7 +191,7 @@ private theorem synRecv_unsent_after_quiet_native_tick [noCookie : NoCookieKey c
 
 /-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
 row at the same tuple and leaves the arrival tick quiet. -/
-theorem synRecv_unsent_after_ecn_release [noCookie : NoCookieKey cookieKey]
+theorem synRecv_unsent_after_ecn_release
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -217,8 +215,6 @@ theorem synRecv_unsent_after_ecn_release [noCookie : NoCookieKey cookieKey]
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     release.wake_due ?_ tick out rows' nb'
   intro current run
@@ -230,7 +226,7 @@ theorem synRecv_unsent_after_ecn_release [noCookie : NoCookieKey cookieKey]
 
 /-- A deferred SYN-RECEIVED retry below R2 keeps the same unsent selected row
 and leaves no second tick due at the arrival clock. -/
-theorem synRecv_unsent_after_deferred_retry [noCookie : NoCookieKey cookieKey]
+theorem synRecv_unsent_after_deferred_retry
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -254,8 +250,6 @@ theorem synRecv_unsent_after_deferred_retry [noCookie : NoCookieKey cookieKey]
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have wakeDue := retry.elim (fun unheld => unheld.wake_due) (fun held => held.1.1.wake_due)
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     wakeDue ?_ tick out rows' nb'

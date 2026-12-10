@@ -151,7 +151,7 @@ theorem arrival_row_tick_exists
 #print axioms arrival_row_tick_exists
 
 /-- The due tick with no host events keeps the same incarnation histories. -/
-theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -166,8 +166,6 @@ theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' 
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
@@ -209,7 +207,7 @@ theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' 
   obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
   have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
-  have result : TickRowOut mem laws config key none s l h at_ row now closed s' := by
+  have result : TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
     apply tick_row_out_of_due hslot hmut' trigger hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
       fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
@@ -220,7 +218,7 @@ theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' 
 #print axioms tick_row_out_calm_with_records
 
 /-- A due tick that logs nothing gives the row outcome. -/
-theorem tick_row_out_calm [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnow : s.clock = now)
@@ -229,8 +227,6 @@ theorem tick_row_out_calm [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
 

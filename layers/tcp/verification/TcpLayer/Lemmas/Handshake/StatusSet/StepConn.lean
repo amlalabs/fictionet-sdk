@@ -187,15 +187,13 @@ theorem hostReads_snoc_status_setting_or_release {cookies : Option TcpProtoSpec.
     (fun t0 la b0 r0 _ hy => False.elim (hnot_act t0 la b0 r0 hy))
 
 /-- Moving the row clock keeps the user-call frame and weakens only the time bounds. -/
-theorem rowStepOk_of_clock [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {t : Nat}
     (rows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val) :
     RowStepOk row { row with now := clock } t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hwf_i := rows.slot_wf i row hslot
   exact
     { preserves := settingPreserves_refl { row with now := clock }
@@ -270,7 +268,7 @@ theorem sameStateUserRow_of_ne_release {B E : Type} (uc : UserCall) (row : conn.
 
 /-- Update a live slot when the user call appends one entry and keeps the
 incarnation's protocol history. -/
-theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row shape : conn.Conn Bf Rn) (uc : UserCall)
@@ -334,9 +332,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
       ∃ init inc, cs (slotRecordId i row) = init ++ [inc] ∧
         cs' (slotRecordId i row) = init ++ [{ inc with own := inc.own ++ [.entry (.user t uc)] }] ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let nm := slotRecordId i row
   let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
@@ -440,7 +436,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
     huc hrm.in_names hcs_nm hrm.not_ended (fun e member time read => htime_host e member time t read rfl)
     hnet hev_ok htrace' hrows.handOffs_complete
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [hthl]
     exact updatedReads
   have hAllow' : r.Allowed (l ++ [ev]) := by
@@ -550,7 +546,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
     change rowPendingReports shape = rowPendingReports row
     simp [rowPendingReports, hpres.reports_close, hpres.reports_urgent, hstep.reports_urg_rem,
       hpres.reports_icmp, hpres.reports_r1, hpres.reports_abandoned]
-  have hclock' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
@@ -692,7 +688,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
     · change incAt (cs' (slotRecordId j rj)) count = some c0 at chosen
       rw [others (hslot_ne_nm j rj different oldActive.1)] at chosen
       exact ⟨j, rj, c0, oldActive, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) := by as_aux_lemma =>
+  have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by as_aux_lemma =>
     refine
       (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
           rw [hnames_iff] at hmem
@@ -1109,7 +1105,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
             rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
             · exact False.elim (hne hrm'.no_pending_obl)
             · exact hdue.pending_report_pullable j rj c0 ha0 hne }
-  have hRel' : TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) := by as_aux_lemma =>
     refine
       { kept := hKept'
         no_wire_close := by

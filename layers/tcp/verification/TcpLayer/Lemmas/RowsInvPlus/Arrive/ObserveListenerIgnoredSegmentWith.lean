@@ -68,7 +68,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `tcpTopRel_replace_recv_buf_free` at a named witness `cs`. -/
-theorem tcpTopRel_replace_recv_buf_free_with [noCookie : NoCookieKey cookieKey] {s_a s_b : Tcp M Bf Rn Rw Ow}
+theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {h' : List LayerEv} {cs : Nat → List (Inc Msg)}
     (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
     (hearly0 : row.early.len = 0#usize)
@@ -102,8 +102,6 @@ theorem tcpTopRel_replace_recv_buf_free_with [noCookie : NoCookieKey cookieKey] 
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' ∧ RowsInv mem laws config key cookieKey s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hbyte_eq : ∀ k < row.recv_buffer.len.val,
       ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k := by
@@ -332,7 +330,7 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
       net bytes segIn decErr hRel heff hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw
       hreads hrows hnb hdue)
 
-theorem arrive_transport_discarded_same_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -390,7 +388,7 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       input seg rel effVal hostTime arrived group inputBytes localAddress pairNet below wire
       hreads hrows hnb hdue).1
 
-theorem arrive_transport_group_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -417,7 +415,7 @@ theorem arrive_transport_group_plus [noCookie : NoCookieKey cookieKey] {s : Tcp 
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due
 
 /-- `step_host_reply_owe` at a named witness `cs`. -/
-theorem step_host_reply_owe_with [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h xs : List LayerEv} (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
     (arr : HostForm.Arriving) (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
     (item : Owed)
@@ -468,8 +466,6 @@ theorem step_host_reply_owe_with [noCookie : NoCookieKey cookieKey] {s s' : Tcp 
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hRel', hAt, hOT⟩ := step_host_reply_owe (hs'_ck := hs'_ck) now eff ev he arr r_seg bs item hRel heff
     hthl_ev hnc htime_ev htime_he howed_ev hrep_ev hne_def hevok hnot_ref hbelow habove hup hdown
     hs'_rows hs'_key hs'_turn hs'_rep hs'_adv hs'_dmask hs'_dat hs'_clk hs'_start hs'_cap hs'_len
@@ -481,7 +477,7 @@ theorem step_host_reply_owe_with [noCookie : NoCookieKey cookieKey] {s s' : Tcp 
   exact ⟨hRel', hAt, hOT, hreads', hrows', hnb', hdue'⟩
 
 /-- `step_host_non_conn_with_rec` at a named witness `cs`. -/
-theorem step_host_non_conn_with_rec_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h xs : List LayerEv} (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -511,8 +507,6 @@ theorem step_host_non_conn_with_rec_with [noCookie : NoCookieKey cookieKey] {s :
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [.host he]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec now eff he hRel heff hnc hnorep htime
     hevok hnot_ref hbelow habove hup hdown
   obtain ⟨hreads', hrows1, hnb1, hdue1⟩ := witness_of_non_conn_ev now eff (.host he) he hRel heff
@@ -523,7 +517,7 @@ theorem step_host_non_conn_with_rec_with [noCookie : NoCookieKey cookieKey] {s :
 /-- `observe_closed_port_reset` at a named witness `cs`: the reset recorded at the unmatched
 port keeps the row table of `s` and the witness `cs` (`RowsSameAt`). It reads the event and
 its check from `observe_closed_port_reset`'s last conjunct. -/
-theorem observe_closed_port_reset_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -551,12 +545,10 @@ theorem observe_closed_port_reset_with [noCookie : NoCookieKey cookieKey] {s : T
     ∃ es, RowsSameAt mem laws config key cookieKey s cs { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, evOk⟩ :=
     observe_closed_port_reset clock proto dg related atClock view networkEq selected wire
       sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
-  let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l clock)
+  let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l clock)
     ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none
   have effective : clock.val = max s.clock.val (callTime clock) := by
     rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
@@ -573,7 +565,7 @@ the segment keeps the witness `cs`, and its row only moves its clock, so the rec
 keeps every record (`recordsInv_gone` at the listener's slot, which has no four-tuple). It
 reads the event, the relation before the row write and the event's check from
 `observe_listener_ignored_segment`'s last conjunct. -/
-theorem observe_listener_ignored_segment_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -605,12 +597,10 @@ theorem observe_listener_ignored_segment_with [noCookie : NoCookieKey cookieKey]
     ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
     observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
       networkEq takes pair localAddress accepted eligible ignored below
-  let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l clock)
+  let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l clock)
     (slotRecordId index row) arr none
   have effective : clock.val = max s.clock.val (callTime clock) := by
     rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
@@ -643,7 +633,7 @@ theorem observe_listener_ignored_segment_with [noCookie : NoCookieKey cookieKey]
     (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
 /-- `replace_listener_after_zero_mss` at a named witness `cs`. -/
-theorem replace_listener_after_zero_mss_with [noCookie : NoCookieKey cookieKey]
+theorem replace_listener_after_zero_mss_with
     {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
@@ -669,8 +659,6 @@ theorem replace_listener_after_zero_mss_with [noCookie : NoCookieKey cookieKey]
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
     TcpTopRel mem laws config key cookieKey next log events ∧ RowsInv mem laws config key cookieKey next cs log ∧
       NotBeforeInv mem laws next cs log ∧ DueInv mem laws next cs log := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

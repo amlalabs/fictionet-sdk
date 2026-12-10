@@ -74,7 +74,7 @@ theorem recordsInv_write_gone {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (In
   exact recordsInv_gone hold hup.count hup.other hslot hup.at_row gone off
 
 /-- A `TickRowOut` step whose slot is left without a four-tuple. -/
-theorem recordsInv_out_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_out_gone {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool}
     (hold : RecordsInv laws s cs) (hslot : SlotSome mem s at_ row)
@@ -82,8 +82,6 @@ theorem recordsInv_out_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf 
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
     (off : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsInv laws s' cs' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := out
   have gone := hgone row' slot'
   obtain ⟨_, _, _, at_row⟩ := slot'
@@ -122,7 +120,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseIdle.tick_row_out_close_with_timing`. -/
-theorem tick_row_out_close_with_timing_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_close_with_timing_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -156,8 +154,6 @@ theorem tick_row_out_close_with_timing_plus [noCookie : NoCookieKey cookieKey]
         DueInv mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨closedEq, out, es, a0, a1, a2, rest⟩ := H
   have hgone : ∀ row', SlotSome mem s' at_ row' → ¬ HasFourTuple row'.state := by
     obtain ⟨_, _, _, _, _, _, current, currentSlot, currentClosed, _⟩ := out
@@ -194,7 +190,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_timing`. -/
-theorem tick_row_out_r2_with_timing_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_r2_with_timing_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -229,8 +225,6 @@ theorem tick_row_out_r2_with_timing_plus [noCookie : NoCookieKey cookieKey]
         DueInv mem laws (s') cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
@@ -257,7 +251,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_with_timing`. -/
-theorem tick_row_out_return_listen_with_timing_plus [noCookie : NoCookieKey cookieKey]
+theorem tick_row_out_return_listen_with_timing_plus
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -294,8 +288,6 @@ theorem tick_row_out_return_listen_with_timing_plus [noCookie : NoCookieKey cook
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, a3, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec hslot out hgone off) rest⟩
 

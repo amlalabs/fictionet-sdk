@@ -349,7 +349,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       (passiveReturnAbandon row) hph hprojlc)
 
 /-- **An R2 return to LISTEN.** -/
-theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -386,8 +386,6 @@ theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : T
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (retListenEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def
@@ -405,7 +403,7 @@ theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : T
   have hop : row.opened = conn.Opened.Passive :=
     ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hback).1
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = t := by rw [← hci.clock_eq, hnow]
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t := by rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
     rw [ht_def, ← hnow]; exact hci.host_time_le
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hci.row_now_le at_ row hslot
@@ -502,7 +500,7 @@ theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : T
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l ++ ((TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
         (passiveReturnAbandon row)).map (TcpLayerTopTimersTickReads.tickTag p)).map (HostEv.conn nm))
-      (csEnd cs nm pre endedRecord [listenAfter inc]) (tcpCookieTags none) := by
+      (csEnd cs nm pre endedRecord [listenAfter inc]) (tcpCookieTags cookieKey) := by
     have quietAll : ∀ e ∈ Esplit ++ [lastEntry], TcpLayerTopTimersTickReads.QuietEntry e := by
       intro e he
       rw [splitEq] at he
@@ -611,7 +609,7 @@ theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : T
     · exact old
     · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns added
       exact hm.in_names
-  have temporal : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l suffix t t := by
+  have temporal : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l suffix t t := by
     intro recoverable
     have clockBound : s.clock.val ≤ t := by rw [hnow]
     obtain ⟨oldDeadlines, _, oldFresh⟩ :=

@@ -109,7 +109,7 @@ theorem offer_tail_planned_nothing_spec
 
 /-- A non-due offer that finds no output advances only the host clock and
 clears the selected row's owes flag. Its only possible event is the clock tick. -/
-theorem offer_planned_nothing_records [noCookie : NoCookieKey cookieKey]
+theorem offer_planned_nothing_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
@@ -141,8 +141,6 @@ theorem offer_planned_nothing_records [noCookie : NoCookieKey cookieKey]
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   have call := (offer_of_not_due mem now mutable notDue).trans
     (offer_tail_planned_nothing mem now owes noReset seated nothing)
@@ -294,7 +292,7 @@ theorem offer_tail_denied_spec
 /-- A non-due offer that selects an acknowledgment after retransmission denial
 writes the real prepared row and keeps the same chosen connection histories.
 Only the effective host-clock event is appended; no transmission is credited. -/
-theorem offer_denied_ack_records [noCookie : NoCookieKey cookieKey]
+theorem offer_denied_ack_records
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
@@ -350,8 +348,6 @@ theorem offer_denied_ack_records [noCookie : NoCookieKey cookieKey]
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   have rowClock : row.now.val ≤ (effNow s now).val := by
     have bounded := relation.clock_inv.row_now_le i row slot
@@ -428,9 +424,9 @@ theorem offer_denied_ack_records [noCookie : NoCookieKey cookieKey]
   have adviceForward : (stepped s now).advice_owed = true → after.advice_owed = true := by
     unfold after stepped
     split <;> exact id
-  have newSlot (invariant : SlotInv laws config key none cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) (stepped s now).clock
+  have newSlot (invariant : SlotInv laws config key cookieKey cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) (stepped s now).clock
       (stepped s now).reports_owed (stepped s now).advice_owed i row) :
-      SlotInv laws config key none cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
+      SlotInv laws config key cookieKey cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
     have transported := slotInv_denied_ack_selected mem invariant owes four (effNow s now) wake
       (by rw [nextClock]) whenReached whenNotReached
     dsimp only at transported

@@ -75,7 +75,7 @@ local notation "net⟦" n "⟧" => (match n with
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_row_written [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -134,8 +134,6 @@ theorem unsent_row_written [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
       s''.prepared = Prepared.Nothing ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
       s''.key = s'.key ∧ s''.generation = s'.generation ∧ s''.cookies = s'.cookies := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨row, tos, hop, hslot, hready, htx_ip, hrq, -⟩ :=
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness

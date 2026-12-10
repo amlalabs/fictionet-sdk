@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The carried relation of the state a general step starts from: the host itself
 (`ce`), or the host after the clock tick, read through `TcpObsEq`. -/
-theorem tcpTopInvPlus_prelude [noCookie : NoCookieKey cookieKey] {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now effective : U64} {ce : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hbase : if ce then base = s ∧ effective = now
@@ -80,8 +80,6 @@ theorem tcpTopInvPlus_prelude [noCookie : NoCookieKey cookieKey] {s base : Tcp M
     TcpTopInvPlus mem laws config key cookieKey base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
       h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   cases ce with
   | true =>
     simp only [↓reduceIte] at hbase
@@ -574,7 +572,7 @@ theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
 (a `clockTick` prelude for both `ce` values) gives the general step
 `arrive_selected_of_general_step_unicast_taken_plus` takes: for `ce = true` the
 `clockTick` goes first in the step's own events. -/
-theorem general_step_of_ticked [noCookie : NoCookieKey cookieKey]
+theorem general_step_of_ticked
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (stepT : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -630,8 +628,6 @@ theorem general_step_of_ticked [noCookie : NoCookieKey cookieKey]
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addr network datagram
     unicast syns ceRead route rel reads rows notBefore due records clock target
   cases ce with
