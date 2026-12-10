@@ -30,8 +30,10 @@ theorem v4.send_queue_size
   all_goals rw [(Counted.run_pure_ok h).1]
   all_goals
     have hs := icmp.Icmp.slot_back_size memoryMemoryInst host.icmp _ _ _ (by assumption)
-    have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
-    rw [hp, hs]
+    first
+    | exact hs _
+    | have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
+      rw [hp, hs]
 
 theorem v6.send_queue_size
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -54,7 +56,9 @@ theorem v6.send_queue_size
   all_goals rw [(Counted.run_pure_ok h).1]
   all_goals
     have hs := icmp.Icmp.slot_back_size memoryMemoryInst host.icmp _ _ _ (by assumption)
-    have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
-    rw [hp, hs]
+    first
+    | exact hs _
+    | have hp := icmp.Icmp.push_size memoryMemoryInst _ _ _ _ _ (by assumption)
+      rw [hp, hs]
 
 end fictionet_layer_ip.Counted
