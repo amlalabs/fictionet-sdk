@@ -16,6 +16,7 @@ namespace TcpLayerCookie
 
 /-- `own_rebuilt_false` at a relation's key, with no key installed. -/
 theorem own_rebuilt_false_keyless {cookieKey : Option TcpCookieKey} [noCookie : NoCookieKey cookieKey]
+    {Message : Type}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)}
