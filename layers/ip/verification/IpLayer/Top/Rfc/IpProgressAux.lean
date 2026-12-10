@@ -5,6 +5,7 @@ import IpLayer.Step.Prepare
 import IpLayer.Step.V4.Arrive
 import IpLayer.Step.V6.Arrive
 import IpLayer.Top.Rfc.HeldThenV6Entries
+import IpLayer.Step.NoHangs.Burst
 
 /-! # Progress of the IP layer against `rfc/ip` (`Whole.whole`)
 
@@ -26,10 +27,10 @@ open scoped Classical
 theorem ip_progress_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    {ct : Whole.State → Prop} (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
     let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
-    let Rel := IpRelCore mem c e4 e6 g4 g6
+    let Rel := IpRelCore mem c e4 e6 g4 g6 ct
     ∃ (rank burst : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rank s' < rank s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rank s' ≤ rank s) ∧
@@ -68,7 +69,8 @@ theorem ip_progress_aux
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runs
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     obtain ⟨_, ag, ds, es, hp⟩ :=
@@ -81,7 +83,8 @@ theorem ip_progress_aux
     intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runs
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hnow_eq := hrq.now_eq
@@ -155,7 +158,8 @@ theorem ip_progress_aux
     have hw_lt_max : w.val < U64.max := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
-    have hrun1 := runs_append_list hrun hruns1
+    have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := runs_append_list hrunC hruns1
+    have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
       rw [latest_append]
@@ -196,7 +200,7 @@ theorem ip_progress_aux
       by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
       · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
           hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
-            hdl_lt
+            (Or.inr hdl_lt)
         unfold ipRank; omega
       · have hww_eq_w : s'.host.want_wake.val = w.val := by
           have := hw0_min hq1_nil; omega
@@ -221,65 +225,15 @@ theorem ip_progress_aux
         have := P.post.inv.owed.frames_len; rw [hq3] at this; simpa using this.symm
       have hlen0 : s'.host.icmp.len.val ≠ 0 := fun h => hq1_nil (hlen1_iff.mpr h)
       unfold ipRank; omega
-  · -- (4a) `emit` strictly decreases `ipBurst`
+  · -- (4a) `emit` strictly decreases `ipBurst` (`IpLayerNoHangs.emit_burst_lt`)
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
-    have hinv := hrq.inv
-    have hinv6 := hrq.v6_entries
-    obtain ⟨q1, ag, ds, es, hp⟩ :=
-      ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
-    have hinv1 := hp.inv
-    have hact1 := hp.active_eq
-    have hlen1 := hp.owed_len_le
-    cases hq1 : q1.owed with
-    | nil => have := hp.owed_nil_none hq1; cases this
-    | cons f rest =>
-      obtain ⟨hd0, hsome, hlen_f, _, _, _, _, _, hfit_f⟩ :=
-        hp.front f rest hq1 (fun hdn => by cases hp.deferred_none hdn)
-      rw [Option.some.injEq] at hsome; subst hsome
-      obtain ⟨s2, out2, q2, hem⟩ :=
-        emit_spec mem c e4 e6 g4 g6 s' q1 now 0 f rest out hinv1 hq1 (by omega) hfit_f
-      have hemit0 := hem.emit_eq
-      have hreasm2 := hem.reasm_eq
-      have howed2 := hem.owed_eq
-      have hinv2 := hem.inv
-      rw [hemit, Result.ok.injEq, Prod.mk.injEq] at hemit0
-      obtain ⟨rfl, _⟩ := hemit0
-      have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-      have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-        have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
-      have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-        have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
-      unfold ipBurst; omega
-  · -- (4b) `unsent` strictly decreases `ipBurst`
+    exact IpLayerNoHangs.emit_burst_lt mem hrq hprep hout_len hemit
+  · -- (4b) `unsent` strictly decreases `ipBurst` (`IpLayerNoHangs.unsent_burst_lt`)
     intro s l h now hd s' why s'' hrel hprep hunsent
     dsimp only [m] at hprep hunsent
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
-    have hinv := hrq.inv
-    have hinv6 := hrq.v6_entries
-    obtain ⟨q1, ag, ds, es, hp⟩ :=
-      ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hinv hinv6 (hinv.unfinished hrun) hprep
-    have hinv1 := hp.inv
-    have hact1 := hp.active_eq
-    have hlen1 := hp.owed_len_le
-    cases hq1 : q1.owed with
-    | nil => have := hp.owed_nil_none hq1; cases this
-    | cons f rest =>
-      obtain ⟨s2, q2, hun⟩ :=
-        unsent_spec mem c e4 e6 g4 g6 s' q1 now why f rest hinv1 hq1
-      have hunsent0 := hun.unsent_eq
-      have hreasm2 := hun.reasm_eq
-      have howed2 := hun.owed_eq
-      have hinv2 := hun.inv
-      rw [hunsent, Result.ok.injEq] at hunsent0; subst hunsent0
-      have hact2 : activeSlots mem s'' = activeSlots mem s' := by unfold activeSlots; rw [hreasm2]
-      have hlen_s' : s'.host.icmp.len.val = rest.length + 1 := by
-        have := hinv1.owed.frames_len; rw [hq1] at this; simpa using this.symm
-      have hlen_s'' : s''.host.icmp.len.val = rest.length := by
-        have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
-      unfold ipBurst; omega
+    exact IpLayerNoHangs.unsent_burst_lt mem hrq hprep hunsent
 
 end IpLayerTop
