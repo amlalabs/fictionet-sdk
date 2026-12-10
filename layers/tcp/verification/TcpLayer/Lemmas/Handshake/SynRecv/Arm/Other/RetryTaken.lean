@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
 
 /-! # The passive SYN retry as a taken arrival
@@ -97,4 +98,3 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms synRecv_arm_retry_taken
 
 end TcpLayerTopHandshakeSynRecvArmOtherRetry
-import TcpLayer.Lemmas.Flow.FlowsObs
