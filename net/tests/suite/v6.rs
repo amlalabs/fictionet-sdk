@@ -9,7 +9,11 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketSet};
+use fictionet_net::iface::{InterfaceOf, SocketSet, message_arena, reassembly_arena};
+
+/// An interface configured for a 9000-octet link: it uses each device's
+/// MTU here, up to 9000.
+type Interface = InterfaceOf<{ reassembly_arena(9000) }, { message_arena(9000) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::{tcp, udp};
 use fictionet_net::time::Instant;
