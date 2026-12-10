@@ -1,0 +1,81 @@
+import FictionetLayerIpCounted.multicast_NO_GROUP4
+import FictionetLayerIpCounted.memory_Layout
+import IpWork.Loops.ReassemblyNew
+
+/-! # Initialization work
+
+Bounds are in terms of the capacities returned by the storage interface.
+The layout supplies the slot count and room per slot. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+theorem icmp.Icmp.new.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (queue : Clause0_Messages) (bytes : Clause0_MessageBytes)
+  (layout : memory.Layout) {n : Nat}
+    (h0 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue =
+      ok (s, back) → (Slice.len s).val ≤ n) :
+    Bounded (icmp.Icmp.new memoryMemoryInst queue bytes layout)
+      (3 + n) := by
+  unfold icmp.Icmp.new
+  bound_done
+
+theorem Host.new.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (config : Config) (v4 : Clause0_Addresses4)
+  (v6 : Clause0_Addresses6) (rt4 : Clause0_Routes4) (rt6 : Clause0_Routes6)
+  (owed : icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (path_mtus : (Clause0_PathMtu4 × Clause0_PathMtu6)) {n : Nat}
+    (h0 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut v4 =
+      ok (s, back) → (Slice.len s).val ≤ n)
+    (h1 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_Addresses6SliceCidr6Inst.as_mut v6 =
+      ok (s, back) → (Slice.len s).val ≤ n)
+    (h2 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_Routes4SliceRoute4Inst.as_mut rt4 =
+      ok (s, back) → (Slice.len s).val ≤ n)
+    (h3 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_Routes6SliceRoute6Inst.as_mut rt6 =
+      ok (s, back) → (Slice.len s).val ≤ n)
+    (h4 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut (path_mtus.1) =
+      ok (s, back) → (Slice.len s).val ≤ n)
+    (h5 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut (path_mtus.2) =
+      ok (s, back) → (Slice.len s).val ≤ n) :
+    Bounded (Host.new memoryMemoryInst config v4 v6 rt4 rt6 owed path_mtus)
+      (15 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) := by
+  unfold Host.new
+  bound_done
+
+theorem reasm.Reassembly.new.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (octets : Clause0_Reassembly) (slots : Clause0_Slots)
+  (layout : memory.Layout) {n : Nat}
+    (h0 : ∀ s back, memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots =
+      ok (s, back) → (Slice.len s).val ≤ n) :
+    Bounded (reasm.Reassembly.new memoryMemoryInst octets slots layout)
+      (3 + n + layout.slots.val * (4 + layout.data_max.val)) := by
+  unfold reasm.Reassembly.new
+  bound_done
+
+end fictionet_layer_ip.Counted
