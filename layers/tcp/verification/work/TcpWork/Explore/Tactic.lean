@@ -643,9 +643,13 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
             let caseOn (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
               let sgs ← g.withContext (g.cases x)
               pure (sgs.toList.map (·.mvarId))
+            let s ← saveState
+            let splitAt : TacticM (List MVarId) := do
+              s.restore
+              try runTac g (← `(tactic| split at $h:ident)) catch _ => s.restore; pure []
             if d.isFVar then
               try caseOn g d.fvarId!
-              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+              catch _ => splitAt
             else
               try
                 let (xs, g') ← g.withContext do
@@ -654,7 +658,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
                   let (_, xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
                   pure (xs, g')
                 caseOn g' xs[0]!
-              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+              catch _ => splitAt
           else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
