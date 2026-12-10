@@ -93,4 +93,37 @@ theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) :
     intro deadline
     exact Bounded.pure_le _ _
 
+theorem Link.withdraw_first_address_decreases (self : ArrayLink) (address : U32)
+    (next : ArrayLink) (cost : Nat) (nonempty : self.addresses_len.val > 0)
+    (held : Array.index_usize self.addresses 0#usize = ok address)
+    (run : (Link.address4 Mem self (.Withdraw address)).run = ok (next, cost)) :
+    next.addresses_len.val < self.addresses_len.val := by
+  have sliceRead : Slice.index_usize self.addresses.to_slice 0#usize = ok address := by
+    unfold Slice.index_usize
+    unfold Array.index_usize at held
+    simpa only [Array.val_to_slice] using held
+  have first : fictionet_layer_link.Link.place4 Mem self address = ok 0#usize := by
+    unfold fictionet_layer_link.Link.place4
+    rw [array_as_ref_eq, bind_ok]
+    rw [fictionet_layer_link.Link.place4_loop]
+    have positive : 0#usize < self.addresses_len := by scalar_tac
+    rw [ite_eq_left positive, sliceRead, bind_ok, ite_eq_left rfl]
+  have down := Link.address4.down Mem self (.Withdraw address)
+  unfold Counted.Down at down
+  have native := down next cost run
+  change fictionet_layer_link.Link.withdraw4 Mem self address = ok next at native
+  unfold fictionet_layer_link.Link.withdraw4 at native
+  rw [first, bind_ok] at native
+  have notEnd : 0#usize ≠ self.addresses_len := by scalar_tac
+  rw [ite_eq_right notEnd] at native
+  obtain ⟨⟨_, _⟩, _, native⟩ := Library.bind_ok_inv native
+  obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
+  obtain ⟨len, countRun, native⟩ := Library.bind_ok_inv native
+  have value := Counted.uscalar_sub_ok countRun
+  iterate 2 obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
+  have eq := Library.ok_inj native
+  subst next
+  dsimp only
+  omega
+
 end fictionet_layer_link.Counted
