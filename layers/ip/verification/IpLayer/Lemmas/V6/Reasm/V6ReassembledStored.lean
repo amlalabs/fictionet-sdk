@@ -76,8 +76,14 @@ theorem v6_reassembled_stored_spec
       rw [equal] at below
       change [Whole.Below.input (.ipv6 p group)] = [] at below
       contradiction
+    have noEvict : ∀ t p group position field old, ev ≠ .evictReasm6 t p group position field old := by
+      intro t p group position field old equal
+      have below := hsilent.below
+      rw [equal] at below
+      change [Whole.Below.input (.ipv6 p group)] = [] at below
+      contradiction
     have liveAfter : ReasmV6Inv storedCfg q'.reasm :=
-      reasmV6Entries_of_step hsilent.step noFragment (by rw [hag.reasm_eq]; exact hinv6)
+      reasmV6Entries_of_step hsilent.step noFragment noEvict (by rw [hag.reasm_eq]; exact hinv6)
     exact Or.inr ⟨done, ag, qa, ev, q', hag, { hsilent with table := liveAfter }⟩
 
 

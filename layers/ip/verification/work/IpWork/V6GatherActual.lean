@@ -89,7 +89,7 @@ theorem v6.gather_capacity_work
                   · intro ip1 c hKey
                     have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ eff hKey
                     rcases hk with ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩
-                    apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
+                    apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _ hMut)
                     · intro slot cSlot hSlot
                       have hSlotCount := v4.slot_for_count memoryMemoryInst ip1.reasm _ _ _ slot cSlot hSlot
                       rcases slot with ⟨j, r⟩

@@ -116,6 +116,28 @@ theorem runs_reasm_first_le_latest (cfg : HostConfig) (ch : Whole.Choices) :
           · exact hnow_le
           · exact le_trans (ih (_, r0) hm0) hle_prev
           · exact le_trans (ih (_, r0) hm0) hle_prev)
+    | evictReasm4 now p link old =>
+      obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
+      intro kr hmem
+      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.evictReasm4 now p link old]) := by
+        rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
+      rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
+        rw [hq1] at hmem
+        simp only [List.mem_append, List.mem_singleton] at hmem
+        rcases hmem with hmf | rfl
+        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
+        · exact hnow_le)
+    | evictReasm6 now p g pos fld old =>
+      obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
+      intro kr hmem
+      have hnow_le : now ≤ (Whole.whole cfg ch).latest (l0 ++ [.evictReasm6 now p g pos fld old]) := by
+        rw [latest_append, latest_singleton_some _ _ now rfl]; exact Nat.le_max_right _ _
+      rcases hq' with ⟨_, hq1⟩ | ⟨_, hq1⟩ <;> (
+        rw [hq1] at hmem
+        simp only [List.mem_append, List.mem_singleton] at hmem
+        rcases hmem with hmf | rfl
+        · exact le_trans (ih kr (List.mem_filter.mp hmf).1) hle_prev
+        · exact hnow_le)
     | discardOverlap4 _ _ _ =>
       obtain ⟨facts⟩ := step_discard_overlap4_facts hstep
       intro entry present
@@ -215,8 +237,9 @@ theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
+    (hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old)
     (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm :=
-  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
+  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hnotEvict6 hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}

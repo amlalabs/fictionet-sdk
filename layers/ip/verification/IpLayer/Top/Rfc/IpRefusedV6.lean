@@ -359,7 +359,7 @@ theorem ip_refused_v6
         let ev' : Whole.Ev := .handBack6 eff.val (wire d.packet.val) (castOf d.link) .noTransport owe
         have hrun'C := Machines.Rfc.Runs.snoc hrunC hrf.step
         have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-        have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6
+        have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h) hinv6
         have hkept' := kept_step (xs := [.above (.refusal (.Neither (.Upward (.Transport pr d))))]) hrun' hkept
           (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
           (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])
@@ -407,7 +407,7 @@ theorem ip_refused_v6
     let ev' : Whole.Ev := .handBack6 eff.val (wire d.packet.val) (castOf d.link) .noPort owe
     have hrun'C := Machines.Rfc.Runs.snoc hrunC hrf.step
     have hrun' := runs_start_imp (fun _ h => h.1) hrun'C
-    have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6
+    have hinv6' := reasmV6Inv_of_step hrf.step (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h) hinv6
     have hkept' := kept_step (xs := [.above (.refusal (.Refused ⟨d⟩))]) hrun' hkept
       (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipWire_eq_wire, ipCastOf_eq])

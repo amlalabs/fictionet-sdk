@@ -180,7 +180,9 @@ theorem ip_meets_rfc_aux
           have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
           have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
-          have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hinv6
+          have hnot6e_1 : ∀ t p0 g0 pos0 fld0 old, ev ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
+            intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel; cases hbel
+          have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hnot6e_1 hinv6
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
             rw [latest_append, ← hnow_eq]
             rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
@@ -216,7 +218,9 @@ theorem ip_meets_rfc_aux
               have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
               have hnot6_2 : ∀ t p0 g0 pos0 fld0, ev2 ≠ .frag6 t p0 g0 pos0 fld0 := by
                 intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
-              have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1
+              have hnot6e_2 : ∀ t p0 g0 pos0 fld0 old, ev2 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
+                intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel2; cases hbel2
+              have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 hnot6e_2 hinv6_1
               have hnow2 : s'.host.now.val = r.latest (l ++ [ev, ev2]) := by
                 rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp,
                   latest_append, ← hnow1]
@@ -275,7 +279,7 @@ theorem ip_meets_rfc_aux
                         rcases (step_recv4_facts hstep).receive with accepted | refused
                         · exact accepted.right.left
                         · cases refused.right
-                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ => cases htn
+                    | icmp4 _ _ _ _ _ _ | frag4 _ _ _ | discardOverlap4 _ _ _ | evictReasm4 _ _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru
@@ -483,7 +487,7 @@ theorem ip_meets_rfc_aux
                         rcases hstep.1 with ⟨hrec, _⟩ | ⟨_, hc, _⟩
                         · exact hrec
                         · cases hc
-                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ => cases htn
+                    | icmp6 _ _ _ _ _ _ | frag6 _ _ _ _ _ | reject6 _ _ _ _ _ | evictReasm6 _ _ _ _ _ _ => cases htn
                     | _ => cases hbel
                   · rw [hnw, hclk]; exact Nat.le_max_left _ _
                 | _ => cases hru

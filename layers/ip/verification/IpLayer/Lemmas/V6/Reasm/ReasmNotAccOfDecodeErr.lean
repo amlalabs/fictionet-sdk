@@ -199,9 +199,15 @@ theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
+    (hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old)
     (hinv6 : ReasmV6Entries zeroOk q.reasm) : ReasmV6Entries zeroOk q'.reasm := by
   cases ev with
   | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
+  | evictReasm6 t p g pos fld old => exact absurd rfl (hnotEvict6 t p g pos fld old)
+  | evictReasm4 now p link old =>
+    obtain ⟨_, _, _, _, _, _, _, _, _, hq'⟩ := hstep
+    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
+      (rw [hq']; exact reasmV6Entries_append_v4 (reasmV6Entries_filter hinv6 _) ⟨_, _, _, _, rfl⟩)
   | frag4 now p link =>
     obtain ⟨_, _, _, _, _, _, r', _, hq'⟩ := hstep
     rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
