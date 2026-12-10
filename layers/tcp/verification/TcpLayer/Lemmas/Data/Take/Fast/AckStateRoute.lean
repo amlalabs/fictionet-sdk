@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Data.Take.Fast.HostAckState
 import TcpLayer.Lemmas.Data.Take.Fast.Obs
 import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
 import TcpLayer.Lemmas.Data.Take.Fast.Row.FastAckTail
+import TcpLayer.Lemmas.Data.Take.Fast.Row.AckStateTail
 import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Flow.TakeByFindFor
@@ -233,6 +234,92 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
   have hv0 : v = 0#u16 :=
     (TcpLayerTopHandshakeDiscardedHelpers.holds_value_iff_checksumOk net bytes hge hmax sum_hdr v hholds_all hv).mpr hck
   simp only [hsum_hdr, hv, hv0, bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at htk
-  sorry)
+  -- the branch writes the row: from here `take_general` runs from `s1` itself
+  refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_⟩
+  obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
+    TcpLayerTopDataTakeFastDecode.fast_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
+      hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
+  obtain ⟨tx, htx, htxv, -⟩ := ok_of_spec (UScalar.sub_spec (x := Slice.len bytes) (y := header_len)
+    (by rw [Slice.len_val]; exact hhl_le_len))
+  rw [htx] at htext'; obtain rfl := ok_inj htext'
+  have hsegf : seg.flags = UScalar.cast .U8 (i4 &&& 255#u32) := by rw [hseg_eq]
+  have hsegw : seg.window = UScalar.cast .U16 (w3 &&& 65535#u32) := by rw [hseg_eq]
+  have hsegs : seg.stamps = stamps := by rw [hseg_eq]; exact hstamps_dec
+  have hsegt : seg.text = tx := by rw [hseg_eq]
+  have hsegq : seg.seq = seq_wire := by rw [hseg_eq]
+  have hsegk : seg.ack = ack_wire := by rw [hseg_eq]
+  have htz : ¬ seg.text > 0#usize := by
+    rw [hsegt]; intro h; have := (uscalar_lt_iff _ _).mp h; rw [htxv, Slice.len_val] at this; simp at this
+    omega
+  have hflg' : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+      arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK := by rw [hsegf]; exact hflg
+  have hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false := by
+    simpa using hnot_due
+  have hfar : row.tw_at_far = false := by simpa using hnot_tw
+  have hfind_d : Tcp.find_for mem s1 net d.fields.source_port d.fields.destination_port = ok (some at_) := by
+    rw [hsp, hdp]; exact hfind
+  have hlu : seq.lift_seq row.incarnation.send.una seg.ack = ok ack := by rw [hsegk]; exact hlift_ack
+  obtain ⟨rep, X, hgen, hpost⟩ := take_general_ack_state_run mem laws s1 net bytes sy now1 d seg at_ row ack
+    arr sg hs1clk hdec hsg hflg' hlu hack_lt hfind_d hslot hst0 hquiet hfar hsack0 htg
+  have hseqc : seq.wire row.incarnation.recv.next = ok seg.seq := by rw [hsegq, hseq_eq]; exact hwire
+  have hpawsc : arrive.Conn.paws_rejects_fields mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst
+      { row with now := if now1 > row.now then now1 else row.now } seg.flags seg.stamps = ok false := by
+    rw [hsegf, hsegs]
+    apply TcpLayerTopDataTakeFastRow.paws_mono
+    · by_cases h : now1 > row.now
+      · simp only [h, ↓reduceIte]; exact Nat.le_of_lt h
+      · simp only [h, ↓reduceIte]; exact Nat.le_refl _
+    · exact hpaws_r
+  have hwinseg : seg.window > 0#u16 := by rw [hsegw]; exact hwin
+  obtain ⟨c1, off, z, y, st, w, hopen, hoff, hz, hy, hw⟩ :=
+    TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state_steps _ _ _ _
+      { row with now := if now1 > row.now then now1 else row.now } X seg bytes ack rep
+      hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hsw hwinseg hpawsc htz
+      hlu hack_lt hack_le hgen
+  have hres := TcpLayerTopDataGeneralPredictedAckState.arrive_open_general_ack_state _ _ _ _
+    { row with now := if now1 > row.now then now1 else row.now } c1 z y w seg bytes ack off st
+    hrw.next_lo hrw.next_lim hrw.wnd hrw.iss_una hrw.send_shift hst0 hflg' hseqc hidl hka hsw hwinseg hpawsc htz
+    hlu hack_lt hack_le hopen hoff hz hy hw
+  have hX : (st = .Go ∧ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopDataGeneralPredictedSpec.tsAfter w seg.stamps) = ok u ∧
+        X = TcpLayerTopDataGeneralPredictedAckState.owedAfter (TcpLayerTopDataGeneralPredictedSpec.tsAfter w seg.stamps) u) ∨
+      (st = .Drop ∧ X = { w with owes := w.incarnation.ack_owed || w.owes }) ∧ True := by
+    rcases hres with ⟨hgo, u, hu, hgen'⟩ | ⟨hdrop, hgen'⟩
+    · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))
+      exact Or.inl ⟨hgo, u, hu, rfl⟩
+    · obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))
+      exact Or.inr ⟨⟨hdrop, rfl⟩, trivial⟩
+  have hrep : rep = .None := by
+    rcases hres with ⟨-, -, -, hgen'⟩ | ⟨-, hgen'⟩ <;>
+      exact (Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))).1
+  obtain ⟨harr, rows2, hsg', hcnt2, hrow2, hother2⟩ := hpost hrep
+  have htail := TcpLayerTopDataTakeFastAckStateTail.take_fast_ack_state_tail mem
+    { s1 with rows := back (some row) } back2 at_ row c1 z y w X row.incarnation.state row.incarnation.idle
+    row.incarnation.agreed now1 seq_wire (UScalar.cast .U16 (w3 &&& 65535#u32)) ack off st seg rfl rfl rfl
+    hsegq hsegw hack_lt hopen hoff hz hy hw (by rcases hX with h | ⟨h, -⟩; exact Or.inl h; exact Or.inr h)
+  obtain ⟨n1, hn1⟩ := hcnt1
+  obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hn1
+    (if X.reports.pending then { { s1 with rows := back (some row) } with rows := back2 (some X), reports_owed := true }
+      else { { s1 with rows := back (some row) } with rows := back2 (some X) })
+    net (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)
+  refine ⟨s3, ?_, ?_⟩
+  · rw [← htk, harr]
+    refine TcpLayerTopDataTakeFastRow.bind_ok_of _ (by convert htail using 30) ?_
+    rw [hk_some, hs3, bind_ok]
+  · obtain ⟨hcA, hrA⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 X
+    obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows at_ row back hmut row
+    have hobsX := TcpLayerTopDataTakeFast.obs_rows mem s1 at_ row X (back2 (some X)) rows2 (hcA.trans hc1)
+      (by rw [hrA at_]; simp)
+      (fun j hj => by rw [hrA j, hr1 j]; simp [hj])
+      hcnt2 hrow2 hother2
+      (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row hslot0)
+      (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row hslot0)
+    rw [TcpLayerFlow.afterFast_flows hs3, hsg']
+    cases hp : X.reports.pending <;>
+      simp only [hp, Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hobsX ⊢ <;>
+      exact hobsX)
 
 end TcpLayerTopDataTakeFastAckState
