@@ -264,7 +264,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
   obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none hopen hrm).1 rfl
   refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
     htake_arr _ _ htk, TcpLayerFlow.relStep_of_flowsObs hobsT ?_⟩
-  exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) rs' hrel hR hRows hNB
+  exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) (hs'_ck := F.cookies2) (hs'_am := F.cookie_ack_mtu2) rs' hrel hR hRows hNB
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)

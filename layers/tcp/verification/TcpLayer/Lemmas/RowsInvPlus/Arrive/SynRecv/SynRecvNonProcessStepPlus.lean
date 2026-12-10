@@ -178,7 +178,7 @@ theorem synRecv_nonProcess_step_plus
       (flag : ak = true) : row.ack_owed = true :=
     ((flagSource (fun eq => by rw [eq] at sent; exact Nat.lt_irrefl _ sent)).resolve_left
       (by rw [drop]; nofun)).2 flag
-  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_ck := hs'_ck)
+  obtain ⟨hRel', hAt, hOT⟩ := TcpLayerTopDataArriveRfcCore.arrive_nonProcess_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am)
     (hdrop_ack := fun drop _ sent flag => hnoFlag drop sent flag)
     (x := x) (m := m) (s' := s') (row' := row') (now := now) (b := b)
     hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0 hact ordinary hnc hq hxt hb hfits

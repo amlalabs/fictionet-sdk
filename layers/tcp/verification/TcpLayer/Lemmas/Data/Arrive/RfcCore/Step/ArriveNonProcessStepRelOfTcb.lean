@@ -186,7 +186,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hecn_cwr hecn_red hecn_hold hchal hnow' hnow_ge hdef' hcold' howes_mono hack_mono hreply_owes
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
-      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
+      (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hs'_am := hs'_am) (hlport := hlport) (hflight := hflight)
   exact ⟨rel, atTime, onTime⟩
 
 end TcpLayerTopDataArriveRfcCore

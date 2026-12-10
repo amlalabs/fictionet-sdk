@@ -83,7 +83,7 @@ theorem tcpTopRel_snoc_hostRefused
     r.At t [ev] ∧ OnTime r l [ev] t t := by
   intro r t ev
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
-  obtain ⟨rel, at_, on, -⟩ := tcpTopRel_snoc_hostRefused_with (hs'_ck := hs'_ck) hrel hreads hrows hnb hdue now now1 q err why
+  obtain ⟨rel, at_, on, -⟩ := tcpTopRel_snoc_hostRefused_with (hs'_ck := hs'_ck) (hs'_am := hs'_am) hrel hreads hrows hnb hdue now now1 q err why
     out' nm hnow1 herr hask_call hclk howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hrows_eq hhost_gen
   exact ⟨rel, at_, on⟩
 

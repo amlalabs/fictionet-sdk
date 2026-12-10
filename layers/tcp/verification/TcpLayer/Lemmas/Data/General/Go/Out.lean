@@ -488,7 +488,7 @@ theorem arrive_process_step_rel_of_out
       hrel.clock_inv.clock_eq.symm
     change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (cs' :=
+  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hout.time hb hout.rest_internal ?_ hout.rest_urgent
     (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried hout.syns

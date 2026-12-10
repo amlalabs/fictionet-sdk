@@ -258,7 +258,7 @@ theorem synSent_crossing_step_rel
     obtain ⟨synReceived, _, _⟩ := hRows.reopen_saved_sync at_ row inc active inherited
     rw [hst] at synReceived
     cases synReceived
-  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (rest := []) (urg := none)
+  refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am) (rest := []) (urg := none)
     (handoffIssued := fun inherited => (notInherited inherited).elim)
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))

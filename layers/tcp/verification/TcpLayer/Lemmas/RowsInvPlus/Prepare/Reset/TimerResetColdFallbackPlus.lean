@@ -116,6 +116,8 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (TcpLayerGeneration.write_reset_generation hwr).trans (TcpLayerStepClock.stepped_generation s now)
   have hs_wr_ck : s_wr.cookies = s.cookies :=
     (TcpLayerGeneration.write_reset_cookies hwr).trans (by unfold TcpLayerStepClock.stepped; split <;> rfl)
+  have hs_wr_am : s_wr.cookie_ack_mtu = s.cookie_ack_mtu :=
+    (TcpLayerGeneration.write_reset_cookie_ack_mtu hwr).trans (by unfold TcpLayerStepClock.stepped; split <;> rfl)
   simp only [uncurry_apply_pair] at hwc
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hwc)
   have hstart1 : s1.owed_start.val < ((owedLaw laws).view s1.owed).length := by

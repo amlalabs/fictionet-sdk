@@ -147,7 +147,7 @@ theorem timer_row_unsent_plus_of_minimal :
     show out0.val.length = hd.len.val
     simp [out0]
   obtain ⟨s_emit, out', row, after, _, hout'_len, hslot, hslot_emit, hcnt_emit, hother_emit,
-    hwr, hsent, hcore_after, hs_emit_clk, _, _, _, _, _, _, hs_emit_ro, hs_emit_ao, _, _⟩ :=
+    hwr, hsent, hcore_after, hs_emit_clk, _, _, _, _, _, _, hs_emit_ro, hs_emit_ao, _, _, _⟩ :=
     emit_row_exec_spec now hd at_ out0 rel prep selected rel' hout0
   have ⟨_, _, _, hr0_at⟩ := hslot0
   have ⟨cnt, hcnt, hat_lt, hr_at⟩ := hslot

@@ -139,7 +139,7 @@ theorem arrive_reset_step_rel
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t :=
-  (arrive_reset_step_with (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
+  (arrive_reset_step_with (hs'_ck := hs'_ck) (hs'_am := hs'_am) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
     hrst hxt hb hfits hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen howes
     hreset hadv_row hretrans_lim htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle

@@ -354,7 +354,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                     dsimp only [s']; cases hp : row.reports.pending <;> simpa only [hp, Bool.false_eq_true, ↓reduceIte] using hrep_prefix
                   refine arrive_icmp_matched_quiet
                       (hs'_gen := by dsimp only [s']; split <;> rfl)
-                      (hs'_ck := by dsimp only [s']; split <;> rfl)
+                      (hs'_ck := by dsimp only [s']; split <;> rfl) (hs'_am := by dsimp only [s']; split <;> rfl)
                       now eff p e at_ row msg v6 row.changed row.soft_error
                     hRel hreadsW hrows hnbW hdueW heff (harr_of s' hrep_ok) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading ?_ ?_
                   · rcases hignored with hquench | ⟨pos, hlift, houtside⟩
@@ -681,7 +681,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have shape : row1 = r := by simpa only [reports, settings, notice] using hrow1
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [s']; split <;> rfl)
-                            (hs'_ck := by dsimp only [s']; split <;> rfl)
+                            (hs'_ck := by dsimp only [s']; split <;> rfl) (hs'_am := by dsimp only [s']; split <;> rfl)
                             now eff p e at_ row msg v6 true (some msg)
                           hRel hreadsW hrows hnbW hdueW heff (harr_of s' (keptRun r shape)) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq
                           hreading (Or.inr (Or.inr (Or.inl ⟨ordinary, settings, rfl, rfl⟩))) ?_
@@ -791,7 +791,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             exact rejected
                         refine arrive_icmp_matched_quiet
                             (hs'_gen := by dsimp only [final]; split <;> rfl)
-                            (hs'_ck := by dsimp only [final]; split <;> rfl)
+                            (hs'_ck := by dsimp only [final]; split <;> rfl) (hs'_am := by dsimp only [final]; split <;> rfl)
                             now eff p e at_ row msg v6 row.changed row.soft_error
                           hRel hreadsW hrows hnbW hdueW heff (harr_of final reportRun) hslot hft hproto6 hqpair_row rfl hkind_eq hcode_eq hreading
                           (Or.inr (Or.inr (Or.inr ⟨notSoft, noFeedback, rfl, rfl⟩))) ?_

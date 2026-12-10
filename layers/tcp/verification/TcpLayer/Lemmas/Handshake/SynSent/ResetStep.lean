@@ -151,7 +151,7 @@ theorem synSent_reset_step_rel
     { row with now := n', owes := true } hns
   rw [hreset] at hres
   obtain rfl := Result.ok_injective hres
-  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck)
+  refine TcpLayerTopDataArriveRst.arrive_reset_step_rel (hs'_ck := hs'_ck) (hs'_am := hs'_am)
     hrel hR hRows hNB hDue hslot hft (by rw [hst]; intro h0; cases h0)
     (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro h0; cases h0)
     hcs_nm hmatch0 hrst hxt hb hfits hretRoute hdispatch hchallenge

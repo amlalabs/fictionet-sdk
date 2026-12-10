@@ -678,7 +678,7 @@ theorem arrive_synSent_zeroMss_bare_taken
   have step := TcpLayerTopHandshakeConnRstStep.connRst_step_rel_rstTx
     (s' := after) (x := x) (m := m) (stamp := rstStamp present ecr) (hold := hold)
     (more := rstMore inc x m) (item := item) (ow := true) (hs'_gen := by rw [frame])
-    (hs'_ck := by rw [frame])
+    (hs'_ck := by rw [frame]) (hs'_am := by rw [frame])
     baseRel reads rows notBefore due slot (Or.inl state) list matched phaseStarted pairNetwork
     rfl stampEcho
     (fun _ => .inr ⟨rfl, TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none _

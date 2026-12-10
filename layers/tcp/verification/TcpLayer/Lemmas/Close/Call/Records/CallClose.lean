@@ -323,7 +323,7 @@ private theorem release_prefix_step
   have nameEq : slotRecordId nm.row row = tcpNameId nm := by
     unfold slotRecordId; rw [owned.1]
   have step := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (s' := after)
-    (hs'_ck := by simpa only [stepped] using write.cookies)
+    (hs'_ck := by simpa only [stepped] using write.cookies) (hs'_am := by simpa only [stepped] using write.cookie_ack_mtu)
     (xs := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))])
     now clock nm.row row { row with now := clock } .release rel reads rows nb due clockEq slot
     notClosed owned.2

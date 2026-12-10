@@ -116,7 +116,7 @@ theorem step_status_or_setting_conn_plus
   let ev : CallsEv Msg := .host he
   have notRelease : uc ≠ .release := by intro eq; subst uc; exact huc
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
-  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck)
+  obtain ⟨hRel', hAt, hOT, _⟩ := TcpLayerTopHandshakeStatusSet.step_same_state_user_conn (hs'_ck := hs'_ck) (hs'_am := hs'_am)
     now eff i row row' uc H.toRel hR hRows hNB hDue heff hslot hne_cl owned hfields hcnt_eq
     (by simpa only [TcpLayerTopHandshakeStatusSet.sameStateUserRow_of_ne_release _ _ notRelease] using hrow_eq)
     hstep hts hnow_ge hnow_le

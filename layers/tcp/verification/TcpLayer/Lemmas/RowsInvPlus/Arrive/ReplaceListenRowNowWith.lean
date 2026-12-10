@@ -212,7 +212,7 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hs'_am : s0.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
       NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
-  ⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
+  ⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) (hs'_am := hs'_am) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
    witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩
 
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)

@@ -280,6 +280,11 @@ theorem arrive_transport_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
       show next.cookies = host.cookies
       rw [h]
       exact tick.cookies.trans startCookies)
+    (hs'_am := by
+      obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
+      show next.cookie_ack_mtu = host.cookie_ack_mtu
+      rw [h]
+      exact tick.cookie_ack_mtu.trans startCookies)
     now eff ev he incoming reply wireReply item rel effVal
     rfl (fun _ _ h => by simp [he] at h) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ h => by simp [ev] at h)

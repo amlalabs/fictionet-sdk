@@ -217,6 +217,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
   have heq0_full := heq0
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, hcsa0⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
+  have ham0 := hcsa0.2
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
@@ -270,6 +271,8 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerGeneration.owe_with_ts_generation howe).trans hgen0
   have hs2_ck : s2.cookies = s.cookies := by
     obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact hck0
+  have hs2_am : s2.cookie_ack_mtu = s.cookie_ack_mtu := by
+    obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe; rw [h]; exact ham0
   have hs2_clk : s2.clock = eff := (owe_with_ts_clock howe).trans hclk0_eq
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Closed, s2) := by

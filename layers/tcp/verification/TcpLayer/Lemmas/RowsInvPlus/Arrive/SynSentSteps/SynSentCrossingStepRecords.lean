@@ -215,7 +215,7 @@ theorem connRst_step_records_rstTx
   intro r t tx ev
   have hpeer := peerSyn_none_of_synSent hst hmatch0
   have tsOff := TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none inc.agreed hpeer
-  obtain ⟨hrel', hat', hot'⟩ := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (s' := s') (ow := ow) (tsval := 0)
+  obtain ⟨hrel', hat', hot'⟩ := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_am := hs'_am) (s' := s') (ow := ow) (tsval := 0)
     hrel hR hRows hNB hDue hslot (Or.inl hst) hcs_nm hmatch0 openTcb hnet hact htsStart hstamp
     (fun _ => Or.inr ⟨rfl, tsOff⟩) (fun _ nonzero => (nonzero rfl).elim) hnc hxt hb hfits
     hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len
@@ -570,7 +570,7 @@ theorem synSent_crossing_step_records
     cases hro : s.advice_owed with
     | true => exact Bool.or_true _
     | false => rw [hrel.host_queue.advice_owed_sound hro at_ row hslot]; rfl
-  refine arrive_process_step_records (hs'_ck := hs'_ck) (rest := []) (urg := none)
+  refine arrive_process_step_records (hs'_ck := hs'_ck) (hs'_am := hs'_am) (rest := []) (urg := none)
     (hdtw := fun _ => TcpLayerTopInv.DeferredTwLive.of_ne (by rw [hst']; intro h0; cases h0))
     (cs' := Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m]))
     (inc' := crossingInc inc a' x m)
