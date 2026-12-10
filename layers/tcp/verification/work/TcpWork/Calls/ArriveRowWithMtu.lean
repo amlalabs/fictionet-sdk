@@ -32,7 +32,8 @@ theorem arrive_row_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSli
   (source_port : Std.U16) (destination_port : Std.U16) (ce : Bool)
   (tw_offers : Bool) (now : Std.U64) (mtu : Std.U32)
     (NE NS NF L : Nat) (hE : row.early.len.val + 1 ≤ NE)
-    (hS : row.sacked.len.val + 4 ≤ NS) (hF : row.flight.len.val + 0 ≤ NF)
+    (hS : row.sacked.len.val + 4 ≤ NS)
+    (hF : row.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
     Bounded (arrive_row_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key decoded seg bytes network source_port destination_port ce tw_offers now mtu) (arrive_row_with_mtu.K NE NS NF L) := by
   apply Counted.Bounded.of_run

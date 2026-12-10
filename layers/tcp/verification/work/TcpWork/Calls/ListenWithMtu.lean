@@ -28,7 +28,8 @@ theorem listen_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (ends : conn.Ends) (now : Std.U64) (mtu : Std.U32)
     (NE NS NF L : Nat) (hE : row.early.len.val + 0 ≤ NE)
-    (hS : row.sacked.len.val + 0 ≤ NS) (hF : row.flight.len.val + 0 ≤ NF) :
+    (hS : row.sacked.len.val + 0 ≤ NS)
+    (hF : row.flight.len.val + 0 ≤ NF) :
     Bounded (listen_with_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now mtu) (listen_with_mtu.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

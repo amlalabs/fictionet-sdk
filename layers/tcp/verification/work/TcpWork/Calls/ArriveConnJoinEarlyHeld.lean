@@ -23,8 +23,7 @@ theorem arrive.Conn.join_early_held.work {B : Type _} {E : Type _} (coreconvertA
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE) :
     Bounded (arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.join_early_held.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

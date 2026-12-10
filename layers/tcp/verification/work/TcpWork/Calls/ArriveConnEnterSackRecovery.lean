@@ -27,7 +27,8 @@ theorem arrive.Conn.enter_sack_recovery.work {B : Type _} {E : Type _} (coreconv
   assemble.Run)) (self : conn.Conn B E) (ece_block : Bool)
   (advancing_ack : Bool)
     (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF) :
+    (hS : self.sacked.len.val + 0 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF) :
     Bounded (arrive.Conn.enter_sack_recovery coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ece_block advancing_ack) (arrive.Conn.enter_sack_recovery.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

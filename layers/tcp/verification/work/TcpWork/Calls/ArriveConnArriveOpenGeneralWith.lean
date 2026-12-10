@@ -37,7 +37,8 @@ theorem arrive.Conn.arrive_open_general_with.work {B : Type _} {E : Type _} (cor
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
   (sack_len : Std.U8) (ce : Bool)
     (NE NS NF L : Nat) (hE : self.early.len.val + 1 ≤ NE)
-    (hS : self.sacked.len.val + 4 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF)
+    (hS : self.sacked.len.val + 4 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
     Bounded (arrive.Conn.arrive_open_general_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes sack sack_len ce) (arrive.Conn.arrive_open_general_with.K NE NS NF L) := by
   apply Counted.Bounded.of_run

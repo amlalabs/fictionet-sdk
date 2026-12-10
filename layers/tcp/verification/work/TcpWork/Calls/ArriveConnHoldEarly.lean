@@ -31,7 +31,6 @@ theorem arrive.Conn.hold_early.work {B : Type _} {E : Type _} (coreconvertAsRefB
   assemble.Run)) (self : conn.Conn B E) («at» : Std.Usize) (text : Std.Usize)
   (bytes : Slice Std.U8) (position : Std.U64)
     (NE NS NF L : Nat) (hE : self.early.len.val + 1 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
     Bounded (arrive.Conn.hold_early coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at» text bytes position) (arrive.Conn.hold_early.K NE NS NF L) := by
   apply Counted.Bounded.of_run

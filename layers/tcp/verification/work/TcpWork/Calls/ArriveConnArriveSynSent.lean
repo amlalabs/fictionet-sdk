@@ -31,7 +31,8 @@ theorem arrive.Conn.arrive_syn_sent.work {B : Type _} {E : Type _} (coreconvertA
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (bytes : Slice Std.U8) (shift : Std.U8)
     (NE NS NF L : Nat) (hE : self.early.len.val + 1 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF)
+    (hS : self.sacked.len.val + 0 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
     Bounded (arrive.Conn.arrive_syn_sent coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg bytes shift) (arrive.Conn.arrive_syn_sent.K NE NS NF L) := by
   apply Counted.Bounded.of_run

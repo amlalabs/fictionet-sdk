@@ -30,7 +30,8 @@ theorem arrive.Conn.arrive_open.work {B : Type _} {E : Type _} (coreconvertAsRef
   assemble.Run)) (self : conn.Conn B E) (seg : arrive.Seg)
   (bytes : Slice Std.U8)
     (NE NS NF L : Nat) (hE : self.early.len.val + 1 ≤ NE)
-    (hS : self.sacked.len.val + 4 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF)
+    (hS : self.sacked.len.val + 4 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF)
     (h_bytes : bytes.length ≤ L) :
     Bounded (arrive.Conn.arrive_open coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg bytes) (arrive.Conn.arrive_open.K NE NS NF L) := by
   apply Counted.Bounded.of_run

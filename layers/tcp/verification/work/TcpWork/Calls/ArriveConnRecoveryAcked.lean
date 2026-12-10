@@ -23,7 +23,8 @@ theorem arrive.Conn.recovery_acked.work {B : Type _} {E : Type _} (coreconvertAs
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E)
     (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF) :
+    (hS : self.sacked.len.val + 0 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF) :
     Bounded (arrive.Conn.recovery_acked coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.recovery_acked.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

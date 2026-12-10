@@ -27,7 +27,8 @@ theorem arrive.Conn.arrive_ack_with.work {B : Type _} {E : Type _} (coreconvertA
   (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize)
   (sack_len : Std.U8)
     (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 4 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF) :
+    (hS : self.sacked.len.val + 4 ≤ NS)
+    (hF : self.flight.len.val + 0 ≤ NF) :
     Bounded (arrive.Conn.arrive_ack_with coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self seg sack sack_len) (arrive.Conn.arrive_ack_with.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
