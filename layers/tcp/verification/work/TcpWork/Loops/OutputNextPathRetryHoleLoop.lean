@@ -1,10 +1,12 @@
 import TcpWork.Runs.FirstHole
+import TcpWork.Runs.FlightOversizedAdvances
 import FictionetLayerTcpCounted.output_next_path_retry_hole_loop
 
 /-! # Rounds of `output.next_path_retry_hole_loop`
 
 While it scans, each round asks the flight for the next oversized packet
-from `cursor`, whose end lies past `cursor` (`advances`), and moves `cursor`
+from `cursor`, whose end lies past `cursor`
+(`flight.Flight.oversized_advances`), and moves `cursor`
 to that end; it scans on only while that end is below `edge`. So it runs at
 most `edge - cursor + 1` rounds, each one `Flight.oversized` (its work `R`,
 the flight's: a premise here) and one `Runs.first_hole` over the `SACKed`
@@ -31,8 +33,6 @@ theorem output.next_path_retry_hole_loop_stopped (cursor : Std.U64)
 
 theorem output.next_path_retry_hole_loop_rounds_le (R : Nat)
     (oversizedWork : ∀ cursor, Bounded (flight.Flight.oversized i1 i2 flights cursor una mss) R)
-    (advances : ∀ cursor p c, (flight.Flight.oversized i1 i2 flights cursor una mss).run =
-      ok (some p, c) → cursor.val < p.end.val)
     (cursor : Std.U64) (scanning : Bool) (found : Option (Std.U64 × Std.U64)) :
     Bounded (output.next_path_retry_hole_loop i1 i2 flights sacked una edge mss cursor scanning
         found)
@@ -40,6 +40,7 @@ theorem output.next_path_retry_hole_loop_rounds_le (R : Nat)
   generalize hk : edge.val - cursor.val = k
   induction k using Nat.strong_induction_on generalizing cursor scanning found with
   | _ k ih =>
+  have advances := fun cursor => flight.Flight.oversized_advances i1 i2 flights cursor una mss
   have stop := output.next_path_retry_hole_loop_stopped i1 i2 flights sacked una edge mss
   have next : ∀ (c : Std.U64) f, cursor.val < c.val →
       Bounded (output.next_path_retry_hole_loop i1 i2 flights sacked una edge mss c
