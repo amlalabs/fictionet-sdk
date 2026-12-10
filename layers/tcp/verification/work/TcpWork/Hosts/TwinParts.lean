@@ -74,11 +74,11 @@ partial def foldPicked (sel : PartSel) (base : Name) (lvls : List Name) (e : Exp
   match e with
   | .lam n t b bi =>
     withLocalDecl n bi t fun x => do
-      mkLambdaFVars #[x] (← foldPicked sel base lvls (b.instantiate1 x))
+      return .lam n t ((← foldPicked sel base lvls (b.instantiate1 x)).abstract #[x]) bi
   | .letE n t v b nd =>
     let v' ← foldPicked sel base lvls v
-    withLetDecl n t v' (nondep := nd) fun x => do
-      mkLetFVars #[x] (← foldPicked sel base lvls (b.instantiate1 x)) (usedLetOnly := false)
+    withLetDecl n t v fun x => do
+      return .letE n t v' ((← foldPicked sel base lvls (b.instantiate1 x)).abstract #[x]) nd
   | .mdata d b => return .mdata d (← foldPicked sel base lvls b)
   | .proj s i b => return .proj s i (← foldPicked sel base lvls b)
   | .app .. =>
