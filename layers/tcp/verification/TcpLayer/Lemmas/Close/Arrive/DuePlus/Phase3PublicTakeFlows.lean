@@ -34,6 +34,7 @@ set_option autoImplicit false
 namespace TcpLayerTopCloseArriveDuePlus
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {cookieKey : Option TcpCookieKey}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem phase3_public_take_flows
@@ -41,17 +42,17 @@ theorem phase3_public_take_flows
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l)
     (dueBefore : DueInv mem laws s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key start l h ∧
-      RowsInvPlus mem laws config key start cs l ∧
+      TcpTopRel mem laws config key cookieKey start l h ∧
+      RowsInvPlus mem laws config key cookieKey start cs l ∧
       NotBeforeInv mem laws start cs l ∧
       DueInv mem laws start cs l ∧
       (∃ proto dg src dst decoded,

@@ -14,6 +14,7 @@ import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -142,6 +143,7 @@ theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8
 end row
 
 variable {M Bf Rn Rw Ow : Type}
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `tick_row_for_take` on a row not CLOSED with no timer due at `now1` and
 no TIME-WAIT expiry pending: the row, its clock moved to `now1` when it was
@@ -302,12 +304,20 @@ theorem take_general_ack_state_run
     | goneClosed find tick =>
       cases ok_inj (hfind.symm.trans find)
       cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
+    | cookie find => cases ok_inj (hfind.symm.trans find)
+    | goneCookie find tick =>
+      cases ok_inj (hfind.symm.trans find)
+      cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
     | moved find tick =>
       cases ok_inj (hfind.symm.trans find)
       cases (Prod.mk.inj (ok_inj (htick.symm.trans tick))).1
-    | row find tick atRow =>
+    | row find tick confirm atRow =>
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
+      -- a row in these states seats no cookie connection, whatever the key (RFC 4987 §3.6)
+      rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2at
+        (TcpLayerCookieQuiet.quiet_of_state hli)] at confirm
+      obtain rfl := ok_inj confirm
       cases atRow with
       | refused handoff _ _ wouldReset =>
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))
@@ -349,7 +359,7 @@ structure AckStateRow (row : conn.Conn Bf Rn) : Prop where
 theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
     (hst : AckState row.incarnation.state) : AckStateRow row := by
   have hft : HasFourTuple row.state := by

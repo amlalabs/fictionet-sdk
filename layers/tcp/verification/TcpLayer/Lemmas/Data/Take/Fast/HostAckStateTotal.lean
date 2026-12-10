@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Data.Take.Fast.HostAckState
 import TcpLayer.Lemmas.TakeGeneral.RowQuiet
+import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 
 /-! # `take_general` answers on a pure ACK for a row outside ESTABLISHED (`TcpLayerTopDataTakeFastHostAckState`)
 
@@ -153,9 +154,10 @@ theorem take_general_ack_state_total
   have selectedHandoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
     d.fields.source_port d.fields.destination_port seg d.options.mss 0#u32 c1 hread2at htw
   exact ⟨_, TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind htick selectedHandoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, hopening⟩) hmut2
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, hopening⟩) hmut2 laws.rows
     (arrive_row_with_ack_state_rev _ _ _ _ c1 c1 X s2.key d seg bytes net
-      d.fields.source_port d.fields.destination_port _ now1 .None hrt hc1st hsack hsyn0 hrst0 hgen)⟩
+      d.fields.source_port d.fields.destination_port _ now1 .None hrt hc1st hsack hsyn0 hrst0 hgen)
+    (TcpLayerCookieQuiet.quiet_of_state hli)⟩
 
 #print axioms arrive_row_with_ack_state_rev
 #print axioms take_general_ack_state_total

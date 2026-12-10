@@ -32,20 +32,21 @@ namespace TcpLayerTopHandshakeArriveBase
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
+variable {cookieKey : Option TcpCookieKey}
 
 theorem rowsEquiv_symm' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
   exact ⟨h1.symm, h2.symm, h3.symm, h4.symm, h5.symm, h6.symm, h7.symm, h8.symm, h9.symm, h10.symm,
-    h11.symm, h12.symm, h13.symm, fun j => (h14 j).symm, h15.symm⟩
+    h11.symm, h12.symm, h13.symm, fun j => (h14 j).symm, h15.symm, h16.symm, h17.symm⟩
 
 theorem rowsEquiv_trans' {mem : memory.Memory M Bf Rn Rw Ow} {a b c : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem a b) (h' : TcpRowsEquiv mem b c) : TcpRowsEquiv mem a c := by
-  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15⟩ := h
-  obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15⟩ := h'
+  obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15, h16, h17⟩ := h
+  obtain ⟨g1, g2, g3, g4, g5, g6, g7, g8, g9, g10, g11, g12, g13, g14, g15, g16, g17⟩ := h'
   exact ⟨h1.trans g1, h2.trans g2, h3.trans g3, h4.trans g4, h5.trans g5, h6.trans g6, h7.trans g7,
     h8.trans g8, h9.trans g9, h10.trans g10, h11.trans g11, h12.trans g12, h13.trans g13,
-    fun j => (h14 j).trans (g14 j), h15.trans g15⟩
+    fun j => (h14 j).trans (g14 j), h15.trans g15, h16.trans g16, h17.trans g17⟩
 
 theorem rowsEquiv_of_obsEq' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (h : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b) : TcpRowsEquiv mem a b := by
@@ -54,7 +55,7 @@ theorem rowsEquiv_of_obsEq' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
     fun f => congrArg f h1
   exact ⟨e Tcp.owed, e Tcp.owed_start, e Tcp.owed_len, e Tcp.key, e Tcp.turn, e Tcp.prepared,
     e Tcp.built, e Tcp.reports_owed, e Tcp.advice_owed, e Tcp.deferred_mask, e Tcp.deferred_at,
-    e Tcp.clock, hc, hr, e Tcp.generation⟩
+    e Tcp.clock, hc, hr, e Tcp.generation, e Tcp.cookies, e Tcp.cookie_sent_at⟩
 
 /-- Invert `(tcpTakes mem).arrive` on a decoded unicast transport segment
 targeting a non-`Established` row to recover `a = .Done` and a
@@ -71,7 +72,7 @@ theorem arrive_take_unicast_inv
       (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
         fictionet_interface_streams.tcp.TcpError)
       (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))}
-    (hRel : TcpTopRel mem laws config key after l' h)
+    (hRel : TcpTopRel mem laws config key cookieKey after l' h)
     (hclk : after.clock = eff)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
