@@ -450,6 +450,8 @@ struct Seen {
     flight_bad: Vec<String>,
     silent_measure_max: u128,
     repair_silent: u64,
+    prepare_raised: Vec<String>,
+    move_kept: Vec<String>,
 }
 
 const MOVES_CAP: usize = 1_000_000;
@@ -500,6 +502,14 @@ fn poll(
         let silent_move;
         match prepare(h, now) {
             Some((len, _)) => {
+                // `prepare` alone does not raise `nhSilent now`; the silent
+                // move after it lowers it from there.
+                let prepared = measure::silent(h, now, &caps);
+                if prepared > silent_before {
+                    seen.prepare_raised.push(format!(
+                        "{tag}: prepare at {now}: nhSilent {silent_before} -> {prepared}"
+                    ));
+                }
                 let pick = match below {
                     Below::Mixed => rng.below(4),
                     Below::Defers => 3,
@@ -521,6 +531,7 @@ fn poll(
                             now,
                             fictionet_interface_datagrams::SendRefusal::NoRoute,
                         );
+                        check_from_prepared(prepared, &caps, &retrying_before, h, now, "unsent", seen, tag);
                         check_work(&work_before, h, "unsent", seen, tag, now);
                         check_silent(
                             &Before {
@@ -541,6 +552,7 @@ fn poll(
                     }
                     _ => {
                         Layer::deferred(h, now);
+                        check_from_prepared(prepared, &caps, &retrying_before, h, now, "deferred", seen, tag);
                         check_work(&work_before, h, "deferred", seen, tag, now);
                         check_silent(
                             &Before {
@@ -737,6 +749,32 @@ fn check_silent(b: &Before<'_>, h: &Host, now: u64, what: &str, seen: &mut Seen,
         b.parts.len(),
         parts_after.len()
     ));
+}
+
+/// The silent move alone, from the state `prepare` left, lowers
+/// `nhSilent now`. A row whose repair the move ended counts as before
+/// (`check_silent`) and is not compared here: `check_silent` reads it.
+#[allow(clippy::too_many_arguments)]
+fn check_from_prepared(
+    prepared: u128,
+    caps: &[u64],
+    retrying_before: &[bool],
+    h: &Host,
+    now: u64,
+    what: &str,
+    seen: &mut Seen,
+    tag: &str,
+) {
+    let retrying = measure::retrying(h);
+    if retrying_before.iter().zip(retrying.iter()).any(|(b, a)| *b && !*a) {
+        return;
+    }
+    let after = measure::silent(h, now, caps);
+    if after >= prepared {
+        seen.move_kept.push(format!(
+            "{tag}: {what} at {now} from the prepared state: nhSilent {prepared} -> {after}"
+        ));
+    }
 }
 
 /// A peer that answers as a normal host would: every segment it owes sent.
@@ -967,6 +1005,8 @@ fn report(seen: &Seen) {
         ("silent moves that kept nhSilent", &seen.silent_kept),
         ("states with nhSilent over ticks", &seen.silent_over),
         ("rows past the flight bound", &seen.flight_bad),
+        ("prepares that raised nhSilent", &seen.prepare_raised),
+        ("silent moves that kept nhSilent from the prepared state", &seen.move_kept),
     ] {
         println!("{what}: {}", v.len());
         for line in v.iter().take(5) {
@@ -992,6 +1032,8 @@ fn check(below: Below, seeds: u64) {
     assert!(seen.silent_kept.is_empty(), "a silent move kept nhSilent");
     assert!(seen.silent_over.is_empty(), "nhSilent over ticks");
     assert!(seen.flight_bad.is_empty(), "a row past the flight bound");
+    assert!(seen.prepare_raised.is_empty(), "prepare raised nhSilent");
+    assert!(seen.move_kept.is_empty(), "a silent move kept nhSilent from the prepared state");
 }
 
 #[test]
