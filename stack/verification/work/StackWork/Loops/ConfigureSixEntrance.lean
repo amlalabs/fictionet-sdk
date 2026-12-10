@@ -1,4 +1,5 @@
 import StackWork.Loops.ConfigureSix
+import LinkWork.Loops.RouterQuery
 import FictionetStackCounted.Stack_first_addresses
 
 /-! # Work composition of IPv6 configuration -/
@@ -51,5 +52,14 @@ theorem Stack.configure6_work (self : Stack) (R V : Nat)
     unfold fictionet_layer_link.Counted.Link.ipv6_disabled
     bound_done
   bound_done_split
+
+theorem Stack.configure6_configured_router_work (self : Stack) (V : Nat)
+    (hlen : self.link.nd.own_len.val ≤ 4)
+    (revalidateCost : ∀ host : AddressHost, Bounded
+      (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host self.last_now) V) :
+    Bounded (Stack.configure6 self) (40 + self.addrs6_len.val * 15 + 38 + V) :=
+  Stack.configure6_work self 38 V hlen
+    (fictionet_layer_link.Counted.nd.Nd.default_router_configured_work self.link.nd)
+    revalidateCost
 
 end fictionet_stack.Counted
