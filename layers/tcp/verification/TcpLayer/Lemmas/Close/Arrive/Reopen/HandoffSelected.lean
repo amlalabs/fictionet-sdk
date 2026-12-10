@@ -403,7 +403,7 @@ theorem public_time_wait_handoff_or_donor [noCookie : NoCookieKey cookieKey]
     have destination : (netSwap (netOf net)).localAddress = tcpToAddr dst := by
       cases src <;> cases dst <;> simp [TcpEffect.network_of_eq, lift, bind_ok] at network
       all_goals subst net; rfl
-    exact public_handoff_of_selected_decoded (noKey := by cookie_none) atTick readTick rowsTick nbTick dueTick publicRun clockRead
+    exact public_handoff_of_selected_decoded atTick readTick rowsTick nbTick dueTick publicRun clockRead
       decode segmentRead keepSegment clockedFind tick atClock live kept.state notDueTick donorRoute selected
       network received header options donorPair destination noGroup returnRoute admitted (broadcast.trans unicastWire)
       publicInput timeEq (timeEq.symm ▸ atEvents) (timeEq.symm ▸ onTimeEvents)
