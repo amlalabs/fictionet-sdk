@@ -519,8 +519,8 @@ macro "count_step" : tactic => `(tactic| first
   | count_lift
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (simp only [Counted.result_bind_std, Std.bind_assoc_eq, Std.bind_assoc, Counted.result_bind_ite,
-      Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite])
+  | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
+      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite])
   | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
@@ -534,5 +534,15 @@ macro "count_step" : tactic => `(tactic| first
 
 /-- Walk an original body and its twin side by side. -/
 macro "count_walk" : tactic => `(tactic| repeat' count_step)
+
+-- An original action may return its value through a redundant bind, while
+-- the elaborated counted action returns it directly.
+example {α : Type u} (m : Result α) :
+    Up (do let a ← m; ok a) (Counted.lift m) := by
+  count_walk
+
+example {α : Type u} (m : Result α) :
+    Down (do let a ← m; ok a) (Counted.lift m) := by
+  count_walk
 
 end Counted
