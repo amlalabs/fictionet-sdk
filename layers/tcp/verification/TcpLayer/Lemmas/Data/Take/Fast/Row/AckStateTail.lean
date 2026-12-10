@@ -312,7 +312,8 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
       ok (some (Arrived.Row at_), if X.reports.pending then
         { self with rows := row_mut_back (some X), reports_owed := true }
         else { self with rows := row_mut_back (some X) }) := by
-  subst hs hi15 ha hseg_q hseg_w hseg_st
+  subst hs hi15 ha hseg_q hseg_w
+  rw [hseg_st] at hz
   have hltv : row.incarnation.send.una.val < ack.val := (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt
   refine bind_ok_of _ (ite_ok _ _) ?_
   refine bind_ok_of (TcpEffect.isSynReceived row) ?_ ?_
@@ -339,11 +340,13 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
   refine bind_ok_of y hy ?_
   refine bind_ok_of (st, w) hw ?_
   rcases hX with ⟨rfl, u, hu, rfl⟩ | ⟨rfl, rfl⟩
+  all_goals rw [hseg_st]
   · refine bind_ok_of true rfl ?_
-    obtain ⟨tr, rcv, hx⟩ : ∃ tr rcv, tsAfter w seg.stamps =
+    rw [hseg_st] at hu
+    obtain ⟨tr, rcv, hx⟩ : ∃ tr rcv, tsAfter w stamps =
         { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } :=
-      ⟨_, _, tsAfter_frame w seg.stamps⟩
-    have hts := ts_block w seg.stamps
+      ⟨_, _, tsAfter_frame w stamps⟩
+    have hts := ts_block w stamps
     rw [hx] at hts hu
     rw [hx]
     have hX : owedAfter ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u =
@@ -368,8 +371,11 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
     · cases w.reports.pending <;> rfl
   · refine bind_ok_of false rfl ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
-    refine bind_ok_of (w.incarnation.ack_owed || w.owes) ?_ ?_
-    · cases w.incarnation.ack_owed <;> rfl
+    refine bind_ok_of (w.incarnation.resend, w.incarnation.keep_alive_owed, w.incarnation.ts_recent,
+      w.incarnation.agreed, w.incarnation.send, w.incarnation.recv, w.incarnation.recv_cold,
+      w.incarnation.ack_owed || w.owes) ?_ ?_
+    · refine bind_ok_of (w.incarnation.ack_owed || w.owes) ?_ rfl
+      cases w.incarnation.ack_owed <;> rfl
     · cases w.reports.pending <;> rfl
 
 end TcpLayerTopDataTakeFastAckStateTail
