@@ -213,8 +213,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Section 4: Canonical Discharged Top Theorem (`tcp_meets_rfc_discharged`) -/
 
-/-- `MeetsRfc` over `TcpTopInvPlus`: the four phases composed as in
-`tcp_meets_rfc_discharged`, with the relation named. -/
+/-- **The TCP host meets its RFC spec on `TcpTopInvPlus`**: the relation
+`tcp_meets_rfc_discharged` exhibits, named, so facts about it (the bridges the
+driven stack takes of TCP) can be stated and used. -/
 theorem tcp_meets_rfc_plus
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
@@ -259,7 +260,7 @@ theorem tcp_meets_rfc_plus
       TcpProtoSpec.maxIpPayload
       TcpProtoSpec.HostCalls.tcpBack
       (fun _ _ => True)
-      (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
     TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
@@ -414,10 +415,10 @@ theorem tcp_meets_rfc_discharged
             OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))) := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  refine ⟨TcpTopInvPlus mem laws config key cookieKey,
+  exact ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      cookieKey installed, tcp_meets_rfc_plus mem hBuf hRuns hRows hOwed config key,
+      cookieKey installed,
+    tcp_meets_rfc_plus mem hBuf hRuns hRows hOwed config key,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩
 
