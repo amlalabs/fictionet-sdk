@@ -94,11 +94,9 @@ it (`FirstOwed`, `plan_first_rfc`), or a lost segment from at or past HighRxt (`
 and HighRxt moves to the end of its text (`sent_rxt_frame`); the FIN it carries sits at that
 end, or at SND.UNA when it goes alone. A position at or past the old SND.MAX was never resent
 (`not_resent_past_nxt`). -/
-theorem emit_rxt_high [noCookie : NoCookieKey cookieKey] (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_rxt_high (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     TcpLayerTopRowRecovery.RxtHigh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by rw [TcpLayerTopFrame.appendOwn_entries]; rfl
   have htxseg : tx.seg = seg := by rw [C.htx]
@@ -532,7 +530,7 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l 
     exact ⟨C.hpost.cwnd_le.trans a1, b1⟩
 
 /-- **`RowRecovery` across the emit.** -/
-theorem emit_recovery [noCookie : NoCookieKey cookieKey] (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_recovery (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]) where
   iw_count := emit_iw_count C h

@@ -76,8 +76,7 @@ theorem take_general_synSent_no_controls
     (huna : row.send.una.val < 2 ^ 62)
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now

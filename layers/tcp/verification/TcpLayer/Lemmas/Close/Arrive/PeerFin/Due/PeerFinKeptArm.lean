@@ -75,8 +75,7 @@ theorem take_general_open_after_kept_tick
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } i now1 = ok (false, s2))
     (hslot : SlotSome mem s2 i row1)
-    (hst : IsOpenDataState row1.state)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hst : IsOpenDataState row1.state) :
     ∃ (back2 : Option (conn.Conn Bf Rn) → Rw) (ends : conn.Ends) (present : Bool) (ecr : U32),
       TakeOut mem laws s net bytes sy ce now now1 decoded sg i s2 row1 back2 ends false present ecr ∧
       (∀ final : conn.Conn Bf Rn,
@@ -141,8 +140,7 @@ theorem take_general_open_after_kept_tick_row
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s2 with
           rows := rows_final
@@ -190,8 +188,7 @@ theorem take_general_open_after_kept_tick_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row1 s2.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row1 sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s2 with
           rows := rows_final

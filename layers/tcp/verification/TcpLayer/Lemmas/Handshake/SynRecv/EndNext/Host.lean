@@ -164,15 +164,13 @@ theorem endNext_holds (H : EndNextStep mem laws config key cookieKey s s' cs l n
 
 open TcpLayerTopTimersTickReads (extendMany tickTag) in
 open TcpLayerTopTimersTickReturnReads (endIncWith hostReads_append_reincarnate_entries_of_mid_tcbs) in
-theorem endNext_hostReads [noCookie : NoCookieKey cookieKey] (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+theorem endNext_hostReads (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let nm := slotRecordId at_ row
   let entry : Entry Msg := .received x m
   have named := H.match0.in_names

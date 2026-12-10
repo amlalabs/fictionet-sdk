@@ -69,7 +69,7 @@ theorem handoff_old_name
 
 /-- The live donor's actual timer and endpoint read justify the closed
 record at the handoff clock. -/
-theorem handoff_close_donor [noCookie : NoCookieKey cookieKey]
+theorem handoff_close_donor
     (clock : ClockInv mem laws config.receive_bytes tcpKey cookieKey host l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -85,8 +85,6 @@ theorem handoff_close_donor [noCookie : NoCookieKey cookieKey]
     HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
       (toHostLog l ++ [.conn (slotRecordId donor previous) (closeTag t .handOff)])
       (csSnoc cs (slotRecordId donor previous) pre inc (closeEv t .handOff)) (tcpCookieTags cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have four : HasFourTuple previous.state := by rw [state]; trivial
   have phase := active.matched.state_sync four
   rw [state] at phase

@@ -542,7 +542,7 @@ theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- A records step from the witness tuple of the grown log, given the records
 of every witness the tuple can name. -/
-theorem recordsStep_of_tuple [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {Q : (Nat → List (Inc Msg)) → Prop}
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
@@ -550,8 +550,6 @@ theorem recordsStep_of_tuple [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf
       DueInv mem laws s' cs' l' ∧ Q cs')
     (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs') :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, q⟩ := H
   exact ⟨cs', reads, rows, notBefore, due, records cs' q⟩
 

@@ -445,8 +445,7 @@ theorem takeOut_open (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws 
     (htick : Tcp.tick_row_for_take mem { s with clock := now1 } at_ now1 = ok (false, s2))
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
-    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends false present ecr := by
   have hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) := by
     obtain ⟨opt, back', read, write⟩ := laws.rows.1 s2.rows at_
@@ -624,7 +623,7 @@ theorem take_general_retake (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStora
       decoded.fields.destination_port = ok (some at_))
     {arr : Arrived} {A' : Tcp M Bf Rn Rw Ow}
     (h1 : Tcp.take_general mem s1 net bytes sy ce now1 = ok (arr, A'))
-    (noKey0 : s0.cookies = none := by cookie_none) (noKey1 : s1.cookies = none := by cookie_none) :
+ (noKey1 : s1.cookies = none := by cookie_none) :
     ∃ A, Tcp.take_general mem s0 net bytes sy ce now0 = ok (arr, A) ∧ TcpObsEq mem A A' := by
   have hs1eq : ({ s1 with clock := now1 } : Tcp M Bf Rn Rw Ow) = s1 := by
     rw [← hclk1]

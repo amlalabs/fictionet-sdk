@@ -143,7 +143,7 @@ reactions `es` of record `nm` at `x.t`. Given the segment fits `inc.pair`
 and was dispatched to its TCB, and the extended log meets the untimed
 endpoint rules, the host reads its events with `inc` extended by
 `.received x m :: es`. -/
-theorem hostReads_proc_burst [noCookie : NoCookieKey cookieKey] {rb : Usize} {key : Std.Array U8 32#usize}
+theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {rest : List (CallsEv Msg)} {es : List (Entry Msg)}
@@ -169,8 +169,6 @@ theorem hostReads_proc_burst [noCookie : NoCookieKey cookieKey] {rb : Usize} {ke
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let y0 : Tagged Msg := ⟨some inc.pair, none, .entry (.received x m)⟩
   have hxs_ev : (y0 :: es.map reactTag).map Tagged.ev = (Entry.received x m :: es).map Ev.entry := by
     simp [y0, reactTag, List.map_map, Function.comp_def]

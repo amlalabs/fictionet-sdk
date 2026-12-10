@@ -168,8 +168,7 @@ theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.state = .CloseWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
@@ -249,8 +248,7 @@ private theorem take_general_open_takeOut
     (hclk : Tcp.step_clock mem s now = ok (now1, { s with clock := now1 }))
     (hle : row.now.val ≤ now1.val)
     (hwake : ¬ (row.timers.wake ≤ now1 ∧ row.timers.wake < seq.FAR))
-    (htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true))
-    (noKey : s.cookies = none := by cookie_none) :
+    (htw : ¬ (now1 = seq.FAR ∧ row.tw_at_far = true)) :
     ∃ (back : Option (conn.Conn Bf Rn) → Rw) (back2 : Option (conn.Conn Bf Rn) → Rw)
       (ends : conn.Ends) (present : Bool) (ecr : U32),
       let row0 : conn.Conn Bf Rn := { row with now := now1 }
@@ -349,8 +347,7 @@ theorem take_general_open_ticked
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state ≠ .Closed ∧ final.state ≠ .Listen) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1
@@ -407,8 +404,7 @@ theorem take_general_open_ticked_closed
       decoded.fields.source_port decoded.fields.destination_port ce
       (TcpEffect.rowSynOffer { row with now := now1 } sg) now1 =
         ok (arrive.Reply.None, final))
-    (hfinal : final.state = .Closed)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hfinal : final.state = .Closed) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := now1

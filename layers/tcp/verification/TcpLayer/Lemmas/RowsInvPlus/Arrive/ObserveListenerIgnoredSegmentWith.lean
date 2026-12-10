@@ -302,7 +302,7 @@ theorem arrive_listen_reset_full_plus [noCookie : NoCookieKey cookieKey] {s : Tc
 
 /-! ## A segment that does not decode -/
 
-theorem arrive_transport_discarded_same_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -359,7 +359,7 @@ theorem arrive_transport_discarded_same_plus [noCookie : NoCookieKey cookieKey] 
 
 /-! ## A decoded group arrival -/
 
-theorem arrive_transport_group_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now eff : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)

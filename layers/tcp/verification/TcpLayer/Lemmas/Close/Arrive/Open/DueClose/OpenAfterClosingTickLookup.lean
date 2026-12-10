@@ -197,7 +197,7 @@ theorem open_next_listener
 /-- A non-reset segment targeting a connection row is `controlOnly`
 on the pre-arrival log when outstanding data, idle settings, or a released
 FIN-WAIT-2 row allow a timeout to close the connection. -/
-theorem open_due_controlOnly [noCookie : NoCookieKey cookieKey]
+theorem open_due_controlOnly
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -220,8 +220,6 @@ theorem open_due_controlOnly [noCookie : NoCookieKey cookieKey]
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have hiss_le_una := ((rows.slot_wf i row selected).connected four).iss_le_una
   have huna_le_nxt := ((rows.slot_wf i row selected).connected four).una_le_next

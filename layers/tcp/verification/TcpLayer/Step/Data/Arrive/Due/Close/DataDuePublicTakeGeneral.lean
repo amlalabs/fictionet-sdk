@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The public arrival of a data segment on an open data row due at the
 arrival clock is the general take on rows equal to the host's
 (`take_with_ce_due_to_general_received`), with the same selected slot. -/
-theorem data_due_public_take_general [noCookie : NoCookieKey cookieKey]
+theorem data_due_public_take_general
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -75,8 +75,6 @@ theorem data_due_public_take_general [noCookie : NoCookieKey cookieKey]
       TargetsRow mem start b i row false ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg
@@ -84,7 +82,7 @@ theorem data_due_public_take_general [noCookie : NoCookieKey cookieKey]
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key none start l h :=
+  have started : TcpTopRel mem laws config key cookieKey start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
