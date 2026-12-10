@@ -80,7 +80,7 @@ fn update_ip_addrs_panics_on_an_address_a_host_may_not_hold() {
         rx: Shared::default(),
         tx: Shared::default(),
     };
-    let mut iface = iface(&mut device, 1);
+    let mut iface = iface(&mut device, 1, None);
     iface.update_ip_addrs(|a| a.push(IpCidr::new(IpAddress::v4(127, 0, 0, 1), 8)).unwrap());
 }
 
