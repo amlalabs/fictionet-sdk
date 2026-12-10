@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Rfc.React.Trace.EndpointTraceUntimedSnocNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.React.Trace.ReactionEndSnocReactionEqOrEnd
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Tick.Burst.ProjTimeLeOfAll
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A congestion record after the same-ACK receive (`TcpLayerTopDataGeneralGoReactCong`)
 
@@ -363,7 +364,7 @@ theorem congestion_burst_ok {Secret : Type}
     simp only [TcpLayerTopDataProcBurst.optCwnd_true]
     rw [show tr ++ [Entry.congestion t c, Entry.wire (.cwndReduced t)] =
       (tr ++ [Entry.congestion t c]) ++ [Entry.wire (.cwndReduced t)] by simp]
-    exact ⟨htr2, hnp2⟩
+    exact ⟨htr2, (by exact_flag hnp2)⟩
 
 end CongestionStep
 

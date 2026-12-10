@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Data.Reclaim.EndpointTraceUntimedSnocReclaimStep
 import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Data.Rfc.React.Trace.EndpointTraceUntimedSnocNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.Progress TcpProtoSpec.ResetProgress TcpProtoSpec.WireRoundTrip
 open TcpProtoSpec.HostForm
@@ -598,7 +599,7 @@ theorem finish_closed_normal {cookie : Bool}{Secret : Type}
     rw [hproj2]; exact finishedAckOkWith_snoc_closed a (proj tr) t c hfresh
   have hend2 : ended (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) = true := by
     rw [hproj2, ended_append]; simp
-  refine ⟨[.wire (.closed t c), .report t .closedNormally], ?_, htr2', hdead2,
+  refine ⟨[.wire (.closed t c), .report t .closedNormally], ?_, (by exact_flag htr2'), hdead2,
     by rw [hproj2, owedReplies_append]; rfl, by rw [hproj2]; simp [pendingAbort],
     hfinAck2, noPending_snoc_closed_normal hc hnp, hend2, by rw [hproj2]; simp⟩
   intro e he; simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at he

@@ -348,7 +348,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProt
     exact trace.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry inc.own _)
   have hstep2 := TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent cfgOf
     secret net tolPpm cfg inc.agreed (entries inc.log ++ [.received x m]) inc.start.isReopened tx more
-    htr1Context hnp1
+    htr1Context (by exact_flag hnp1)
     (fun y hy => by
       show y.time ≤ t
       rcases List.mem_append.mp hy with h0 | h0

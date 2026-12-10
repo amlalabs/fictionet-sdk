@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.Rfc.ReopenCarriedTransport
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.EndpointTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopHandshakeReclaim
@@ -253,7 +254,7 @@ theorem endpoint_snoc_reopen_old {cookie : Bool}{Secret M : Type}
     have hnp : NoPendingEndpointObligations cfg a tr reopened :=
       ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
         hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
-    refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received het hnp ?_ hchallenge
+    refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received het (by exact_flag hnp) ?_ hchallenge
       hne ht hvalid hm_loc (by simp [hm_rr]) hnabort ?_ ?_ ?_ ?_
     · rintro (waiting | ⟨_, _, reset⟩)
       · exact htstamp waiting

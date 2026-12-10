@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -274,7 +275,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
       (entries inc.log ++ [.sent tx more]) inc.start.isReopened (cookie := cookie) := by
   exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
     cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-    tx more endpoint noPending entryTime (fun h => by rw [noReset] at h; cases h)
+    tx more endpoint (by exact_flag noPending) entryTime (fun h => by rw [noReset] at h; cases h)
     notEnded noAbort valid (sent.handed handedOff)
     (fun hsyn hpassive => timestamp hsyn (by
       change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false

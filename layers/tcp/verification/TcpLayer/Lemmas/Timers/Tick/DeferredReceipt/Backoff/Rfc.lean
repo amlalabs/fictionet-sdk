@@ -193,7 +193,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
       rcases mem_backoff he with rfl | ⟨_, rfl⟩ | rfl | rfl | rfl <;> trivial
   · rw [hlog]; exact htr'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
-  · rw [hlog]; exact hno'
+  · rw [hlog]; exact (by exact_flag hno')
   · change proj (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log) =
       inc.proto
     rw [hlog]

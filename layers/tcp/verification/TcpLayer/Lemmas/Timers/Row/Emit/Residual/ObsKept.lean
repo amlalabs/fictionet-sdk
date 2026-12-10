@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Log.ReleasedKept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersRowEmitResidual: the observers an emit keeps (Obs.Kept) -/
 
@@ -347,7 +348,7 @@ theorem emit_obs_kept_all
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvu'
     exact (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      tx more htr0 hno0 ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
+      tx more htr0 (by exact_flag hno0) ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
       hne hrm0.no_abort_call hvu'' hobl
       (fun hsyn hpassive => hsyn_ack_ts hsyn (by
         change (ourSyns (proj (entries inc.log))).any (·.isInitialSyn) = false

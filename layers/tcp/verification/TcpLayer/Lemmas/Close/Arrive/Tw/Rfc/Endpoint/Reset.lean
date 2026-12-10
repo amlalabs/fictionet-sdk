@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.EndpointSnocTwCore
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.ForallPrefixesSnocTw
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the arrival resets the row -/
 
@@ -897,6 +898,6 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     rw [hproj2, hproj1]; exact ended_snoc_tw_reset hact_rst
   have hret2 : RetransmittedOnExpiry a tr2 := fun _ _ _ _ _ => Or.inr (Or.inr hend2)
   have hact2 : ActiveOpenSentOk net a tr2 := fun _ _ _ _ _ _ _ => Or.inr hend2
-  exact ⟨het2, hno2, howed2, hpab2, hend2, hret2, hact2⟩
+  exact ⟨het2, (by exact_flag hno2), howed2, hpab2, hend2, hret2, hact2⟩
 
 end TcpLayerTopCloseArriveTwRfc

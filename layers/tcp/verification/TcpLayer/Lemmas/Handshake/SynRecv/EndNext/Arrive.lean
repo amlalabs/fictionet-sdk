@@ -380,7 +380,7 @@ theorem endNext_inc1 {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem : me
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
   refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩,
-    by rw [hent1]; exact hnp1, ?_⟩
+    by rw [hent1]; exact (by exact_flag hnp1), ?_⟩
   · simp only [endInc, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0
