@@ -6,7 +6,8 @@ import TcpWork.Hosts.EarliestNearMax
 /-! # Rounds of `Tcp.earliest_loop`
 
 One row a round below `count`: one step, the row read, and at most one
-`output.Conn.plan`, whose work enters as a bound `P` for every row. At the
+`output.Conn.plan`, whose work enters as a bound `P` for every row of the
+table (the walk reads the rows and changes none). At the
 end, `Tcp.earliest_near_max` walks the same table again
 (`Tcp.earliest_near_max.work`), so the table's row count is a premise. -/
 
@@ -27,11 +28,13 @@ theorem Tcp.earliest_loop_rounds_le
     (o2 : Option fictionet_interface_datagrams.TooBig) (i4 : Std.U8) (i5 i6 : Std.U64)
     (a1 : Array (Array Std.U32 4#usize) 256#usize)
     (count : Std.Usize) (wake : Std.U64) («at» : Std.Usize) (P : Nat)
-    (planWork : ∀ row, Bounded (output.Conn.plan
-      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row) P)
+    (planWork : ∀ j row,
+      memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →
+      ∀ r, Bounded (output.Conn.plan
+        memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+        memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+        memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P)
     (hcount : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       ok count) :
     Bounded (Tcp.earliest_loop memoryMemoryInst t t1 i i1 a o o1 i2 i3 p b b1 b2 o2 i4 i5 i6 a1
