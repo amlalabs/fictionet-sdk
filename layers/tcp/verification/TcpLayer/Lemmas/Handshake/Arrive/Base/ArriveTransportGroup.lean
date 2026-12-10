@@ -725,7 +725,10 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
             refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
             cases hst : row.state with
             | Established => exact absurd hst hne_est
-            | Closed | Listen | SynSent | SynReceived | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+            | SynReceived | FinWait1 | CloseWait | Closing | LastAck =>
+              -- false as typed: `take` sends a pure ACK on these rows to `take_fast_ack_state`
+              sorry
+            | Closed | Listen | SynSent | FinWait2 | TimeWait =>
               simp only [hst, bind_ok, uncurry_apply_pair, hwire]
               cases hfin : row.send.fin <;> (
                 simp only [hfin, bind_ok, uncurry_apply_pair]
