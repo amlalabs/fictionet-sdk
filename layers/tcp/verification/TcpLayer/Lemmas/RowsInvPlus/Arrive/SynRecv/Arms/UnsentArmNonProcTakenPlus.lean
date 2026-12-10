@@ -237,7 +237,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hece', Bool.or_false]
     exact (hm.ecn_sync hft).2.2.2.1
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened unsent row -/
 
@@ -325,7 +325,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## An <RST> that resets the actively opened sent row -/
 
@@ -417,7 +417,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 set_option linter.unusedSimpArgs false in
 /-- **Carried replyRst on a sent row**: `arrive_replyRst_synRecv_arm` through
@@ -641,7 +641,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
 
 #print axioms unsent_arm_nonProc_taken_plus
 #print axioms synRecv_arm_replyRst_taken_plus
