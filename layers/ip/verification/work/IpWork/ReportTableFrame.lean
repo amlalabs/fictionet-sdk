@@ -58,16 +58,7 @@ theorem v6.report_table_sizes
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
-  unfold v6.report at hRun
-  run_walk hRun
-  all_goals
-    first
-    | have hf := v6.send_table_sizes _ _ _ _ _ _ _ _ hRun
-      exact hf
-    | rw [(Counted.run_pure_value_ok hRun).1]
-      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | skip
-  all_goals split at hRun
+  cases report <;> unfold v6.report at hRun
   all_goals run_walk hRun
   all_goals
     first
