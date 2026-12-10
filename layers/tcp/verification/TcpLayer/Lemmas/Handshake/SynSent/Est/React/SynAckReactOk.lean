@@ -324,7 +324,7 @@ theorem synAck_bare_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memor
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
 theorem synAckReactOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
-  synAck_bare_react
+  synAck_bare_react (cookieKey := cookieKey)
 
 end BareRecords
 

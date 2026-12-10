@@ -485,7 +485,7 @@ theorem timer_row_unsent_plus_of_minimal [noCookie : NoCookieKey cookieKey] :
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog ((l ++ es) ++ [ev])) cs' (tcpCookieTags none) := by
     rw [toHostLog_append]
-    change HostReads _ _ _ _ (toHostLog (l ++ es) ++ [.conn nm (emitSentTag inc.pair tx more)]) cs' cookies
+    change HostReads _ _ _ _ (toHostLog (l ++ es) ++ [.conn nm (emitSentTag inc.pair tx more)]) cs' (tcpCookieTags none)
     have hext_eq :
         TcpLayerTopTimersTickReads.extendMany inc ([emitSentTag inc.pair tx more].map (·.ev)) =
           inc2 := by
