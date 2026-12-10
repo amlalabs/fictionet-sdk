@@ -29,6 +29,24 @@ def nd.Nd.any_router_loop
   else _root_.Counted.C.pure 0#u128
 partial_fixpoint
 
+def nd.Nd.any_router
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
+  C Std.U128
+  := counted_do
+  _root_.Counted.tick.{0}
+  let routers ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
+      self.routers)
+  nd.Nd.any_router_loop routers 0#usize
+
 theorem nd.Nd.any_router_loop.up
   (routers : Slice nd.Router6) («at» : Std.Usize)  :
     Up (fictionet_layer_link.nd.Nd.any_router_loop routers «at») (nd.Nd.any_router_loop routers «at») := by
@@ -67,5 +85,48 @@ theorem nd.Nd.any_router_loop.erase
   (routers : Slice nd.Router6) («at» : Std.Usize)  :
     Erases (fictionet_layer_link.nd.Nd.any_router_loop routers «at») (nd.Nd.any_router_loop routers «at») :=
   Erases.of (nd.Nd.any_router_loop.up routers «at») (nd.Nd.any_router_loop.down routers «at»)
+
+theorem nd.Nd.any_router.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Up (fictionet_layer_link.nd.Nd.any_router memoryMemoryInst self) (nd.Nd.any_router memoryMemoryInst self) := by
+  have := @fictionet_layer_link.Counted.nd.Nd.any_router_loop.up
+  unfold fictionet_layer_link.nd.Nd.any_router nd.Nd.any_router
+  count_walk
+
+theorem nd.Nd.any_router.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Down (fictionet_layer_link.nd.Nd.any_router memoryMemoryInst self) (nd.Nd.any_router memoryMemoryInst self) := by
+  have := @fictionet_layer_link.Counted.nd.Nd.any_router_loop.down
+  unfold fictionet_layer_link.nd.Nd.any_router nd.Nd.any_router
+  count_walk
+
+theorem nd.Nd.any_router.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : nd.Nd M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Erases (fictionet_layer_link.nd.Nd.any_router memoryMemoryInst self) (nd.Nd.any_router memoryMemoryInst self) :=
+  Erases.of (nd.Nd.any_router.up memoryMemoryInst self) (nd.Nd.any_router.down memoryMemoryInst self)
 
 end fictionet_layer_link.Counted

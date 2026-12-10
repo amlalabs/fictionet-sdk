@@ -3,6 +3,7 @@ import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.Loop.For
 import Library
 import LinkWork.Loops.AddressMaintenance
+import LinkWork.Loops.RouterQuery
 import LinkLayer.Lemmas.Nd.Core.Lengths
 
 /-! # Work composition for scheduled table maintenance -/
@@ -90,11 +91,6 @@ theorem nd.Nd.drop_router_configured_work (self : ArrayNd) (router : U128) :
       scalar_tac
     rw [cost] at loop
     bound_done
-
-theorem nd.Nd.routers_len_configured_work (self : ArrayNd) :
-    Bounded (nd.Nd.routers_len Mem self) 2 := by
-  unfold nd.Nd.routers_len
-  bound_done
 
 theorem discovery.Link.timers_loop2_work (self : ArrayNd) (now : U64) (at_ : Usize) :
     Bounded (discovery.Link.timers_loop2 Mem self now at_)

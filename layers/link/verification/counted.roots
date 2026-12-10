@@ -62,6 +62,7 @@ fictionet_layer_link.discovery.Link.withdraw_own_loop
 fictionet_layer_link.nd.Nd.active_count_loop
 fictionet_layer_link.nd.Nd.any_router_loop
 fictionet_layer_link.nd.Nd.assigned_source_loop
+fictionet_layer_link.nd.Nd.default_router
 fictionet_layer_link.nd.Nd.drop_router_loop
 fictionet_layer_link.nd.Nd.first_empty_loop
 fictionet_layer_link.nd.Nd.has_tentative_loop

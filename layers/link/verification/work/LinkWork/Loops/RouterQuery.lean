@@ -1,6 +1,7 @@
 import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
 import LinkLayer.Inv.State.Memory
 import LinkWork.Tables
+import LinkLayer.Lemmas.Nd.Core.Lengths
 import Library
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
@@ -64,5 +65,55 @@ theorem nd.Nd.reachable_router_loop_rounds_le (self : ArrayNd) (limit at_ : Usiz
     Bounded (nd.Nd.reachable_router_loop Mem self limit at_)
       ((limit.val - at_.val) * 15) :=
   nd.Nd.reachable_router_loop_work self limit at_ 13 (nd.Nd.resolved_configured_work self)
+
+theorem nd.Nd.routers_len_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.routers_len Mem self) 2 := by
+  unfold nd.Nd.routers_len
+  bound_done
+
+theorem nd.Nd.reachable_router_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.reachable_router Mem self) 33 := by
+  unfold nd.Nd.reachable_router
+  change Bounded _ (1 + (2 + 30))
+  apply Bounded.bind_tick
+  apply Bounded.bind_dep (nd.Nd.routers_len_configured_work self)
+  intro count c run
+  have native := (nd.Nd.routers_len.erase Mem self count).mpr ⟨c, run⟩
+  rw [LinkLayerNdCore.routers_len_eq] at native
+  have e := Library.ok_inj native
+  subst count
+  have work := nd.Nd.reachable_router_loop_rounds_le self 2#usize 0#usize
+  have numeric : ((2#usize).val - (0#usize).val) * 15 = 30 := by scalar_tac
+  rw [numeric] at work
+  exact work
+
+theorem nd.Nd.any_router_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.any_router Mem self) 4 := by
+  unfold nd.Nd.any_router
+  change Bounded _ (1 + (1 + 2))
+  apply Bounded.bind_tick
+  apply Bounded.bind_storage
+  intro rows read
+  change Array.Insts.CoreConvertAsRefSlice.as_ref self.routers = ok rows at read
+  rw [array_as_ref_eq] at read
+  have eq := Library.ok_inj read
+  subst rows
+  have loop := nd.Nd.any_router_loop_rounds_le self.routers.to_slice 0#usize
+  have numeric : (Slice.len self.routers.to_slice).val - (0#usize).val = 2 := by
+    simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.routers.property]
+    scalar_tac
+  rw [numeric] at loop
+  exact loop
+
+theorem nd.Nd.default_router_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.default_router Mem self) 38 := by
+  unfold nd.Nd.default_router
+  change Bounded _ (1 + (33 + 4))
+  apply Bounded.bind_tick
+  apply Bounded.bind (nd.Nd.reachable_router_configured_work self)
+  intro address
+  bound_ite
+  · exact Bounded.pure_le _ _
+  · exact nd.Nd.any_router_configured_work self
 
 end fictionet_layer_link.Counted
