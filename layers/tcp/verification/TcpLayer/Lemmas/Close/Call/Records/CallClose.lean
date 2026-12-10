@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -904,7 +905,7 @@ private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : L
     simp [written, sendStream, List.filterMap_append]
   obtain ⟨closeTrace, endTrace, noReport, report⟩ :=
     endpoint_close_early_steps (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed tr inc.start.isReopened t trace obligations eachTime
+      inc.agreed tr inc.start.isReopened t trace (by exact_flag obligations) eachTime
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_ended)
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_awaiting_rst)
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_pending_abort)
@@ -1436,7 +1437,7 @@ private theorem early_release_frame [noCookie : NoCookieKey cookieKey]
         exact early_release_slot old window
       · intro _ timed
         exact ⟨ended, ⟨net, netEq, by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _,
-          by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, pending,
+          by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, (by exact_flag pending),
           fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
           fun _ _ _ _ _ _ _ => Or.inr ended⟩, timed ended⟩)
     (hdtw := fun _ _ nonclosed _ => (nonclosed rfl).elim)

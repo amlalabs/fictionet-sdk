@@ -301,7 +301,7 @@ theorem go_slice_third_duplicate_step (rb : Usize) (key : Std.Array U8 32#usize)
   have h := TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss rb key net lwB lwE
     (m := m) (optUrg := optUrg) (reduced := reduced) env hm hft hestL hact hack hsyn hfin
     hempty_x hak hguard.1 hwindow hbu hbm hbs hba hframe hdup (hiff.mpr hguard) hout
-    hnewreno hlimited hsmssCap htr (by exact_flag hnp) htime'
+    hnewreno hlimited hsmssCap (by exact_flag htr) (by exact_flag hnp) htime'
     (by rw [hproj]; exact hended) (by rw [hproj]; exact hawait) (by rw [hproj]; exact habort)
     (by rw [hproj]; exact fun h => by rw [hla] at h; cases h) (by rw [hproj]; exact htw)
   exact (by exact_flag h)
