@@ -18,7 +18,6 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Acceptable
-import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Data.General.Predicted.AckState
 import TcpLayer.Lemmas.Data.General.Predicted.AckStateSteps

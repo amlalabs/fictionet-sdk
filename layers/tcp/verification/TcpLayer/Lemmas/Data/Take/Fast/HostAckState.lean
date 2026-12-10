@@ -359,12 +359,12 @@ theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
   have hY := hRows.connected hslot hft
   have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
   have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
-  have h1 := hY.irs_min
-  have h2 := hY.irs_le_next
-  have h3 := hY.next_le_edge
-  have h4 := hY.edge_lt_limit
-  have h5 := hY.una_le_next
-  have h6 := hY.next_le_max
+  have h1 : seq.CYCLE.val ≤ row.incarnation.recv.irs.val := hY.irs_min
+  have h2 : row.incarnation.recv.irs.val ≤ row.incarnation.recv.next.val := hY.irs_le_next
+  have h3 : row.incarnation.recv.next.val ≤ row.incarnation.recv.edge.val := hY.next_le_edge
+  have h4 : row.incarnation.recv.edge.val < seq.LIMIT.val - 1 := hY.edge_lt_limit
+  have h5 : row.incarnation.send.una.val ≤ row.incarnation.send.next.val := hY.una_le_next
+  have h6 : row.incarnation.send.next.val ≤ row.incarnation.send.max.val := hY.next_le_max
   exact
     { next_lo := by omega
       next_lim := by omega
