@@ -139,7 +139,7 @@ peerFin_arrival_plus_of_residuals}` and `TcpLayerTopCloseArrivePeerFinResidual.p
 eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`,
 `lastAckFinAckedLog`, `timerTickRecordInputs`, and `timerTickDeferredReceipt`, and shrinking
 `PeerFinGoInputs` to nothing. -/
-theorem closeInputs_plus_of_duePlus [noCookie : NoCookieKey cookieKey]
+theorem closeInputs_plus_of_duePlus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
@@ -149,8 +149,6 @@ theorem closeInputs_plus_of_duePlus [noCookie : NoCookieKey cookieKey]
       TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b hRelPlus h3
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
@@ -240,7 +238,7 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
   `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`, `SYN-SENT` is
   `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and `CLOSING` /
   `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
-theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
+theorem tcp_meets_rfc_discharged
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -317,32 +315,30 @@ theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
             OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := none)
+    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
       (laws := laws) (config := config) (key := key)
       (by
         intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
         exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key none :=
+  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey :=
     { unheld := unheld.toSelectedTickReceiptPlus
       heldFuture := heldFuturePlus
       heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key none :=
+  have hp4 : Phase4TimersPlus mem laws config key cookieKey :=
     phaseFourTimersPlus_of_minimal
       hTickDefPlus
       idleRestartReceiptPlus
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key none s l h →
+      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
     exact ⟨o, s', run⟩
-  refine ⟨TcpTopInvPlus mem laws config key none,
+  refine ⟨TcpTopInvPlus mem laws config key cookieKey,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      none installed, ?_,
+      cookieKey installed, ?_,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
