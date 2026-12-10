@@ -83,7 +83,7 @@ theorem sent_retry {B E : Type}
         rw [zero] at pos
         exact absurd pos (by decide)
     | retransmitted _ hasText no _ _ r =>
-      refine ⟨fun hc => by rw [no] at hc; cases hc, (retransmitted_kept r).le, fun zero => ?_⟩
+      refine ⟨(fun hc => by rw [no] at hc; cases hc), (retransmitted_kept r).le, fun zero => ?_⟩
       exfalso
       rw [zero] at hasText
       exact absurd hasText (by decide)

@@ -22,6 +22,13 @@ namespace TcpLayerNoHangs
 
 variable {Bf Rn : Type}
 
+theorem ite_pos' {α : Type} {p : Prop} [Decidable p] (h : p) (a b : α) :
+    (if p then a else b) = a := by simp [h]
+
+theorem ite_neg' {α : Type} {p : Prop} [Decidable p] (h : ¬ p) (a b : α) :
+    (if p then a else b) = b := by simp [h]
+
+
 /-- The cursor: SND.UNA + FLIGHT - SND.NXT, at most a flight. -/
 def cursorP (row : conn.Conn Bf Rn) : Nat :=
   min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT
@@ -69,13 +76,13 @@ theorem rowSilent_lt_of {e : Nat} {marks : Bool} {c r : conn.Conn Bf Rn}
   have bit : (if r.owes = true ∨ coldAt marks c = false then 1 else 0) ≤
       (if c.owes = true ∨ coldAt marks c = false then 1 else 0) := by
     by_cases hc : c.owes = true ∨ coldAt marks c = false
-    · rw [if_pos hc]; split <;> omega
-    · rw [if_neg hc]
+    · rw [ite_pos' hc]; split <;> omega
+    · rw [ite_neg' hc]
       have hr : ¬ (r.owes = true ∨ coldAt marks c = false) := by
         rintro (o | k)
         · exact hc (Or.inl (owes o))
         · exact hc (Or.inr k)
-      rw [if_neg hr]
+      rw [ite_neg' hr]
   omega
 
 /-! ## `repairPart` -/
@@ -85,12 +92,12 @@ theorem u64_val_zero_iff (x : U64) : x.val = 0 ↔ x = 0#u64 := by
   · intro h; exact UScalar.eq_of_val_eq (by simpa using h)
   · intro h; rw [h]; rfl
 
-theorem repairPart_le {c a : conn.Conn Bf Rn}
+theorem repairPart_mono {c a : conn.Conn Bf Rn}
     (una : a.incarnation.send.una = c.incarnation.send.una)
     (le : RetryLe c.flight a.flight) : repairPart a ≤ repairPart c := by
   unfold repairPart
   rcases le with z | ⟨e, at_, fn⟩
-  · rw [if_pos ((u64_val_zero_iff _).mpr z)]; exact Nat.zero_le _
+  · rw [ite_pos' ((u64_val_zero_iff _).mpr z)]; exact Nat.zero_le _
   · rw [e, una]
     split
     · exact le_refl _
@@ -115,13 +122,13 @@ theorem repairPart_lt_data {c a : conn.Conn Bf Rn} {s t : Nat}
     repairPart a < repairPart c := by
   have cne : ¬ c.flight.retry_end.val = 0 := fun h => active ((u64_val_zero_iff _).mp h)
   unfold repairPart
-  rw [if_neg cne]
+  rw [ite_neg' cne]
   have hf0 : 0 ≤ (if c.flight.retry_fin then 1 else 0) := Nat.zero_le _
   rcases after with z | ⟨e, at_, fn⟩
-  · rw [if_pos ((u64_val_zero_iff _).mpr z)]
+  · rw [ite_pos' ((u64_val_zero_iff _).mpr z)]
     have : max c.flight.retry_at.val c.incarnation.send.una.val ≤ s := max_le cur hu
     omega
-  · rw [e, una, if_neg cne]
+  · rw [e, una, ite_neg' cne]
     have hf : (if a.flight.retry_fin then 1 else 0) ≤ (if c.flight.retry_fin then 1 else 0) := by
       cases ha : a.flight.retry_fin
       · simp
@@ -145,7 +152,7 @@ theorem repairPart_lt_fin {c a : conn.Conn Bf Rn}
       TcpLayerFlight.flightRetryWork_congr k.upper k.cursor k.fin
     omega
   · unfold repairPart
-    rw [if_pos ((u64_val_zero_iff _).mpr z), if_neg cne, fin]
+    rw [ite_pos' ((u64_val_zero_iff _).mpr z), ite_neg' cne, fin]
     simp
 
 end TcpLayerNoHangs
