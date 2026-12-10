@@ -544,7 +544,7 @@ theorem finish_closed_normal {cookie : Bool} {Secret : Type}
     rw [hproj1]
     exact validTraceUntimed_snoc_closed htr.2.2.2.2.1 hend haw
       (fun h => by rw [hpa] at h; cases h) hla htw hclose htime_p
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t c)]) reopened :=
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t c)]) reopened cookie :=
     endpointTraceUntimed_snoc_reclaimStep
       (Or.inr (Or.inr ⟨c, rfl, by rcases hc with rfl | rfl <;> simp⟩))
       htr hnp hend htime hvalid1 hloc
@@ -555,7 +555,7 @@ theorem finish_closed_normal {cookie : Bool} {Secret : Type}
         · cases h; rcases hc with hc | hc <;> cases hc)
       (fun h => by rw [hab_call] at h; cases h)
   have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      ((tr ++ [.wire (.closed t c)]) ++ [.report t .closedNormally]) reopened := by
+      ((tr ++ [.wire (.closed t c)]) ++ [.report t .closedNormally]) reopened cookie := by
     apply endpointTraceUntimed_snoc_nonWireReact (Or.inr (Or.inr ⟨t, .closedNormally, rfl⟩)) htr1
     · intro y hy; rcases List.mem_append.mp hy with hy | hy
       · exact htime y hy
@@ -591,7 +591,7 @@ theorem finish_closed_normal {cookie : Bool} {Secret : Type}
       rw [hlen]
       exact inResponse_next _ _
   have htr2' : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened cookie := by
     simpa [List.append_assoc] using htr2
   have hdead2 : AckDeadlinesOkWith D a (proj (tr ++ [.wire (.closed t c), .report t .closedNormally])) := by
     rw [hproj2]; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t c) rfl a (proj tr) hdead hfresh

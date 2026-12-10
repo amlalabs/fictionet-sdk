@@ -943,7 +943,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report {cookie : Bool} 
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have sampling := (rttSamplingPossible_append a tr [e1, e2] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hck hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj (Or.inl rfl) hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [hre_two j hltj]; exact hkre, t', r, by rw [hget_lt (by omega)]; exact hk⟩
   · intro i t0 hi hexp

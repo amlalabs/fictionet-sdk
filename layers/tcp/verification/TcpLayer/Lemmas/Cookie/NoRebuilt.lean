@@ -172,6 +172,13 @@ theorem any_isRebuilt_append {own es : List (Ev Message)}
     rw [fresh e member] at h; cases h
   rw [this, Bool.or_false]
 
+/-- Entries logged as such hold no rebuilt event. -/
+@[simp] theorem any_isRebuilt_map_entry (es : List (Entry Message)) :
+    (es.map Ev.entry).any Ev.isRebuilt = false :=
+  List.any_eq_false.mpr fun e member h => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+    cases h
+
 /-- An entry logged as such keeps the cookie flag of `Inc.Ok`. -/
 theorem any_isRebuilt_snoc_entry (own : List (Ev Message)) (e : Entry Message) :
     (own ++ [Ev.entry e]).any Ev.isRebuilt = own.any Ev.isRebuilt :=
@@ -211,15 +218,15 @@ macro "cookie_flag" : tactic => `(tactic| first
      intro _ m
      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)
-  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]; done)
+  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt, TcpLayerCookie.any_isRebuilt_map_entry]; done)
   | (simp (config := { zetaDelta := true }) [TcpLayerTopFrame.Inc.appendOwn, List.any_append,
-      List.any_map, Ev.isRebuilt]; done)
+      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done)
   | (simp (config := { zetaDelta := true }) [TcpLayerTopRecoverable.extendLast, List.any_append,
       Ev.isRebuilt]; done)
   | (simp (config := { zetaDelta := true }) [TcpLayerTopTimersTickReads.extendMany, List.any_append,
-      List.any_map, Ev.isRebuilt]; done)
+      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done)
   | (simp (config := { zetaDelta := true }) [TcpLayerTopDataGeneralGoLog.procInc, List.any_append,
-      List.any_map, Ev.isRebuilt]; done))
+      TcpLayerCookie.any_isRebuilt_map_entry, Ev.isRebuilt]; done))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
 `t` without the flag (`withCookie`) or with the flag of a log the goal's extends by entries. -/
