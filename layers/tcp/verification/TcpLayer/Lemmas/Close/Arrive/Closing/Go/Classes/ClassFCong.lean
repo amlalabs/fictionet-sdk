@@ -445,7 +445,7 @@ and ECE steps, its `AckDuplicateOutcome`) gives the trigger and the record
 (`TcpLayerTopDataGeneralGo.go_slice_third_duplicate_loss`); the arrival leaves our FIN
 unacknowledged (`state_sync`, SND.UNA kept), so the log is in neither LAST-ACK with our FIN
 acknowledged nor TIME-WAIT. As `go_slice_third_duplicate_step` on ESTABLISHED. -/
-theorem classE3_third_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
+theorem classE3_third_step [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) none none false)

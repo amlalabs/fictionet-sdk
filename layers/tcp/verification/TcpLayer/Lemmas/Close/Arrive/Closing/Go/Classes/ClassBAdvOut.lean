@@ -198,7 +198,7 @@ retransmission and timestamp fields by `TcpLayerTopCloseArriveClosingGoTiming.cl
 (no third duplicate: it would put `c2` in fast recovery, `close_go_third_fast`), `no_pending_obl`
 by `TcpLayerTopCloseArriveClosingGoReplies.close_go_no_pending_obl`, the ECN hold by
 `close_go_ecn_hold_clock`, from the class's `AdvReactionOk`, `cong_sync` and `ecn_sync`. -/
-theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem out_of_parts [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hretx : RetxArmed c' s'.clock)
     (optCong : Option CongestionVars) (emit : Bool) (rr : List (Entry Msg))
     (hrs : ∀ e ∈ rr, Reaction e ∧ e.time = c.now.val)
@@ -407,7 +407,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         decide_eq_true hiu]
       rfl)) hscRx hscEs
 
-theorem classA_out (H : CTX) (hA : ClassA c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
+theorem classA_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hA : ClassA c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hA.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
@@ -538,7 +538,7 @@ theorem classE_ecn (H : CTX) (hE : ClassE c c2 sg ack) :
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_ecn H hE.1 (Nat.le_of_eq hE.2.2.2.2) hE.2.2.1 hE.2.2.2.1
 
-theorem classE_out (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
+theorem classE_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hE : ClassE c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hE.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
@@ -553,7 +553,7 @@ theorem classF_ecn (H : CTX) (hF : ClassF c c2 sg ack) :
       (incOf inc X m (rttOf c sg.stamps ack tv) none false []) :=
   nonadv_ecn H hF.1 (Nat.le_of_lt hF.2.2.2.2) hF.2.2.1 hF.2.2.2.1
 
-theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
+theorem classF_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.clock) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts H hF.1 hretx _ _ [] (fun _ h => nomatch h) (fun _ h => nomatch h) (fun _ _ h => nomatch h)
     (fun _ => TcpLayerTopCloseArrivePeerFinResidual.burst_single (Or.inr rfl))
@@ -563,7 +563,7 @@ theorem classF_out (H : CTX) (hF : ClassF c c2 sg ack) (hretx : RetxArmed c' s'.
 
 /-- Class B, an advancing ACK that takes no SACK entry and no ECN-Echo cut: `out_of_parts` with no
 reaction after the receive's own (an advancing ACK is no third duplicate). -/
-theorem classB_adv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hretx : RetxArmed c' s'.clock)
+theorem classB_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val) (hretx : RetxArmed c' s'.clock)
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hncut : ¬ eceCut c sg) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
@@ -587,7 +587,7 @@ given (`kon`: with ECN on, CWR owed and `reduced_until` at SND.MAX; `koff`: with
 kept); the other row facts are `close_go_same_ack_ecn_row` (a cut at one segment holds the timer,
 which only moves later under a hold); the log side is `same_ack_ecn_sync_open`, the congestion
 signal the loss detection (`congestionSignal`). As `same_ack_ecn_sync_loss` on ESTABLISHED. -/
-theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classE3_loss_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hak0 : ack = c.send.una)
     (kon : c.agreed.ecn = .On → c'.ecn.cwr_owed = true ∧ c'.ecn.reduced_until = c.send.max)
     (koff : c.agreed.ecn = .Off →
@@ -749,7 +749,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **`ecn_sync` of the processed row after the third duplicate ACK** (CLOSING or LAST-ACK):
 `classE3_loss_ecn` with the fast retransmit's marker (`close_go_same_ack_ecn_row`). -/
-theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
+theorem classE3_third_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
@@ -784,7 +784,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **`ecn_sync` of the processed row after a SACK entry on an ACK of nothing new** (no third
 duplicate ACK): `classE3_loss_ecn` with the entry's marker (`close_go_same_ack_ecn_row`: with ECN
 on, CWR owed and `reduced_until` at SND.MAX, RFC 3168 section 6.1.2; with it off, both kept). -/
-theorem classE3_sack_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
+theorem classE3_sack_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'

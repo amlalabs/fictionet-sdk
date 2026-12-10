@@ -475,7 +475,7 @@ theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bo
 
 /-- **`AdvReactionOk` of the pre-entry record** on a CLOSE-WAIT, CLOSING or LAST-ACK row:
 `adv_entry_reaction_ok_any` with the receive tail of `adv_tail`. -/
-theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
@@ -491,7 +491,7 @@ theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-- **`ecn_sync` of the processed row on the SACK entry**: `peerFin_entry_ecn_sync` (any open
 data state) with the closing tail's ECN state (`close_tail_any`), as `adv_ecn`. -/
-theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
@@ -595,7 +595,7 @@ theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- **`Out` on the SACK entry of an advancing ACK** (class C, and class B after a full ACK):
 `out_of_parts` with the pre-entry record (`exitCong`), no `cwndReduced` in the burst and the
 entry's loss reaction (`entryReaction`). -/
-theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :

@@ -615,7 +615,7 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 ssthresh and `reduced_until`, else its congestion record
 (`TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, no cut; the third-duplicate premise is
 vacuous: fast recovery is a loss episode or recovery on the log, `cong_sync`). -/
-theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_nonadv_step [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
@@ -757,7 +757,7 @@ theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- **Class B on an ACK of nothing new** (SEG.ACK ≤ SND.UNA in fast recovery): the reaction after
 the receive is the quiet reaction (`classB_nonadv_step`), with `nonadv_reaction`,
 `classB_nonadv_cong` and `classB_nonadv_ecn`. -/
-theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts (hloss := fun t y h =>
