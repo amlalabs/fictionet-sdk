@@ -64,7 +64,7 @@ theorem record_received_rtt_sample {B E : Type} {Secret : Type}
     (establishedBefore : established inc.agreed inc.proto = true)
     (establishedAfter : established inc.agreed (inc.proto ++ [.received x]) = true)
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (process : x.d.action = .process)
@@ -80,7 +80,7 @@ theorem record_received_rtt_sample {B E : Type} {Secret : Type}
     let es := [Entry.received x m, Entry.rtt x.t (sample.acknowledged_at.val - sample.sent_at.val)]
     let inc' := procInc inc es
     EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc'.agreed
-      (entries inc'.log) inc.start.isReopened ∧
+      (entries inc'.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     Fld.karn_sync.holds lwB lwE l' nm row inc' ∧
     Fld.rto_sync.holds lwB lwE l' nm row inc' ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
@@ -119,7 +119,7 @@ theorem record_received_rtt_sample {B E : Type} {Secret : Type}
     rw [procInc_entries, List.append_assoc, List.singleton_append]
   have agreement : logged.agreed = inc.agreed := rfl
   change EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig logged.agreed
-      (entries logged.log) inc.start.isReopened ∧
+      (entries logged.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     Fld.karn_sync.holds lwB lwE l' nm row logged ∧
     Fld.rto_sync.holds lwB lwE l' nm row logged ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp row.rtt).estimate
