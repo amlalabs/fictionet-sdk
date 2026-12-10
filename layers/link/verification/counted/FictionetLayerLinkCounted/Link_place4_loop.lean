@@ -30,6 +30,24 @@ def Link.place4_loop
   else _root_.Counted.C.pure «at»
 partial_fixpoint
 
+def Link.place4
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U32) :
+  C Std.Usize
+  := counted_do
+  _root_.Counted.tick.{0}
+  let addresses ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_AddressesSliceU32Inst.as_ref
+      self.addresses)
+  Link.place4_loop self.addresses_len address addresses 0#usize
+
 theorem Link.place4_loop.up
   («at» : Std.Usize) (address : Std.U32) (addresses : Slice Std.U32)
   (at1 : Std.Usize)  :
@@ -71,5 +89,48 @@ theorem Link.place4_loop.erase
   (at1 : Std.Usize)  :
     Erases (fictionet_layer_link.Link.place4_loop «at» address addresses at1) (Link.place4_loop «at» address addresses at1) :=
   Erases.of (Link.place4_loop.up «at» address addresses at1) (Link.place4_loop.down «at» address addresses at1)
+
+theorem Link.place4.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U32)  :
+    Up (fictionet_layer_link.Link.place4 memoryMemoryInst self address) (Link.place4 memoryMemoryInst self address) := by
+  have := @fictionet_layer_link.Counted.Link.place4_loop.up
+  unfold fictionet_layer_link.Link.place4 Link.place4
+  count_walk
+
+theorem Link.place4.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U32)  :
+    Down (fictionet_layer_link.Link.place4 memoryMemoryInst self address) (Link.place4 memoryMemoryInst self address) := by
+  have := @fictionet_layer_link.Counted.Link.place4_loop.down
+  unfold fictionet_layer_link.Link.place4 Link.place4
+  count_walk
+
+theorem Link.place4.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U32)  :
+    Erases (fictionet_layer_link.Link.place4 memoryMemoryInst self address) (Link.place4 memoryMemoryInst self address) :=
+  Erases.of (Link.place4.up memoryMemoryInst self address) (Link.place4.down memoryMemoryInst self address)
 
 end fictionet_layer_link.Counted

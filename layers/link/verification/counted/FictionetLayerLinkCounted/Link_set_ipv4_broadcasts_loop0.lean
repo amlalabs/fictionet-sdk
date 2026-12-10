@@ -3,6 +3,8 @@ module
 public import FictionetLayerLink.Groups.Link_set_ipv4_broadcasts_loop0
 public import FictionetLayerLinkCounted.Link_broadcast4_loop
 public import FictionetLayerLinkCounted.Link_forget_neighbour_hint
+public import FictionetLayerLinkCounted.Link_next_arp_loop
+public import FictionetLayerLinkCounted.Link_trim_neighbours_loop
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -154,6 +156,73 @@ def Link.set_ipv4_broadcasts_loop1
       t4, i9, i10, i11, i12, i13, i14, w, w1, w2)
 partial_fixpoint
 
+def Link.set_ipv4_broadcasts
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (broadcasts : Slice Std.U32) :
+  C (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let (places, as_mut_back) ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+      self.ipv4_broadcasts)
+  let (places1, «at») ←
+    Link.set_ipv4_broadcasts_loop0 self.broadcasts_capacity broadcasts places
+      0#usize
+  let t := as_mut_back places1
+  let (m, i, i1, a, t1, i2, t2, i3, i4, t3, i5, nh, i6, i7, n, t4, i8, i9, t5,
+    i10, i11, i12, i13, i14, i15, w, w1, w2) ←
+    Link.set_ipv4_broadcasts_loop1 memoryMemoryInst self.medium
+      self.receive_limit self.device_mtu self.address self.addresses
+      self.addresses_len t self.broadcasts_capacity «at» self.neighbours
+      self.neighbours_used self.neighbour_hint self.keep_ms self.unreachable_ms
+      self.nd self.owed self.owed_start self.owed_len self.owed_up
+      self.owed_up_start self.owed_up_len self.upward_notices self.now 
+      self.due self.arp_due self.deferred self.last_deferral
+      self.prior_deferral 0#usize
+  let self1 ←
+    Link.trim_neighbours memoryMemoryInst
+      {
+        medium := m,
+        receive_limit := i,
+        device_mtu := i1,
+        address := a,
+        addresses := t1,
+        addresses_len := i2,
+        ipv4_broadcasts := t2,
+        broadcasts_capacity := i3,
+        broadcasts_len := i4,
+        neighbours := t3,
+        neighbours_used := i5,
+        neighbour_hint := nh,
+        keep_ms := i6,
+        unreachable_ms := i7,
+        nd := n,
+        owed := t4,
+        owed_start := i8,
+        owed_len := i9,
+        owed_up := t5,
+        owed_up_start := i10,
+        owed_up_len := i11,
+        upward_notices := i12,
+        now := i13,
+        due := i14,
+        arp_due := i15,
+        deferred := w,
+        last_deferral := w1,
+        prior_deferral := w2
+      }
+  let i16 ← Link.next_arp memoryMemoryInst self1
+  _root_.Counted.C.pure { self1 with arp_due := i16 }
+
 theorem Link.set_ipv4_broadcasts_loop0.up
   (i : Std.Usize) (broadcasts : Slice Std.U32) (places : Slice Std.U32)
   («at» : Std.Usize)  :
@@ -283,5 +352,54 @@ theorem Link.set_ipv4_broadcasts_loop1.erase
   (w2 : When) (at1 : Std.Usize)  :
     Erases (fictionet_layer_link.Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 at1) (Link.set_ipv4_broadcasts_loop1 memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 at1) :=
   Erases.of (Link.set_ipv4_broadcasts_loop1.up memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 at1) (Link.set_ipv4_broadcasts_loop1.down memoryMemoryInst m i i1 a t i2 t1 i3 «at» t2 i4 nh i5 i6 n t3 i7 i8 t4 i9 i10 i11 i12 i13 i14 w w1 w2 at1)
+
+theorem Link.set_ipv4_broadcasts.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (broadcasts : Slice Std.U32)  :
+    Up (fictionet_layer_link.Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) := by
+  have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop0.up
+  have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop1.up
+  have := @fictionet_layer_link.Counted.Link.trim_neighbours.up
+  have := @fictionet_layer_link.Counted.Link.next_arp.up
+  unfold fictionet_layer_link.Link.set_ipv4_broadcasts Link.set_ipv4_broadcasts
+  count_walk
+
+theorem Link.set_ipv4_broadcasts.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (broadcasts : Slice Std.U32)  :
+    Down (fictionet_layer_link.Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) := by
+  have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop0.down
+  have := @fictionet_layer_link.Counted.Link.set_ipv4_broadcasts_loop1.down
+  have := @fictionet_layer_link.Counted.Link.trim_neighbours.down
+  have := @fictionet_layer_link.Counted.Link.next_arp.down
+  unfold fictionet_layer_link.Link.set_ipv4_broadcasts Link.set_ipv4_broadcasts
+  count_walk
+
+theorem Link.set_ipv4_broadcasts.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (broadcasts : Slice Std.U32)  :
+    Erases (fictionet_layer_link.Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) (Link.set_ipv4_broadcasts memoryMemoryInst self broadcasts) :=
+  Erases.of (Link.set_ipv4_broadcasts.up memoryMemoryInst self broadcasts) (Link.set_ipv4_broadcasts.down memoryMemoryInst self broadcasts)
 
 end fictionet_layer_link.Counted

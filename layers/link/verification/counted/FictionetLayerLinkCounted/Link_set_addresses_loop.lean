@@ -29,6 +29,28 @@ def Link.set_addresses_loop
   else _root_.Counted.C.pure (places, «at»)
 partial_fixpoint
 
+def Link.set_addresses
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (addresses : Slice Std.U32) :
+  C (Std.Usize × (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp))
+  := counted_do
+  _root_.Counted.tick.{0}
+  let (places, as_mut_back) ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_AddressesSliceU32Inst.as_mut
+      self.addresses)
+  let (places1, «at») ← Link.set_addresses_loop addresses places 0#usize
+  let t := as_mut_back places1
+  _root_.Counted.C.pure («at», { self with addresses := t, addresses_len := «at» })
+
 theorem Link.set_addresses_loop.up
   (addresses : Slice Std.U32) (places : Slice Std.U32) («at» : Std.Usize)  :
     Up (fictionet_layer_link.Link.set_addresses_loop addresses places «at») (Link.set_addresses_loop addresses places «at») := by
@@ -67,5 +89,48 @@ theorem Link.set_addresses_loop.erase
   (addresses : Slice Std.U32) (places : Slice Std.U32) («at» : Std.Usize)  :
     Erases (fictionet_layer_link.Link.set_addresses_loop addresses places «at») (Link.set_addresses_loop addresses places «at») :=
   Erases.of (Link.set_addresses_loop.up addresses places «at») (Link.set_addresses_loop.down addresses places «at»)
+
+theorem Link.set_addresses.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (addresses : Slice Std.U32)  :
+    Up (fictionet_layer_link.Link.set_addresses memoryMemoryInst self addresses) (Link.set_addresses memoryMemoryInst self addresses) := by
+  have := @fictionet_layer_link.Counted.Link.set_addresses_loop.up
+  unfold fictionet_layer_link.Link.set_addresses Link.set_addresses
+  count_walk
+
+theorem Link.set_addresses.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (addresses : Slice Std.U32)  :
+    Down (fictionet_layer_link.Link.set_addresses memoryMemoryInst self addresses) (Link.set_addresses memoryMemoryInst self addresses) := by
+  have := @fictionet_layer_link.Counted.Link.set_addresses_loop.down
+  unfold fictionet_layer_link.Link.set_addresses Link.set_addresses
+  count_walk
+
+theorem Link.set_addresses.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (addresses : Slice Std.U32)  :
+    Erases (fictionet_layer_link.Link.set_addresses memoryMemoryInst self addresses) (Link.set_addresses memoryMemoryInst self addresses) :=
+  Erases.of (Link.set_addresses.up memoryMemoryInst self addresses) (Link.set_addresses.down memoryMemoryInst self addresses)
 
 end fictionet_layer_link.Counted

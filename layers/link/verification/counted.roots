@@ -25,12 +25,16 @@ fictionet_layer_link.Link.has_resolution_credit_loop1
 fictionet_layer_link.Link.next_arp_loop
 fictionet_layer_link.Link.oldest_of_loop
 fictionet_layer_link.Link.ours_loop
+fictionet_layer_link.Link.place4
 fictionet_layer_link.Link.place4_loop
 fictionet_layer_link.Link.place_of_loop0
 fictionet_layer_link.Link.place_of_loop1
+fictionet_layer_link.Link.set_addresses
 fictionet_layer_link.Link.set_addresses_loop
+fictionet_layer_link.Link.set_ipv4_broadcasts
 fictionet_layer_link.Link.set_ipv4_broadcasts_loop0
 fictionet_layer_link.Link.set_ipv4_broadcasts_loop1
+fictionet_layer_link.Link.trim_neighbours
 fictionet_layer_link.Link.trim_neighbours_loop
 fictionet_layer_link.Link.wanted_loop
 fictionet_layer_link.Link.withdraw4_loop

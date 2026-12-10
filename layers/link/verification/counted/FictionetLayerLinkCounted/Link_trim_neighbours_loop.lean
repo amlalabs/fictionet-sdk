@@ -36,6 +36,27 @@ def Link.trim_neighbours_loop
   else _root_.Counted.C.pure i
 partial_fixpoint
 
+def Link.trim_neighbours
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) :
+  C (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let neighbours ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
+      self.neighbours)
+  let i ← Link.trim_neighbours_loop self.neighbours_used neighbours
+  _root_.Counted.C.pure { self with neighbours_used := i }
+
 theorem Link.trim_neighbours_loop.up
   (i : Std.Usize) (neighbours : Slice Neighbour)  :
     Up (fictionet_layer_link.Link.trim_neighbours_loop i neighbours) (Link.trim_neighbours_loop i neighbours) := by
@@ -74,5 +95,48 @@ theorem Link.trim_neighbours_loop.erase
   (i : Std.Usize) (neighbours : Slice Neighbour)  :
     Erases (fictionet_layer_link.Link.trim_neighbours_loop i neighbours) (Link.trim_neighbours_loop i neighbours) :=
   Erases.of (Link.trim_neighbours_loop.up i neighbours) (Link.trim_neighbours_loop.down i neighbours)
+
+theorem Link.trim_neighbours.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Up (fictionet_layer_link.Link.trim_neighbours memoryMemoryInst self) (Link.trim_neighbours memoryMemoryInst self) := by
+  have := @fictionet_layer_link.Counted.Link.trim_neighbours_loop.up
+  unfold fictionet_layer_link.Link.trim_neighbours Link.trim_neighbours
+  count_walk
+
+theorem Link.trim_neighbours.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Down (fictionet_layer_link.Link.trim_neighbours memoryMemoryInst self) (Link.trim_neighbours memoryMemoryInst self) := by
+  have := @fictionet_layer_link.Counted.Link.trim_neighbours_loop.down
+  unfold fictionet_layer_link.Link.trim_neighbours Link.trim_neighbours
+  count_walk
+
+theorem Link.trim_neighbours.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp)  :
+    Erases (fictionet_layer_link.Link.trim_neighbours memoryMemoryInst self) (Link.trim_neighbours memoryMemoryInst self) :=
+  Erases.of (Link.trim_neighbours.up memoryMemoryInst self) (Link.trim_neighbours.down memoryMemoryInst self)
 
 end fictionet_layer_link.Counted
