@@ -756,40 +756,57 @@ elab "count_apply " l:ident : tactic => withMainContext do
         if p != q then throwError "count_apply: {l} does not apply"
   evalTactic (← `(tactic| with_reducible apply $l))
 
-/-- One step of the side-by-side walk. -/
-macro "count_step" : tactic => `(tactic| first
-  | count_hyp
-  | count_direct_bind
-  | count_pair
-  | with_reducible count_apply Counted.Up.tick | with_reducible count_apply Counted.Down.tick
-  | (with_reducible count_apply Counted.Up.loop; intro; beta_reduce)
-  | (with_reducible count_apply Counted.Down.loop; intro; beta_reduce)
-  | with_reducible count_apply Counted.Up.pure | with_reducible count_apply Counted.Down.pure
-  | with_reducible count_apply Counted.Up.storage | with_reducible count_apply Counted.Down.storage
-  | with_reducible count_apply Counted.Up.copy_from_slice
-  | with_reducible count_apply Counted.Down.copy_from_slice
-  | with_reducible count_apply Counted.Up.fill | with_reducible count_apply Counted.Down.fill
-  | count_lift
-  | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
-  | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
-      Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure, Counted.c_bind_pure_value])
-  | (with_reducible count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible count_apply Counted.Up.ite <;> intro)
-  | (with_reducible count_apply Counted.Down.ite <;> intro)
-  | (dsimp only)
-  | (simp only [Counted.uncurry_proj])
-  -- A bind after an `if` goes into its branches only at the head of a side
-  -- whose shape differs from the other's; where both bind the same `if`,
-  -- `bind` above pairs them once, rather than walking the rest of the body
-  -- once per branch.
-  | with_reducible count_apply Counted.Up.bind_ite_left | with_reducible count_apply Counted.Down.bind_ite_left
-  | with_reducible count_apply Counted.Up.bind_ite_right | with_reducible count_apply Counted.Down.bind_ite_right
-  | count_cases
-  | count_ite)
+open Lean Elab Tactic in
+/-- One step of the side-by-side walk: the first of these that applies. They
+are tried in a loop rather than through `first`, whose nesting grows with each
+alternative, so that a `simp` over a long body keeps its recursion depth. -/
+elab "count_step" : tactic => do
+  let steps : Array (TSyntax `tactic) := #[
+    ← `(tactic| count_hyp),
+    ← `(tactic| count_direct_bind),
+    ← `(tactic| count_pair),
+    ← `(tactic| with_reducible count_apply Counted.Up.tick),
+    ← `(tactic| with_reducible count_apply Counted.Down.tick),
+    ← `(tactic| (with_reducible count_apply Counted.Up.loop; intro; beta_reduce)),
+    ← `(tactic| (with_reducible count_apply Counted.Down.loop; intro; beta_reduce)),
+    ← `(tactic| with_reducible count_apply Counted.Up.pure),
+    ← `(tactic| with_reducible count_apply Counted.Down.pure),
+    ← `(tactic| with_reducible count_apply Counted.Up.storage),
+    ← `(tactic| with_reducible count_apply Counted.Down.storage),
+    ← `(tactic| with_reducible count_apply Counted.Up.copy_from_slice),
+    ← `(tactic| with_reducible count_apply Counted.Down.copy_from_slice),
+    ← `(tactic| with_reducible count_apply Counted.Up.fill),
+    ← `(tactic| with_reducible count_apply Counted.Down.fill),
+    ← `(tactic| count_lift),
+    ← `(tactic| (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)),
+    ← `(tactic| (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)),
+    ← `(tactic| (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
+      Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure, Counted.c_bind_pure_value])),
+    ← `(tactic| (with_reducible count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))),
+    ← `(tactic| (with_reducible count_apply Counted.Up.ite <;> intro)),
+    ← `(tactic| (with_reducible count_apply Counted.Down.ite <;> intro)),
+    ← `(tactic| (dsimp only)),
+    ← `(tactic| (simp only [Counted.uncurry_proj])),
+    -- A bind after an `if` goes into its branches only at the head of a
+    -- side whose shape differs from the other's; where both bind the same
+    -- `if`, `bind` above pairs them once, rather than walking the rest of
+    -- the body once per branch.
+    ← `(tactic| with_reducible count_apply Counted.Up.bind_ite_left),
+    ← `(tactic| with_reducible count_apply Counted.Down.bind_ite_left),
+    ← `(tactic| with_reducible count_apply Counted.Up.bind_ite_right),
+    ← `(tactic| with_reducible count_apply Counted.Down.bind_ite_right),
+    ← `(tactic| count_cases),
+    ← `(tactic| count_ite)]
+  for step in steps do
+    let s ← saveState
+    try
+      evalTactic step
+      return
+    catch _ => s.restore
+  throwError "count_step: no step applies"
 
 open Lean Elab Tactic in
 /-- Walk an original body and its twin side by side: `count_step` on each
