@@ -118,7 +118,7 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
   simp only [↓reduceIte, hlift_ack, bind_ok] at hT
   split at hT
   swap
-  · (try simp only [bind_ok] at hT); exact fin _ _ (Or.inl rfl) rfl hT
+  · exact fin _ _ (Or.inl rfl) rfl hT
   -- the checksum, from the row's ends: the segment's own, and it does not check
   obtain ⟨hpc_flip, -, pc, hpc, hpc_lt⟩ :=
     TcpLayerTopHandshakeDiscardedHelpers.pseudo_const_flip_net net row.ends.network hmatch.2.2.2
