@@ -3817,6 +3817,15 @@ theorem keyedTop_overflow :
     cases Library.ok_inj hslot)
   (pin := 4634986160080700352)
 
+#rfc_acceptance TcpLayerDispatch.cookie_absent_rfc
+  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem, topHost, rfl, v4,
+    dummyDecoded, ackSegR, 0#u64, 0#u32, 0#usize, trivial⟩)
+  (mutant cookie.Tcp.cookie_overflow := fun _ s _ _ _ _ _ => ok (some .Cookie, s))
+  (refutes := fun claim => by
+    have h := (claim (mem := topMem) topHost rfl v4 dummyDecoded ackSegR 0#u64 0#u32 0#usize).1
+    cases Library.ok_inj h)
+  (pin := 1165301576257379429)
+
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
 
