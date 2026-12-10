@@ -108,7 +108,7 @@ theorem tcp_no_hangs
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hm0 := TcpLayerTopAssemblyDischarges.tcp_meets_rfc_plus_discharged (cookieKey := cookieKey)
     mem hBuf hRuns hRows hOwed config key
-  have hm := hm0.restrict (keeps_fixed laws s₁)
+  have hm := hm0.restrict (keeps_fixed (laws := laws) (config := config) (key := key) (cookieKey := cookieKey) s₁)
   refine ⟨fun s l h => TcpTopInvPlus mem laws config key cookieKey s l h ∧ Fixed mem s₁ s,
     ⟨TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
       start cookieKey installed, rfl, rfl⟩, hm, ?_⟩
