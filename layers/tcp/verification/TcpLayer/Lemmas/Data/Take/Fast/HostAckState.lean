@@ -316,7 +316,7 @@ theorem take_general_ack_state_run
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
       -- a row in these states seats no cookie connection, whatever the key (RFC 4987 §3.6)
       rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2at
-        (TcpLayerCookieQuiet.quiet_of_state hli)] at confirm
+        (TcpLayerCookieQuiet.quiet_of_state (show c1.incarnation.state ≠ .Listen from hli))] at confirm
       obtain rfl := ok_inj confirm
       cases atRow with
       | refused handoff _ _ wouldReset =>

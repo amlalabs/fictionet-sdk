@@ -66,7 +66,8 @@ theorem listenRun_exists {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageL
     rw [F.lis]; intro hc; cases hc
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ :=
     TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_phase1 now net bytes syns ce
-      decoded seg F.rel hnot_est F.rec_raw F.seg_hdr
+      decoded seg F.rel hnot_est
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot F.find F.slot (by simp [F.lis])) F.rec_raw F.seg_hdr
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := F.rec_raw.2.2.2.1; rw [← F.rec_raw.2.2.2.2.2.1, F.seg_hdr] at h1
     simpa [Slice.length, tcpOcts] using h1
