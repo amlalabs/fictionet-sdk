@@ -13,6 +13,8 @@ reset owed to them (`Tcp.owed_matches_ends`), and the open
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 
@@ -26,7 +28,15 @@ theorem Tcp.host_open_active.work {M : Type _} {Clause0_Buffer : Type _} {Clause
       ok n)
     (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
       p.length ≤ O) :
-    Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) 0 := by
-  sorry
+    Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu)
+      (100 + 3 * n.val + 3 * O) := by
+  have h0 : (0#usize : Std.Usize).val = 0 := by simp
+  obtain ⟨la, lp⟩ := p
+  obtain ⟨ra, rp⟩ := p1
+  unfold Tcp.host_open_active
+  bound_walk
+  bound_prep
+  all_goals (try simp only [h0, Nat.sub_zero] at *)
+  all_goals scalar_tac
 
 end fictionet_layer_tcp.Counted
