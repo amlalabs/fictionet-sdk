@@ -136,12 +136,12 @@ theorem plan_row_silent_le {B E : Type}
         by_cases htxt : ((decide (p.text > 0#u64) || ((p.flags &&& (arrive.SYN ||| arrive.FIN)) != 0#u8)) = true)
         · simp only [htxt, ↓reduceIte] at h
           obtain ⟨⟨allow, row2⟩, hchk, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-          obtain ⟨_, _, result, denied, allowed⟩ :=
+          obtain ⟨allow', row'', result, denied, allowed⟩ :=
             TcpLayerRetransAllowed.retransmission_allowed_spec iR iM eR eM planned p.flags now
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj (hchk.symm.trans result))
+          have heq := Prod.mk.inj (ok_inj (hchk.symm.trans result))
           cases allow with
           | true =>
-            rw [(allowed rfl).1] at h
+            rw [heq.2.trans (allowed heq.1.symm).1] at h
             simp only [↓reduceIte] at h
             obtain ⟨i2, _, h⟩ := bind_ok_inv h
             obtain ⟨o, _, h⟩ := bind_ok_inv h
@@ -158,7 +158,7 @@ theorem plan_row_silent_le {B E : Type}
               exact planned_step.trans ⟨Or.inl rfl, Or.inl rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
                 rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
           | false =>
-            rw [(denied rfl).2] at h
+            rw [heq.2.trans (denied heq.1.symm).2] at h
             simp only [Bool.false_eq_true, ↓reduceIte] at h
             obtain ⟨reached, _, h⟩ := bind_ok_inv h
             obtain ⟨timers, settled, h⟩ := bind_ok_inv h

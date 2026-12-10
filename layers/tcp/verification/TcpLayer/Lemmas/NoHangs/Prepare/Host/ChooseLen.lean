@@ -101,7 +101,7 @@ theorem choose_len_silent_le (laws : TcpStorageLaws mem)
           have hne_v : s_st.deferred_at.val ≠ effAt now s_st := by
             rw [heff_st, heffAt]
             intro hv
-            have : s_st.deferred_at = eff := UScalar.eq_of_val_eq hv
+            have : (stepped s now).deferred_at = effNow s now := UScalar.eq_of_val_eq hv
             simp [this] at hne_at
           obtain ⟨eq, cnt, clk, _, pre⟩ := clear_deferred_silent_eq laws s_st now n base.2.1 hfar_st
             hne_v hwf_st hs2

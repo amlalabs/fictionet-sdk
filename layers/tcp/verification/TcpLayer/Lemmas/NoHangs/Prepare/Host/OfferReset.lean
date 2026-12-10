@@ -130,7 +130,7 @@ theorem offer_reset_silent_le
         · intro j hj
           rw [hrows2]; change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row')) j = _
           rw [hread2 j]; simp [hj]
-        · have := reset_move_row_le (effAt now s) (marksAt (effAt now s) s) row hr b1 hb1'
-          omega
+        · exact le_trans (Nat.add_le_add_left (by decide) _)
+            (reset_move_row_le (effAt now s) (marksAt (effAt now s) s) row hr b1 hb1')
 
 end TcpLayerNoHangs
