@@ -722,8 +722,7 @@ macro "count_step" : tactic => `(tactic| first
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
-      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_ite,
-      Counted.c_bind_pure, Counted.c_bind_pure_value])
+      Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure, Counted.c_bind_pure_value])
   | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
@@ -732,6 +731,10 @@ macro "count_step" : tactic => `(tactic| first
   | (with_reducible apply Counted.Down.ite <;> intro)
   | (dsimp only)
   | (simp only [Counted.uncurry_proj])
+  -- A bind after an `if` goes into its branches only when the two sides
+  -- differ in shape; where both bind the same `if`, `bind` above pairs
+  -- them once, rather than walking the rest of the body once per branch.
+  | (simp only [Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_ite])
   | count_cases
   | count_ite)
 
