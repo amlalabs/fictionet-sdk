@@ -19,7 +19,6 @@ theorem output.Conn.options.work {B : Type _} {E : Type _}
   unfold output.Conn.options
   bound_walk
   bound_prep
-  all_goals (try dsimp only at *)
   all_goals scalar_tac
 
 end fictionet_layer_tcp.Counted

@@ -24,7 +24,6 @@ theorem output.Conn.plan_path_retry.work {B : Type _} {E : Type _}
   unfold output.Conn.plan_path_retry
   bound_walk
   bound_prep
-  all_goals (try dsimp only at *)
   all_goals scalar_tac
 
 end fictionet_layer_tcp.Counted

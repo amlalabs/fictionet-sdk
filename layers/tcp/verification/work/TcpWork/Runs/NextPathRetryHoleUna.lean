@@ -61,6 +61,11 @@ theorem output.next_path_retry_hole_loop_rounds_le_una (R : Nat)
       exact (stop c f).mono (Nat.zero_le _)
   clear ih
   rw [Nat.add_mul, Nat.one_mul, output.next_path_retry_hole_loop]
+  -- The calls the round makes go by `next` and `stop`, not by the loop's
+  -- bound from the cursor (`next_path_retry_hole_loop_rounds_le`).
+  revert next stop
+  generalize output.next_path_retry_hole_loop i1 i2 flights sacked una edge mss = L
+  intro next stop
   bound_done
 
 end
