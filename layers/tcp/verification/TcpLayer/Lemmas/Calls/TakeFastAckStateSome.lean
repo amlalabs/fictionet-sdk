@@ -211,7 +211,7 @@ theorem take_fast_ack_state_some (mem : memory.Memory M Bf Rn Rw Ow)
   have hholds_all : CodecMeaning.Holds sum_hdr (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by
     rw [← htake_all]; exact hhdr_holds
   refine ⟨hmax, hhl_cases, hhl_le_len, hsrc, hdst, hdo_eq, hsyn_false, ⟨os, by rw [harea]; exact hos⟩,
-    sum_hdr, v, hholds_all, rfl, ?_⟩
+    sum_hdr, v, hholds_all, hv, ?_⟩
   by_cases hv0 : v = 0#u16
   · refine Or.inr ⟨hv0, ?_⟩
     subst hv0
