@@ -17,20 +17,20 @@ def udp_addresses
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) :
   C (Option fictionet_proto_udp.datagram.Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match source with
   | fictionet_core.addresses.Address.V4 source1 =>
     match destination with
     | fictionet_core.addresses.Address.V4 destination1 =>
-      pure (some (fictionet_proto_udp.datagram.Addresses.V4 source1
+      _root_.Counted.C.pure (some (fictionet_proto_udp.datagram.Addresses.V4 source1
         destination1))
-    | fictionet_core.addresses.Address.V6 _ => pure none
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure none
   | fictionet_core.addresses.Address.V6 source1 =>
     match destination with
-    | fictionet_core.addresses.Address.V4 _ => pure none
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure none
     | fictionet_core.addresses.Address.V6 destination1 =>
-      pure (some (fictionet_proto_udp.datagram.Addresses.V6 source1
+      _root_.Counted.C.pure (some (fictionet_proto_udp.datagram.Addresses.V6 source1
         destination1))
 
 theorem udp_addresses.up

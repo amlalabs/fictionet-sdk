@@ -90,6 +90,11 @@ pub struct Outcome {
     pub last_send_queue: usize,
     /// Octets the stack under test's application had read and sent then.
     pub last_progress: (u64, u64),
+    /// What the peer's `poll_at` said when the run ended at its limit, and
+    /// the octets it held queued then (`None`: a peer that does not say).
+    pub peer_last_poll_at: Option<i64>,
+    /// See [`Outcome::peer_last_poll_at`].
+    pub peer_send_queue: Option<usize>,
 }
 
 impl Outcome {
@@ -122,6 +127,9 @@ pub trait Peer {
     fn wake_at(&mut self, now_us: i64) -> Option<i64>;
     /// The peer application's report, once done.
     fn report(&mut self) -> Option<Report>;
+    /// Octets the peer's connection holds queued, sent or not (simulated
+    /// peers).
+    fn send_queue(&self) -> Option<usize>;
     /// Whether the peer's connection is over.
     fn ended(&self) -> bool;
     /// Real time: wait for a frame up to `wait`.
@@ -181,6 +189,12 @@ impl Peer for SimPeer {
 
     fn report(&mut self) -> Option<Report> {
         self.app.as_ref().and_then(|a| a.report().cloned())
+    }
+
+    fn send_queue(&self) -> Option<usize> {
+        self.app
+            .as_ref()
+            .map(|a| self.stack.tcp_send_queue(a.socket()))
     }
 
     fn ended(&self) -> bool {
@@ -370,6 +384,10 @@ impl Peer for LinuxPeer<'_> {
         self.report.clone()
     }
 
+    fn send_queue(&self) -> Option<usize> {
+        None
+    }
+
     fn ended(&self) -> bool {
         self.report.is_some()
     }
@@ -457,7 +475,7 @@ impl Runner<'_> {
 
 impl Runner<'_> {
     /// At the limit: what the stack under test was doing.
-    fn give_up(&mut self, now: i64, app: &App) {
+    fn give_up(&mut self, now: i64, app: &App, peer: &mut dyn Peer) {
         let moving = |e: &Event| {
             e.sent
                 && matches!(
@@ -479,6 +497,10 @@ impl Runner<'_> {
         outcome.last_poll_at = self.subject.poll_at(now);
         outcome.last_send_queue = self.subject.tcp_send_queue(app.socket());
         outcome.last_progress = app.progress();
+        if !peer.real_time() {
+            outcome.peer_last_poll_at = peer.wake_at(now);
+            outcome.peer_send_queue = peer.send_queue();
+        }
     }
 
     /// The next moment anything is due: a stack's `poll_at`, a frame on
@@ -552,7 +574,7 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
             break;
         }
         if now >= limit {
-            runner.give_up(now, &app);
+            runner.give_up(now, &app, peer);
             break;
         }
         let mut next = runner.next_wake(now, peer, ended_at.map(|t| t + SETTLE_US), limit);
@@ -579,6 +601,60 @@ pub fn run(plan: &Plan, subject: &mut dyn Stack, peer: &mut dyn Peer) -> Outcome
     let mut monitor = Monitor::default();
     monitor.check(&runner.outcome.events);
     runner.outcome.flat_backoff = monitor.flat_backoff(crate::scenarios::SUBJECT_V4);
+    stalls(&mut monitor, &runner.outcome, now);
     runner.outcome.violations = monitor.violations;
     runner.outcome
+}
+
+/// At the limit, [`stalled`] on each side.
+fn stalls(monitor: &mut Monitor, o: &Outcome, end: i64) {
+    if !o.timed_out {
+        return;
+    }
+    let ends = [
+        (Direction::Out, o.last_poll_at, Some(o.last_send_queue)),
+        (Direction::In, o.peer_last_poll_at, o.peer_send_queue),
+    ];
+    for (who, wake, queued) in ends {
+        stalled(monitor, who, wake, queued, end);
+    }
+}
+
+/// RFC 9293 section 3.8.6.1: "The sending TCP peer must regularly transmit
+/// at least one octet of new data (if available), or retransmit to the
+/// receiving TCP peer even if the send window is zero", and "Probing of
+/// zero (offered) windows MUST be supported (MUST-36)". At the limit, the
+/// side `who` reports `queued` octets and no timer left (`poll_at` none),
+/// and its send window is zero by what was delivered to it (as section
+/// 3.10.7.4 keeps it, or as the last segment offered it, which a stack
+/// that takes every update holds): it will never send again, so no probe
+/// comes within any RTO limit. Flagged on `who`: the peer's is a peer
+/// failure.
+fn stalled(
+    monitor: &mut Monitor,
+    who: Direction,
+    wake: Option<i64>,
+    queued: Option<usize>,
+    end: i64,
+) {
+    let Some(queued) = queued.filter(|q| *q > 0) else {
+        return;
+    };
+    if wake.is_some() {
+        return;
+    }
+    let Some(window) = monitor.send_window(who).filter(|w| w.zero) else {
+        return;
+    };
+    let (una, last_sent) = (window.una, window.last_sent_us);
+    monitor.violations.push(Violation {
+        rule: "zero-window-stall",
+        sender: who,
+        time_us: last_sent.unwrap_or(0),
+        detail: format!(
+            "stalled: RFC 9293 MUST-36 (3.8.6.1): holds {queued} queued octets with a zero send window at SND.UNA {una}, sent nothing after {:.3} s and has no timer armed at {:.3} s (poll_at none), so it never probes the window",
+            last_sent.unwrap_or(0) as f64 / 1e6,
+            end as f64 / 1e6
+        ),
+    });
 }

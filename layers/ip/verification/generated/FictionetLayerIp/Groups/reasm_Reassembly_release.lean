@@ -99,7 +99,7 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
             v6.refused memoryMemoryInst h1 now1 slot.cast unit which
     else ok self.host
   let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
-  ok { host := h, reasm := r }
+  ok { self with host := h, reasm := r }
 
 /-- Trait implementation: [fictionet_layer_ip::{impl fictionet_core::layer::Holds<core::option::Option<fictionet_layer_ip::Refused>> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}]
     Source: 'layers/ip/src/lib.rs' -/

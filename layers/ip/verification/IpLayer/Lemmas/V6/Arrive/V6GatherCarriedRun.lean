@@ -99,7 +99,7 @@ theorem v6_gather_abandoned_overlap
                                 ReasmInv mem (hostOf c e4 e6 g4 g6) r_cur (qrRest ++ [(k, r_next)]))
       (overlap_run : ∀ r, reasm.Reassembly.abandon mem r0 atIdx = ok r →
         v6.gather mem s_o now cast p h at_f =
-          ok (.Done, { host := { s.host with now := eff }, reasm := r }))
+          ok (.Done, { s with host := { s.host with now := eff }, reasm := r }))
       (hgath_fn0 :
         ∀ (ss : Slice reasm.Slot),
           mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r0.slots = ok ss →
@@ -168,7 +168,7 @@ theorem v6_gather_abandoned_overlap
       (fun h => ⟨by rw [hsl4_eq]; rfl, by rw [hsl4_eq], by rw [hsl4_eq]; exact hkey0, hmatch4⟩)
       (fun _ _ _ _ _ => rfl)
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
-  have hinv4 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r4 } q1 :=
+  have hinv4 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r4 } q1 :=
     IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmHolding,
           .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt4.trans hcnt0, hdm4.trans hdm0])
@@ -208,7 +208,7 @@ theorem v6_gather_abandoned_overlap
         rw [hnext_abandoned] at stored
         exact hqbase_key z stored source destination ident keyed)
   have hrun := overlap_run r4 hab
-  exact fin ⟨.Done, { host := host_eff, reasm := r4 }, hrun,
+  exact fin ⟨.Done, { s with host := host_eff, reasm := r4 }, hrun,
     Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
                      next := ⟨q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩ })⟩
 

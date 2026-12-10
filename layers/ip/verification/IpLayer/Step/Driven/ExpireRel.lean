@@ -20,12 +20,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 /-- Expiry at a nondecreasing time preserves the host relation and call history. -/
 theorem ip_expire_keeps
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
-    (hrel : IpRelCore mem c e4 e6 g4 g6 s l h)
+    (hrel : IpRelCore mem c e4 e6 g4 g6 ct s l h)
     (hle : s.host.now.val ≤ now.val) :
     ∃ s' es, Ip.expire mem s now = ok s' ∧
-      IpRelCore mem c e4 e6 g4 g6 s' (l ++ es) h ∧
+      IpRelCore mem c e4 e6 g4 g6 ct s' (l ++ es) h ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock (l ++ es) now =
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At
@@ -35,7 +35,8 @@ theorem ip_expire_keeps
         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) ∧
       ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) := by
   obtain ⟨q, hrq⟩ := hrel
-  have hrun := hrq.runs
+  have hrunC := hrq.runs
+  have hrun := hrq.runsInit
   have hinv := hrq.inv
   have hinv6 := hrq.v6_entries
   have hkept := hrq.kept
@@ -43,8 +44,9 @@ theorem ip_expire_keeps
   obtain ⟨s1, q1, es, run, P, ht⟩ :=
     ip_expire_keeps_inv mem c e4 e6 g4 g6 now hrun hinv hinv6 hle
   let eff := callNow now
-  have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
-      (l ++ es) q1 := runs_append_list hrun P.runs
+  have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+      (l ++ es) q1 := runs_append_list hrunC P.runs
+  have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
   have hnow1 : (es = [] ∧ s1.host.now.val = s.host.now.val) ∨ (es ≠ [] ∧ s1.host.now.val = eff.val) := by
     by_cases hes : es = []
     · exact Or.inl ⟨hes, by rw [P.none_expired hes]⟩
@@ -57,8 +59,8 @@ theorem ip_expire_keeps
     rw [← hnow]
     change _ = (callNow now).val
     rw [ht]
-  have pre : IpRelPre mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6)) s1 (l ++ es) h q1 :=
-    { runs := hrun1, inv := P.inv, v6_entries := P.inv6, kept := hF.kept, now_eq := hF.now_eq }
+  have pre : IpRelPre mem c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6)) s1 (l ++ es) h q1 :=
+    { runs := hrun1C, inv := P.inv, v6_entries := P.inv6, kept := hF.kept, now_eq := hF.now_eq }
   have haged := IpLayerRuns.runs_aged_at P.runs (fun e he => Or.inr (P.io e he).time)
   have hmove : q1.aged = s1.host.now.val ∨ s1.host.now.val = eff.val :=
     close_move hrq.aged (by rw [ht]; exact Nat.le_max_right _ _) P.inv.agedLe haged

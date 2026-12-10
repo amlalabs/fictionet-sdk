@@ -15,11 +15,11 @@ namespace fictionet_layer_udp.Counted
 
 def Meta.options (self : Meta) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match self.entry with
-  | Entry.Outbound _ _ _ _ _ => pure 0#usize
-  | Entry.Datagram _ _ options => pure options
+  | Entry.Outbound _ _ _ _ _ => _root_.Counted.C.pure 0#usize
+  | Entry.Datagram _ _ options => _root_.Counted.C.pure options
 
 theorem Meta.options.up (self : Meta)  :
     Up (fictionet_layer_udp.Meta.options self) (Meta.options self) := by

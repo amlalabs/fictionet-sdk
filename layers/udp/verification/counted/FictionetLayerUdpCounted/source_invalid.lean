@@ -19,19 +19,19 @@ def source_invalid
   (source : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match source with
   | fictionet_core.addresses.Address.V4 a =>
     let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
     let b ← group4 n
     let i ← _root_.Counted.lift (n >>> 24#i32)
-    pure ((b || d.source_directed_broadcast) || (d.from_outside && (i =
+    _root_.Counted.C.pure ((b || d.source_directed_broadcast) || (d.from_outside && (i =
       127#u32)))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     let b ← group6 n
-    pure (b || (d.from_outside && (n = 1#u128)))
+    _root_.Counted.C.pure (b || (d.from_outside && (n = 1#u128)))
 
 theorem source_invalid.up
   (source : fictionet_core.addresses.Address)

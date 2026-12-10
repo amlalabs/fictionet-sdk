@@ -55,12 +55,12 @@ theorem sync6_state_frame (s s' : Stack) (changed : Bool)
     (s'.ip.host.now = s.ip.host.now ∧
       (changed = false → s' = s) ∧
       (changed = true → Stack.configure6 s = ok s')) ∧
-      s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
+      s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧ s'.ip.deferred_at = s.ip.deferred_at := by
   unfold Stack.sync6 at run
   by_cases hg : s.link.nd.generation = s.generation
   · simp only [hg, ↓reduceIte] at run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective run)
-    exact ⟨⟨rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩, rfl, rfl⟩
+    exact ⟨⟨rfl, fun _ => rfl, fun h => Bool.noConfusion h⟩, rfl, rfl, rfl⟩
   · simp only [hg, ↓reduceIte] at run
     obtain ⟨configured, hconfigured, hret⟩ := (do_eq_ok_iff _ _ _).mp run
     obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective hret)
@@ -82,7 +82,7 @@ theorem sync6_host_frame (s s' : Stack) (changed : Bool)
     (run : Stack.sync6 s = ok (changed, s')) :
     (changed = false → s' = s) ∧ (changed = true → Configure6HostFrame s s') := by
   obtain ⟨_, unchanged, configured⟩ := sync6_queue_clock s s' changed hlaws run
-  exact ⟨unchanged, fun yes => (configure6_host_frame s s' hlaws (configured yes)).2.2.2⟩
+  exact ⟨unchanged, fun yes => (configure6_host_frame s s' hlaws (configured yes)).2.2.2.1⟩
 
 /-- The actual sync either keeps the original queue or produces the
 configuration step's exact filtered FIFO. -/
@@ -220,7 +220,7 @@ theorem sync6_installed_addresses_valid (s s' : Stack) (changed : Bool)
       e.«prefix».val ≤ 128 ∧ e.address.val / 2 ^ 120 ≠ 255 ∧ e.address.val ≠ 0 ∧ e.address.val ≠ 1 := by
   intro changedYes e present
   obtain ⟨_, _, configured⟩ := sync6_queue_clock s s' changed laws run
-  have installed := (configure6_install_frame s s' laws (configured changedYes)).2.2.2.2
+  have installed := (configure6_install_frame s s' laws (configured changedYes)).2.2.2.2.1
   obtain ⟨source, reported, receipt⟩ := installed e present
   obtain ⟨nonzero, nonloopback, nonmulticast⟩ := link_assigned_query_valid linkInv e.address reported receipt
   refine ⟨prefixes e source, nonmulticast, ?_, ?_⟩
@@ -285,7 +285,7 @@ theorem sync6_reasm_inv (s s' : Stack) (changed : Bool)
       (hostOf s'.ip.host.config e4 addresses g4 g6) s'.ip.reasm q.reasm ∧
       ReasmV6Stored (protocolConfig6 (hostOf s'.ip.host.config e4 addresses g4 g6)) q.reasm ∧
       s'.ip.host.now = s.ip.host.now ∧ s'.last_now = s.last_now := by
-  obtain ⟨⟨clock, unchanged, configured⟩, reasm, watermark⟩ := sync6_state_frame s s' changed inv.memLaws run
+  obtain ⟨⟨clock, unchanged, configured⟩, reasm, watermark, -⟩ := sync6_state_frame s s' changed inv.memLaws run
   refine ⟨?_, stored, clock, watermark⟩
   rw [reasm]
   cases changed with
@@ -422,7 +422,7 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
     simp only [↓reduceIte]
     have valid := sync6_config_ok s s' true inv run addressesValid ipv6Mtu
     have shape := (sync6_host_frame s s' true inv.memLaws run).2 rfl
-    obtain ⟨_, reasm, _⟩ := sync6_state_frame s s' true inv.memLaws run
+    obtain ⟨_, reasm, -, deferred⟩ := sync6_state_frame s s' true inv.memLaws run
     obtain ⟨_, _, host, gateway, _, _, _, addressCount, config, _, _, _, _, _, _, capacity, _⟩ :=
       configure6_queue_clock s s' inv.memLaws (configured rfl)
     have sameMtu : s'.ip.host.config.mtu = c.mtu := by rw [config, inv.cfgEq]
@@ -444,7 +444,8 @@ theorem sync6_post_inv (s s' : Stack) (changed : Bool)
         cases p <;> first
           | (exfalso; revert hp; decide)
           | (show _ = _; rw [shape])
-          | (show _ = _; rw [reasm]))
+          | (show _ = _; rw [reasm])
+          | (show _ = _; rw [deferred]))
       (by
         intro p hp
         cases p <;> first

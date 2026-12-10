@@ -23,12 +23,12 @@ def Udp.acquiring_sender
   (port : Std.U16) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← bootstrap_send Bootstrap.Acquiring «local» remote
   if b
   then Udp.find_acquiring memoryMemoryInst self port
-  else pure none
+  else _root_.Counted.C.pure none
 
 def Udp.acquiring_of
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -38,10 +38,10 @@ def Udp.acquiring_of
   (source : Option fictionet_core.addresses.Address) (port : Std.U16)
   (destination : fictionet_core.addresses.Address) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match source with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some a => Udp.acquiring_sender memoryMemoryInst self port a destination
 
 theorem Udp.acquiring_sender.up

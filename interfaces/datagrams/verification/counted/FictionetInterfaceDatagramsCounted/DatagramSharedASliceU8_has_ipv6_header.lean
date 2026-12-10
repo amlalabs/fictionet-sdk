@@ -17,11 +17,11 @@ namespace fictionet_interface_datagrams.Counted
 def DatagramSharedASliceU8.has_ipv6_header
   (self : Datagram (Slice Std.U8)) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← octet self.packet 0#usize
   let i1 ← _root_.Counted.lift (i >>> 4#i32)
-  pure (i1 = 6#u8)
+  _root_.Counted.C.pure (i1 = 6#u8)
 
 theorem DatagramSharedASliceU8.has_ipv6_header.up
   (self : Datagram (Slice Std.U8))  :

@@ -17,8 +17,8 @@ namespace fictionet_layer_udp.Counted
 def ephemeral_draw
   (key : Array Std.U8 32#usize) (step : Std.U64) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let block ←
     fictionet_core.Counted.entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
       () key step
@@ -26,7 +26,7 @@ def ephemeral_draw
   let i1 ← _root_.Counted.lift (Array.index_usize block 1#usize)
   let i2 ← _root_.Counted.lift (Array.index_usize block 2#usize)
   let i3 ← _root_.Counted.lift (Array.index_usize block 3#usize)
-  pure (core.num.U32.from_le_bytes (Array.make 4#usize [ i, i1, i2, i3 ]))
+  _root_.Counted.C.pure (core.num.U32.from_le_bytes (Array.make 4#usize [ i, i1, i2, i3 ]))
 
 theorem ephemeral_draw.up
   (key : Array Std.U8 32#usize) (step : Std.U64)  :

@@ -353,3 +353,214 @@ fn set_ipv4_broadcasts_on_a_configured_link_is_its_configuration() {
         }
     }
 }
+
+/// What a caller can see of the link, its IPv4 neighbour table included.
+fn seen_all(l: &Link<Arrays>) -> String {
+    format!("{} neighbours={:?}", seen(l), l.neighbours())
+}
+
+/// One of the link states the send bridges are checked in, built the same
+/// way each time it is asked for.
+fn state(k: u8) -> Link<Arrays> {
+    let install = AddressRequest::Install {
+        address: V6,
+        anycast: false,
+        preferred_lifetime: None,
+        valid_lifetime: None,
+    };
+    match k {
+        // An address, no neighbour known.
+        0 => configured(Medium::Ethernet, 1500, 100),
+        // The peer learned.
+        1 => {
+            let mut l = configured(Medium::Ethernet, 1500, 100);
+            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Announced::No);
+            l
+        }
+        // The peer's resolution asked for and failed.
+        2 => {
+            let mut l = configured(Medium::Ethernet, 1500, 100);
+            l.want(100, &hop4(YOU, 40));
+            for i in 0..20u64 {
+                let t = 100 + i * 1000;
+                l.advance(t);
+                while let Some(h) = l.prepare(t) {
+                    let mut o = vec![0; h.len.max(h.least)];
+                    l.emit(t, &mut o[..h.len]);
+                }
+                while let fictionet_core::layer::Pulled::Up(_) = l.pull(t) {}
+            }
+            l
+        }
+        // No IPv4 address.
+        3 => {
+            let mut l = made(Medium::Ethernet, 1500);
+            l.advance(100);
+            l
+        }
+        // An IPv6 address, the directed broadcast and the peer learned.
+        4 => {
+            let mut l = configured(Medium::Ethernet, 1500, 100);
+            l.request(l.now, install);
+            l.set_ipv4_broadcasts(&[DIRECTED]);
+            let _ = l.learn(YOU, PEER, l.now, Insert::Yes, Announced::No);
+            l.advance(5_000);
+            l
+        }
+        // IPv6 off (device MTU below 1280).
+        5 => configured(Medium::Ethernet, 1000, 100),
+        // A bare IP link.
+        _ => configured(Medium::Ip, 1500, 100),
+    }
+}
+
+const STATES: u8 = 7;
+
+fn requests() -> Vec<Frame<u32>> {
+    vec![
+        hop4(YOU, 40),
+        hop4(YOU, 1500),
+        hop4(YOU, 1501),
+        hop4(DIRECTED, 40),
+        hop4(u32::MAX, 40),
+        hop4(0xe000_0001, 40),
+        hop4(0x0a00_0009, 40),
+        hop6(V6, 40),
+        hop6(0xff02 << 112 | 1, 40),
+        hop6(0xfe80 << 112 | 2, 40),
+        hop6(0, 40),
+        hop6(1, 40),
+        hop6(V6, 1281),
+    ]
+}
+
+/// `send_to` is the link's `header` with the destination in place of the
+/// header: under `Now` the destination is `destination_for_send`'s and
+/// the link after it is the link after `destination_for_send`; otherwise
+/// the link is unchanged. Under `Now`, `wrap_resolved` to that destination
+/// on the link after `send_to` writes what `wrap` writes on the link
+/// before it, and leaves the same link.
+#[test]
+fn send_to_is_header_with_the_destination() {
+    let mut answers = std::collections::BTreeSet::new();
+    for k in 0..STATES {
+        for rq in requests() {
+            let mut a = state(k);
+            let b = state(k);
+            let before = seen_all(&a);
+            let r = a.send_to(&rq);
+            let o = b.header(&rq);
+            answers.insert(format!("{r:?}"));
+            match (r, o) {
+                (fictionet_layer_link::SendTo::Now(mac), Sending::Now(_)) => {
+                    if matches!(a.medium, Medium::Ethernet) {
+                        let mut c = state(k);
+                        assert_eq!(c.destination_for_send(&rq.next_hop), Some(mac));
+                        assert_eq!(seen_all(&c), seen_all(&a), "{k} {rq:?}");
+                    } else {
+                        assert_eq!(mac, [0; 6]);
+                        assert_eq!(seen_all(&a), before);
+                    }
+                    for now in [0, 100, 7_000, u64::MAX] {
+                        let mut d = state(k);
+                        let mut e = state(k);
+                        let _ = e.send_to(&rq);
+                        let mut out_d = [0x5au8; 80];
+                        let mut out_e = [0x5au8; 80];
+                        d.wrap(now, &rq, &mut out_d);
+                        e.wrap_resolved(now, &rq, mac, &mut out_e);
+                        assert_eq!(out_d, out_e, "{k} {rq:?} {now}");
+                        assert_eq!(seen_all(&d), seen_all(&e), "{k} {rq:?} {now}");
+                    }
+                }
+                (fictionet_layer_link::SendTo::Later, Sending::Later) => {
+                    assert_eq!(seen_all(&a), before);
+                }
+                (fictionet_layer_link::SendTo::Never(w), Sending::Never(v)) => {
+                    assert_eq!(w, v);
+                    assert_eq!(seen_all(&a), before);
+                }
+                (r, o) => panic!("{k} {rq:?}: send_to {r:?}, header {o:?}"),
+            }
+        }
+    }
+    for want in ["Later", "Never(LocalNetwork)", "Never(TooLarge)"] {
+        assert!(answers.contains(want), "{want} never answered: {answers:?}");
+    }
+    assert!(answers.iter().any(|a| a.starts_with("Now")));
+}
+
+/// For an IPv4 hop on Ethernet, `wrap_resolved` writes the 14 octets
+/// `emit_tcp_eth` writes by hand (the destination, the link's address,
+/// type 0800), leaves the rest of the buffer and changes no link state.
+#[test]
+fn the_ipv4_ethernet_header_is_the_one_written_by_hand() {
+    let mut checked = 0;
+    for k in 0..STATES {
+        for rq in requests() {
+            let mut l = state(k);
+            if !matches!(l.medium, Medium::Ethernet) || !matches!(rq.next_hop, Address::V4(_)) {
+                continue;
+            }
+            for mac in [PEER, BROADCAST, [1, 0, 0x5e, 0, 0, 1]] {
+                let before = seen_all(&l);
+                for now in [0, 100, 70_000, u64::MAX] {
+                    let mut out: Vec<u8> = (0..90u8).collect();
+                    let was = out.clone();
+                    l.wrap_resolved(now, &rq, mac, &mut out);
+                    let mut by_hand = was.clone();
+                    by_hand[0..6].copy_from_slice(&mac);
+                    by_hand[6..12].copy_from_slice(&l.address);
+                    by_hand[12..14].copy_from_slice(&[0x08, 0x00]);
+                    assert_eq!(out, by_hand, "{k} {rq:?} {now}");
+                    assert_eq!(seen_all(&l), before, "{k} {rq:?} {now}");
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 100);
+}
+
+/// A unicast IPv4 frame of at least 60 octets to the link's address,
+/// within the receive limit, at a time that does not move the link's
+/// clock: `arrive` hands its octets after the header up as a unicast IPv4
+/// packet and changes nothing (the fused `deliver_frame_eth` fast path).
+#[test]
+fn a_unicast_ipv4_frame_to_us_goes_up_and_changes_nothing() {
+    let mut checked = 0;
+    for k in 0..STATES {
+        let mut l = state(k);
+        if !matches!(l.medium, Medium::Ethernet) {
+            continue;
+        }
+        let limit = l.receive_limit().min(1996);
+        for len in [60usize, 61, 64, 100, 576, 1514, 1996, limit] {
+            if len > limit {
+                continue;
+            }
+            for fill in [0u8, 0x45, 0x60, 0xff] {
+                let mut frame = vec![fill; len];
+                frame[0..6].copy_from_slice(&l.address);
+                frame[6..12].copy_from_slice(&PEER);
+                frame[12..14].copy_from_slice(&[0x08, 0x00]);
+                if len > 20 {
+                    frame[14] = 0x45;
+                }
+                for now in [0, l.now / 2, l.now] {
+                    let before = seen_all(&l);
+                    match l.arrive(now, Wire { bytes: &frame }) {
+                        Arrival::Up(ToIp::Packet(IpInput::Ipv4 { bytes, link })) => {
+                            assert_eq!(bytes, &frame[14..]);
+                            assert!(matches!(link, LinkCast::Unicast));
+                        }
+                        _ => panic!("{k} {len} {now}"),
+                    }
+                    assert_eq!(seen_all(&l), before, "{k} {len} {now}");
+                    checked += 1;
+                }
+            }
+        }
+    }
+    assert!(checked > 100);
+}

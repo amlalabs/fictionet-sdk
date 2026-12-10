@@ -18,8 +18,8 @@ namespace fictionet_proto_udp.Counted
 
 def udp.Header.pz_read (a : Array Std.U8 8#usize) :
   C udp.Header
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Array.index_usize a 0#usize)
   let i1 ← _root_.Counted.lift (Array.index_usize a 1#usize)
   let u ←
@@ -40,24 +40,24 @@ def udp.Header.pz_read (a : Array Std.U8 8#usize) :
   let u3 ←
     fictionet_pz.Counted.byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire
       (Array.make 2#usize [ i6, i7 ])
-  pure { source := u, destination := u1, length := u2, checksum := u3 }
+  _root_.Counted.C.pure { source := u, destination := u1, length := u2, checksum := u3 }
 
 def udp.Header.parse
   (source : Slice Std.U8) :
   C (core.result.Result (udp.Header × (Slice Std.U8)) udp.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let o ← fictionet_pz.Counted.split countedLength8 source
   match o with
-  | none => pure (core.result.Result.Err udp.Error.Short)
+  | none => _root_.Counted.C.pure (core.result.Result.Err udp.Error.Short)
   | some p =>
     let (a, rest) := p
     let v ← udp.Header.pz_read a
     let r ← udp.Header.validate v
     match r with
-    | core.result.Result.Ok _ => pure (core.result.Result.Ok (v, rest))
-    | core.result.Result.Err e => pure (core.result.Result.Err e)
+    | core.result.Result.Ok _ => _root_.Counted.C.pure (core.result.Result.Ok (v, rest))
+    | core.result.Result.Err e => _root_.Counted.C.pure (core.result.Result.Err e)
 
 theorem udp.Header.pz_read.up (a : Array Std.U8 8#usize)  :
     Up (fictionet_proto_udp.udp.Header.pz_read a) (udp.Header.pz_read a) := by

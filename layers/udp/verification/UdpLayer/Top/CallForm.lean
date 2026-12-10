@@ -16,6 +16,7 @@ import UdpLayer.Step.Unsent
 import UdpLayer.Step.Wake
 import UdpLayer.Lemmas.Rfc.Notation
 import UdpLayer.Lemmas.Rfc.SendQueue
+import LayerDeferred
 import UdpLayer.Lemmas.NoHangs.Measure
 
 /-! # The UDP layer in the call form
@@ -541,6 +542,13 @@ theorem udp_meets_rfc_sim
         (fun _ => recoverable_udp hRows' facts hf_send hrun'' hsim''' _)⟩
     · -- prepare
       intro s l h now ⟨q, { run := hrun, kept := hk, sim := hsim }⟩
+      refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h) ?_ ?_
+      · intro _ _ _ t hrel'
+        obtain ⟨q', r'⟩ := hrel'
+        have kept' := r'.kept.deferred (fun _ => rfl) (now := t)
+        have sim' := r'.sim
+        rw [← ups_deferred _ t] at sim'
+        exact ⟨q', { r' with kept := kept', sim := sim' }⟩
       obtain ⟨o, s1, hres⟩ :=
         prepare_sim mem hM' hRows' hsim now
       have hprep := hres.prepare

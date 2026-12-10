@@ -10,7 +10,7 @@ public import FictionetLayerTcp.Groups.Owed_wire_len
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.after
 public import FictionetLayerTcp.Groups.seq_clock_at
-public import FictionetLayerTcp.Groups.output_Conn_resend_waits
+public import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 public import FictionetLayerTcp.Groups.output_Conn_begin_syn
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

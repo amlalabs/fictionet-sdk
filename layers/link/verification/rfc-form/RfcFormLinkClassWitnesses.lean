@@ -439,7 +439,98 @@ theorem others_never_put_off_retransmission (cache : Ip6 → Option Entry)
     (soliciting cache owed times sinces).Overdue Checks.x
       ((State.initial Checks.x).nd.vars.retransTimer + Checks.x.timerSlack + 1) :=
   ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [soliciting],
-    by simp [soliciting, State.initial, Checks.x]⟩))⟩
+    by simp [soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- `yLl` of `soliciting` alone, after the layer below answered "later" at
+2000, its retransmission's deadline, with an address assigned then (`src`)
+or not. -/
+def solicitingDeferred (src : Bool) : NdState :=
+  { soliciting (fun _ => none) [] (fun _ => []) (fun _ => 0) with
+    deferrals := fun x => if x = 2000 then some src else none }
+
+/-- Positive: the deferral at 2000 moves the retransmission due at 2000 to
+2001, as in the native run (a solicitation due, deferred, offered
+again at the next time). -/
+theorem deferral_moves_retransmission : ¬ (solicitingDeferred true).Overdue Checks.x 2001 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingDeferred, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingDeferred, soliciting] at h; subst h; cases hr
+      · simp [solicitingDeferred, soliciting] at hm
+    · simp [solicitingDeferred, soliciting, ha] at h
+  · simp only [solicitingDeferred, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    exact hmv ⟨true, by simp [solicitingDeferred], by simp [solicitingDeferred, soliciting, State.initial, Checks.x], rfl⟩
+  · simp [solicitingDeferred, soliciting, State.initial] at h
+  · simp [solicitingDeferred, soliciting, State.initial] at h
+
+/-- Negative: the deferral moves the deadline one time only: not sent at
+2001, the retransmission is overdue at 2002. -/
+theorem deferral_moves_one_time : (solicitingDeferred true).Overdue Checks.x 2002 :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- The retransmission due at 2000, deferred at 2000 and again at 2001. -/
+def solicitingDeferredTwice : NdState :=
+  { soliciting (fun _ => none) [] (fun _ => []) (fun _ => 0) with
+    deferrals := fun x => if x = 2000 ∨ x = 2001 then some true else none }
+
+/-- Positive: the layer below deferred at 2000 and again at 2001; the
+retransmission due at 2000 may still go at 2002 (backpressure for two times
+in a row). -/
+theorem deferral_twice_moves_retransmission :
+    ¬ solicitingDeferredTwice.Overdue Checks.x 2002 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingDeferredTwice, soliciting] at h; subst h; cases hr
+      · simp [solicitingDeferredTwice, soliciting] at hm
+    · simp [solicitingDeferredTwice, soliciting, ha] at h
+  · simp only [solicitingDeferredTwice, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    exact hmv ⟨true, by simp [solicitingDeferredTwice], by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x], rfl⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
+
+/-- Positive: after the deferrals at 2000 and 2001, the retransmission is
+not overdue at 2001 either: a timed event at 2001 after the second deferral
+(an arrival, say) does not mark it missed. A state that kept only the last
+deferral read it as overdue there. -/
+theorem deferral_twice_keeps_first_move :
+    ¬ solicitingDeferredTwice.Overdue Checks.x 2001 := by
+  rintro ⟨-, ⟨a, d, h, -⟩ | ⟨a, en, h, hor⟩ | ⟨a, act, h, -, hmv⟩ | ⟨s, h, -⟩ | ⟨a, d, h, -⟩⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial, NdState.test] at h
+  · by_cases ha : a = yLl
+    · subst ha
+      rcases hor with ⟨hr, -⟩ | ⟨-, hm, -⟩
+      · simp [solicitingDeferredTwice, soliciting] at h; subst h; cases hr
+      · simp [solicitingDeferredTwice, soliciting] at hm
+    · simp [solicitingDeferredTwice, soliciting, ha] at h
+  · simp only [solicitingDeferredTwice, soliciting, List.mem_cons, Prod.mk.injEq, List.not_mem_nil,
+      or_false] at h
+    obtain ⟨rfl, -⟩ := h
+    exact hmv ⟨true, by simp [solicitingDeferredTwice], by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x], rfl⟩
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
+  · simp [solicitingDeferredTwice, soliciting, State.initial] at h
+
+/-- Negative: the two deferrals move it two times only: overdue at 2003. -/
+theorem deferral_twice_moves_two_times : solicitingDeferredTwice.Overdue Checks.x 2003 :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferredTwice, soliciting],
+    by simp [solicitingDeferredTwice, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
+
+/-- Negative: with no address assigned at the deferral the solicitation
+could not have gone then (`nsUnsendable` makes no frame), so the deferral
+does not move it: overdue at 2001. -/
+theorem deferral_without_source_moves_nothing :
+    (solicitingDeferred false).Overdue Checks.x 2001 :=
+  ⟨rfl, Or.inr (Or.inr (Or.inl ⟨yLl, .multicastNs, by simp [solicitingDeferred, soliciting],
+    by simp [solicitingDeferred, soliciting, State.initial, Checks.x, NdState.Moved]⟩))⟩
 
 /-- `zLl` resolved at 1500 with its solicitation at 1500, beside `yLl`. -/
 def solicitingZ : NdState :=

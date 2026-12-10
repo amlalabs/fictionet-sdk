@@ -1183,3 +1183,17 @@ fn the_ipv6_destination_cache_uses_its_configured_capacity() {
         }
     }
 }
+
+/// A frame the layer below answers "later" for (`deferred`) is not offered
+/// again at the same time, and the link does not ask to be polled again at
+/// that time; once time moves, it is offered again.
+#[test]
+fn a_frame_the_layer_below_defers_waits_until_time_moves() {
+    let mut l = link();
+    l.want(10, &hop(YOU));
+    assert!(l.prepare(10).is_some(), "the ARP request is owed");
+    l.deferred(10);
+    assert!(l.prepare(10).is_none());
+    assert_eq!(l.wake(), 11, "polled again at the next time");
+    assert!(l.prepare(11).is_some(), "offered again once time moves");
+}

@@ -174,6 +174,36 @@ theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
       exact at_row_queue lw
         (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
 
+/-- The general path given the caller's row lookup keeps the queue, whatever
+the lookup named. -/
+theorem take_general_looked_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) (looked : Lookup) a s'
+    (hq : HostOk lw s)
+    (h : Tcp.take_general_looked mem s n bytes syns ce now 0#u32 looked = ok (a, s')) :
+    HostOk lw s' := by
+  cases TcpLayerTakeGeneral.looked_to_run mem h with
+  | dropped _ => exact hq
+  | ignored _ _ _ => exact hq
+  | kept _ _ _ found =>
+    cases found with
+    | untaken _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | closed _ overflow _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq)
+    | cookie _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | row _ tick confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
+    | gone _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe
+        (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick))
+    | goneCookie _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | moved _ tick _ confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
+
 /-- The header-predicted branch of `take` on one row keeps the queue: it writes
 the row table alone. -/
 theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
@@ -260,13 +290,13 @@ theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.seg
   rw [TcpEffect.Tcp.take_scanned_eq] at h
   obtain ⟨o, _, h⟩ := bind_ok_inv h
   cases o with
-  | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+  | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
   | some at' =>
     obtain ⟨⟨o1, s2⟩, fast, h⟩ := bind_ok_inv h
     simp only [uncurry] at h
     have hq := take_fast_queue lw hq fast
     cases o1 with
-    | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+    | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
     | some taken =>
       obtain ⟨b, _, h⟩ := bind_ok_inv h
       apply ite_ok h
@@ -297,10 +327,10 @@ theorem take_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Netw
         simp only [uncurry] at h
         have hq := take_fast_queue lw hq fast
         cases o1 with
-        | none => exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+        | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
         | some taken => finp
-    · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
-  · intro h; exact take_general_queue lw _ _ _ _ _ _ _ _ hq h
+    · intro h; exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
+  · intro h; exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
 
 theorem take_with_ce_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'

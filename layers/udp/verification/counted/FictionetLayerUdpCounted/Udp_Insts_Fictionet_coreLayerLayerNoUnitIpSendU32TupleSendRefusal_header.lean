@@ -21,9 +21,9 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header
   (_request : fictionet_core.layer.NoUnit) :
   C (fictionet_core.layer.Sending (fictionet_interface_datagrams.IpSend
     Std.U32 Unit) fictionet_interface_datagrams.SendRefusal)
-  := do
-  _root_.Counted.tick
-  pure fictionet_core.layer.Sending.Later
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure fictionet_core.layer.Sending.Later
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.header.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -21,15 +21,15 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.deferred_at != core.num.U64.MAX
   then Udp.wake_deferred memoryMemoryInst self
   else
     let o ← Udp.next_sender memoryMemoryInst self
     match o with
-    | none => pure core.num.U64.MAX
-    | some _ => pure 0#u64
+    | none => _root_.Counted.C.pure core.num.U64.MAX
+    | some _ => _root_.Counted.C.pure 0#u64
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -382,7 +382,7 @@ theorem neighbour_timer_aged_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                                                                                       (fun h => by
                                                                                         rcases (hsil e h).2 with ⟨cl, a, _, ha⟩ | ⟨sol, mac, ha⟩ | ⟨⟨act, ha⟩, _⟩
                                                                                         · exact Or.inr (Or.inr (Or.inr (Or.inl ⟨_, cl, a, ha⟩)))
-                                                                                        · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨_, sol, mac, ha⟩)))
+                                                                                        · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨sol, mac, ha⟩)))
                                                                                         · exact Or.inr (Or.inr (Or.inl ⟨_, _, act, ha⟩))),
                                                                                   frame := hs'_eq,
                                                                                   due_le := hpost.due_le,

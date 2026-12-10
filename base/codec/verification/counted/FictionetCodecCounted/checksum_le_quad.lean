@@ -15,16 +15,16 @@ namespace fictionet_codec.Counted
 
 def checksum.le_quad (quad : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength4 : Std.Usize := 4#usize
   let r ←
     _root_.Counted.lift (core.array.TryFromArrayCopySlice.try_from countedLength4 core.marker.CopyU8 quad)
   match r with
   | core.result.Result.Ok bytes =>
     let i ← _root_.Counted.lift (lift (core.num.U32.from_le_bytes bytes))
-    pure (core.convert.num.FromU64U32.from i)
-  | core.result.Result.Err _ => pure 0#u64
+    _root_.Counted.C.pure (core.convert.num.FromU64U32.from i)
+  | core.result.Result.Err _ => _root_.Counted.C.pure 0#u64
 
 theorem checksum.le_quad.up (quad : Slice Std.U8)  :
     Up (fictionet_codec.checksum.le_quad quad) (checksum.le_quad quad) := by

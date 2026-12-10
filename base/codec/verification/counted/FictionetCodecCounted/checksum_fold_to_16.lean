@@ -15,8 +15,8 @@ namespace fictionet_codec.Counted
 
 def checksum.fold_to_16 (sum : Std.U64) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (core.num.U64.rotate_left sum 32#u32))
   let i1 ← _root_.Counted.lift (lift (core.num.U64.wrapping_add sum i))
   let i2 ← _root_.Counted.lift (i1 >>> 32#i32)
@@ -24,7 +24,7 @@ def checksum.fold_to_16 (sum : Std.U64) :
   let i3 ← _root_.Counted.lift (lift (core.num.U32.rotate_left half 16#u32))
   let i4 ← _root_.Counted.lift (lift (core.num.U32.wrapping_add half i3))
   let i5 ← _root_.Counted.lift (i4 >>> 16#i32)
-  pure (UScalar.cast .U16 i5)
+  _root_.Counted.C.pure (UScalar.cast .U16 i5)
 
 theorem checksum.fold_to_16.up (sum : Std.U64)  :
     Up (fictionet_codec.checksum.fold_to_16 sum) (checksum.fold_to_16 sum) := by

@@ -19,7 +19,7 @@ public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_reset_for
 public import FictionetLayerTcp.Groups.arrive_Conn_echoes_unsent
 public import FictionetLayerTcp.Groups.seq_lt32
-public import FictionetLayerTcp.Groups.arrive_Conn_arrive_open_general
+public import FictionetLayerTcp.Groups.arrive_Conn_advance_una
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.ISS_PER_MS

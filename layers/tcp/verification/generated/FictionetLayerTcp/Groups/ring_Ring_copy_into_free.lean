@@ -4,7 +4,6 @@ public import Aeneas
 public import FictionetCodec.Groups.checksum_Internet
 public import FictionetCodec.Groups.checksum_Internet_of_total
 public import FictionetCodec.Groups.checksum_copy_long_le
-public import FictionetProtoTcp.Groups.segment_FIXED_LEN
 public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.ring_Ring
@@ -39,6 +38,7 @@ public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.flow_of
 public import FictionetLayerTcp.Groups.be32
 public import FictionetLayerTcp.Groups.seq_clock_at
@@ -756,22 +756,16 @@ def Tcp.take_scanned
     Tcp.find_for memoryMemoryInst self network source_port destination_port
   match o with
   | none =>
-    if mtu = 0#u32
-    then Tcp.take_general memoryMemoryInst self network bytes syns false now
-    else
-      Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns false
-        now mtu
+    Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
+      mtu Lookup.Missing
   | some «at» =>
     let (o1, self1) ←
       Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
         data_offset header_len flags window now
     match o1 with
     | none =>
-      if mtu = 0#u32
-      then Tcp.take_general memoryMemoryInst self1 network bytes syns false now
-      else
-        Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
-          false now mtu
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+        now mtu (Lookup.Found «at»)
     | some taken =>
       let b ←
         match taken with
@@ -846,27 +840,15 @@ def Tcp.take_unmarked_with_mtu
             w3 w4 data_offset header_len flags window now1
         match o1 with
         | none =>
-          if mtu = 0#u32
-          then
-            Tcp.take_general memoryMemoryInst self2 network bytes syns false
-              now1
-          else
-            Tcp.take_general_with_mtu memoryMemoryInst self2 network bytes syns
-              false now1 mtu
+          Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
+            false now1 mtu (Lookup.Found «at»)
         | some taken => ok (taken, self2)
     else
-      if mtu = 0#u32
-      then
-        Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-      else
-        Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
-          false now1 mtu
+      Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+        now1 mtu Lookup.Unlooked
   else
-    if mtu = 0#u32
-    then Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-    else
-      Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns false
-        now1 mtu
+    Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+      now1 mtu Lookup.Unlooked
 
 /-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take]:
     Source: 'layers/tcp/src/lib.rs' -/
@@ -881,66 +863,5 @@ def Tcp.take
     Clause0_Owed))
   := do
   Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes syns now 0#u32
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_ce]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.take_with_ce
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) :
-  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
-  := do
-  if ce
-  then Tcp.take_general memoryMemoryInst self network bytes syns true now
-  else Tcp.take memoryMemoryInst self network bytes syns now
-
-/-- [fictionet_layer_tcp::{fictionet_layer_tcp::Tcp<M, Clause0_Buffer, Clause0_Runs, Clause0_Rows, Clause0_Owed>}::take_with_mtu]:
-    Source: 'layers/tcp/src/lib.rs' -/
-def Tcp.take_with_mtu
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (ce : Bool) (now : Std.U64) (mtu : Std.U32) :
-  Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))
-  := do
-  if mtu = 0#u32
-  then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
-  else
-    let i := Slice.len bytes
-    if i >= fictionet_proto_tcp.segment.FIXED_LEN
-    then
-      let i1 ← Slice.index_usize bytes 13#usize
-      let i2 ← lift (i1 &&& arrive.SYN)
-      if i2 = 0#u8
-      then
-        let b := core.option.Option.is_none self.cookie_sent_at
-        if b
-        then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
-        else
-          let i3 ← lift (arrive.ACK ||| arrive.RST)
-          let i4 ← lift (i1 &&& i3)
-          if i4 != arrive.ACK
-          then Tcp.take_with_ce memoryMemoryInst self network bytes syns ce now
-          else
-            if ce
-            then
-              Tcp.take_general_with_mtu memoryMemoryInst self network bytes
-                syns ce now mtu
-            else
-              Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes
-                syns now mtu
-      else
-        Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce
-          now mtu
-    else
-      Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns ce now
-        mtu
 
 end fictionet_layer_tcp

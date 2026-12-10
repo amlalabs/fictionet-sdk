@@ -67,6 +67,9 @@ structure LinkNewFields
   nowEq : link.now = 0#u64
   dueEq : link.due = core.num.U64.MAX
   arpDueEq : link.arp_due = core.num.U64.MAX
+  deferredEq : link.deferred = When.Never
+  lastDeferralEq : link.last_deferral = When.Never
+  priorDeferralEq : link.prior_deferral = When.Never
 
 /-- The `Link` that `LinkNewFields` describes: `Link::new`'s result, field by field. -/
 def newLink
@@ -100,7 +103,10 @@ def newLink
     upward_notices := upwardNotices
     now := 0#u64
     due := core.num.U64.MAX
-    arp_due := core.num.U64.MAX }
+    arp_due := core.num.U64.MAX
+    deferred := When.Never
+    last_deferral := When.Never
+    prior_deferral := When.Never }
 
 /-- `LinkNewFields` names every field, so the link it describes is `newLink`. -/
 theorem LinkNewFields.eq_newLink
@@ -290,6 +296,9 @@ theorem link_new_to_run
               nowEq := rfl
               dueEq := rfl
               arpDueEq := rfl
+              deferredEq := rfl
+              lastDeferralEq := rfl
+              priorDeferralEq := rfl
             }
 
 theorem link_new_of_run
@@ -388,6 +397,19 @@ theorem link_new_upward_notices
     link.upward_notices = config.upward_notices := by
   match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
   | .created (fields := fields) .. => exact fields.upwardNoticesEq
+
+/-- `Link::new` starts with no deferral mark. -/
+theorem link_new_deferred
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (config : memory.Config) (arenas : memory.Arenas M A N O N6 R6 D6 Ow OU)
+    (medium : Medium) (address : Std.Array U8 6#usize) (sources : Sources)
+    (deviceMtu : U32)
+    (link : Link M A N O N6 R6 D6 Ow OU)
+    (h : Link.new mem config arenas medium address sources deviceMtu = ok (some link)) :
+    link.deferred = .Never := by
+  match link_new_to_run mem config arenas medium address sources deviceMtu _ h with
+  | .created (fields := fields) .. => exact fields.deferredEq
 
 /-- `Link::new` keeps the configured device MTU, bounded by 65535. -/
 theorem link_new_device_mtu

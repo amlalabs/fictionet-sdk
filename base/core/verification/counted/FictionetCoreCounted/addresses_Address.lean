@@ -15,17 +15,17 @@ namespace fictionet_core.Counted
 
 def addresses.Address.v4 (number : Std.U32) :
   C addresses.Address
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes number))
-  pure (addresses.Address.V4 a)
+  _root_.Counted.C.pure (addresses.Address.V4 a)
 
 def addresses.Address.v6 (number : Std.U128) :
   C addresses.Address
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let a ← _root_.Counted.lift (lift (core.num.U128.to_be_bytes number))
-  pure (addresses.Address.V6 a)
+  _root_.Counted.C.pure (addresses.Address.V6 a)
 
 theorem addresses.Address.v4.up (number : Std.U32)  :
     Up (fictionet_core.addresses.Address.v4 number) (addresses.Address.v4 number) := by

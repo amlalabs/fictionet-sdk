@@ -20,7 +20,14 @@
 //!   `prepare`; both write the same octets, and the link's `prepare` asks
 //!   no padding (`least <= len`).
 //! * in both link-twin runs, IP answers `Done` to every notice the link
-//!   pulls up (`notices_done`, as `drain_link_up` gives them to IP).
+//!   pulls up (`notices_done`, as `drain_link_up` gives them to IP), the
+//!   link pulls up only notices (`StackDriven.pulls_notices`), and every
+//!   header the link's `prepare` answers has `least == 0`
+//!   (`StackDriven.prepare_pads_nothing`).
+//! * `the_path_mtu_clock_moves_only_ips_clock`: `advance_clock` moves IP's
+//!   clock only once a path MTU is learned, to the call's time, and the
+//!   learned estimate ages by that clock (`IpLayerDriven.ip_tick_keeps`:
+//!   one silent `age` event at the call's clock).
 
 extern crate std;
 
@@ -264,7 +271,7 @@ fn link_twins(a: &mut Stack, b: &mut Stack) -> Option<bool> {
     let pulls_between = next.is_some() && b.link.owed_up_len > 0;
     let mut direct = vec![];
     if let Some(hd) = next {
-        assert!(hd.least <= hd.len, "the link's prepare asks no padding");
+        assert_eq!(hd.least, 0, "the link's prepare asks no padding");
         direct = vec![0; hd.len];
         b.link.emit(now, &mut direct);
     }
@@ -287,6 +294,10 @@ fn notices_done(s: &mut Stack) -> usize {
     let now = s.last_now;
     let mut n = 0;
     while let Pulled::Up(record) = s.link.pull(now) {
+        assert!(
+            !matches!(record, fictionet_interface_packets::ToIp::Packet(_)),
+            "the link pulls up only notices"
+        );
         assert!(
             crate::deliver_link_up_notice(&mut s.ip, now, record),
             "IP answers Done"
@@ -407,4 +418,37 @@ fn a_failed_neighbour_is_pulled_between_a_plan_and_its_emit() {
         }
     }
     std::println!("notices pulled between plan and emit {between}");
+}
+
+#[test]
+fn the_path_mtu_clock_moves_only_ips_clock() {
+    let (mut stack, _) = node(LinkMedium::Ethernet);
+    let far = Address::v4(u32::from_be_bytes([192, 0, 2, 9]));
+    stack.advance_clock(1000);
+    let idle = stack.ip.host.now;
+    stack.advance_clock(2000);
+    assert_eq!(stack.ip.host.now, idle, "nothing learned: IP's clock stays");
+    stack.ip.path_too_big(
+        stack.last_now,
+        fictionet_interface_datagrams::TooBig {
+            destination: far,
+            mtu: 1000,
+            quoted: (1400, 20),
+        },
+    );
+    assert_eq!(stack.path_mtu(&far), 1000);
+    let config = stack.ip.host.config;
+    let learned = stack.ip.host.now;
+    stack.advance_clock(3000);
+    assert_eq!(
+        stack.ip.host.now,
+        call_time(3000),
+        "learned: IP's clock moves to the call's"
+    );
+    assert_eq!(stack.ip.host.config, config, "only the clock moves");
+    assert_eq!(stack.path_mtu(&far), 1000, "still held");
+    let expiry = config.path_mtu_expiry_ms.0;
+    stack.advance_clock(learned + expiry);
+    assert_eq!(stack.ip.host.now, call_time(learned + expiry));
+    assert_eq!(stack.path_mtu(&far), MTU as u32, "aged out by IP's clock");
 }

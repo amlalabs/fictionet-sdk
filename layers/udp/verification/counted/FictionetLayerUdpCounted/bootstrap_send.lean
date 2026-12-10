@@ -17,12 +17,12 @@ def bootstrap_send
   (bootstrap : Bootstrap) («local» : fictionet_core.addresses.Address)
   (remote : fictionet_core.addresses.Address) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match bootstrap with
-    | Bootstrap.Off => pure false
-    | Bootstrap.Acquiring => pure true
+    | Bootstrap.Off => _root_.Counted.C.pure false
+    | Bootstrap.Acquiring => _root_.Counted.C.pure true
   if b
   then
     match «local» with
@@ -31,10 +31,10 @@ def bootstrap_send
       | fictionet_core.addresses.Address.V4 d =>
         let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes s))
         let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes d))
-        pure ((i = 0#u32) && (i1 = core.num.U32.MAX))
-      | fictionet_core.addresses.Address.V6 _ => pure false
-    | fictionet_core.addresses.Address.V6 _ => pure false
-  else pure false
+        _root_.Counted.C.pure ((i = 0#u32) && (i1 = core.num.U32.MAX))
+      | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
+  else _root_.Counted.C.pure false
 
 theorem bootstrap_send.up
   (bootstrap : Bootstrap) («local» : fictionet_core.addresses.Address)

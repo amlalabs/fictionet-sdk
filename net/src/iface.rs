@@ -2780,7 +2780,22 @@ impl<'a> SocketSet<'a> {
     /// DNS sockets (`AUX`): with none it keeps none.
     #[inline]
     fn udp_waiting<const AUX: bool>(&self) -> bool {
-        if (self.bounds.udp_count > 0) && (self.first_udp_tx() != usize::MAX) {
+        // `udp_end >= udp_start` always, so the span cannot wrap. A span
+        // of one is read at once, whatever `udp_count` says: a slot that
+        // holds no UDP socket has no datagram queued.
+        let span = self.bounds.udp_end.wrapping_sub(self.bounds.udp_start);
+        if span == 1 {
+            if let Some(SocketStorage {
+                socket: Some(Socket::Udp(s)),
+            }) = self.tcp.slots().as_ref().get(self.bounds.udp_start)
+                && s.row.tx.len > 0
+            {
+                return true;
+            }
+        } else if (span != 0)
+            && (self.bounds.udp_count > 0)
+            && (self.first_udp_tx_many() != usize::MAX)
+        {
             return true;
         }
         AUX && !self.kept.is_empty() && self.kept_waiting()
@@ -2795,21 +2810,6 @@ impl<'a> SocketSet<'a> {
 
     /// Relative index within `0..udp_span` of the first UDP socket with a
     /// queued outbound datagram, or `usize::MAX` if none.
-    #[inline]
-    fn first_udp_tx(&self) -> usize {
-        let slice = self.tcp.slots().as_ref();
-        // `udp_end >= udp_start` always, so the span cannot wrap.
-        if self.bounds.udp_end.wrapping_sub(self.bounds.udp_start) == 1 {
-            return match slice.get(self.bounds.udp_start) {
-                Some(SocketStorage {
-                    socket: Some(Socket::Udp(s)),
-                }) if s.row.tx.len > 0 => 0,
-                _ => usize::MAX,
-            };
-        }
-        self.first_udp_tx_many()
-    }
-
     #[cold]
     #[inline(never)]
     fn first_udp_tx_many(&self) -> usize {

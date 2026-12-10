@@ -1,5 +1,6 @@
 import TcpSegmentRfc
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -366,7 +367,8 @@ theorem take_with_ce_no_match_eq
         Tcp.take_general mem clocked net bytes syns false effective := by
       rw [TcpLayerTakeGeneral.take_general_step mem s]; rfl
     change Tcp.take mem s net bytes syns now = Tcp.take_general mem s net bytes syns false now
-    rw [restart]
+    rw [restart, TcpLayerTakeGeneralLooked.take_general_eq_looked mem clocked effective net bytes syns
+      false rfl]
     simp only [TcpEffect.Tcp.take_eq]
     rw [advance, bind_ok]
     simp only [uncurry_apply_pair]
@@ -391,6 +393,13 @@ theorem take_with_ce_no_match_eq
       simp only [mask] at predicts
       simp only [predicts, ↓reduceIte, bind_ok, TcpEffect.Tcp.take_scanned_eq, noneAtClock,
         TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize) (Or.inl noneAtClock)]
+      refine TcpLayerTakeGeneralLooked.looked_missing mem clocked net bytes syns false effective 0#u32
+        (fun d' hd' => ?_)
+      rw [decode] at hd'
+      have same := ok_inj hd'
+      injection same with same
+      subst same
+      exact noneAtClock
     · simp only [mask] at predicts
       simp only [predicts, Bool.false_eq_true, ↓reduceIte]
 

@@ -1,0 +1,68 @@
+import IpWork.ScanCalls
+import CoreProofs.Lemmas.Loop.For
+
+/-! # Bounds for the two-level routing table walks -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+theorem Host.next_hop4_v4_at_loop_rounds_le
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
+  (t : Clause0_Routes4) (destination : Std.U32) (now : Std.U64)
+  (addresses : Slice Cidr4) (j : Std.Usize) :
+    Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c i i1 t destination now addresses j)
+      ((i.val - j.val) * 3 + 3 + 2 * i1.val) := by
+  generalize hk : i.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [Host.next_hop4_v4_at_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
+      have IH : Bounded (Host.next_hop4_v4_at_loop memoryMemoryInst c i i1 t destination now addresses nxt)
+          ((i.val - nxt.val) * 3 + 3 + 2 * i1.val) :=
+        ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem Host.next_hop6_at_loop_rounds_le
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6) (c : Config) (i : Std.Usize) (i1 : Std.Usize)
+  (t : Clause0_Routes6) (destination : Std.U128) (now : Std.U64)
+  (addresses : Slice Cidr6) (j : Std.Usize) :
+    Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses j)
+      ((i.val - j.val) * 3 + 3 + 2 * i1.val) := by
+  generalize hk : i.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [Host.next_hop6_at_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
+      have IH : Bounded (Host.next_hop6_at_loop memoryMemoryInst c i i1 t destination now addresses nxt)
+          ((i.val - nxt.val) * 3 + 3 + 2 * i1.val) :=
+        ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+end fictionet_layer_ip.Counted

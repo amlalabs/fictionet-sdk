@@ -152,24 +152,7 @@ theorem sent_tail_shape {B E : Type}
         let b9 ← seq.reached self7.incarnation.timers.persist self7.now
         ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
       else ok (self7, false)) = ok (self8, b_mt))
-    (h : (do
-      let (f1, b8) ← match self8.incarnation.send.fin with
-        | conn.Fin.None => ok (conn.Fin.None, true)
-        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-        | conn.Fin.Sent _ => ok (self8.incarnation.send.fin, false)
-      let (r6, b9) ← match self8.incarnation.resend with
-        | conn.Resend.No => ok (conn.Resend.No, true)
-        | conn.Resend.First => ok (conn.Resend.First, false)
-        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-      let (ka1, b10) ← match self8.incarnation.keep_alive_owed with
-        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-      let (r7, b11) ← match self8.reset with
-        | conn.Reset.None => ok (conn.Reset.None, true)
-        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self8.reset, false)
-      if (((((((¬ self8.incarnation.ack_owed) && !(self8.flight.retry_end != 0#u64)) && (¬ b_mt)) && b8) && b9) && (¬ b10)) && b11) && (self8.incarnation.send.next != self8.incarnation.send.iss)
-      then ok { self8 with owes := false, incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }
-      else ok { self8 with incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }) = ok c1) :
+    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
     c1 = { self7 with owes := c1.owes } ∧ self7 = { self6 with incarnation.timers := self7.incarnation.timers } ∧
     self7.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧ self7.incarnation.timers.idle = self6.incarnation.timers.idle ∧
     self7.incarnation.timers.retransmit = self6.incarnation.timers.retransmit ∧ self7.incarnation.timers.ack = self6.incarnation.timers.ack := by
@@ -191,20 +174,10 @@ theorem sent_tail_shape {B E : Type}
       obtain ⟨_, _, hs8⟩ := bind_ok_inv hs8
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs8); rw [hn1_eq]
     · exact (Prod.mk.inj (ok_inj hs8)).1.symm
-  obtain ⟨⟨f1, _⟩, hf1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hf1_eq : f1 = self8.incarnation.send.fin := by
-    cases hf : self8.incarnation.send.fin <;> rw [hf] at hf1 <;> exact (Prod.mk.inj (ok_inj hf1)).1.symm
-  obtain ⟨⟨r6, _⟩, hr6, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hr6_eq : r6 = self8.incarnation.resend := by
-    cases hr : self8.incarnation.resend <;> rw [hr] at hr6 <;> exact (Prod.mk.inj (ok_inj hr6)).1.symm
-  obtain ⟨⟨ka1, _⟩, hka1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hka1_eq : ka1 = self8.incarnation.keep_alive_owed := by
-    cases hk : self8.incarnation.keep_alive_owed <;> rw [hk] at hka1 <;> exact (Prod.mk.inj (ok_inj hka1)).1.symm
-  obtain ⟨⟨r7, _⟩, hr7, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-  have hr7_eq : r7 = self8.reset := by
-    cases hr : self8.reset <;> rw [hr] at hr7 <;> exact (Prod.mk.inj (ok_inj hr7)).1.symm
   have hc1_eq : c1 = { self7 with owes := c1.owes } := by
-    split at h <;> (obtain rfl := ok_inj h; rw [hr6_eq, hka1_eq, hf1_eq, hr7_eq, hs8_eq])
+    obtain rfl := (ok_inj h).symm
+    unfold TcpEffect.sentFinalRow
+    split <;> rw [hs8_eq]
   exact ⟨hc1_eq, hs7_f⟩
 
 theorem sent_tail_burst_eq {B E : Type}
@@ -220,24 +193,7 @@ theorem sent_tail_burst_eq {B E : Type}
         let b9 ← seq.reached self7.incarnation.timers.persist self7.now
         ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
       else ok (self7, false)) = ok (self8, b_mt))
-    (h : (do
-      let (f1, b8) ← match self8.incarnation.send.fin with
-        | conn.Fin.None => ok (conn.Fin.None, true)
-        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-        | conn.Fin.Sent _ => ok (self8.incarnation.send.fin, false)
-      let (r6, b9) ← match self8.incarnation.resend with
-        | conn.Resend.No => ok (conn.Resend.No, true)
-        | conn.Resend.First => ok (conn.Resend.First, false)
-        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-      let (ka1, b10) ← match self8.incarnation.keep_alive_owed with
-        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-      let (r7, b11) ← match self8.reset with
-        | conn.Reset.None => ok (conn.Reset.None, true)
-        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self8.reset, false)
-      if (((((((¬ self8.incarnation.ack_owed) && !(self8.flight.retry_end != 0#u64)) && (¬ b_mt)) && b8) && b9) && (¬ b10)) && b11) && (self8.incarnation.send.next != self8.incarnation.send.iss)
-      then ok { self8 with owes := false, incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }
-      else ok { self8 with incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }) = ok c1) :
+    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
     probeAnsBit c1 = probeAnsBit self6 ∧
     tickingCount now c1 = tickingCount now self6 ∧
     resetBit c1 = resetBit self6 ∧

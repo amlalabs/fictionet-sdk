@@ -21,10 +21,10 @@ def Udp.find_acquiring_loop
   (t : Clause0_Rows) (port : Std.U16) (count : Std.Usize) («at» : Std.Usize)
   :
   C (Option Std.Usize)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -34,14 +34,14 @@ def Udp.find_acquiring_loop
     | some s =>
       let b ←
         match s.bootstrap with
-        | Bootstrap.Off => pure false
-        | Bootstrap.Acquiring => pure true
+        | Bootstrap.Off => _root_.Counted.C.pure false
+        | Bootstrap.Acquiring => _root_.Counted.C.pure true
       if ((s.port = port) && (port != 0#u16)) && b
-      then pure (some «at»)
+      then _root_.Counted.C.pure (some «at»)
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.find_acquiring_loop memoryMemoryInst t port count at1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.find_acquiring
@@ -51,8 +51,8 @@ def Udp.find_acquiring
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (port : Std.U16) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← BootstrapMode.acquiring memoryMemoryInst self.bootstrap
   if b
   then
@@ -60,7 +60,7 @@ def Udp.find_acquiring
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
         self.rows)
     Udp.find_acquiring_loop memoryMemoryInst self.rows port count 0#usize
-  else pure none
+  else _root_.Counted.C.pure none
 
 theorem Udp.find_acquiring_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -16,26 +16,26 @@ namespace fictionet_proto_udp.Counted
 
 def datagram.transmitted (computed : Std.U16) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if computed = 0#u16
-  then pure 65535#u16
-  else pure computed
+  then _root_.Counted.C.pure 65535#u16
+  else _root_.Counted.C.pure computed
 
 def datagram.seal
   (source : Std.U16) (destination : Std.U16) (length : Std.U16)
   (checksum : datagram.Checksum) (sum : fictionet_codec.checksum.Internet)
   (out : Slice Std.U8) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let field ←
     match checksum with
     | datagram.Checksum.Computed =>
-      do
+      counted_do
       let i ← fictionet_codec.Counted.checksum.Internet.value sum
       datagram.transmitted i
-    | datagram.Checksum.Omitted => pure 0#u16
+    | datagram.Checksum.Omitted => _root_.Counted.C.pure 0#u16
   let i ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from source))
   let i1 ← _root_.Counted.lift (i <<< 48#i32)
   let i2 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from destination))
@@ -53,7 +53,7 @@ def datagram.seal
   let a ← _root_.Counted.lift (lift (core.num.U64.to_be_bytes word))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
   let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-  pure (index_mut_back s2)
+  _root_.Counted.C.pure (index_mut_back s2)
 
 theorem datagram.transmitted.up (computed : Std.U16)  :
     Up (fictionet_proto_udp.datagram.transmitted computed) (datagram.transmitted computed) := by

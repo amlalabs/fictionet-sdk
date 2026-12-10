@@ -30,26 +30,26 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
   C ((Option (fictionet_core.layer.Header
     (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match self.send_error with
   | none =>
     let (self1, «at») ←
       if self.deferred_at = core.num.U64.MAX
-      then do
+      then counted_do
            let at1 ← Udp.next_sender memoryMemoryInst self
-           pure (self, at1)
+           _root_.Counted.C.pure (self, at1)
       else
-        do
+        counted_do
         let (at1, self2) ←
           Udp.next_sender_maybe_deferred memoryMemoryInst self now
-        pure (self2, at1)
+        _root_.Counted.C.pure (self2, at1)
     match «at» with
-    | none => pure (none, { self1 with chosen := core.num.Usize.MAX })
+    | none => _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
     | some at1 =>
       let o ← Udp.first memoryMemoryInst self1 at1
       match o with
-      | none => pure (none, { self1 with chosen := core.num.Usize.MAX })
+      | none => _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
       | some m =>
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         if b
@@ -61,10 +61,10 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
             let «local» ← resolved m.local self1.source4 self1.source6
             let i ← _root_.Counted.lift (HEADER + m.len)
             let is ← send_of «local» m.remote m.entry i false
-            pure (some { len := i, requested := is, least := 0#usize },
+            _root_.Counted.C.pure (some { len := i, requested := is, least := 0#usize },
               { self1 with chosen := at1 })
-          else pure (none, { self1 with chosen := core.num.Usize.MAX })
-  | some _ => pure (none, { self with chosen := core.num.Usize.MAX })
+          else _root_.Counted.C.pure (none, { self1 with chosen := core.num.Usize.MAX })
+  | some _ => _root_.Counted.C.pure (none, { self with chosen := core.num.Usize.MAX })
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -130,6 +130,22 @@ theorem bound53_not_owes :
   subst hs
   exact hne rfl
 
+/-- `bound53Layer` holds nothing the layer below deferred: clearing it
+(`unblocked`) leaves the layer as it is, and it still owes no output. -/
+theorem bound53_not_heldBack :
+    ¬ ∃ s₁, Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked memOne
+        bound53Layer = ok s₁ ∧ ∃ hd s',
+      Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare memOne s₁ 0#u64 =
+        ok (some hd, s') := by
+  rintro ⟨s₁, hu, hd, s', hp⟩
+  have hsame : Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked memOne
+      bound53Layer = ok bound53Layer := by
+    unfold Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+    simp [bound53Layer, UdpBuild.udp]
+  rw [hsame, Result.ok.injEq] at hu
+  subst hu
+  exact bound53_not_owes ⟨hd, s', hp⟩
+
 /-- `Receive 0` on `bound53Layer` returns `Received 0 none` because its receive
 queue is empty. -/
 theorem bound53_recv_none :

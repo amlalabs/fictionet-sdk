@@ -269,6 +269,18 @@ impl Owed {
 /// ([`Config::resets`]).
 pub const RESETS: usize = 4;
 
+/// The row lookup made before the general path: the row `find_for`
+/// names, that it names none, or no lookup yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    /// `find_for` names this row.
+    Found(usize),
+    /// `find_for` names no row.
+    Missing,
+    /// No lookup was made.
+    Unlooked,
+}
+
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arrived {
@@ -676,7 +688,7 @@ impl<M: Memory> Tcp<M> {
 
     /// Enables SYN cookies with independently sourced entropy for this host.
     #[cfg_attr(feature = "trace", traced(host::set_cookie_key))]
-    pub fn set_cookie_key(&mut self, key: CookieKey) {
+    pub const fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
         self.cookie_sent_at = None;
     }
@@ -716,7 +728,11 @@ impl<M: Memory> Tcp<M> {
 
     /// Finds a matching connection or the first matching listener. A TIME-WAIT
     /// hand-off uses the same scan and stops at the first listener.
-    #[inline]
+    #[allow(
+        clippy::inline_always,
+        reason = "a scan of a few rows costs less than the call"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn find_for_with<const LISTENER_ONLY: bool>(
         &self,
         network: &Network,
@@ -1062,7 +1078,10 @@ impl<M: Memory> Tcp<M> {
     /// The row of such a segment is looked for first at place 0 and in the
     /// flow table (`find_filed`); only when neither holds its connection
     /// does the scan (`find_for`) run, in `take_scanned`, which files the
-    /// row it found. Either way it is the row `find_for` names.
+    /// row it found. Either way it is the row `find_for` names. A segment
+    /// the header-predicted branch declines goes to the general path with
+    /// that lookup (`Lookup`) and the clock already stepped, so neither is
+    /// done twice.
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -1124,6 +1143,15 @@ impl<M: Memory> Tcp<M> {
                         ) {
                             return taken;
                         }
+                        return self.take_general_looked(
+                            network,
+                            bytes,
+                            syns,
+                            false,
+                            now,
+                            mtu,
+                            Lookup::Found(at),
+                        );
                     }
                     None => {
                         return self.take_scanned(
@@ -1147,11 +1175,7 @@ impl<M: Memory> Tcp<M> {
                 }
             }
         }
-        if mtu == 0 {
-            self.take_general(network, bytes, syns, false, now)
-        } else {
-            self.take_general_with_mtu(network, bytes, syns, false, now, mtu)
-        }
+        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Unlooked)
     }
 
     /// The header-predicted branch on the row at `at`, for a segment whose
@@ -1348,35 +1372,45 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) -> Arrived {
-        if let Some(at) = self.find_for(network, source_port, destination_port)
-            && let Some(taken) = self.take_fast(
-                at,
+        let Some(at) = self.find_for(network, source_port, destination_port) else {
+            return self.take_general_looked(
+                network,
                 bytes,
-                seq_wire,
-                ack_wire,
-                w3,
-                w4,
-                data_offset,
-                header_len,
-                flags,
-                window,
+                syns,
+                false,
                 now,
-            )
-        {
+                mtu,
+                Lookup::Missing,
+            );
+        };
+        if let Some(taken) = self.take_fast(
+            at,
+            bytes,
+            seq_wire,
+            ack_wire,
+            w3,
+            w4,
+            data_offset,
+            header_len,
+            flags,
+            window,
+            now,
+        ) {
             if matches!(taken, Arrived::Row(_)) {
                 self.file(at, flow_of(destination_port, source_port));
             }
             return taken;
         }
-        if mtu == 0 {
-            self.take_general(network, bytes, syns, false, now)
-        } else {
-            self.take_general_with_mtu(network, bytes, syns, false, now, mtu)
-        }
+        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Found(at))
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
     /// (RFC 3168 section 6.1).
+    #[allow(
+        clippy::inline_always,
+        reason = "a branch in the caller to the path the segment takes"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[cfg_attr(feature = "trace", traced(host::take_with_ce))]
     pub(crate) fn take_with_ce(
         &mut self,
@@ -1395,6 +1429,11 @@ impl<M: Memory> Tcp<M> {
     /// As [`Tcp::take`], carrying IP's ECN bit and using the device IP MTU
     /// for the local MSS in passive opens, TIME-WAIT handoffs and cookie
     /// handshakes. Zero selects the standalone defaults.
+    #[allow(
+        clippy::inline_always,
+        reason = "a branch in the caller to the path the segment takes"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     #[cfg_attr(feature = "trace", traced(host::take_with_mtu))]
     pub(crate) fn take_with_mtu(
         &mut self,
@@ -1421,8 +1460,8 @@ impl<M: Memory> Tcp<M> {
 
     /// General RFC 9293 segment reception path for handshake, control,
     /// out-of-order, non-standard option, and unmatched segments.
-    #[cold]
-    #[inline(never)]
+    #[allow(clippy::inline_always, reason = "a call straight to the general path")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn take_general(
         &mut self,
         network: &Network,
@@ -1438,7 +1477,6 @@ impl<M: Memory> Tcp<M> {
     /// MTU for the local MSS (`0` for the standalone defaults).
     #[cold]
     #[inline(never)]
-    #[allow(clippy::too_many_lines)]
     fn take_general_with_mtu(
         &mut self,
         network: &Network,
@@ -1449,6 +1487,24 @@ impl<M: Memory> Tcp<M> {
         mtu: u32,
     ) -> Arrived {
         let now = self.step_clock(now);
+        self.take_general_looked(network, bytes, syns, ce, now, mtu, Lookup::Unlooked)
+    }
+
+    /// The general path on the host clock `now`, already stepped, with
+    /// the row lookup the caller made (`looked`).
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    fn take_general_looked(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+        looked: Lookup,
+    ) -> Arrived {
         // Borrowed where `decode_received` left it: the summary of the
         // options is not moved again.
         let received = segment::decode_received(network, bytes);
@@ -1465,7 +1521,12 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        let Some(at) = self.find_for(network, source_port, destination_port) else {
+        let found = match looked {
+            Lookup::Found(at) => Some(at),
+            Lookup::Missing => None,
+            Lookup::Unlooked => self.find_for(network, source_port, destination_port),
+        };
+        let Some(at) = found else {
             if let Some(reply) = self.cookie_overflow(network, decoded, &seg, now, mtu) {
                 return reply;
             }
@@ -1602,15 +1663,16 @@ impl<M: Memory> Tcp<M> {
                 }
                 let st = row.incarnation.state;
                 // A connection using Timestamps puts its clock in the reset.
-                let (tos, hop, ts_val) = if matches!(st, State::Closed | State::Listen) {
-                    (0, None, 0)
-                } else {
-                    (
-                        row.tx_tos(0, 0, RST),
-                        row.settings.hop_limit,
-                        row.reset_tsval(),
-                    )
-                };
+                let (tos, hop, ts_val) =
+                    if matches!(r, Reply::None) | matches!(st, State::Closed | State::Listen) {
+                        (0, None, 0)
+                    } else {
+                        (
+                            row.tx_tos(0, 0, RST),
+                            row.settings.hop_limit,
+                            row.reset_tsval(),
+                        )
+                    };
                 (r, row.reports.pending, tos, hop, ts_val)
             }
             None => (Reply::None, false, 0, None, 0),
@@ -1898,8 +1960,8 @@ impl<M: Memory> Tcp<M> {
         };
         // An exact closing deadline at FAR still expires.
         if (row.incarnation.timers.wake < FAR)
-            | (row.incarnation.tw_at_far
-                & matches!(row.incarnation.state, State::TimeWait | State::FinWait2))
+            || (row.incarnation.tw_at_far
+                && matches!(row.incarnation.state, State::TimeWait | State::FinWait2))
         {
             let eff = if now < self.clock { self.clock } else { now };
             if row.incarnation.timers.wake <= eff {

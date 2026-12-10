@@ -426,3 +426,55 @@ fn path_mtu_buckets_use_the_selected_capacity() {
     assert!(taken(&mut without_cache, 10, &too_big(PEER6, 1400)));
     assert!(fits(&without_cache, PEER6, 1460));
 }
+
+/// `Machines.Calls.NoHangs` (`base/core/verification/LayerNoHangs.lean`):
+/// an echo reply owed, the layer below answering "later" each time
+/// `prepare` offers it. A message deferred at a time is not offered again
+/// at that time.
+#[test]
+fn an_owed_reply_the_layer_below_defers_is_not_offered_again_at_that_time() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(100));
+    let mut silent = 0;
+    for _ in 0..10_000 {
+        let Some(_) = ip.prepare(10) else { break };
+        ip.deferred(10);
+        silent += 1;
+    }
+    println!(
+        "ip at now=10: {silent} silent prepare/deferred steps in a row; wake {}",
+        ip.wake()
+    );
+    assert!(
+        silent < 10_000,
+        "IP offers a deferred message again at the same time for ever"
+    );
+}
+
+/// An ICMP message the layer below answers "later" for (`deferred`) is not
+/// offered again at the same time; IP asks to be polled at the next time
+/// and offers it then.
+#[test]
+fn an_owed_reply_the_layer_below_defers_waits_until_time_moves() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(100));
+    assert!(ip.prepare(10).is_some(), "the echo reply is owed");
+    ip.deferred(10);
+    assert!(ip.prepare(10).is_none(), "not offered again at 10");
+    assert_eq!(ip.wake(), 11, "polled again at the next time");
+    assert!(ip.prepare(11).is_some(), "offered again at 11");
+}
+
+/// The deferral is keyed on the clock of the call that deferred, not on the
+/// last time IP acted at: a reply owed since 10 and deferred at 20 waits
+/// until 21.
+#[test]
+fn a_deferral_at_a_later_call_waits_until_the_time_after_that_call() {
+    let mut ip = build();
+    let _ = arrive(&mut ip, 10, &echo_request(100));
+    assert!(ip.prepare(20).is_some(), "the echo reply is owed");
+    ip.deferred(20);
+    assert!(ip.prepare(20).is_none(), "not offered again at 20");
+    assert_eq!(ip.wake(), 21, "polled again at the time after 20");
+    assert!(ip.prepare(21).is_some(), "offered again at 21");
+}

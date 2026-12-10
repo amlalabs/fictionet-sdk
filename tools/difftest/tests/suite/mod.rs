@@ -6,3 +6,4 @@ mod harness;
 mod packetdrill;
 mod syn_flood_arp_busy_poll;
 mod thirdparty;
+mod zero_window_stall;

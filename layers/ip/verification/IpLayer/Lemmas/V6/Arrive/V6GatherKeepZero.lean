@@ -51,7 +51,7 @@ structure GatherFinishStaticPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (eff : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (r_new : FictionetSpec.Ip.Host.Reassembly) (atIdx : Usize)
+    (r_new : FictionetSpec.Ip.Host.Reassembly) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (atIdx : Usize)
     (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (a : fictionet_core.layer.Arrival
@@ -62,8 +62,8 @@ structure GatherFinishStaticPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run_ok : (do
     let b4 ← reasm.Reassembly.complete mem r_cur atIdx
-    if b4 then v6.reassembled mem { host := host_eff, reasm := r_cur } eff atIdx
-    else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = ok (a, s')
+    if b4 then v6.reassembled mem { s with host := host_eff, reasm := r_cur } eff atIdx
+    else ok (fictionet_core.layer.Arrival.Done, ({ s with host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = ok (a, s')
   core : HostSameCore host_eff { s'.host with pmtu6 := host_eff.pmtu6, has_pmtu6 := host_eff.has_pmtu6 }
   outcome : ((a = .Done ∧
      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Stored (protocolConfig6 (hostOf c e4 e6 g4 g6)) q1.reasm ∧ (¬ ∃ n z, Finished r_new n z) ∧
@@ -105,7 +105,7 @@ theorem v6_gather_finish_static_spec
         SlotMatches (hostOf c e4 e6 g4 g6) r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     ∃ a s',
-      GatherFinishStaticPost mem c e4 e6 g4 g6 q eff t k r_new atIdx r_cur q1 host_eff a s' := by
+      GatherFinishStaticPost mem c e4 e6 g4 g6 q eff t k r_new s atIdx r_cur q1 host_eff a s' := by
   intro host_eff
   subst hq1_eq
   obtain ⟨ssc, bsc, hslc⟩ := hrinv_c.wf.memSlices
@@ -116,7 +116,7 @@ theorem v6_gather_finish_static_spec
   have hswfsc := hslc.slot_wf
   obtain ⟨hvlc, hgath_c, hkey_c, hmatch_c⟩ := hslot_c ssc bsc hssc hbsc
   have hinv_eff := ipInv_with_now hinv eff heff_ge heff_lt
-  have hinv_q1 : IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
+  have hinv_q1 : IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
       { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] } :=
     IpInvFrame.inv_frame hinv_eff [.reasmMemory, .reasmSlots, .reasmEarliest] [.reasm]
         (by ip_frame_same [hcnt_c, hdm_c, hhold_c])
@@ -167,7 +167,7 @@ theorem v6_gather_finish_static_spec
           · exact absurd hu htne
           · exact hle)
         (fun hc => absurd (hb4_iff.mpr hc) (by simp))
-    exact ⟨.Done, { host := host_eff, reasm := r_cur },
+    exact ⟨.Done, { s with host := host_eff, reasm := r_cur },
       { run_ok := by refine v6_step_bind hcomp rfl
         core := hostSameCore_refl host_eff
         outcome := Or.inl ⟨rfl, Or.inl ⟨hinv_q1, hinv6_q1, hunf_new, rfl⟩⟩ }⟩
@@ -183,7 +183,7 @@ theorem v6_gather_finish_static_spec
     obtain ⟨z_fin, hfin_c, hreasm_c⟩ :=
       reasm_complete_rfc hmatch_c hgath_c hrinv_c.wf.dataMaxAligned hblen_c hhd_ne htot_ne_c htot_le_c hall_c
     obtain ⟨a', s', hre⟩ :=
-      v6_reassembled_static_spec mem c e4 e6 g4 g6 { host := host_eff, reasm := r_cur }
+      v6_reassembled_static_spec mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_cur }
         { q with reasm := q.reasm.filter (fun e => decide (e.1 ≠ k)) ++ [(k, r_new)] }
         hinv_q1 (protocolConfig6 (hostOf c e4 e6 g4 g6)) hinv6_q1 eff rfl atIdx hat_lt ssc bsc hssc hbsc hvlc hgath_c
         (by rw [hkey_c, hkv6]) k r_new z_fin (List.mem_append_right _ List.mem_cons_self) hmatch_c
@@ -207,7 +207,7 @@ structure GatherFinishPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
     (q : Whole.State) (live : Prop) (eff : U64) (t : Nat) (k : FictionetSpec.Ip.Host.Key)
-    (r_new : FictionetSpec.Ip.Host.Reassembly) (atIdx : Usize)
+    (r_new : FictionetSpec.Ip.Host.Reassembly) (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (atIdx : Usize)
     (r_cur : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (q1 : Whole.State)
     (host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (a : fictionet_core.layer.Arrival
@@ -218,8 +218,8 @@ structure GatherFinishPost
     (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) : Prop where
   run_ok : (do
     let b4 ← reasm.Reassembly.complete mem r_cur atIdx
-    if b4 then v6.reassembled mem { host := host_eff, reasm := r_cur } eff atIdx
-    else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = ok (a, s')
+    if b4 then v6.reassembled mem { s with host := host_eff, reasm := r_cur } eff atIdx
+    else ok (fictionet_core.layer.Arrival.Done, ({ s with host := host_eff, reasm := r_cur } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) = ok (a, s')
   core : HostSameCore host_eff { s'.host with pmtu6 := host_eff.pmtu6, has_pmtu6 := host_eff.has_pmtu6 }
   outcome : ((a = .Done ∧
      ((IpInv mem c e4 e6 g4 g6 s' q1 ∧ ReasmV6Carried (hostOf c e4 e6 g4 g6) live q1.reasm ∧ (¬ ∃ n z, Finished r_new n z) ∧
@@ -260,7 +260,7 @@ theorem v6_gather_finish_spec
         SlotMatches (hostOf c e4 e6 g4 g6) r_cur.data_max.val bsc atIdx.val (ssc.val[atIdx.val]'hvlc) k r_new) :
     let host_eff : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 := { s.host with now := eff }
     ∃ a s',
-      GatherFinishPost mem c e4 e6 g4 g6 q live eff t k r_new atIdx r_cur q1 host_eff a s' := by
+      GatherFinishPost mem c e4 e6 g4 g6 q live eff t k r_new s atIdx r_cur q1 host_eff a s' := by
   intro host_eff
   have carriedQ1 : ReasmV6Carried (hostOf c e4 e6 g4 g6) live q1.reasm := by
     rw [hq1_eq]

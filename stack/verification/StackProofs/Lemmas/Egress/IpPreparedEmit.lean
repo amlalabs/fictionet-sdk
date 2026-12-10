@@ -90,6 +90,7 @@ theorem ip_prepared_emit_leaf_with_inv {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
     cases impossible
   | cons head rest =>
     obtain ⟨chosen, same, span, _, hop, bytes, tos, _, fits⟩ := front head rest owed
+      (fun deferred => nomatch post.deferred_none deferred)
     cases same
     refine ⟨head, rest, q', settledInv, owed, ?_, span, hop, bytes, tos, ?_⟩
     · simpa only [owed] using settledInv.owed

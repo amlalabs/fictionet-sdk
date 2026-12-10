@@ -364,6 +364,8 @@ impl Settings {
             f(TcpSetting::UserTimeoutMs(self.user_timeout_ms));
         }
         if self.keep_alive_ms != o.keep_alive_ms {
+            // The interval paces every keep-alive, as smoltcp's.
+            f(TcpSetting::KeepAliveIntvlMs(self.keep_alive_ms));
             f(TcpSetting::KeepAliveMs(self.keep_alive_ms));
         }
     }
@@ -753,11 +755,22 @@ impl<'a> Socket<'a> {
     /// path MTU retries.
     #[must_use]
     pub fn new<T: Into<SocketBuffer<'a>>>(rx_buffer: T, tx_buffer: T) -> Self {
+        Self::with_early(rx_buffer, tx_buffer, early_table())
+    }
+
+    /// A closed socket as [`Socket::new`] makes it, holding its early text
+    /// in `early`: at most as many runs as `early` has places. `new` gives
+    /// it the default table.
+    #[inline]
+    pub(crate) fn with_early<T: Into<SocketBuffer<'a>>>(
+        rx_buffer: T,
+        tx_buffer: T,
+        early: RunTable,
+    ) -> Self {
         let rx = rx_buffer.into();
         let tx = tx_buffer.into();
         let rx_capacity = rx.capacity();
         let tx_capacity = tx.capacity();
-        let early = early_table();
         let sacked = run_table(tx_capacity);
         #[cfg(feature = "alloc")]
         let row = Conn::closed_with_flight(
@@ -987,7 +1000,8 @@ impl<'a> Socket<'a> {
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
-    /// 3.8.4).
+    /// 3.8.4): the idle time before the first keep-alive and the time
+    /// between unanswered ones, as smoltcp's.
     pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
         let s = &mut self.shell_mut().settings;
         s.keep_alive_ms = millis_or_far(interval);

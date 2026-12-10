@@ -17,10 +17,10 @@ def bound_to
   (address : Option fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match address with
-  | none => pure true
+  | none => _root_.Counted.C.pure true
   | some a =>
     match destination with
     | fictionet_core.addresses.Address.V4 d =>
@@ -34,15 +34,15 @@ def bound_to
         let i5 ← _root_.Counted.lift (Array.index_usize d 2#usize)
         let i6 ← _root_.Counted.lift (Array.index_usize a1 3#usize)
         let i7 ← _root_.Counted.lift (Array.index_usize d 3#usize)
-        pure ((((i = i1) && (i2 = i3)) && (i4 = i5)) && (i6 = i7))
-      | fictionet_core.addresses.Address.V6 _ => pure false
+        _root_.Counted.C.pure ((((i = i1) && (i2 = i3)) && (i4 = i5)) && (i6 = i7))
+      | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
     | fictionet_core.addresses.Address.V6 d =>
       match a with
-      | fictionet_core.addresses.Address.V4 _ => pure false
+      | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
       | fictionet_core.addresses.Address.V6 a1 =>
         let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a1))
         let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes d))
-        pure (i = i1)
+        _root_.Counted.C.pure (i = i1)
 
 theorem bound_to.up
   (address : Option fictionet_core.addresses.Address)
