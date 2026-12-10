@@ -317,8 +317,7 @@ theorem take_general_synSent_quiet_none
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
-      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after))
-    (noKey : s.cookies = none := by cookie_none) :
+      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after)) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -383,8 +382,7 @@ theorem take_general_synSent_drop_quiet
     (hwake : ¬ (row.timers.wake ≤ clock ∧ row.timers.wake < seq.FAR))
     (htw : ¬ (clock = seq.FAR ∧ row.incarnation.tw_at_far = true))
     (huna : row.send.una.val < 2 ^ 62)
-    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps)
-    (noKey : s.cookies = none := by cookie_none) :
+    (drop : SynSentDropGuard row clock.val sg.flags sg.ack sg.stamps) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -706,8 +704,7 @@ theorem take_general_synSent_reply_reset
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (stampsOff : row.agreed.stamps = .Off)
-    (noKey : s.cookies = none := by cookie_none) :
+    (stampsOff : row.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with
