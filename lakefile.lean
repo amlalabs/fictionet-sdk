@@ -1095,6 +1095,13 @@ input_file protoSshAcceptancePins where
 @[default_target] lean_lib FictionetProtoTcpCounted where
   srcDir := "protocols/tcp/verification/counted"
 
+-- The work bounds over the TCP segment codec's counted twins.
+@[default_target] lean_lib protoTcpWork where
+  srcDir := "protocols/tcp/verification/work"
+  roots := #[`ProtoTcpWork]
+  globs := #[.andSubmodules `ProtoTcpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib protoTcp where
   srcDir := "protocols/tcp/verification"
   roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
