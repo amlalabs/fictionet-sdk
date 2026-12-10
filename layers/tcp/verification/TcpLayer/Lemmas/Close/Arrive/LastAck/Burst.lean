@@ -152,7 +152,7 @@ theorem quiet_flatMap (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat)
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons e rest ih =>
-    have h0 := quiet_iface (none := none) rb key nm (hes e List.mem_cons_self)
+    have h0 := quiet_iface (cookieKey := none) rb key nm (hes e List.mem_cons_self)
     have hr := ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
     simp only [List.map_cons, List.flatMap_cons] at hr ⊢
     exact ⟨by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.1, hr.1]; rfl,

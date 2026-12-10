@@ -307,7 +307,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         | _ => exact ⟨_, rfl⟩
       obtain ⟨t0, ht0⟩ := hsome
       have ht0eq : t0 = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := hAt e0 hmem t0 ht0
-      have hle0 := TcpLayerTopCloseLog.time_le_latest config.receive_bytes key (l ++ es) e0
+      have hle0 := TcpLayerTopCloseLog.time_le_latest (cookieKey := none) config.receive_bytes key (l ++ es) e0
         (List.mem_append_right _ hmem) t0 ht0
       rw [ht0eq] at hle0
       rw [← hes]

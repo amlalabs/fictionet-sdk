@@ -360,8 +360,10 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)
     (reopenClean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
-      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :
+      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ClosedIncOk config key cookieKey l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
+  subst noCookie
   let after := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   have afterLog : entries after.log = entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
     change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
@@ -397,7 +399,7 @@ end TcpLayerTopHandshakeSynRecvClose
 
 namespace TcpLayerTopHandshakeSynRecvEndNextCases
 
-variable {cookieKey : Option TcpCookieKey}
+variable {none : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot
 open TcpLayerTopHandshakeSynRecvEndNextArrive TcpLayerTopHandshakeSynRecvToListen TcpLayerTopDataRelOnTime

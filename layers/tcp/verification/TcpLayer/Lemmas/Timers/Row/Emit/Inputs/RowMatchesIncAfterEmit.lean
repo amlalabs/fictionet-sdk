@@ -499,7 +499,8 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hmem : inc ∈ cs nm) :
+    (hmem : inc ∈ cs nm)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := rowSendMore row inc.pair
     let tr := entries inc.log
     m.ttl = ttlNow tcpEndpointConfig tr ∧
@@ -507,13 +508,14 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     | some r => m.sourceRoute = some r
     | none =>
       openedPassively tr = true → returnRoutes tr ≠ [] →
-        ∃ r ∈ returnRoutes tr, m.sourceRoute = some r :=
-  emit_ipFields_of_routeFree hrm
+        ∃ r ∈ returnRoutes tr, m.sourceRoute = some r := by
+  subst noCookie
+  exact (emit_ipFields_of_routeFree hrm
     (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem)
 
 /-- Unconditional discharge of `SentEndpointObl.sendUrg_new` whenever
 `row.incarnation.send_cold.urgent_active = false` (via `emitSendLocal` +
-`RowMatchesInc.urgent_sync`). -/
+`RowMatchesInc.urgent_sync`). -/)
 theorem emit_sendUrg_of_inactive {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}

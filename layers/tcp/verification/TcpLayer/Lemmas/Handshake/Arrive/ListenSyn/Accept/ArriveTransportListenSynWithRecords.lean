@@ -425,7 +425,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
   have acceptedFrame := accepted_syn_row_frame (recordId := slotRecordId at_ finalRow) hrows hnb hslot hlis hacc
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
-    (by simpa only [hrid] using matchedFinalRow)
+    (by rw [hrid] at matchedFinalRow ⊢; exact matchedFinalRow)
   have hrows' : RowsInv mem laws config key none s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
