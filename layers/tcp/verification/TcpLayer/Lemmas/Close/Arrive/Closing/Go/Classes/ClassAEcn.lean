@@ -441,7 +441,7 @@ theorem adv_ecn_cut [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.i
     (by show c'.congestion.cwnd.val = _; rw [hkeepC])
 
 /-- `adv_ecn_cut` without an ECN-Echo cut (`optCwnd false = []`). -/
-theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hncut : ¬ eceCut c sg)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)

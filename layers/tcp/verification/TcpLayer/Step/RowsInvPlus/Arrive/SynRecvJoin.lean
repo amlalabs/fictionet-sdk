@@ -464,7 +464,7 @@ theorem outcomeTakenPlus [noCookie : NoCookieKey cookieKey] (goRecords : (SynRec
 
 /-- The marked crossing SYN,ACK over the carried relation
 (`TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus`). -/
-theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
+theorem crossingTakenPlus [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
   TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus
 
 /-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the
@@ -555,7 +555,7 @@ theorem synRecv_matched_plus [noCookie : NoCookieKey cookieKey]
   subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state _
-  have goRecords : (SynRecvGoRowRecords none) := @synRecvGoRowRecords
+  have goRecords : (SynRecvGoRowRecords none) := (synRecvGoRowRecords (cookieKey := none))
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent
