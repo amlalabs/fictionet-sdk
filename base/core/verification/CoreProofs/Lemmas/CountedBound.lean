@@ -277,7 +277,7 @@ theorem Bounded.dite_same {α : Type u} {p : Prop} [Decidable p] {a : p → C α
 
 /-! ## Runs of binds -/
 
-theorem run_bind_inv {α : Type u} {β : Type v} {m : C α} {k : α → C β} {r : β} {c : Nat}
+theorem run_bind_inv_explicit {α : Type u} {β : Type v} {m : C α} {k : α → C β} {r : β} {c : Nat}
     (h : (C.bind m k).run = ok (r, c)) :
     ∃ a c₁ c₂, m.run = ok (a, c₁) ∧ (k a).run = ok (r, c₂) ∧ c = c₁ + c₂ := by
   simp only [C.run, C.bind] at h
@@ -288,6 +288,12 @@ theorem run_bind_inv {α : Type u} {β : Type v} {m : C α} {k : α → C β} {r
   refine ⟨p.1, p.2, q.2, hp, ?_, e2.symm⟩
   rw [← e1]
   exact hq
+
+/-- Inverting a legacy same-universe monad bind. -/
+theorem run_bind_inv {α β : Type u} {m : C α} {k : α → C β} {r : β} {c : Nat}
+    (h : (m >>= k).run = ok (r, c)) :
+    ∃ a c₁ c₂, m.run = ok (a, c₁) ∧ (k a).run = ok (r, c₂) ∧ c = c₁ + c₂ :=
+  run_bind_inv_explicit h
 
 theorem run_pure {α : Type u} (x : α) : (Pure.pure x : C α).run = ok (x, 0) := rfl
 
@@ -374,10 +380,20 @@ elab "run_walk " h:ident : tactic => withMainContext do
       todo := rest
       setGoals [g]
       let s ← saveState
-      -- A bind: peel it.
+      -- Peel a bind only when the run names one. In particular, do not try
+      -- to unfold a terminal action into a bind by unification.
       try
+        let lem ← g.withContext do
+          let decl ← getLocalDeclFromUserName hn
+          let ty := (← instantiateMVars decl.type).cleanupAnnotations
+          let some (_, lhs, _) := ty.eq? | throwError "not a run equality"
+          unless lhs.isAppOfArity ``C.run 2 do throwError "not a counted run"
+          let action := lhs.getArg! 1
+          if action.isAppOfArity ``Bind.bind 6 then pure ``run_bind_inv
+          else if action.isAppOfArity ``C.bind 4 then pure ``run_bind_inv_explicit
+          else throwError "not a bind"
         evalTactic (← `(tactic| obtain ⟨_, _, _, hpart, $(mkIdent hn):ident, -⟩ :=
-          Counted.run_bind_inv $(mkIdent hn)))
+          $(mkIdent lem) $(mkIdent hn)))
         for g' in (← getGoals) do
           setGoals [g']
           try evalTactic (← `(tactic| replace hpart := Counted.run_lift_ok hpart)) catch _ =>
@@ -396,6 +412,20 @@ elab "run_walk " h:ident : tactic => withMainContext do
       catch _ => s.restore
       out := out.push g
   setGoals (out.toList ++ todo.map (·.1))
+
+-- The run walk preserves the original bind notation and also reads explicit
+-- binds between independent universes, without opening terminal actions.
+example {α β : Type u} (m : Result α) (b r : β) (c : Nat)
+    (h : (Counted.storage m >>= fun _ => Pure.pure b).run = ok (r, c)) :
+    ∃ a, m = ok a := by
+  run_walk h
+  exact ⟨_, by assumption⟩
+
+example {α : Type u} {β : Type v} (m : Result α) (b r : β) (c : Nat)
+    (h : (C.bind (Counted.storage m) (fun _ => Pure.pure b)).run = ok (r, c)) :
+    ∃ a, m = ok a := by
+  run_walk h
+  exact ⟨_, by assumption⟩
 
 /-! ## The walk -/
 
