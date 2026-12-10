@@ -115,4 +115,30 @@ theorem WorkLe.of_step {s' s : Tcp M Bf Rn Rw Ow}
     rw [hlive]
     omega
 
+/-- `tail` falls when `tailHead` does: the reports owed are fewer than one
+deferred row's weight, the deferred rows fewer than the head's. -/
+theorem tail_lt_of_tailHead {s s' : Tcp M Bf Rn Rw Ow} (h : tailHead mem s' < tailHead mem s) :
+    tail mem s' < tail mem s := by
+  have a1 := owedLive_le mem s
+  have a2 := owedLive_le mem s'
+  have c1 := coldOwes_le mem s
+  have c2 := coldOwes_le mem s'
+  have r1 := reportsOwed_lt mem s'
+  have hBT : B_TAIL = Usize.max * B_COLD + B_COLD := by
+    unfold B_TAIL; rw [Nat.add_mul, Nat.one_mul]
+  have m1 : coldOwes mem s' * B_COLD ≤ Usize.max * B_COLD := Nat.mul_le_mul_right _ c2
+  unfold tailHead at h
+  unfold tail
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp a1 with e1 | e1 <;>
+    rcases Nat.le_one_iff_eq_zero_or_eq_one.mp a2 with e2 | e2 <;>
+    rw [e1, e2] at h ⊢ <;> simp only [Nat.zero_mul, Nat.one_mul, Nat.zero_add] at h ⊢
+  · have : (coldOwes mem s' + 1) * B_COLD ≤ coldOwes mem s * B_COLD := Nat.mul_le_mul_right _ h
+    rw [Nat.add_mul, Nat.one_mul] at this
+    omega
+  · omega
+  · omega
+  · have : (coldOwes mem s' + 1) * B_COLD ≤ coldOwes mem s * B_COLD := Nat.mul_le_mul_right _ (by omega)
+    rw [Nat.add_mul, Nat.one_mul] at this
+    omega
+
 end TcpLayerNoHangs

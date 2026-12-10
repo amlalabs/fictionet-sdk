@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareRowPayloadBound
 import TcpLayer.Lemmas.NoHangs.Deferred.ColdOwesOffer
 import TcpLayer.Lemmas.NoHangs.Deferred.WorkLe
+import TcpLayer.Lemmas.NoHangs.Deferred.Ticking
 
 /-! # One offer keeps `WorkLe`
 
@@ -21,29 +22,6 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
-
-/-- A row step that does not raise the row's burst and marks a live unmarked
-row deferred lowers it: the mark zeroes `tickingCount`, at least 1 for a
-row that is not CLOSED. -/
-theorem rowBurstLt_of_marked {B E : Type} {clk : U64} {r r' : conn.Conn B E}
-    (hle : rowBurstLe clk r r') (unmarked : coldBit r = 0) (live : r.incarnation.state ≠ .Closed)
-    (marked : coldBit r' ≠ 0) : rowBurstLt clk r r' := by
-  have m' : (r'.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 := marked
-  have u' : ¬ ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) := fun hc => hc unmarked
-  have h0 : tickingCount clk r' = 0 := by
-    unfold tickingCount
-    rw [ite_eq_left m']
-  have h1 : 1 ≤ tickingCount clk r := by
-    unfold tickingCount
-    rw [ite_eq_right u']
-    cases hs : r.incarnation.state
-    all_goals first
-      | exact absurd hs live
-      | (simp only []; exact Nat.le_add_left _ _)
-  rcases hle with h4 | ⟨h4e, h3 | ⟨h3e, _⟩⟩
-  · exact Or.inl h4
-  · exact Or.inr ⟨h4e, Or.inl h3⟩
-  · omega
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

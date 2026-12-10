@@ -31,8 +31,6 @@ open TcpLayerTopTimersChosen (deferRow)
 open TcpLayerStepClock (effNow effNow_val stepped stepped_eq)
 
 set_option autoImplicit false
--- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
@@ -130,6 +128,7 @@ theorem deferred_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Ca
     (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ :=
+  have _ := (early, nextRel)
   deferred_move_silent_lt_of_fresh now rel hprep hmove (prepare_reset_fresh rel hprep)
 
 #print axioms deferred_move_silent_lt_of_fresh
