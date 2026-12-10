@@ -26,7 +26,8 @@ theorem flight.Flight.begin_retry.work {E : Type _}
     (fun f c h => ?_) (by omega)
   have hlen := flight.Flight.discard_acked_groups_len _ _ self una f c h
   have hlog := Nat.log2_le_self f.len.val
-  have over := flight.Flight.oversized.work
+  have over := flight.Flight.oversized.work coreconvertAsRefESliceRunInst
+    coreconvertAsMutESliceRunInst
   bound_done
 
 end fictionet_layer_tcp.Counted

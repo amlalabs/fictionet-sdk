@@ -24,6 +24,13 @@ theorem array_index_to_len {N : Std.Usize} (a : Array Std.U8 N)
   simp only [Array.length_to_slice] at *
   omega
 
+/-- A fixed array's slice is as long as the array. -/
+theorem lift_to_slice_len {N : Std.Usize} (a : Array Std.U8 N) (s : Slice Std.U8)
+    (h : Std.lift a.to_slice = ok s) : s.length = N.val := by
+  simp only [Std.lift, ok.injEq] at h
+  subst h
+  simp [Array.length_to_slice]
+
 /-- The work of one `encode`: the copies, and SipHash-2-4 of 49 octets at most. -/
 theorem cookie.CookieCodec.encode.work (self : cookie.CookieCodec) (ends : conn.Ends)
     (peer_isn : Std.U32) (epoch : Std.U64) (bucket : Std.U32) :
@@ -35,7 +42,9 @@ theorem cookie.CookieCodec.encode.work (self : cookie.CookieCodec) (ends : conn.
         fictionet_core.Counted.siphash.finalize.cost) := by
   have sip := fictionet_core.Counted.siphash.siphash24.work
   have hpre := @array_index_to_len
+  have hsl := @lift_to_slice_len
+  obtain ⟨network, local_port, remote_port⟩ := ends
   unfold cookie.CookieCodec.encode
-  bound_done
+  bound_done_split
 
 end fictionet_layer_tcp.Counted
