@@ -216,7 +216,7 @@ def omegaGoal (g : MVarId) : TacticM Bool := do
     -- `scalar_tac` would simplify each of them.
     g'.tryClearMany drop
   try
-    let gs ← runTac g (← `(tactic| first | omega | scalar_tac))
+    let gs ← runTac g (← `(tactic| omega))
     return gs.isEmpty
   catch _ => return false
 
