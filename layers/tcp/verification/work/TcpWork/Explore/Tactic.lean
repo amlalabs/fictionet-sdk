@@ -385,7 +385,9 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
       try
         let (ms, _, _) ← forallMetaTelescope (← inferType (mkFVar d.fvarId))
         let some last := ms.back? | return none
-        unless ← isDefEq (← inferType last) (← inferType (mkFVar h)) do return none
+        unless ← isDefEq (← inferType last) (← inferType (mkFVar h)) do
+          logInfo m!"explore: {d.userName} does not read{indentExpr (← inferType (mkFVar h))}\nits premise{indentExpr (← inferType last)}"
+          return none
         last.mvarId!.assign (mkFVar h)
         for m in ms do
           if ← m.mvarId!.isAssigned then continue
@@ -398,7 +400,9 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
         let pf ← instantiateMVars (mkAppN (mkFVar d.fvarId) ms)
         if pf.hasExprMVar then return none
         return some pf
-      catch _ => return none
+      catch e =>
+        logInfo m!"explore: {d.userName}: {e.toMessageData}"
+        return none
     match r with
     | some pf => g ← g.withContext (addFact g pf (← inferType pf))
     | none => s.restore
