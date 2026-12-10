@@ -1,5 +1,6 @@
 import IpWork.V6ReportCapacity
-import IpWork.TimeoutReadWork
+import IpWork.ArenaReadWork
+import IpWork.ProtocolHelpers
 import FictionetLayerIpCounted.v6_Problem
 
 /-! # Work composition from actual reporting and storage bounds -/
