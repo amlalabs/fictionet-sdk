@@ -85,8 +85,9 @@ elab "held_forward " "[" rs:ident,* "]" : tactic => withMainContext do
     unless added do break
   replaceMainGoal [g]
 
-/-- `bound_bind_match` only for a match on an `Option` variable: the table a
-step writes back, or the row it read, is then known in each branch. -/
+/-- `bound_bind_match` only for a match on an `Option` of a machine integer (a
+place, such as the listener a TIME-WAIT hand-off names): the table the step
+writes back is then known in each branch. -/
 elab "bound_bind_match_option" : tactic => withMainContext do
   let g ← getMainGoal
   let tgt ← instantiateMVars (← g.getType)
@@ -100,6 +101,7 @@ elab "bound_bind_match_option" : tactic => withMainContext do
   unless d.isFVar do throwError "not on a variable"
   let dty ← whnfR (← inferType d)
   unless dty.isAppOf ``Option do throwError "not an option"
+  unless (← whnfR (dty.getArg! 0)).isAppOf ``Aeneas.Std.UScalar do throwError "not a place"
   evalTactic (← `(tactic| bound_bind_match))
 
 /-- `bound_walk`, casing first on the `Option` variable a bound `match` reads. -/

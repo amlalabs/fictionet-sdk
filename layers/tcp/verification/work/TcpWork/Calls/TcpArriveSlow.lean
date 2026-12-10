@@ -23,11 +23,12 @@ def belowLen :
   | .Upward (.Transport _ d) => d.packet.length
   | _ => 0
 
-theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow) (now : Std.U64)
+theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow) (now : Std.U64)
     (below : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-      (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32) (laws : Machines.Storage.RowsLawful
+      (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32)
+    (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
     (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :

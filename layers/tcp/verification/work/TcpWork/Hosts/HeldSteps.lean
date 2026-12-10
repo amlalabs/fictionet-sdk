@@ -191,6 +191,14 @@ theorem rule_row (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Pr
       RowsHeld mem P n t → P row :=
   fun hr h => held_row laws hr h
 
+theorem rule_vacant (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
+    ∀ {t : Rw} {i : Std.Usize} {back : Option (conn.Conn Bf Rn) → Rw},
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (none, back) →
+      RowsHeld mem P n t → RowsHeld mem P n (back none) :=
+  fun hr h => held_vacant laws hr h
+
 theorem rule_clock (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
     (n : Std.Usize) :
     ∀ {self : Tcp M Bf Rn Rw Ow} {now r : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},

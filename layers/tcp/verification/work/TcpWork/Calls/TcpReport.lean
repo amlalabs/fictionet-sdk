@@ -17,8 +17,9 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.report.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow) (e : fictionet_interface_datagrams.Errored (Slice Std.U8))
+theorem Tcp.report.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow)
+    (e : fictionet_interface_datagrams.Errored (Slice Std.U8))
     {n : Std.Usize} {F : Nat}
     (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows =
       ok n)

@@ -17,11 +17,8 @@ namespace StackWork.Tcp
 
 /-! ## Arrive-host lane -/
 
-/-- `arrive`: a segment checked and decoded (a pass over its `L` octets and its options), its row
-found (at most three scans of the `n` rows, a bucket of the flow table), the row ticked and the
-segment taken by the row step (`K`, at most four row-level steps: the row step, the SYN cookie's
-accept and seat, SND.UNA's advance); an ICMP error matched to its connection (a scan of the rows)
-and, for a smaller MTU, the flight's `F` groups walked again. -/
+/-- `arrive`: the segment decoded (`L` octets), its row found (three scans of the `n` rows), the
+row-level steps (`K` each, four at most); an ICMP error: a scan, the flight's `F` groups. -/
 def arriveBound (n F L K : Nat) : Nat := 20 * n + 12 * L + 4 * K + 18 * F + 4000
 
 /-- `arrive_with_mtu`: `arrive` with the device's MTU for the MSS of a passive open. -/

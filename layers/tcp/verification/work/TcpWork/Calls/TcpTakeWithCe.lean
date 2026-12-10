@@ -11,8 +11,8 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.take_with_ce.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow)
+theorem Tcp.take_with_ce.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
     (ce : Bool) (now : Std.U64) (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)

@@ -12,8 +12,8 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.arrive_with_mtu.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow) (now : Std.U64)
+theorem Tcp.arrive_with_mtu.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow) (now : Std.U64)
     (below : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice Std.U8))
       (fictionet_interface_datagrams.Errored (Slice Std.U8))) (mtu : Std.U32)

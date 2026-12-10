@@ -14,8 +14,9 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.take_fast.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (bytes : Slice Std.U8)
+theorem Tcp.take_fast.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize)
+    (bytes : Slice Std.U8)
     (seq_wire ack_wire w3 w4 : Std.U32) (data_offset header_len : Std.Usize) (flags : Std.U8)
     (window : Std.U16) (now : Std.U64)
     (laws : Machines.Storage.RowsLawful

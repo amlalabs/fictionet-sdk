@@ -13,12 +13,13 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem Tcp.take_scanned.work {M Bf Rn Rw Ow : Type} (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow)
-    (self : Tcp M Bf Rn Rw Ow)
+theorem Tcp.take_scanned.work {M Bf Rn Rw Ow : Type}
+    (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
     (source_port destination_port : Std.U16) (seq_wire ack_wire w3 w4 : Std.U32)
     (data_offset header_len : Std.Usize) (flags : Std.U8) (window : Std.U16) (now : Std.U64)
-    (mtu : Std.U32) (laws : Machines.Storage.RowsLawful
+    (mtu : Std.U32)
+    (laws : Machines.Storage.RowsLawful
       memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     {P : conn.Conn Bf Rn → Prop} {n : Std.Usize} {F K : Nat}
     (rw : ArriveRowWork memoryMemoryInst P F K) (hh : RowsHeld memoryMemoryInst P n self.rows) :
