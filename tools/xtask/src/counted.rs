@@ -422,7 +422,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         }
         if expression.split_whitespace().next() == Some("ok") {
             format!("  {expression}")
-        } else if tokens(expression).is_empty() {
+        } else if tokens(expression).is_empty() || scalar_binary(expression) {
             format!("  _root_.Counted.lift ({expression})")
         } else {
             return None;
@@ -441,6 +441,24 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         explicit,
         instances,
     })
+}
+
+/// A closed primitive scalar operation may read a named data constant.
+/// The operands must each be a single scalar literal or a name, not a call.
+fn scalar_binary(expression: &str) -> bool {
+    let parts: Vec<&str> = expression.split_whitespace().collect();
+    let [left, op, right] = parts.as_slice() else {
+        return false;
+    };
+    let scalar = |operand: &str| {
+        let words = tokens(operand);
+        if words.is_empty() {
+            operand.chars().next().is_some_and(|c| c.is_ascii_digit())
+        } else {
+            words == [(0, operand.len())]
+        }
+    };
+    matches!(*op, "+" | "-" | "*" | "/" | "%") && scalar(left) && scalar(right)
 }
 
 /// The explicit parameter names of the binders, and those that are trait
@@ -658,6 +676,34 @@ fn retoken(text: &str, mut edit: impl FnMut(&str) -> Option<String>) -> String {
     out + &text[last..]
 }
 
+fn typed_boolean_branches(body: &str) -> String {
+    // Rust Boolean returns must stay Bool even in nested binds where the
+    // counted pure expression has no expected type during elaboration.
+    let body = body.replace("pure (¬ ", "pure (Bool.not ");
+    // A simple comparison in an untyped branch must also return Bool.
+    let mut parts = body.split("pure (");
+    let mut typed = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        typed.push_str("pure (");
+        if let Some((expression, rest)) = part.split_once(')') {
+            let words: Vec<_> = expression.split_whitespace().collect();
+            if matches!(
+                words.as_slice(),
+                [_, "=" | "<" | ">" | "≤" | "≥" | "<=" | ">=", _]
+            ) && !expression.contains(['(', ',', '{', '}'])
+            {
+                typed.push_str("decide (");
+                typed.push_str(expression);
+                typed.push_str("))");
+                typed.push_str(rest);
+                continue;
+            }
+        }
+        typed.push_str(part);
+    }
+    typed
+}
+
 fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
     let body = retoken(&f.body, |tok| {
         if tok == "ok" {
@@ -678,6 +724,7 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
         }
         None
     });
+    let body = typed_boolean_branches(&body);
     // The names under which the body calls a twin, as written in it.
     let mut twins = BTreeSet::new();
     for (s, e) in tokens(&body) {
@@ -1193,6 +1240,44 @@ mod tests {
         assert!(result.contains("_root_.Counted.tick"));
         assert!(result.contains("pure (UScalar.cast .Usize core.num.U16.MAX)"));
         assert!(!result.contains("_root_.Counted.lift"));
+    }
+
+    #[test]
+    fn scalar_constants_can_read_a_named_operand() {
+        let parsed = parse_def(
+            "def amount : Result Std.Usize := 2#usize * fictionet_example.COUNT",
+            "fictionet_example",
+            "FictionetExample.Amount",
+            false,
+        )
+        .expect("a primitive scalar expression");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.lift (2#usize * fictionet_example.COUNT)"));
+        assert!(!scalar_binary(
+            "2#usize * (fictionet_example.compute 4#usize)"
+        ));
+    }
+
+    #[test]
+    fn nested_boolean_returns_remain_boolean() {
+        let parsed = parse_def(
+            "def choose (flag : Bool) : Result Bool := do\n  let v ← if flag then do\n    ok (¬ flag)\n  else ok false\n  ok v",
+            "fictionet_example",
+            "FictionetExample.Choose",
+            false,
+        )
+        .expect("a Boolean branch");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.C.pure (Bool.not flag)"));
+        let parsed = parse_def(
+            "def choose (flag : Bool) (x y : U32) : Result Bool := do\n  let v ← if flag then ok (x = y) else ok false\n  ok v",
+            "fictionet_example",
+            "FictionetExample.Choose",
+            false,
+        )
+        .expect("a comparison branch");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.C.pure (decide (x = y))"));
     }
 
     #[test]
