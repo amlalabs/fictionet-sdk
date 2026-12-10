@@ -76,6 +76,10 @@ theorem reasm.Reassembly.new.work
     Bounded (reasm.Reassembly.new memoryMemoryInst octets slots layout)
       (3 + n + layout.slots.val * (4 + layout.data_max.val)) := by
   unfold reasm.Reassembly.new
-  bound_done
+  bound_walk
+  bound_prep
+  all_goals
+    simp only [Slice.len_val, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
+    scalar_tac
 
 end fictionet_layer_ip.Counted
