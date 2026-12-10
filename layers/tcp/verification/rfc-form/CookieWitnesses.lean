@@ -29,6 +29,8 @@ Rejected:
 * `wrong_token_held_rejected`, `wrong_token_open_rejected`: an <ACK> whose
   SEG.ACK-1 is not the cookie (`<ACK=5005>`).
 * `wrong_epoch_held_rejected`: the right <ACK> two epochs later (130 s).
+* `routed_open_rejected`: the rebuilt <SYN> logged as arriving over a route
+  the <ACK> did not come by.
 * `lone_sent_rejected`, `lone_syn_rejected`: a rebuilt <SYN,ACK> with no
   rebuilt <SYN> before it, and a rebuilt <SYN> with nothing after it.
 * `unkept_port_rejected`, `released_port_rejected`: a cookie when no
@@ -213,7 +215,7 @@ theorem opens_ok : CookieOpensOk (some tag) openLog (cs other) := by
       (show (recordAt (cs other) (openLog.take 5) 1).listening = [awaits80] by decide +kernel),
       takes80, rfl, rfl,
       ⟨by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel, by decide +kernel,
-        Or.inl rfl⟩, rfl⟩
+        Or.inl rfl⟩, rfl, rfl, rfl⟩
   · open_at i h
     all_goals (try (simp only [Ev.rebuilt.injEq, reduceCtorEq] at hx))
     · exact Or.inl ⟨_, _, hx.symm⟩
@@ -290,6 +292,34 @@ theorem wrong_token_open_rejected : ¬ CookieOpensOk (some tag) badOpenLog (cs o
     decide +kernel
   rw [none_conf] at hconf
   cases hconf
+
+/-- The rebuilt <SYN> of `openLog`, logged as arriving over a source route
+(`returnRoute := some [1]`) the <ACK> did not come by. -/
+def routedSyn : Rx :=
+  { synRebuilt with arrival := { synRebuilt.arrival with returnRoute := some [1] } }
+
+/-- `openLog` with the rebuilt <SYN> arriving otherwise than the <ACK>. -/
+def routedOpenLog : List (HostEv Unit) :=
+  openLog.set 5 (.conn 1 ⟨some pair, none, .rebuilt (.received routedSyn peerRecvMore)⟩)
+
+/-- A record does not open from a rebuilt <SYN> whose arrival is not the
+<ACK>'s: the rebuilt <SYN> is made from the <ACK> (RFC 4987 §3.6), so it has
+the <ACK>'s route. -/
+theorem routed_open_rejected : ¬ CookieOpensOk (some tag) routedOpenLog (cs other) := by
+  rintro ⟨opens, -⟩
+  obtain ⟨p, tag', net, s, sm, y, my, pm, lm, l, -, -, -, -, hack, -, -, -, -, -, -, -, -, -, -,
+      harr, -⟩ :=
+    opens 5 1 ⟨some pair, none, .rebuilt (.received routedSyn peerRecvMore)⟩ routedSyn
+      peerRecvMore rfl rfl
+  rw [show routedOpenLog[5 + 2]? =
+      some (.conn 1 ⟨some pair, none, .entry (.received CookieTrace.ackTaken peerRecvMore)⟩)
+      from rfl] at hack
+  simp only [Option.some.injEq, HostEv.conn.injEq, Tagged.mk.injEq, Ev.entry.injEq,
+    Entry.received.injEq, true_and] at hack
+  obtain ⟨rfl, rfl⟩ := hack
+  have route := congrArg Arrival.returnRoute harr
+  revert route
+  decide +kernel
 
 /-- A rebuilt <SYN,ACK> with no rebuilt <SYN> before it. -/
 def loneSentLog : List (HostEv Unit) :=
