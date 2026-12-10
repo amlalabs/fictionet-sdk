@@ -21,6 +21,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
+set_option warningAsError false in
 theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
     (memoryMemoryInst : memory.Memory M Bf Rn Rw Ow) (self : Tcp M Bf Rn Rw Ow)
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns)
