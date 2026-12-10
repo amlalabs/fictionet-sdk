@@ -1091,6 +1091,10 @@ input_file protoSshAcceptancePins where
 @[default_target] lean_lib FictionetProtoTcp where
   srcDir := "protocols/tcp/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoTcpCounted where
+  srcDir := "protocols/tcp/verification/counted"
+
 @[default_target] lean_lib protoTcp where
   srcDir := "protocols/tcp/verification"
   roots := #[`TcpSegmentRfc, `TcpSegment, `TcpOptionRfc, `TcpSegmentCheck]
