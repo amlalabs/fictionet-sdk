@@ -67,7 +67,6 @@ import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.Tag
-import TcpLayer.Lemmas.Cookie.OverflowNone
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -361,7 +360,7 @@ reply queue (`s.owed_len.val < cap`). The take on `s` itself reaches `.Closed` a
 whose row table reads as that of `s` at the witness `cs` (`RowsSameAt`). It names the take,
 not the public arrival, so it also serves a take on a host reached by an earlier step
 (the due TIME-WAIT continuation). -/
-theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_closed_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -406,9 +405,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes :=
-      by exact TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ next events,
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
@@ -417,14 +414,16 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have heq0_full := heq0
   obtain ⟨ho0, hos0, hol0, hk0, ht0, hp0, hb0, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0, hck0, -⟩ := heq0
   dsimp only [s1] at ho0 hos0 hol0 hk0 ht0 hp0 hb0 hrep0 hadv0 hdm0 hda0 hclk0_eq hcnt0 hrow0_eq hgen0 hck0
+  have hs0_noKey : s0.cookies = none := hck0.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel.clock_inv rfl :)
   have hclk0 : Tcp.step_clock mem s0 eff = ok (eff, s0) := TcpLayerStepClock.step_clock_at_clock mem hclk0_eq
   have h4do : 4 * decoded.fields.data_offset.val ≤ bytes.length := by
     have h1 := hrec_raw.2.2.2.1; rw [← hrec_raw.2.2.2.2.2.1, hseg_hdr] at h1
@@ -490,7 +489,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     rw [htk_eq]
     have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
     exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
-      (.closed hfind0 (hnone eff s0 sg hclk heq0_full hsg) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+      (.closed hfind0 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hclk0)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
   have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
@@ -519,8 +518,8 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
     simp [HostForm.Arriving.pair, arr, hseg_hdr]
   have hno_match : ∀ cs0,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs0 l →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags none) →
+      RowsInv mem laws config key none s cs0 l →
       arr.pair ∉ (held cs0 (toHostLog l)).tcbs ∧
       ∀ w ∈ (held cs0 (toHostLog l)).listening, ¬ w.takes arr.pair := by
     intro cs0 hreads0 hrows0
@@ -539,7 +538,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       rw [← hweq, hpair_eq] at htk
       exact (hnone rfl j rj hsj).2
         ((matchesPeerListen_iff_takes rj srcA dstA net _ _ hnet_of).mpr ⟨hlis, htk⟩)
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have hcnt2 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s2.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by rw [hs2_rows]; exact hcnt0
   have hrow2 : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
