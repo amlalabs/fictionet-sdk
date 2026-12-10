@@ -73,7 +73,7 @@ theorem endNextStep_listen {mem : memory.Memory M Bf Rn Rw Ow}
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened)
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,

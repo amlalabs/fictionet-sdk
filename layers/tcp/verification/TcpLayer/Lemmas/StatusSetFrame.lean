@@ -245,7 +245,7 @@ theorem quietUser_log_kept {cookie : Bool}(nm : Nat) (l : List (CallsEv Msg)) (i
 /-- Releasing a name leaves the tracked calls and setting reads unchanged. -/
 theorem release_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t .release]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ .calls :: .settingsRead :: statusSetKept,
       o.Kept nm l inc (l ++ [.release t nm false]) [.entry (.user t .release)] := by
   intro o member

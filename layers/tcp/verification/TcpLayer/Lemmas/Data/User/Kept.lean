@@ -58,7 +58,7 @@ obligations of the extended log. -/
 theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e : Entry Msg}
     (he : IsDataUserEntry e)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [e]) inc.start.isReopened) :
+      (entries inc.log ++ [e]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ dataUserKept, o.Kept nm l inc (l ++ [.host (.conn nm ⟨none, none, .entry e⟩)])
       [Ev.entry e] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry e]).log =

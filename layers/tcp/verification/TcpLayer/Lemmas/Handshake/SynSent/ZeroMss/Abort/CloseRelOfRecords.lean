@@ -151,7 +151,7 @@ theorem close_rel_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
         (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
-        inc.start.isReopened ∧
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed

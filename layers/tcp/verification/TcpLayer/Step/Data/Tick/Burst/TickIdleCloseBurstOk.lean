@@ -59,14 +59,14 @@ private theorem time_le_append_const {tr rs : List (Entry Message)} {t : Nat}
      ++ (if emitR1Adv   then [.negativeAdvice t] else [])
 ```
 Preserves BOTH `EndpointTraceUntimed` and `NoPendingEndpointObligations` in one call. -/
-theorem tick_rto_nonClose_burst_ok {Secret : Type}
+theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
     {pc c' : CongestionVars}
     {emitCwndRed emitR1Rep emitR1Adv : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     -- Open-row wire flags (needed for optional `.wire (.cwndReduced t)`):
     (hend : ended (proj tr) = false)
@@ -103,8 +103,8 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
     let r1Rep   : List (Entry Message) := if emitR1Rep then [.report t .excessiveRetransmission] else []
     let r1Adv   : List (Entry Message) := if emitR1Adv then [.negativeAdvice t] else []
     let rs      : List (Entry Message) := .congestion t c' :: (cwndRed ++ r1Rep ++ r1Adv)
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ .timerExpired t :: rs) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ .timerExpired t :: rs) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ .timerExpired t :: rs) reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a (tr ++ .timerExpired t :: rs) reopened (cookie := cookie) := by
   dsimp only
   set cwndRed : List (Entry Message) := if emitCwndRed then [.wire (.cwndReduced t)] else []
   set r1Rep   : List (Entry Message) := if emitR1Rep then [.report t .excessiveRetransmission] else []
@@ -364,13 +364,13 @@ theorem tick_rto_nonClose_burst_ok {Secret : Type}
   tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]
 ```
 Preserves BOTH `EndpointTraceUntimed` and `NoPendingEndpointObligations` in one call. -/
-theorem tick_r2_close_burst_ok {Secret : Type}
+theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
     {y : UInt32} {r2 : Threshold}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     -- Open-row wire flags:
@@ -395,9 +395,9 @@ theorem tick_r2_close_burst_ok {Secret : Type}
     (hr2_eq : (thresholds cfg a tr y).2 = some r2)
     (hreach : r2ReachedAtTimeout a tr y t r2 = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) reopened ∧
+      (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) reopened (cookie := cookie) ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) reopened := by
+      (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) reopened (cookie := cookie) := by
   set tr1 := tr ++ [.timerExpired t]
   have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened :=
     endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp
@@ -645,12 +645,12 @@ theorem tick_r2_close_burst_ok {Secret : Type}
 where `rep = .userTimeout` whenever `userTimeoutExpiredAt a tr t = true` (and
 `rep = .aborted` on keep-alive-only timeout with nothing outstanding).
 Preserves BOTH `EndpointTraceUntimed` and `NoPendingEndpointObligations` in one call. -/
-theorem tick_idle_close_burst_ok {Secret : Type}
+theorem tick_idle_close_burst_ok {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {rep : Report}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     -- Open-row wire flags:
@@ -673,9 +673,9 @@ theorem tick_idle_close_burst_ok {Secret : Type}
         ∀ tk, lastKeepAliveTime a p = some tk →
           (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat))) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-      (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened ∧
+      (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened (cookie := cookie) ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened := by
+      (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened (cookie := cookie) := by
   have hvalid1 : ValidTraceUntimed cfgOf secret net tolPpm a
       (proj (tr ++ [.wire (.closed t .timeout)])) := by
     rw [proj_append]

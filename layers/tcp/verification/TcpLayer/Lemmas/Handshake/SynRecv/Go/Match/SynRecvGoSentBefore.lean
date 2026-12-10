@@ -168,7 +168,7 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (h : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]

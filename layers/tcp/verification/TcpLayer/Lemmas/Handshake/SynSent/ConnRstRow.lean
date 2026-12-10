@@ -135,7 +135,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
     (hce : x.d.ceHonored = false)
     (hb : TcpLayerTopFrame.RowBounds row)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (rstInc inc x m (rstTx net x.seg t stamp hold) more).log) inc.start.isReopened) :
+      (entries (rstInc inc x m (rstTx net x.seg t stamp hold) more).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc lwB lwE
       (l ++ [.connRstOwe t nm inc.pair x m (rstTx net x.seg t stamp hold) more]) nm
       row
@@ -363,7 +363,7 @@ theorem rowMatchesInc_snoc_synSent_connRst {Bf Rn : Type}
     (hce : x.d.ceHonored = false)
     (hb : TcpLayerTopFrame.RowBounds row)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (rstInc inc x m (replyRstTx net x.seg t stamp hold) more).log) inc.start.isReopened) :
+      (entries (rstInc inc x m (replyRstTx net x.seg t stamp hold) more).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc lwB lwE
       (l ++ [.connRstOwe t nm inc.pair x m (replyRstTx net x.seg t stamp hold) more]) nm
       row

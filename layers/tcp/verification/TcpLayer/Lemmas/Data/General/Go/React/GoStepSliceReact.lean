@@ -142,7 +142,7 @@ theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (ke
       (toHostLog (l ++ procEv nm inc.pair x m :: (ur ++ rs.map (reactCall nm))))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   dsimp only

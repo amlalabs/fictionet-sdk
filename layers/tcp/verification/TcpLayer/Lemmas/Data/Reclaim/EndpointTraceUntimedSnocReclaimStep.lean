@@ -31,13 +31,13 @@ namespace TcpLayerTopDataReclaim
 
 variable {Message : Type}
 
-theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
+theorem endpointTraceUntimed_snoc_reclaimStep {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {e : Entry Message}
     (he : IsReclaimStep cfg net p a tr t e)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hend : ended (proj tr) = false)
     (htime : ∀ y ∈ tr, y.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
@@ -58,7 +58,7 @@ theorem endpointTraceUntimed_snoc_reclaimStep {Secret : Type}
       | .received _ _ => False
       | .wire (.closed _ c) => c = .abort
       | _ => True) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   have hnr : e.isReaction = false := rs_isReaction_false he
   have hte : e.time = t := rs_time he
   rcases hnp with ⟨hnp1, hnp2, hnp3, hnp4, hnp5, hnp6, hnp7, hnp8, hnp9, hnp10, hnp11, hnp12⟩

@@ -104,7 +104,7 @@ theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B 
       (hostStaleOffer (toHostLog l) cs (slotRecordId slot row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId slot row) inc))
     (receivePending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened)
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (syns : Uniq.SynsWsConsistent (endInc inc x m).proto)
     (rs : conn.ReopenState) (mask : U8) (changed : Bool) (clean : rs.from_tw = false)
     (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :

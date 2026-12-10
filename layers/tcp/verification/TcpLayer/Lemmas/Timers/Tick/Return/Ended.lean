@@ -168,9 +168,9 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hEp : proj E = [])
     (hnet : network inc.pair = some net)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ (E ++ [closedTL t])) inc.start.isReopened)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ (E ++ [closedTL t])) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ (E ++ [closedTL t])) inc.start.isReopened)
+      (entries inc.log ++ (E ++ [closedTL t])) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ (E ++ [closedTL t])))
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ (E ++ [closedTL t])))
     (hlsc : TcpProtoSpec.nextStart (endInc inc E t).toConn = .listen →
@@ -244,7 +244,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
       tcpEndpointConfig inc.agreed (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened offer handed
       (inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened)
+      (entries inc.log ++ retListenAll t fresh abandoned) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hlsc : TcpProtoSpec.nextStart (endIncListen inc t fresh abandoned).toConn = .listen →
       TcpProtoSpec.proj (TcpProtoSpec.entries
         (TcpProtoSpec.startPrefix (endIncListen inc t fresh abandoned).agreed

@@ -55,7 +55,7 @@ the extended log. -/
 theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (err : IcmpError Msg)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.icmp t err]) inc.start.isReopened) :
+      (entries inc.log ++ [.icmp t err]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ icmpKept, o.Kept nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t err)⟩)])
       [Ev.entry (.icmp t err)] := by

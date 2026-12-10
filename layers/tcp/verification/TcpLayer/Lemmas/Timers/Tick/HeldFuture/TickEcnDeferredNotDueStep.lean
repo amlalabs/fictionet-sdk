@@ -115,7 +115,7 @@ private def holdReleaseKept : List Obs :=
 private theorem holdRelease_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened) :
+      (entries inc.log ++ [.ecnHoldReleased t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let release : Entry Msg := .ecnHoldReleased t
     let events := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair release]
     ∀ o ∈ holdReleaseKept, o.Kept nm l inc (l ++ events) [Ev.entry release] := by
@@ -273,7 +273,7 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
       inRecovery inc.agreed (entries inc.log) = false ∧
       (lossEpisode inc.agreed (entries inc.log)).1 = none)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.ecnHoldReleased now]) inc.start.isReopened) :
+      (entries inc.log ++ [.ecnHoldReleased now]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let release : Entry Msg := .ecnHoldReleased now
     let out := { row with
       incarnation.ecn.timer_hold := false,

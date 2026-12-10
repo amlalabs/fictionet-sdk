@@ -37,7 +37,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -61,7 +61,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a tr2 reopened ∧
+    NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie) ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
     ended (proj tr2) = true ∧

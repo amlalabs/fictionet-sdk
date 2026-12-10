@@ -89,7 +89,7 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
       Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog afterLog)
         (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by

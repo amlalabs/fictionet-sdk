@@ -354,7 +354,7 @@ theorem passive_reset_closed_record [noCookie : NoCookieKey cookieKey] {config :
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l))
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)

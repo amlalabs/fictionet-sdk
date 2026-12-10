@@ -255,15 +255,14 @@ private theorem cubic_sync_snoc_lowerDeferred {row : conn.Conn Bf Rn} {inc : Inc
 open TcpLayerTopFrame in
 /-- `RowMatchesInc` preservation across appending `.lowerDeferred t y syn` on an unchanged
 four-tuple idle row (`marked.send.una = marked.send.max`), proved via `rowMatchesInc_frame` + `frame_rest`. -/
-theorem rmi_snoc_lowerDeferred
-    {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
+theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked : conn.Conn Bf Rn} {inc : Inc Msg}
     (t : Nat) (y : UInt32) (syn : Bool)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) mid nm marked inc)
     (four : HasFourTuple marked.state)
     (issUna : marked.send.iss.val ≤ marked.send.una.val)
     (unaMax : marked.send.una = marked.send.max)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.lowerDeferred t y syn]) inc.start.isReopened) :
+      (entries inc.log ++ [.lowerDeferred t y syn]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let entry : Entry Msg := .lowerDeferred t y syn
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry entry⟩)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry entry]

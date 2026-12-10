@@ -59,7 +59,7 @@ variable {Bf Rn : Type}
 
 /-- Every field of `synAckTen` of the ESTABLISHED row `row` a bare `<SYN,ACK>`
 leaves (`SynAckRowFacts`), against the record after it. -/
-theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem synAck_ten {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}
@@ -109,7 +109,7 @@ theorem synAck_ten {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR e
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := cookie))
     (hest : established a' (inc.proto ++ [.received x]) = true)
     (hacks : acksNew a' inc.proto x = true)
     -- the processed `<SYN,ACK>`

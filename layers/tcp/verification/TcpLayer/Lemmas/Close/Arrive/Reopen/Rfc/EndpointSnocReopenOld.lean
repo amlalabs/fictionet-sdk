@@ -139,12 +139,12 @@ private theorem proj_snoc_received {M : Type} (tr : List (Entry M)) (x : Rx) (m 
 
 /-- Complete endpoint-trace and finished-obligation proof for the ended `TIME-WAIT`
 incarnation `tr ++ [.received x m]` on RFC 6191 §2 reopen. -/
-theorem endpoint_snoc_reopen_old {Secret M : Type}
+theorem endpoint_snoc_reopen_old {cookie : Bool}{Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -163,8 +163,8 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
     (hm_rr : x.arrival.returnRoute = none)
     (htstamp : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) ∧
     owedReplies a (proj (tr ++ [.received x m])) = [] ∧
     pendingAbort a (proj (tr ++ [.received x m])) = false ∧
     ended (proj (tr ++ [.received x m])) = true ∧
@@ -372,7 +372,7 @@ theorem endpoint_snoc_reopen_old {Secret M : Type}
       exact False.elim (hno_closed_in_tr i ti .timeout hi)
 
 /-- The actual carried log preserves old setting times and adds the accepted SYN. -/
-theorem endpoint_reopen_carried {Secret M : Type}
+theorem endpoint_reopen_carried {cookie : Bool}{Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (old : List (Ev M)) (y : Rx) (m : RecvMore)
     (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
@@ -384,8 +384,8 @@ theorem endpoint_reopen_carried {Secret M : Type}
     (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (entries (reopenCarried old y m)) true ∧
-      NoPendingEndpointObligations cfg a (entries (reopenCarried old y m)) true := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (entries (reopenCarried old y m)) true (cookie := cookie) ∧
+      NoPendingEndpointObligations cfg a (entries (reopenCarried old y m)) true (cookie := cookie) := by
   let l := (entries old).filter Entry.setting
   have horiginal : (entries old).Pairwise (fun x z => x.time ≤ z.time) := by
     apply List.pairwise_iff_getElem.mpr
@@ -407,7 +407,7 @@ theorem endpoint_reopen_carried {Secret M : Type}
     hlocal hroute hthrottle hhost
 
 /-- The reopened trace carries the settings and starts its protocol log with the accepted SYN. -/
-theorem endpoint_reopen_new {Secret M : Type}
+theorem endpoint_reopen_new {cookie : Bool}{Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (aNew : Agreed) (old : List (Ev M)) (y : Rx) (m : RecvMore)
     (htimes : EntryTimesOk (entries old)) (hwhen : ∀ e ∈ entries old, e.time ≤ y.t)
@@ -428,8 +428,8 @@ theorem endpoint_reopen_new {Secret M : Type}
     (hy_q : y.d.queued = [])
     (hy_rr : y.arrival.returnRoute = none) (hm_loc : m.localAddress = net.localAddress)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg aNew (entries (reopenCarried old y m)) true ∧
-    NoPendingEndpointObligations cfg aNew (entries (reopenCarried old y m)) true ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg aNew (entries (reopenCarried old y m)) true (cookie := cookie) ∧
+    NoPendingEndpointObligations cfg aNew (entries (reopenCarried old y m)) true (cookie := cookie) ∧
     owedReplies aNew [.received y] = [.synAck] ∧
     ended [.received y] = false ∧
     awaitingRstClose [.received y] = false ∧

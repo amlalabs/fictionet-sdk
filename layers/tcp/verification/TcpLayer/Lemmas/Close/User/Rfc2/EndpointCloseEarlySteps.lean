@@ -958,7 +958,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
     (hnrst : awaitingRstClose (proj tr) = false)
@@ -974,10 +974,10 @@ theorem endpoint_close_early_steps {Secret M : Type}
     let tr3 := tr2 ++ [Entry.report t .closing]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened offer handed cookie ∧
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed cookie ∧
-    (queued a tr = 0 → NoPendingEndpointObligations cfg a tr2 reopened) ∧
+    (queued a tr = 0 → NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie)) ∧
     (0 < queued a tr →
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr3 reopened) := by
+      NoPendingEndpointObligations cfg a tr3 reopened (cookie := cookie)) := by
   intro tr1 tr2 tr3
   have hno_other0 : NoPendingOther cfg a tr :=
     ⟨hno.1, hno.2.1, hno.2.2.1, hno.2.2.2.1, hno.2.2.2.2.2.1, hno.2.2.2.2.2.2.1,

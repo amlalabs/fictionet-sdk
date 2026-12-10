@@ -161,7 +161,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
@@ -210,7 +210,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened (cookie := cookie) := by
   let suf := estBurst M x m rtt cg urg
   let tr' := tr ++ suf
   have hsuf_eq : suf = .received x m :: estTail M x.t rtt cg urg := estBurst_eq_cons M x m rtt cg urg

@@ -38,7 +38,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr0 ++ [.received x m, .sent tx more]) reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a (tr0 ++ [.received x m, .sent tx more]) reopened)
+    (hno : NoPendingEndpointObligations cfg a (tr0 ++ [.received x m, .sent tx more]) reopened (cookie := cookie))
     (ht : ∀ y ∈ tr0 ++ [.received x m, .sent tx more], y.time ≤ t)
     (hab : synSentNoRoomAbort a (proj tr0) x)
     (hne : ended (proj (tr0 ++ [.received x m, .sent tx more])) = false)
@@ -49,7 +49,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
     let tr : List (Entry M) :=
       tr0 ++ [.received x m, .sent tx more, .wire (.closed t .abort), .report t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr reopened ∧
+    NoPendingEndpointObligations cfg a tr reopened (cookie := cookie) ∧
     ended (proj tr) = true ∧
     owedReplies a (proj tr) = [] ∧
     pendingAbort a (proj tr) = false ∧

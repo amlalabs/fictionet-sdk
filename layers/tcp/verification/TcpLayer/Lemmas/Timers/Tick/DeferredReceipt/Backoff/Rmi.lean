@@ -84,8 +84,7 @@ section UnifiedBranches
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem deferred_backoff_rmi
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {l : List (CallsEv Msg)} {nm : Nat} {p}
     {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg}
     {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
@@ -105,7 +104,7 @@ theorem deferred_backoff_rmi
     (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened offer handed cookie)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig
-      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).agreed
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) (cookie := cookie).agreed
       (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened)
     (hproto' : (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).proto = inc.proto)

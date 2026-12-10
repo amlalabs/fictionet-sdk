@@ -216,7 +216,7 @@ theorem handoff_rows_inv [noCookie : NoCookieKey cookieKey]
       [extendMany prevInc [close.ev, .entry (.report reportTime .closedNormally)]])
     (done : NoPendingEndpointObligations tcpEndpointConfig prevInc.agreed
       (entries (extendMany prevInc [close.ev, .entry (.report reportTime .closedNormally)]).log)
-      prevInc.start.isReopened)
+      prevInc.start.isReopened (cookie := prevInc.own.any Ev.isRebuilt))
     (receipt : HostHandoffAtOffset (toHostLog lf) after (slotRecordId listener accepted)
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)

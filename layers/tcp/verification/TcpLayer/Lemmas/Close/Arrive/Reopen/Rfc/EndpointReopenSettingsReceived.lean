@@ -599,14 +599,14 @@ theorem repairs_reopen {M : Type} (a : Agreed) (tr : List (Entry M)) (x : Rx)
 /-! ## `EndpointTraceUntimed` and `RowMatchesInc` facts on the fresh reopened incarnation -/
 
 /-- Carried application settings form a valid prefix of the reopened log. -/
-theorem endpoint_reopen_settings_prefix {Secret M : Type}
+theorem endpoint_reopen_settings_prefix {cookie : Bool}{Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
     (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a [])
     (hsettings : ∀ e ∈ tr, e.setting = true) (htimes : EntryTimesOk tr) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr true ∧
-      NoPendingEndpointObligations cfg a tr true := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr true (cookie := cookie) ∧
+      NoPendingEndpointObligations cfg a tr true (cookie := cookie) := by
   induction tr using List.reverseRecOn with
   | nil =>
     constructor
@@ -651,7 +651,7 @@ theorem endpoint_reopen_settings_prefix {Secret M : Type}
     | _ => simp [Entry.setting] at hsetting
 
 /-- The accepted SYN extends the log of settings carried into a reopened connection. -/
-theorem endpoint_reopen_settings_received {Secret Message : Type}
+theorem endpoint_reopen_settings_received {cookie : Bool}{Secret Message : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (y : Rx) (m : RecvMore)
     (hcfg : cfg.Valid) (hts : (cfgOf secret).timestampsForNew = cfg.timestampsForNew)
@@ -664,8 +664,8 @@ theorem endpoint_reopen_settings_received {Secret Message : Type}
     (hestablished : established a [.received y] = false)
     (hlocal : m.localAddress = net.localAddress) (hroute : y.arrival.returnRoute = none)
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received y m]) true ∧
-      NoPendingEndpointObligations cfg a (tr ++ [.received y m]) true := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received y m]) true (cookie := cookie) ∧
+      NoPendingEndpointObligations cfg a (tr ++ [.received y m]) true (cookie := cookie) := by
   have ⟨htr, hno⟩ := endpoint_reopen_settings_prefix cfgOf secret net tolPpm cfg a tr
     hcfg hts hempty hsettings htimes
   have ⟨hproj, hloss, habort⟩ := settings_prefix_protocol a tr hsettings

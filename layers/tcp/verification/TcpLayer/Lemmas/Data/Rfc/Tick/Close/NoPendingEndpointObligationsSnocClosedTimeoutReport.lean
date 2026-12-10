@@ -812,8 +812,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
 /-- After appending `[.wire (.closed t .timeout), .report t rep]` (with
 `rep = .userTimeout` whenever `userTimeoutExpiredAt` held, and `rep = .aborted`
 otherwise), ALL 12 conjuncts of `NoPendingEndpointObligations` hold again! -/
-theorem noPendingEndpointObligations_snoc_closed_timeout_report
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_closed_timeout_report {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {rep : Report}
     (hrep_ut :
       (userTimeoutExpiredAt a tr t = true → rep = .userTimeout) ∧
@@ -859,7 +858,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report
         (inResponse tr i k = true ∨
           ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
             inResponse tr j i = true ∧ inResponse tr j k = true)) :
-    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened (cookie := cookie) := by
   let e1 : Entry Message := .wire (.closed t .timeout)
   let e2 : Entry Message := .report t rep
   have hsplit : tr ++ [e1, e2] = (tr ++ [e1]) ++ [e2] := by simp

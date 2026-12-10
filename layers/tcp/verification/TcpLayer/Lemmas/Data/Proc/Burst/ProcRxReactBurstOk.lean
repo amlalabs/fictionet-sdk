@@ -58,7 +58,7 @@ theorem loss_detected_burst_ok {Secret : Type}
     {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     -- Open-row wire flags (needed for optional `.wire (.cwndReduced t)`):
     (hend : ended (proj tr) = false)
@@ -105,7 +105,7 @@ theorem loss_detected_burst_ok {Secret : Type}
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a p) c.smss) :
     let rs : List (Entry Message) := optEntry optCong (Entry.congestion t) ++ optCwnd emitCwndRed t
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ Entry.lossDetected t y :: rs) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ Entry.lossDetected t y :: rs) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ Entry.lossDetected t y :: rs) reopened (cookie := cookie) := by
   dsimp only
   -- Step 1: `.lossDetected t y`
   set tr1 := tr ++ [Entry.lossDetected t y]

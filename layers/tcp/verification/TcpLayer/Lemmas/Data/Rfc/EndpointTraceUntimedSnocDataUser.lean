@@ -28,7 +28,7 @@ theorem endpointTraceUntimed_snoc_dataUser {Secret : Type}
     (he : IsDataUserEntry e)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (huserState : match e with
       | .user _ c =>

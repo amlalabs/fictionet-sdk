@@ -67,8 +67,7 @@ namespace TcpLayerTopCloseArriveTimeWait
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rmi_tw_stay
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
@@ -90,7 +89,7 @@ theorem rmi_tw_stay
     (hstay : TwStayRel row c' now1 inc x)
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hnm_in' : slotRecordId i c' ∈ names (toHostLog l'))
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824)

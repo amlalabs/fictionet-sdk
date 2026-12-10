@@ -116,12 +116,11 @@ theorem validFinishedTrace_snoc_closed_abort {Secret : Type}
   · intro _; exact ended_snoc_closed p t .abort
 
 /-- Appending `.wire (.closed t .abort)` after `.reclaimed t` finishes any live trace! -/
-theorem endpointFinished_snoc_closed_abort
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointFinished_snoc_closed_abort {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (j_recl : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hackd : AckDeadlinesOk a (proj tr))
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
@@ -157,12 +156,11 @@ theorem endpointFinished_snoc_closed_abort
 /-- Corollary for any live trace with `abortMayRst = false` (`Listen`, `SynSent`,
 `Closing`, `LastAck` before FIN acked, `TimeWait` before 2 MSL): appending
 `[.reclaimed t, .wire (.closed t .abort)]` finishes it cleanly! -/
-theorem endpointFinished_snoc_reclaimed_closed_abort
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointFinished_snoc_reclaimed_closed_abort {cookie : Bool}    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hackd : AckDeadlinesOk a (proj tr))
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hne : ended (proj tr) = false)

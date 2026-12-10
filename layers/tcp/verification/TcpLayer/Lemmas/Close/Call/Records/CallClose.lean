@@ -70,7 +70,7 @@ theorem release_call_reads [noCookie : NoCookieKey cookieKey] {l : List (CallsEv
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     OrphanReleaseRecorded row (entries released.log) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -153,13 +153,12 @@ theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
     exact (matched.rto_sync live).1
 
 /-- The armed row matches the incarnation with its release entry. -/
-theorem release_same_state_match
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
+theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (notListen : row.state ≠ .Listen)
     (bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t .release]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t nm false]) nm
       (TcpEffect.releasedRow row) (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]) := by
   apply TcpLayerTopFrame.rowMatchesInc_frame_extendLast matched bounds [.orphaned]
@@ -858,14 +857,14 @@ private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : L
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
       (queued inc.agreed (entries inc.log) = 0 →
-        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened) ∧
+        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) ∧
       (0 < queued inc.agreed (entries inc.log) →
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
           inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (closed ++ [.report t .closing]) inc.start.isReopened) := by
+          (closed ++ [.report t .closing]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro ev released host record tr first closed
@@ -945,7 +944,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
         inc.agreed (entries next.log) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ es)) records nm next)
         (hostHandedOff (toHostLog (l ++ es)) records nm next) (next.own.any Ev.isRebuilt) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened := by
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro wire es log next records

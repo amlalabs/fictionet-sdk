@@ -35,17 +35,16 @@ open TcpLayerTopFrame
 
 section EndpointTracePreservation
 
-theorem endpointTraceUntimed_snoc_idleRestart
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_snoc_idleRestart     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (cv : CongestionVars)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hrestart : IdleRestartStepOk cfg.rto a tr t cv) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.idleRestart t cv]) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.idleRestart t cv]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.idleRestart t cv]) reopened (cookie := cookie) := by
   let e : Entry M := .idleRestart t cv
   let tr' : List (Entry M) := tr ++ [e]
   have hproj : proj tr' = proj tr := by simp [tr', e, proj, List.filterMap_append, Entry.event?]

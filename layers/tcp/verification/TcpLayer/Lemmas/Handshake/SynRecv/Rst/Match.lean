@@ -132,7 +132,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
       ∀ y ∈ q.queued, hold y = true ∨ q.fin = some y)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (TcpLayerTopHandshakeConnRstStep.rstInc inc x m (replyRstTx net x.seg t stamp hold
-        (tsval := tsval)) more).log) inc.start.isReopened)
+        (tsval := tsval)) more).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hts_sync' : row.agreed.stamps = conn.Stamps.On →
       ∀ tc, tsState inc.agreed (inc.proto ++ [.received x]) = some tc →
         tc.st.tsRecent = UInt32.ofNat row.ts_recent.val ∧

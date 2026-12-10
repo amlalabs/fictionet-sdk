@@ -195,13 +195,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     pmtu
 
 /-- Record an ICMP path reduction while preserving the endpoint history obligations. -/
-theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t limit : Nat) (ie : IcmpError M)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (kind : ie.soft = false)
     (wire : ValidTraceUntimed cfgOf secret net tolPpm a
@@ -211,7 +210,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened := by
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened (cookie := cookie) := by
   let reduction : Event := .pathMtuReduced t limit
   have projection : proj (tr ++ [.icmp t ie, .wire reduction]) = proj tr ++ [reduction] := by
     unfold proj

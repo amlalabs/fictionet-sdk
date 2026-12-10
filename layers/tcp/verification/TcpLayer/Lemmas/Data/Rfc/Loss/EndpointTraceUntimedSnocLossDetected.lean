@@ -28,7 +28,7 @@ theorem endpointTraceUntimed_snoc_lossDetected {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {y : UInt32}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hloss_ok :
       let st := sndState a (proj tr)

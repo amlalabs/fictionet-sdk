@@ -374,11 +374,10 @@ theorem noPendingEndpointObligations_snoc_process_react
 `[.lossDetected t y] ++ rs` (every entry in `rs` has `isReaction = true`),
 parameterized ONLY by the 2 `LossRecoveryOk` obligations (Clause 1 & Clause 6)
 at `i = tr.length`. -/
-theorem noPendingEndpointObligations_snoc_lossDetected_react
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_lossDetected_react {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {y : UInt32} {rs : List (Entry Message)}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hloss1_new : (lossEpisode a tr).1 = none →
       ∃ k' t' c, k' < rs.length ∧ rs[k']? = some (.congestion t' c) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a (proj tr)) c.smss)
@@ -392,7 +391,7 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn tr then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a p) c.smss) :
-    NoPendingEndpointObligations cfg a (tr ++ (.lossDetected t y :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.lossDetected t y :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.lossDetected t y : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.lossDetected t y :: rs)[k]? = tr[k]? :=
@@ -533,16 +532,15 @@ theorem noPendingEndpointObligations_snoc_lossDetected_react
 non-closing timeout burst `tr ++ [.timerExpired t] ++ rs`, where every entry in
 `rs` is a reaction entry or `.negativeAdvice _` (and neither R2 nor userTimeout
 triggered at `t`). -/
-theorem noPendingEndpointObligations_snoc_timerExpired_nonClose
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+theorem noPendingEndpointObligations_snoc_timerExpired_nonClose {cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {t : Nat} {rs : List (Entry Message)}
     (hrs : ∀ e ∈ rs, e.isReaction = true ∨ ∃ t', e = .negativeAdvice t')
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_r2 : ∀ y, earliestRtoPosition a tr = some y →
       ∀ r2, (thresholds cfg a tr y).2 = some r2 → r2ReachedAtTimeout a tr y t r2 = true →
       probesAnswered a (proj tr) = false → False)
     (hno_ut : userTimeoutExpiredAt a tr t = false) :
-    NoPendingEndpointObligations cfg a (tr ++ (.timerExpired t :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.timerExpired t :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.timerExpired t : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.timerExpired t :: rs)[k]? = tr[k]? :=

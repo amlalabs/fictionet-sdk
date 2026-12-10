@@ -224,7 +224,7 @@ crossing `<SYN>`, from the SYN-SENT row, its match, the log facts and the
 native row facts below; `ts_sync`, `ecn_sync`, `alive_sync`, `karn_sync` and
 `retrans_sync` named, and with timestamps agreed our SYN-SENT offer and the
 crossing `<SYN>`'s TSopt (`hstamps`, for `crossing_offers`). -/
-theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem crossing_hrest {cookie : Bool}{Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {net : Network} {tolPpm : Nat}
     (hm : RowMatchesInc lwB lwE l nm row inc)
     (hst : row.state = .SynSent)
@@ -246,7 +246,7 @@ theorem crossing_hrest {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := cookie))
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hfinr : row'.send.fin = row.send.fin)
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)

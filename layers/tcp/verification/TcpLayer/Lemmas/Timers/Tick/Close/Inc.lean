@@ -127,7 +127,7 @@ theorem close_record [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc 
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ E)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))

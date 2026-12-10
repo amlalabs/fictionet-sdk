@@ -35,18 +35,17 @@ namespace TcpLayerTopHandshakeArriveIcmp
 in-flight error it keeps without a report) preserves `EndpointTraceUntimed` and
 `NoPendingEndpointObligations`, given the RFC 1191 reaction rule for this entry
 and that a soft in-flight error owes no report (reports off). -/
-theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_snoc_icmp_quiet     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (err : IcmpError M)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hquiet : err.soft = true → err.seqInFlight a (proj tr) = true → reportsOn cfg tr = false)
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [Entry.icmp t err])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.icmp t err]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [Entry.icmp t err]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [Entry.icmp t err]) reopened (cookie := cookie) := by
   let e : Entry M := .icmp t err
   let tr' : List (Entry M) := tr ++ [e]
   have hproj' : proj tr' = proj tr := proj_snoc_icmp tr t err

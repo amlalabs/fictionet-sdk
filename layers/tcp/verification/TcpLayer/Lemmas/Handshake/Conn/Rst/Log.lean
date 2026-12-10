@@ -534,7 +534,7 @@ theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
     (hnla : lastAck inc.agreed inc.proto = false)
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
-    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
@@ -580,7 +580,7 @@ theorem connRst_hostReads_rstTx {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
-    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   exact connRst_hostReads_rstTx_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw
     hnab hnp (.inl hph) hflt hpath hpl0 hcap hchallenge hrecv hact (fun hp _ => absurd hp hph) hstamp htsval htsClock
@@ -607,7 +607,7 @@ theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     (hnla : lastAck inc.agreed inc.proto = false)
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
-    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hopen : phase inc.agreed inc.proto ≠ .start ∨
       listens inc.log = false ∧ activeOpen inc.log = true)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -650,7 +650,7 @@ theorem connRst_hostReads_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Sec
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
-    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg t stamp hold hack]
   exact connRst_hostReads_rstTx_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw hnab hnp hopen hflt hpath hpl0 hcap hchallenge hrecv hact
@@ -675,7 +675,7 @@ theorem connRst_hostReads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : T
     (hnla : lastAck inc.agreed inc.proto = false)
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
-    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤
@@ -717,7 +717,7 @@ theorem connRst_hostReads {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : T
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
-    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   exact connRst_hostReads_of_tcb hR hnm hcs hnet htime hxt hend hnar hnpa hnla hntw
     hnab hnp (.inl hph) hflt hpath hpl0 hcap hchallenge hrecv hact hack hoff

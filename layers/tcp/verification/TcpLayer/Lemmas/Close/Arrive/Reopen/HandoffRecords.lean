@@ -365,7 +365,7 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
     (member : extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev] ∈ after n)
     (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).log)
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n
       (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
   have noCookieEq := noCookie.eq

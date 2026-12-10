@@ -209,10 +209,10 @@ private theorem inResponse_append_of_le (tr suf : List (Entry Message)) (i k : N
   · have := h j hj; rwa [List.getElem?_append_left (by omega)] at this
   · rw [List.getElem?_append_left (by omega)]; exact h j hj
 
-theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_closed_abort {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .abort)]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .abort)]) reopened (cookie := cookie) := by
   have hnr : (Entry.wire (Event.closed t .abort) : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -294,12 +294,12 @@ theorem noPending_snoc_closed_abort {cfg : EndpointConfig} {a : Agreed}
         by rw [inResponse_snoc_of_le tr _ j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr _ j k (Nat.le_of_lt hltk)]; exact hr2⟩
 
-theorem noPending_snoc_closed_normal {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_closed_normal {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}
     (hc : c = .finished ∨ c = .timeWaitDone)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t c), .report t .closedNormally]) reopened (cookie := cookie) := by
   let suf : List (Entry Message) := [.wire (.closed t c), .report t .closedNormally]
   have hnr : (Entry.wire (Event.closed t c) : Entry Message).isReaction = false := rfl
   have hne_suf : ∀ i e, (tr ++ suf)[i]? = some e →
@@ -489,13 +489,13 @@ theorem finishedAckOkWith_snoc_closed {D : Rx → Prop} (a : Agreed) (p : List E
 
 /-- Helper: finish via `.wire (.closed t c)` + `.report t .closedNormally` for
 `c ∈ {.finished, .timeWaitDone}`. -/
-theorem finish_closed_normal {Secret : Type}
+theorem finish_closed_normal {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {D : Rx → Prop} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}
     (hc : c = .finished ∨ c = .timeWaitDone)
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hdead : AckDeadlinesOkWith D a (proj tr))
     (hend : ended (proj tr) = false)
     (haw : awaitingRstClose (proj tr) = false)
@@ -514,12 +514,12 @@ theorem finish_closed_normal {Secret : Type}
         tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) :
     ∃ suf : List (Entry Message),
       (∀ e ∈ suf, ValidFinishEntry net p t e) ∧
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened (cookie := cookie) ∧
       AckDeadlinesOkWith D a (proj (tr ++ suf)) ∧
       owedReplies a (proj (tr ++ suf)) = [] ∧
       pendingAbort a (proj (tr ++ suf)) = false ∧
       FinishedAckOkWith D a (proj (tr ++ suf)) ∧
-      NoPendingEndpointObligations cfg a (tr ++ suf) reopened ∧
+      NoPendingEndpointObligations cfg a (tr ++ suf) reopened (cookie := cookie) ∧
       ended (proj (tr ++ suf)) = true ∧
       (proj (tr ++ suf)).getLast? = some (.closed t c) := by
   have hproj1 : proj (tr ++ [.wire (.closed t c)]) = proj tr ++ [.closed t c] := by

@@ -121,7 +121,7 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 variable {cookieKey : Option TcpCookieKey}
 
-private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
+private theorem crossing_hrest_unsent {cookie : Bool}{Bf Rn Secret : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -154,7 +154,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := cookie))
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hfinr : row'.send.fin = row.send.fin)
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)

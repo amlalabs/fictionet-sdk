@@ -31,15 +31,15 @@ namespace TcpLayerTopDataEndpointFinish
 
 variable {Message : Type}
 
-private theorem abortRst_drain_owed {Secret : Type}
+private theorem abortRst_drain_owed {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {D : Rx → Prop} {a : Agreed} {reopened : Bool} {t : Nat}
     (n : Nat) :
     ∀ (tr : List (Entry Message)),
       (owedReplies a (proj tr)).length ≤ n →
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened →
-      NoPendingEndpointObligations cfg a tr reopened →
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie) →
+      NoPendingEndpointObligations cfg a tr reopened (cookie := cookie) →
       AckDeadlinesOkWith D a (proj tr) →
       ended (proj tr) = false →
       awaitingRstClose (proj tr) = false →
@@ -61,8 +61,8 @@ private theorem abortRst_drain_owed {Secret : Type}
           tx.t < r.t + ackDelayMs ∧ acksRx a ((proj tr).take i) r tx = true) ∨ D r) →
       ∃ rsts : List (Entry Message),
         (∀ e ∈ rsts, ValidFinishEntry net p t e) ∧
-        EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ rsts) reopened ∧
-        NoPendingEndpointObligations cfg a (tr ++ rsts) reopened ∧
+        EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ rsts) reopened (cookie := cookie) ∧
+        NoPendingEndpointObligations cfg a (tr ++ rsts) reopened (cookie := cookie) ∧
         AckDeadlinesOkWith D a (proj (tr ++ rsts)) ∧
         ended (proj (tr ++ rsts)) = false ∧
         awaitingRstClose (proj (tr ++ rsts)) = false ∧
@@ -338,12 +338,12 @@ private theorem abortRst_drain_owed {Secret : Type}
       · simpa [List.append_assoc] using hrec2
       · simpa [List.append_assoc] using hfresh2
 
-theorem endpoint_reclaim_finish_with {Secret : Type}
+theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {D : Rx → Prop} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hdead : AckDeadlinesOkWith D a (proj tr))
     (hend : ended (proj tr) = false)
     (haw : awaitingRstClose (proj tr) = false)
@@ -366,12 +366,12 @@ theorem endpoint_reclaim_finish_with {Secret : Type}
     ∃ suf : List (Entry Message), ∃ c : CloseCause,
       c ≠ .toListenTimeout ∧
       (∀ e ∈ suf, ValidFinishEntry net p t e) ∧
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ suf) reopened (cookie := cookie) ∧
       AckDeadlinesOkWith D a (proj (tr ++ suf)) ∧
       owedReplies a (proj (tr ++ suf)) = [] ∧
       pendingAbort a (proj (tr ++ suf)) = false ∧
       FinishedAckOkWith D a (proj (tr ++ suf)) ∧
-      NoPendingEndpointObligations cfg a (tr ++ suf) reopened ∧
+      NoPendingEndpointObligations cfg a (tr ++ suf) reopened (cookie := cookie) ∧
       ended (proj (tr ++ suf)) = true ∧
       (proj (tr ++ suf)).getLast? = some (.closed t c) := by
   by_cases h1 : lastAck a (proj tr) = true ∧ ourFinAcked a (proj tr) = true

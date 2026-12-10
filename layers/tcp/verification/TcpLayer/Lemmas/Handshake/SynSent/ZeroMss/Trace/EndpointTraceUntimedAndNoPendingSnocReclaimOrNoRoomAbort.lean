@@ -30,14 +30,13 @@ namespace TcpLayerTopHandshakeSynSentZeroMssTrace
 /-- Appending `e = .reclaimed t`, or `e = .wire (.closed t .abort)` whose cause is
 a received segment it answers with `synSentNoRoomAbort` (no ICMP after it),
 preserves `EndpointTraceUntimed` and `NoPendingEndpointObligations`. -/
-theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .reclaimed t ∨ e = .wire (.closed t .abort))
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
     (habort_close : e = .wire (.closed t .abort) →
@@ -46,7 +45,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_reclaim_or_noRoomAbort
           synSentNoRoomAbort a (proj (tr.take j_recl)) xr) ∧
         ∀ i t0 ie, j_recl < i → tr[i]? ≠ some (.icmp t0 ie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl <;> rfl
   have hnr : e.isReaction = false := by rcases he_kind with rfl | rfl <;> rfl
