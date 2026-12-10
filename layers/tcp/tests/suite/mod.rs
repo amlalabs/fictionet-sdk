@@ -11,6 +11,7 @@ mod cold_path_regressions;
 mod congestion_control_lossy_link;
 mod congestion_ecn_recovery_search;
 mod connection_setup;
+mod cookie_ack_mtu_reset;
 #[cfg(feature = "cubic")]
 mod cubic_reno_friendly;
 #[cfg(feature = "cubic")]
