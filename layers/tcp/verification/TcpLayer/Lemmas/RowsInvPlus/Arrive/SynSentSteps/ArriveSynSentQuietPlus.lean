@@ -110,7 +110,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- All three quiet non-processing `SYN-SENT` arms (`.dropSilent`, `.reset`,
 `.replyRst` with room) discharged as `TakenArriveOblPlus`. -/
-theorem arrive_synSent_quiet_taken_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
@@ -128,8 +128,6 @@ theorem arrive_synSent_quiet_taken_plus [noCookie : NoCookieKey cookieKey]
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -500,7 +498,7 @@ theorem arrive_synSent_quiet_taken_plus [noCookie : NoCookieKey cookieKey]
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -553,7 +551,7 @@ theorem arrive_synSent_quiet_taken_plus [noCookie : NoCookieKey cookieKey]
     exact ⟨at_, after, _, take, related, atTime, onTime, recStep⟩
 
 /-- Quiet non-processing `SYN-SENT` arms as `ArriveOblPlus`. -/
-theorem arrive_synSent_quiet_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
