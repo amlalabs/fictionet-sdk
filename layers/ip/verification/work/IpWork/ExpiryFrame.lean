@@ -70,13 +70,15 @@ theorem reasm.Reassembly.free_count
     rcases p with ⟨_, _⟩
     obtain ⟨q, _, _, -, h, -⟩ := Counted.run_bind_inv h
     rcases q with ⟨_, _⟩
-    exact reasm.Reassembly.recount_count memoryMemoryInst _ h
+    have hc := reasm.Reassembly.recount_count memoryMemoryInst _ h
+    exact hc
   · simp only [Counted.c_pure_bind] at h
     obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv h
     rcases p with ⟨_, _⟩
     obtain ⟨q, _, _, -, h, -⟩ := Counted.run_bind_inv h
     rcases q with ⟨_, _⟩
-    exact reasm.Reassembly.recount_count memoryMemoryInst _ h
+    have hc := reasm.Reassembly.recount_count memoryMemoryInst _ h
+    exact hc
 
 theorem Ip.end_slot_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -103,16 +105,11 @@ theorem Ip.end_slot_count
   dsimp only at h
   split at h <;> simp only [Counted.c_pure_bind] at h
   all_goals
-    try dsimp only at h
-    first
+    repeat first
+    | rw [(Counted.run_pure_ok h).1]
+      exact reasm.Reassembly.free_count memoryMemoryInst self.reasm «at» (by assumption)
     | obtain ⟨_, _, _, hr, h, -⟩ := Counted.run_bind_inv h
-      rw [(Counted.run_pure_ok h).1]
-      exact reasm.Reassembly.free_count memoryMemoryInst self.reasm «at» hr
+    | progress simp only [Counted.c_pure_bind] at h
     | split at h
-      all_goals
-        obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-        obtain ⟨_, _, _, hr, h, -⟩ := Counted.run_bind_inv h
-        rw [(Counted.run_pure_ok h).1]
-        exact reasm.Reassembly.free_count memoryMemoryInst self.reasm «at» hr
 
 end fictionet_layer_ip.Counted
