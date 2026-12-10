@@ -107,7 +107,7 @@ theorem arrive_transport_cookie_with {mem : memory.Memory M Bf Rn Rw Ow}
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
+    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   have heq0_full := heq0
@@ -280,7 +280,7 @@ theorem arrive_transport_cookie_held_with {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime form l events (form.clock l now) (form.clock l now) := by
   intro b form
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases TcpLayerScoreboard.ok_inj hf)
+    decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases TcpLayerScoreboard.ok_inj hf) (TcpLayerTopHandshakeArriveDispatch.dueAck_of_none hfind)
     hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (TcpLayerScoreboard.ok_inj hclk')
