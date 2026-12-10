@@ -89,6 +89,7 @@ theorem Tcp.arrive_slow_eq
       ) : Result ((fictionet_core.layer.Arrival (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport fictionet_interface_streams.tcp.TcpError) (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := by
   unfold Tcp.arrive_slow
   simp only [TcpEffect.Tcp.take_with_mtu_zero]
+  rfl
 
 
 end TcpEffect
