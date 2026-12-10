@@ -253,7 +253,7 @@ theorem take_general_open_run
     | row find tick confirm atRow =>
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
-      obtain rfl := ok_inj ((TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2at
+      obtain rfl := ok_inj ((TcpLayerCookieQuiet.open_cookie_listener_quiet mem hslot2.2.2.2
         (TcpLayerCookieQuiet.quiet_of_state (by
           rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion))).symm.trans confirm)
       cases atRow with

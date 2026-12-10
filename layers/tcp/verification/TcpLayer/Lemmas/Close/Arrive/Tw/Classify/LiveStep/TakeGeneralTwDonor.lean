@@ -45,8 +45,7 @@ theorem take_general_time_wait_donor {M B E R O : Type}
     (notDue : isTimeWaitDue live clock = false)
     (arrived : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst live decoded seg bytes ce offers = ok (.None, after))
-    (noKey : host.cookies = none := by cookie_none) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst live decoded seg bytes ce offers = ok (.None, after)) :
     ∃ final,
       Tcp.take_general mem host net bytes syns ce now = ok (.Row slot, final) ∧
       SlotUpdate mem stepped final slot after := by
