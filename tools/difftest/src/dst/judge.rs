@@ -1078,10 +1078,17 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                             Level::Must,
                             who,
                             name.clone(),
-                            format!(
-                                "delivered {delivered} times, 1 to {copies} expected (the complete copies on the wire) ({:?})",
-                                item.udp
-                            ),
+                            if copies == 1 {
+                                format!(
+                                    "delivered {delivered} times, once expected ({:?})",
+                                    item.udp
+                                )
+                            } else {
+                                format!(
+                                    "delivered {delivered} times, 1 to {copies} expected (the complete copies on the wire) ({:?})",
+                                    item.udp
+                                )
+                            },
                         ));
                     }
                     Expect::Never(rule, rfc) if delivered > 0 => j.findings.push(finding(
