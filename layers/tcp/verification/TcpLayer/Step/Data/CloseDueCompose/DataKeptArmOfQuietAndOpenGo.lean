@@ -86,7 +86,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Complete `DataKeptArm` eliminating `dataStillDue`**, taking unicast
 `dataQuietEst` and `dataQuietOther` (at `effNow base effective`)
 plus `challengeCountOk`, `openDataGoInputs`, and `unaIssCrossingOffers`. -/
-theorem dataKeptArm_of_quiet_and_open_go
+theorem dataKeptArm_of_quiet_and_open_go [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -147,8 +147,7 @@ theorem dataKeptArm_of_quiet_and_open_go
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-          r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    [noCookie : NoCookieKey cookieKey] :
+          r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

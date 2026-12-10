@@ -118,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT arrival past its deadline: the actual timeout, then the CLOSED
 port path, the consumed reset or the offered segment, or a listener. -/
-theorem time_wait_due
+theorem time_wait_due [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -128,8 +128,7 @@ theorem time_wait_due
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
     (listener : TimeWaitDueListener mem laws config key cookieKey s l h now i →
-      ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -201,14 +200,13 @@ structure CloseArrivalLeaves
 
 /-- `CloseArrivalInputs` from the checked `prepare_owed` and `time_wait_due`
 and the remaining leaves. -/
-theorem close_arrival_inputs
+theorem close_arrival_inputs [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
-    (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+    (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
     CloseArrivalInputs mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -229,20 +227,20 @@ theorem close_arrival_inputs
  }
 
 /-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
-theorem close_inputs
+theorem close_inputs [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (total : PrepareTotal mem laws config key cookieKey)
     (leaves : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
     ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
-  exact (fun now b rel phase => close_arrival_inputs now b rel total (leaves now b rel phase))
+  intro s l h now b rel phase
+  exact close_arrival_inputs now b rel total (leaves now b rel phase)
 
 #print axioms close_arrival_inputs
 #print axioms close_inputs

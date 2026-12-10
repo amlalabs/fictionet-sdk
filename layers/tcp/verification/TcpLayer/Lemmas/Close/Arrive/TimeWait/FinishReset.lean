@@ -119,7 +119,7 @@ private theorem isn_of_trace {Secret Message : Type} {cfgOf : Secret → LocalCo
   rcases trace with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, isn, _⟩
   exact isn
 
-theorem finish_tw_reset
+theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -174,8 +174,7 @@ theorem finish_tw_reset
       | _ => none), y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (htw_lt : x.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
-    (hnd : Lookup.discardsIngress x.arrival = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnd : Lookup.discardsIngress x.arrival = false) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

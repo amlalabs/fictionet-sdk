@@ -151,7 +151,7 @@ theorem arrival_row_tick_exists
 #print axioms arrival_row_tick_exists
 
 /-- The due tick with no host events keeps the same incarnation histories. -/
-theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -162,8 +162,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
@@ -221,15 +220,14 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 #print axioms tick_row_out_calm_with_records
 
 /-- A due tick that logs nothing gives the row outcome. -/
-theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

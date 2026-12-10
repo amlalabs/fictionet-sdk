@@ -94,7 +94,7 @@ acceptable ACK, no RST) that leaves an effective send MSS of zero while the
 reset ring is full: the reset the SYN owes (RFC 9293 3.7.1, 3.10.7.3) has no
 slot, so the offer stays untaken (`listen_syn_would_owe_reset`) and only the
 host and row clocks advance. -/
-theorem arrive_synSent_zeroMss_full_with
+theorem arrive_synSent_zeroMss_full_with [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -128,8 +128,7 @@ theorem arrive_synSent_zeroMss_full_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h
       now (.Upward (.Transport proto dg)) := by
@@ -331,7 +330,7 @@ theorem arrive_synSent_zeroMss_full_with
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem arrive_synSent_zeroMss_full
+theorem arrive_synSent_zeroMss_full [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -361,8 +360,7 @@ theorem arrive_synSent_zeroMss_full
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
-    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -378,7 +376,7 @@ theorem arrive_synSent_zeroMss_full
 effective send MSS as `arrive.Conn.arrive_syn_sent` does (RFC 9293 3.7.1,
 3.10.7.3). Named inputs: the leaves' own (`CrossingRowOk`, `SynSentFactsOk`,
 `SynAckReactOk`), the text SYN,ACK (`SynAckTextArriveOk`) and `PathRoomOk`. -/
-theorem arrive_synSent_process
+theorem arrive_synSent_process [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -405,8 +403,7 @@ theorem arrive_synSent_process
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
-    [noCookie : NoCookieKey cookieKey] :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -466,7 +463,7 @@ theorem arrive_synSent_process
 /-- Case e's quiet-row continuation (`SynSentDueInputs.processOwedPos`): after
 the due tick, the ticked row is quiet at the arrival clock and the split runs
 on it. -/
-theorem process_after_tick
+theorem process_after_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
@@ -497,8 +494,7 @@ theorem process_after_tick
     (sent : current.send.iss.val < current.send.max.val)
     (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
     (process : SynSentProcessGuard current (effNow s now).val
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
-    [noCookie : NoCookieKey cookieKey] :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -581,7 +577,7 @@ structure SynSentAfterTickOk
 post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
 Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
-theorem synSentRemainder_of
+theorem synSentRemainder_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -616,8 +612,7 @@ theorem synSentRemainder_of
     (afterTick : SynSentAfterTickOk mem laws config key cookieKey s h now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : (CrossingRowOk cookieKey))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey))
-    (stampsOff : SynSentStampsOff mem laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
     SynSentRemainder mem laws config key cookieKey s l h now := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

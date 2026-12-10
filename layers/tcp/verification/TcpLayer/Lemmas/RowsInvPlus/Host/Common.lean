@@ -293,7 +293,7 @@ theorem slotSome_iff_of_rows {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- Lift a refused host call (returning `.Refused te` with unchanged rows and
 `es = [.hostRefused t ask err]`) directly to `CallOblPlus`. -/
-theorem callOblPlus_of_refused_rowsEquiv
+theorem callOblPlus_of_refused_rowsEquiv [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (c : fictionet_interface_streams.tcp.TcpHostCall) (data : Slice U8)
     (te : fictionet_interface_streams.tcp.TcpError) (err : CallError)
@@ -301,8 +301,7 @@ theorem callOblPlus_of_refused_rowsEquiv
     (heff : eff.val = max s.clock.val (callTime now))
     (hcall : (tcpHostApi mem).call s now (c, data) = ok ((.Refused te, []), s'))
     (heq : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s' { s with clock := eff })
-    (hmatch : tcpErrorMatches te err)
-    [noCookie : NoCookieKey cookieKey] :
+    (hmatch : tcpErrorMatches te err) :
     CallOblPlus mem laws config key cookieKey s l h now (c, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

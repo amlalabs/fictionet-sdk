@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -60,12 +61,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `SynRecvProcArmTakenPlus` from `SynRecvGoStep` (same proof as
 `TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
 `TakenArriveObl` directly). -/
-theorem synRecvProcArmTakenPlus_of_go
-    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem synRecvProcArmTakenPlus_of_go [noCookie : NoCookieKey cookieKey]
+    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey)) :
     (SynRecvProcArmTakenPlus cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

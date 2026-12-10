@@ -155,7 +155,7 @@ theorem take_general_synSent_reset_ack
 
 /-- Append the silent drop to the selected active-open record.
 The row keeps its state and send and receive fields, and only its clock and owes flag change. -/
-theorem synSent_drop_step_rel_of_tcb
+theorem synSent_drop_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -219,8 +219,7 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -259,7 +258,7 @@ theorem synSent_drop_step_rel_of_tcb
     exact hmatch0.invalid_ack_sync hft rb k
 
 /-- A quiet drop after the local SYN has been sent. -/
-theorem synSent_drop_step_rel
+theorem synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -322,8 +321,7 @@ theorem synSent_drop_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

@@ -54,11 +54,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Field 6 (`call_status`) — EXACT `RecordsPreserved.call_status` signature.** -/
-theorem call_status_plus
+theorem call_status_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     CallOblPlus mem laws config key cookieKey s l h now (.Status nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -106,7 +106,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Unified dispatcher over the 4 branches of `retransmit_timeout` on a waiting deferred
 first handoff (shared by `unheld` and `heldExpiry`). -/
-private theorem deferred_ready_receipt
+private theorem deferred_ready_receipt [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -138,8 +138,7 @@ private theorem deferred_ready_receipt
       incarnation.ack_owed := ack,
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (hinputs : DeferredHostInputs mem s cs)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     (RtoR2Hit row now → DeferredR2Installed mem s' at_ row now closed) := by
@@ -176,7 +175,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Waiting deferred unheld receipt (`TickDeferredDue`).**
 Closes the `unheld` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
 and `DeferredOriginFacts` across the current `retransmit_timeout` outcomes (return to `LISTEN`, R2 abort close, and `backoff_waiting_first`). -/
-theorem tick_deferred_unheld_receipt_with_r2
+theorem tick_deferred_unheld_receipt_with_r2 [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -185,8 +184,7 @@ theorem tick_deferred_unheld_receipt_with_r2
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) ∧
@@ -221,7 +219,7 @@ theorem tick_deferred_unheld_receipt_with_r2
       inputs tick
   exact ⟨out, keep, installed, hdef⟩
 
-theorem tick_deferred_unheld_receipt
+theorem tick_deferred_unheld_receipt [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -230,8 +228,7 @@ theorem tick_deferred_unheld_receipt
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
   have noCookieEq := noCookie.eq
@@ -243,7 +240,7 @@ theorem tick_deferred_unheld_receipt
 /-- **Waiting deferred ECN-hold-release expiry receipt (`TickHeldDeferred ∧ DeferredDeadlineDue`).**
 Closes the `heldExpiry` branch of `TickDeferredReceipt` for any row satisfying `RowRecovery`
 and `DeferredOriginFacts` across all four `retransmit_timeout` outcomes. -/
-theorem tick_deferred_heldExpiry_receipt_with_r2
+theorem tick_deferred_heldExpiry_receipt_with_r2 [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -252,8 +249,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) := by
@@ -276,7 +272,7 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     huna guard.1.2 guard.1.1.wake_due guard.1.1.retransmit_due.1 guard.1.1.retransmit_due.2 run hready hrto hack hpers
     hw hafter inputs tick
 
-theorem tick_deferred_heldExpiry_receipt
+theorem tick_deferred_heldExpiry_receipt [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -285,8 +281,7 @@ theorem tick_deferred_heldExpiry_receipt
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
   have noCookieEq := noCookie.eq
@@ -297,7 +292,7 @@ theorem tick_deferred_heldExpiry_receipt
 
 /-- Assembles `TickDeferredReceipt` from per-host deferred-origin inputs (`RowRecovery` +
 `DeferredOriginFacts`) and the `heldFuture` pacing-release branch. -/
-theorem tickDeferredReceipt_of_inputs
+theorem tickDeferredReceipt_of_inputs [noCookie : NoCookieKey cookieKey]
     (inputs : ∀ (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
       (h : List LayerEv),
       TcpTopRel mem laws config key cookieKey s l h →
@@ -306,8 +301,7 @@ theorem tickDeferredReceipt_of_inputs
       DeferredHostInputs mem s cs)
     (heldFuture : SelectedTickReceipt laws config key cookieKey
       (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es))
-    [noCookie : NoCookieKey cookieKey] :
+      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)) :
     TickDeferredReceipt laws config key cookieKey where
   unheld s _s' cs l h _i _r _closed rel reads rows nb due present guard tick := by
   have noCookieEq := noCookie.eq

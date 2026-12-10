@@ -108,7 +108,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- `SYN-SENT` `dropSilent` arrival upgraded with `RecordsStep`, on a sent row or on an
 unsent active-OPEN row (`openTcb`). -/
-theorem synSent_drop_step_records
+theorem synSent_drop_step_records [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
@@ -161,8 +161,7 @@ theorem synSent_drop_step_records
       ok (some { row with now := n', owes := true }))
     (hnow' : n'.val ≤ s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -405,7 +404,7 @@ theorem synSent_drop_step_records
 
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/
-theorem synSent_reset_step_records
+theorem synSent_reset_step_records [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {n' : U64}
@@ -459,8 +458,7 @@ theorem synSent_reset_step_records
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

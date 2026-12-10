@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The timed part of `closed_inc_ended` after a step, for an ended
 incarnation whose record the step left alone (`cs' nm = cs nm`). It holds
 under the post log's own recoverability. -/
-theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_inc_timed_of_old [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -64,8 +64,7 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) (hnm' : nm ∈ names (toHostLog l'))
     (hcs : cs' nm = cs nm) {inc : Inc Msg} (hinc : inc ∈ cs nm) (hend : ended inc.proto = true)
     (hle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
       AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
@@ -86,7 +85,7 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `OnTime` for events `es` that keep `cs` and the host log's names (a
 non-connection host event, or events with no host part). The old log's
 recoverability, which `OnTime` supplies, finishes the new log. -/
-theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_rel_names [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -100,8 +99,7 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     (hnames : names (toHostLog (l ++ es)) = names (toHostLog l))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es) (tcpCookieTags cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+      (l ++ es) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

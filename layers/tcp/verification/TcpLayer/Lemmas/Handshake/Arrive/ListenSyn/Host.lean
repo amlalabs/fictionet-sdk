@@ -73,7 +73,7 @@ private theorem recordAt_empty_of_nil (cs : Nat → List (Inc Msg)) (P : List (H
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_listen_syn_host_and_ontime [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -146,8 +146,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hr'_nega : row'.retrans.negative_advice_owed = false)
     (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
-    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩

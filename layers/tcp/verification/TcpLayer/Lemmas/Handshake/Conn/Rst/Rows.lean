@@ -37,7 +37,7 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowsInv_after [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
@@ -47,8 +47,7 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
-    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]))
-    [noCookie : NoCookieKey cookieKey] :
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev])) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

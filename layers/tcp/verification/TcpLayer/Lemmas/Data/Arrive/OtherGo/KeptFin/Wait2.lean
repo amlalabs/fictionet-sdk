@@ -192,7 +192,7 @@ theorem ecn_sync_of_withRetransmit {bR : core.convert.AsRef Bf (Slice U8)}
   obtain ⟨e1, e2, e3, e4, e5, e6, e7, -, e9, e10, e11⟩ := h hf
   exact ⟨e1, e2, e3, e4, e5, e6, e7, fun hne => absurd htw hne, e9, e10, e11⟩
 
-theorem fw2_kept_join_procRowOk
+theorem fw2_kept_join_procRowOk [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -260,8 +260,7 @@ theorem fw2_kept_join_procRowOk
              decide (v < uOff)) = true →
         ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
-    [noCookie : NoCookieKey cookieKey] :
+      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -630,8 +629,7 @@ theorem fw2_kept_join_procRowOk
 receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in TIME-WAIT. -/
-theorem otherGoKeptJoinFw2_kept
-    [noCookie : NoCookieKey cookieKey] :
+theorem otherGoKeptJoinFw2_kept [noCookie : NoCookieKey cookieKey] :
     (OtherGoKeptStepOf cookieKey) @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

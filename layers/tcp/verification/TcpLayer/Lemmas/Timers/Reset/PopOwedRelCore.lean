@@ -296,13 +296,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## `Tcp.step_clock` preserves `TcpTopRel` -/
 
-theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem step_clock_rel_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
     (stepped s now).rows = s.rows ∧
@@ -404,9 +403,8 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rw [hstep]
     exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
 
-theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem step_clock_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
     TcpTopRel mem laws config key cookieKey (stepped s now) (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -504,7 +502,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Shared state/invariant builder for popping the front owed reset (`emit` or `unsent`). -/
-theorem pop_owed_rel_core
+theorem pop_owed_rel_core [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     (now : U64) (a d : Usize) (ev : CallsEv Msg)
     (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
@@ -523,8 +521,7 @@ theorem pop_owed_rel_core
     (hrec_back : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
-    [noCookie : NoCookieKey cookieKey] :
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)) :
     let s'' : Tcp M Bf Rn Rw Ow :=
       { stepped s now with
         owed_start := a, owed_len := d,

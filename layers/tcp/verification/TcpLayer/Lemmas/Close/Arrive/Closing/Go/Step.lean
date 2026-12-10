@@ -343,7 +343,7 @@ deadlines of the old log), the reactions and their RFC justifications
 (`hreact`, `hrs`, `hstep`). `hoff` is the row's `ShiftOff` (`RowReads.shift_off`),
 which settles the send shift of a crossed handshake whose options are not
 settled yet (`crossing_settlement_options`). -/
-theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -418,8 +418,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
       rs)
     -- the receive's RTT reaction is the run's own (`rttOf` at the lifted ACK)
     (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
-    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv) :
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -657,7 +656,7 @@ The ACK deadlines of the old log (`hfresh`) come from the recoverable log
 is neither rejected by PAWS nor missing its TSopt, so the receive test accepted it or it is
 outside the window with the processing action right for it (the zero-window allowance,
 `zeroWindow_of_actionOk`). -/
-theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -742,8 +741,7 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
         (burstEs
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)).t
-          optRtt none optCong emitCwndRed ++ rr))))
-    [noCookie : NoCookieKey cookieKey] :
+          optRtt none optCong emitCwndRed ++ rr)))) :
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
@@ -797,8 +795,7 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **The producer of `CloseGoStep`** from the named inputs (`CloseGoInputs`), through
 `close_go_procOut_of_parts` at the ACK as the run lifts it and the run's TSval. -/
-theorem closeGoStep_of_inputs (inputs : (CloseGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (CloseGoStep cookieKey) := by
+theorem closeGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (CloseGoInputs cookieKey)) : (CloseGoStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

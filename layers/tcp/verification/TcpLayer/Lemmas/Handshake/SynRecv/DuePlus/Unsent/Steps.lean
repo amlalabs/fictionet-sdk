@@ -124,7 +124,7 @@ theorem synRecv_unsent_idle_far
   refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
   rw [idle, hka, hut, Nat.min_self]
 
-private theorem synRecv_unsent_after_quiet_native_tick
+private theorem synRecv_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -149,8 +149,7 @@ private theorem synRecv_unsent_after_quiet_native_tick
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
-    (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    [noCookie : NoCookieKey cookieKey] :
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧
@@ -194,7 +193,7 @@ private theorem synRecv_unsent_after_quiet_native_tick
 
 /-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
 row at the same tuple and leaves the arrival tick quiet. -/
-theorem synRecv_unsent_after_ecn_release
+theorem synRecv_unsent_after_ecn_release [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -211,8 +210,7 @@ theorem synRecv_unsent_after_ecn_release
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
-    (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    [noCookie : NoCookieKey cookieKey] :
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧
@@ -232,7 +230,7 @@ theorem synRecv_unsent_after_ecn_release
 
 /-- A deferred SYN-RECEIVED retry below R2 keeps the same unsent selected row
 and leaves no second tick due at the arrival clock. -/
-theorem synRecv_unsent_after_deferred_retry
+theorem synRecv_unsent_after_deferred_retry [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -249,8 +247,7 @@ theorem synRecv_unsent_after_deferred_retry
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
-    (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    [noCookie : NoCookieKey cookieKey] :
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧

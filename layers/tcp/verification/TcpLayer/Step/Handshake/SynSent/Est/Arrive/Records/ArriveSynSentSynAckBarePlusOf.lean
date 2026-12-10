@@ -53,7 +53,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The same over the carried relation: every state the arrival relates is reached by
 a records step from the witness, whose records carry to it. -/
-theorem arriveOblPlus_of_records_at
+theorem arriveOblPlus_of_records_at [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
@@ -62,8 +62,7 @@ theorem arriveOblPlus_of_records_at
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -84,7 +83,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The bare `<SYN,ACK>` arrival, carried.** `arrive_synSent_synAck_bare_records_of` at
 the carried relation's witness, its records step carrying the relation. -/
-theorem arrive_synSent_synAck_bare_plus_of
+theorem arrive_synSent_synAck_bare_plus_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -104,8 +103,7 @@ theorem arrive_synSent_synAck_bare_plus_of
     (R : conn.Conn Bf Rn → Inc Msg → Prop)
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
-    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R)
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

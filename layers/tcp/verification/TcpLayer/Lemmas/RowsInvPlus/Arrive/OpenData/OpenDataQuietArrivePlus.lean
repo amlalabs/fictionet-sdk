@@ -193,7 +193,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 handles BOTH `hasFin = false` and `hasFin = true`, BOTH `ce = false` and `ce = true`,
 via `TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records`
 and `openData_classified_step_records`. -/
-theorem openData_quiet_arrive_plus
+theorem openData_quiet_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -203,8 +203,7 @@ theorem openData_quiet_arrive_plus
     (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
     (quietGo : (DataQuietGoPlusStep cookieKey))
     (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (goRecords : (OpenGoRowRecords cookieKey)) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

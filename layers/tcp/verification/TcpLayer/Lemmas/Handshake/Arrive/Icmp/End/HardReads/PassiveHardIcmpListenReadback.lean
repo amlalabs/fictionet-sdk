@@ -95,7 +95,7 @@ open TcpLayerTopTimersTickReturnReads (csEnd endIncWith hostReads_append_reincar
 
 /-- Append the hard quote, close and any report to an actively opened record:
 no listener record follows. -/
-theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem opening_hard_icmp_host_reads_last [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
@@ -112,8 +112,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))]))
-    [noCookie : NoCookieKey cookieKey] :
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))])) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := openingHardIcmpEntries t ie false reported
@@ -294,7 +293,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
 
 /-- The selected passive hard error appends its validated quote, typed close
 and any queued report; a LISTEN incarnation follows. -/
-theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_hard_icmp_host_reads [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
@@ -310,8 +309,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))]))
-    [noCookie : NoCookieKey cookieKey] :
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := passiveHardIcmpEntries t ie reported (passiveHardIcmpAbandon row)
@@ -669,7 +667,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
 
 /-- A selected passive hard error preserves the outer relation after the
 native slot is written back in LISTEN. The actual lower event is retained. -/
-theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
+theorem passive_hard_icmp_rel_of_settled_slot [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -708,8 +706,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', (after.state = .Listen → (cs' (slotRecordId slot row)).getLast? = some d) →
         TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
-          s'.clock s'.reports_owed s'.advice_owed slot after)
-    [noCookie : NoCookieKey cookieKey] :
+          s'.clock s'.reports_owed s'.advice_owed slot after) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)

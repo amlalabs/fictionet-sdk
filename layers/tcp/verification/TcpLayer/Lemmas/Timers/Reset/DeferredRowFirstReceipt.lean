@@ -59,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The selected first lower callback writes its row and records the same
 retry position, clock and count in the last host incarnation. -/
-theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
+theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg} {pre : List (Inc Msg)} (now : U64)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -73,8 +73,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     (sameClock : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
     (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
-    (fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none)
-    [noCookie : NoCookieKey cookieKey] :
+    (fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none) :
     let tick := effNow s now
     let nm := slotRecordId at_ row
     let y := UInt32.ofNat s.built.plan.seq.val

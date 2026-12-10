@@ -258,7 +258,7 @@ theorem hostReads_snoc_non_conn {Secret : Type} {cfgOf : Secret → LocalConfig}
 where `he` is NOT `.conn` and carries no deferred reply (`.discarded`,
 `.ignored`, `.refused`, or reply-free `.closed`/`.listen`), while advancing
 `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
-theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_non_conn_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
@@ -291,8 +291,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]

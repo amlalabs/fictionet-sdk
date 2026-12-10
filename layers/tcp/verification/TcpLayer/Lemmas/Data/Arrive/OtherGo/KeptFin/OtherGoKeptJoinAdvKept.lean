@@ -155,7 +155,7 @@ peer's FIN comes from the retained FIN (`TcpLayerTopInv.kept_fin_backed`),
 not from the segment, and the text before it is written to the ring. Also
 returns the new state and the kept reports, which the `ProcOut` wrapper
 reads. -/
-theorem peerFin_est_kept_adv_procRowOk
+theorem peerFin_est_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -232,8 +232,7 @@ theorem peerFin_est_kept_adv_procRowOk
         Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
-      (pinReaction c c2 c' ack sg c.now.val))
-    [noCookie : NoCookieKey cookieKey] :
+      (pinReaction c c2 c' ack sg c.now.val)) :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -779,8 +778,7 @@ from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and
 `TcpLayerTopDataArriveQuietResidual.other_go_procOut_of_procRowOk`: no
 queued position (`receiveQueueOk_nil`), no urgent report (URG clear), the
 reports kept, no further reaction (`no_further_reactions`). -/
-theorem otherGoKeptJoinAdv_kept
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinSlice (fun _ _ => KeptFinStepOk) := by
+theorem otherGoKeptJoinAdv_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinSlice (fun _ _ => KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m

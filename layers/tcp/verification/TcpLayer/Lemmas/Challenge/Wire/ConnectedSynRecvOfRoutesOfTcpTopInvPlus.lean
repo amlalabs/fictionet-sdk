@@ -223,7 +223,7 @@ theorem synRecv_hnc_of_rowsInvPlus
 
 /-- **`synRecv_dispatch` over `RowsInvPlus`**, discharging BOTH `hchallenge` and `hnc`
 unconditionally from `RowsInvPlus.reads` (`challenge_sync` and `crossing_taken`). -/
-theorem synRecv_dispatch_of_rowsInvPlus
+theorem synRecv_dispatch_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -277,8 +277,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hproc : (SynRecvProcArm cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -391,7 +390,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
 
 /-- **`synRecv_dispatch` over `TcpTopInvPlus`**, discharging BOTH `hchallenge` and
 `hnc` unconditionally. -/
-theorem synRecv_dispatch_of_tcpTopInvPlus
+theorem synRecv_dispatch_of_tcpTopInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -440,8 +439,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hproc : (SynRecvProcArm cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -453,7 +451,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
 
 /-- **`connected_synRecv_of_routes` over `TcpTopInvPlus`**, discharging BOTH
 `hchallenge` and `hnc` unconditionally from `TcpTopInvPlus`. -/
-theorem connected_synRecv_of_routes_of_tcpTopInvPlus
+theorem connected_synRecv_of_routes_of_tcpTopInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -470,8 +468,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : (SynRecvProcArm cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hproc : (SynRecvProcArm cookieKey)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

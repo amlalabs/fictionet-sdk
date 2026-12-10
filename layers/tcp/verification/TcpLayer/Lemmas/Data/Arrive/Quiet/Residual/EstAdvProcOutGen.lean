@@ -148,7 +148,7 @@ after the arrival carries `optCong` and `cwndReduced` when `emit`, then the furt
 and the processed `rto_sync`; `est_adv_procOut_no_cut` (no SACK entry, no ECN-Echo cut), the cut
 (`TcpLayerTopDataArriveOtherGoEceCut`) and the SACK entry (`TcpLayerTopDataArriveOtherGoEntry`)
 supply them. -/
-theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut_gen [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -285,8 +285,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
           (slotRecordId at_ c') c'
           (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
-            (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))))
-    [noCookie : NoCookieKey cookieKey] :
+            (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList

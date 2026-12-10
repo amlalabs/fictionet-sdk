@@ -734,7 +734,7 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
 
 /-- Compose a prior `events` burst (at effective arrival clock `clock`) with a second-lookup
 `TcpTopInvPlus` suffix (modulo `TcpObsEq`) into `ArriveOblPlus`. -/
-theorem compose_arriveOblPlus_after_events
+theorem compose_arriveOblPlus_after_events [noCookie : NoCookieKey cookieKey]
     {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
@@ -744,8 +744,7 @@ theorem compose_arriveOblPlus_after_events
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
     (related : TcpTopInvPlus mem laws config key cookieKey sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -766,7 +765,7 @@ theorem compose_arriveOblPlus_after_events
   · intro _ impossible; cases impossible
 
 /-- Full-queue untaken second-lookup arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_untaken_plus
+theorem finish_open_due_untaken_plus [noCookie : NoCookieKey cookieKey]
     {s after sf : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -781,8 +780,7 @@ theorem finish_open_due_untaken_plus
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events)
     (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
-    [noCookie : NoCookieKey cookieKey] :
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

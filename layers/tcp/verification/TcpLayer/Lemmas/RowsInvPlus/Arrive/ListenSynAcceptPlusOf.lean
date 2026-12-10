@@ -33,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- A passive-SYN accept at a listener, with its exact post-step witness, is a records
 step: the accepted row's records follow from the old witness's. -/
-theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
+theorem recordsStep_of_listenSynAccept [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {decoded : fictionet_proto_tcp.segment.Decoded}
     (rows : RowsInv mem laws config key cookieKey s cs l)
@@ -42,8 +42,7 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
     RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -56,7 +55,7 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
     otherCS run nzMss clean protoOld logNew protoNew
 
 /-- A passive-SYN accept at a listener keeps the carried relation. -/
-theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
+theorem tcpTopInvPlus_of_listenSynAccept [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)} {h' : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {decoded : fictionet_proto_tcp.segment.Decoded}
     (rows : RowsInvPlus mem laws config key cookieKey s cs l)
@@ -66,8 +65,7 @@ theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

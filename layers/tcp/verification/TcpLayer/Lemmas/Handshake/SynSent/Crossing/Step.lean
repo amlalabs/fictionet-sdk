@@ -164,7 +164,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The host step of a crossing `<SYN>` on a SYN-SENT row whose SYN was sent:
 the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
-theorem synSent_crossing_step_rel
+theorem synSent_crossing_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -221,8 +221,7 @@ theorem synSent_crossing_step_rel
     (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [procEv (slotRecordId at_ row) inc.pair x m]

@@ -160,7 +160,7 @@ including **100% unconditional `owed_sync`** (not even `hnxt` needed!), `alive_s
 `no_pending_obl` (and on non-advancing ACK, `peerFin_nonAdv_advReactionOk` +
 `peerFin_nonAdv_rto_last_karn_urgent` also discharge `AdvReactionOk` on `optCong = none` +
 `rto_sync`, `last_send_rto`, `karn_sync`, `urgent_sync` → **55/59**!). -/
-theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_closeWait_dup_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
@@ -225,8 +225,7 @@ theorem peerFin_closeWait_dup_procRowOk {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
           x m optRtt none optCong emitCwndRed) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
-      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
-    [noCookie : NoCookieKey cookieKey] :
+      Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     ∃ (optCong : Option CongestionVars) (emitCwndRed : Bool) (rs : List (Entry Msg)),

@@ -199,7 +199,7 @@ theorem kept_quiet_adv_reaction_ok
 /-- **What the receive tail of a `KeptJoinText` step keeps of the row the ACK check
 left**: `FinTailKeep` (`kept_join_step`), the tail's ECN steps (`peerFin_tail_ecn`), the
 retransmission timer (`kept_join_timers`); the ACK check keeps the row ESTABLISHED. -/
-theorem kept_join_ack_tail
+theorem kept_join_ack_tail [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -245,8 +245,7 @@ theorem kept_join_ack_tail
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : TcpLayerTopDataArriveOtherGoKeptFin.KeptJoinText laws c arv sg)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     FinTailKeep c2 c' ∧ c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce ∧
       c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
   have noCookieEq := noCookie.eq
@@ -464,7 +463,7 @@ theorem kept_urg_tail_keep
 `TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` (in fast recovery
 `adv_fast_reaction_ok_any`) with the tail facts of `kept_urg_tail_keep`; it holds for
 every urgent report. -/
-theorem kept_urg_adv_reaction_ok
+theorem kept_urg_adv_reaction_ok [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -511,8 +510,7 @@ theorem kept_urg_adv_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (hcls : c.send.una.val < ack.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcls : c.send.una.val < ack.val) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -560,7 +558,7 @@ theorem kept_urg_adv_reaction_ok
 check left** (`kept_join_ack_tail`, which reads no URG bit): `note_urgent` writes
 only RCV.UP, the reports, the cold receive fields and the cold mask, none of
 `FinTailKeep`'s fields, the ECN state or the timers. -/
-theorem kept_urg_ack_tail
+theorem kept_urg_ack_tail [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -606,8 +604,7 @@ theorem kept_urg_ack_tail
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
-    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     FinTailKeep c2 c' ∧ c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce ∧
       c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
   have noCookieEq := noCookie.eq
@@ -621,7 +618,7 @@ theorem kept_urg_ack_tail
 row is CLOSE-WAIT; when `note_urgent` signalled (`urgentReport = some n`) the urgent
 report is set with `n` octets left to the urgent pointer (`UrgentSet`), otherwise the
 reports are kept (`arrive_fin` on ESTABLISHED and the final `owes` write no report). -/
-theorem kept_urg_reports
+theorem kept_urg_reports [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -667,8 +664,7 @@ theorem kept_urg_reports
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     c'.state = .CloseWait ∧
     (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
       TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧

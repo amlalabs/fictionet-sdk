@@ -93,7 +93,7 @@ def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 
 /-- The `<SYN,ACK>` of the leaf `P` (`P win sg`, `win` the window our SYN
 offered) as an arrival step, in the shape of `SynAckTextArriveOk`. -/
-def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) (cookieKey : Option TcpCookieKey) : Prop :=
+def SynAckLeafArriveOk (cookieKey : Option TcpCookieKey) (P : Nat → arrive.Seg → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -174,9 +174,8 @@ def urgFinLeaf (_win : Nat) (sg : arrive.Seg) : Prop :=
   ((sg.flags &&& arrive.URG) != 0#u8) = true ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = true
 
 /-- `arrive_synSent_synAck_textOut` as the arrival of its leaf. -/
-theorem textOut_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) textOutLeaf := by
+theorem textOut_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) textOutLeaf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (fun rel target state sent quiet controls =>
@@ -184,9 +183,8 @@ theorem textOut_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckRe
       quiet controls facts react synw procRow)
 
 /-- `arrive_synSent_synAck_finIn` as the arrival of its leaf. -/
-theorem finIn_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) finInLeaf := by
+theorem finIn_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finInLeaf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (fun rel target state sent quiet controls =>
@@ -195,9 +193,8 @@ theorem finIn_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReac
 
 /-- `arrive_synSent_synAck_past` as the arrival of the FIN with no text on a
 zero window. -/
-theorem finZero_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) finZeroLeaf := by
+theorem finZero_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finZeroLeaf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (fun rel target state sent quiet controls =>
@@ -237,11 +234,10 @@ theorem leaf_cases (win : Nat) (sg : arrive.Seg)
 /-- `SynAckTextArriveOk` from the arrival of every leaf: the two proved here
 (`textOut_arriveOk`, `finIn_arriveOk`, their window input from `synWindowOk`)
 and the four named ones. -/
-theorem synAckTextArriveOk_of (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+theorem synAckTextArriveOk_of [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (procRow : (SynAckTextProcRowOk cookieKey))
     (finZero : (SynAckLeafArriveOk cookieKey) finZeroLeaf) (urgText : (SynAckLeafArriveOk cookieKey) urgTextLeaf)
-    (urgZero : (SynAckLeafArriveOk cookieKey) urgZeroLeaf) (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf)
-    [noCookie : NoCookieKey cookieKey] :
+    (urgZero : (SynAckLeafArriveOk cookieKey) urgZeroLeaf) (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf) :
     (SynAckTextTakenOk cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

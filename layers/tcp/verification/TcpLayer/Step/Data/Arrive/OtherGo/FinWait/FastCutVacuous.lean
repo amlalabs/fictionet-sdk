@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,6 +87,8 @@ open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFinWait
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 

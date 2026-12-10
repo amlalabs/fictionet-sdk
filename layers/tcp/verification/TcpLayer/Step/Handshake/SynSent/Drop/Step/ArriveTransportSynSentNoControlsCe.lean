@@ -178,7 +178,7 @@ theorem take_general_synSent_no_controls
 #print axioms take_general_synSent_no_controls
 
 /-- Actual selected-row effects feed the existing SYN-SENT drop history. -/
-theorem take_general_synSent_drop_step_rel
+theorem take_general_synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -233,8 +233,7 @@ theorem take_general_synSent_drop_step_rel
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -277,7 +276,7 @@ theorem take_general_synSent_drop_step_rel
 #print axioms take_general_synSent_drop_step_rel
 
 /-- A CE-marked transport arrival uses the actual general selected-row path. -/
-theorem arrive_transport_synSent_no_controls_ce
+theorem arrive_transport_synSent_no_controls_ce [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -340,8 +339,7 @@ theorem arrive_transport_synSent_no_controls_ce
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsy : syns_of dg = ok sy)
-    (hce_wire : ce_of net dg = ok true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hce_wire : ce_of net dg = ok true) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

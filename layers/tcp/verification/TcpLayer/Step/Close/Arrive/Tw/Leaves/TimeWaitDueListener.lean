@@ -65,7 +65,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A due TIME-WAIT arrival: the actual timeout, then the CLOSED port path,
 the consumed reset or the offered segment, or the listener found by the
 second lookup. -/
-theorem time_wait_due_full
+theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -74,8 +74,7 @@ theorem time_wait_due_full
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
-    [noCookie : NoCookieKey cookieKey] :
+    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -232,14 +231,13 @@ theorem time_wait_due_full
         cases impossible
 
 /-- The `time_wait_due_listener` field of `CloseArrivalLeaves`. -/
-theorem time_wait_due_listener
+theorem time_wait_due_listener [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
-    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
-    [noCookie : NoCookieKey cookieKey] :
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws) :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →

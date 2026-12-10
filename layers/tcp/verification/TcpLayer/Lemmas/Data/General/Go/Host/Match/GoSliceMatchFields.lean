@@ -102,7 +102,7 @@ arrival appended: every field except `ts_sync`, `ack_timer_unacked` and
 `retrans_sync`, `karn_sync`, `retrans_timer_ge_lastSend`) and `cubic_sync`, which
 reads the reaction log. The premises are
 the same-ACK take path's. -/
-theorem go_slice_match_fields
+theorem go_slice_match_fields [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -158,8 +158,7 @@ theorem go_slice_match_fields
     -- our SYN is acknowledged outside ESTABLISHED, or SND.UNA = ISS (the FIN-WAIT-1 row a CLOSE in
     -- SYN-RECEIVED left) with the processed row's probe unanswered (`syn_probe_unanswered`)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c ∨ (c.send.una = c.send.iss ∧
-      c.send.iss.val < c.send.max.val ∧ (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No)))
-    [noCookie : NoCookieKey cookieKey] :
+      c.send.iss.val < c.send.max.val ∧ (HasFourTuple c'.state → c'.send.una = c'.send.iss → c'.probe_answered = conn.Answered.No))) :
     ∀ f : Fld, f ≠ .ts_sync → f ≠ .ack_timer_unacked → f ≠ .snd_sync →
       f ≠ .no_pending_obl → f ≠ .cong_sync → f ≠ .ecn_sync → f ≠ .owed_sync →
       f ≠ .alive_sync → f ≠ .ack_allowance_sync → f ≠ .retrans_sync → f ≠ .karn_sync →

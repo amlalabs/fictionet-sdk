@@ -60,7 +60,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_out_r2_with_reads
+theorem tick_row_out_r2_with_reads [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
@@ -79,8 +79,7 @@ theorem tick_row_out_r2_with_reads
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -98,7 +97,7 @@ theorem tick_row_out_r2_with_reads
       retransmit outstanding reached retry direct tick
   exact ⟨out, es, holds, atNow, own, cs', reads, rows, notBefore, due, other⟩
 
-theorem tick_row_out_r2
+theorem tick_row_out_r2 [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -112,8 +111,7 @@ theorem tick_row_out_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -123,7 +121,7 @@ theorem tick_row_out_r2
 #print axioms tick_row_out_r2_with_reads
 
 /-- Before SYN acknowledgment, the R2 clock and limit come from the actual SYN send fold. -/
-theorem tick_row_out_syn_r2
+theorem tick_row_out_syn_r2 [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -140,8 +138,7 @@ theorem tick_row_out_syn_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -154,7 +151,7 @@ theorem tick_row_out_syn_r2
   exact ⟨elapsed.1, counted, by rw [seq.FAR_val]; decide, elapsed.2⟩
 
 /-- A SYN-SENT R2 expiry closes directly; its invariant supplies the unacknowledged SYN. -/
-theorem tick_row_out_syn_sent_r2
+theorem tick_row_out_syn_sent_r2 [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (clock : s.clock = now)
@@ -168,8 +165,7 @@ theorem tick_row_out_syn_sent_r2
       180000 ≤ now.val - row.retrans.retry_since.val)
     (counted : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val)
     (retry : R2RetryMatches laws l at_ row now)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

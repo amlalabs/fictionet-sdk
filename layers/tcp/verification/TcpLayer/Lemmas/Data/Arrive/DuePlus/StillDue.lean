@@ -136,7 +136,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Still-due persist branch over `TcpTopInvPlus`**, powered by `DataQuietGoPlusStep`
 (eliminating `challengeCountOk`, `unaIssCrossingOffers`, and `OpenDataGoInputs`). -/
-theorem dataStillDue_plus
+theorem dataStillDue_plus [noCookie : NoCookieKey cookieKey]
     (goPlus : (DataQuietGoPlusStep cookieKey))
     (now : U64) (b : Bl)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -164,8 +164,7 @@ theorem dataStillDue_plus
     (hfixed : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
-    (hper : row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hper : row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
@@ -617,7 +616,7 @@ theorem dataStillDue_plus
 /-- **Kept-tick arm over `TcpTopInvPlus`**: dispatches a non-closing due tick on
 an open data row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) to
 `dataStillDue_plus` or the shared quiet arrival at `after1`. -/
-theorem open_data_kept_arm_plus
+theorem open_data_kept_arm_plus [noCookie : NoCookieKey cookieKey]
     (goPlus : (DataQuietGoPlusStep cookieKey))
     {s after1 : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {at_ : Usize} {row current : conn.Conn Bf Rn}
@@ -653,8 +652,7 @@ theorem open_data_kept_arm_plus
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
     (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
-      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
-    [noCookie : NoCookieKey cookieKey] :
+      (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

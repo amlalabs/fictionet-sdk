@@ -581,7 +581,7 @@ theorem kept_join_timers
 queue (none left: the FIN's run was the last held run), `rcv_sync`, the ring and
 early-run bytes from `TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`,
 and `early_above_next` and `kept_fin_backed` (no early runs, the FIN taken). -/
-theorem kept_join_recv
+theorem kept_join_recv [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -629,8 +629,7 @@ theorem kept_join_recv
     (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)

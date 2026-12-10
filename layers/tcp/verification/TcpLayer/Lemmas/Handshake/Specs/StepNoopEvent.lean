@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
-theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -64,8 +64,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
@@ -352,7 +351,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       · simpa only [HostChallengeThrottleOk, hth_eq] using throttle
 
 /-- `step_noop_event_with` at the relation's own witness. -/
-theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -368,8 +367,7 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]

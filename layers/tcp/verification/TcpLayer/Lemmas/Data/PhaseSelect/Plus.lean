@@ -71,13 +71,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The carried relation of the state a general step starts from: the host itself
 (`ce`), or the host after the clock tick, read through `TcpObsEq`. -/
-theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopInvPlus_prelude [noCookie : NoCookieKey cookieKey] {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now effective : U64} {ce : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hbase : if ce then base = s ∧ effective = now
       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
-        effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
-    [noCookie : NoCookieKey cookieKey] :
+        effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) :
     TcpTopInvPlus mem laws config key cookieKey base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
       h := by
@@ -107,7 +106,7 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 
 /-- **The carried selected-row arrival.** `arrive_selected_of_general_step_unicast` whose
 step receives the carried relation of the state it starts from. -/
-theorem arrive_selected_of_general_step_unicast_plus
+theorem arrive_selected_of_general_step_unicast_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -132,8 +131,7 @@ theorem arrive_selected_of_general_step_unicast_plus
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    [noCookie : NoCookieKey cookieKey] :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -149,7 +147,7 @@ at the witness `cs` of `s` (`ArriveOblRecords`): the step receives the reads, ro
 timer invariants of the state it starts from at `cs` (after the clock tick, read through
 `TcpObsEq`, the same witness), the records of `s` carried to that state (its rows are
 `s`'s), and gives the records step from it. -/
-theorem arrive_selected_of_general_step_unicast_records
+theorem arrive_selected_of_general_step_unicast_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -185,8 +183,7 @@ theorem arrive_selected_of_general_step_unicast_records
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    [noCookie : NoCookieKey cookieKey] :
+        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es)) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -368,7 +365,7 @@ theorem arriveOblPlus_of_takenArriveOblPlus {s : Tcp M Bf Rn Rw Ow}
 /-- Selected-row unicast arrival producing `TakenArriveOblPlus` directly from a
 general `RecordsStep` on the selected row (handling both `ce = true` and the
 folded `ce = false` clock-tick path). -/
-theorem arrive_selected_of_general_step_unicast_taken_plus
+theorem arrive_selected_of_general_step_unicast_taken_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -398,8 +395,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    [noCookie : NoCookieKey cookieKey] :
+        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es)) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -580,7 +576,7 @@ theorem take_general_of_stepped (s : Tcp M Bf Rn Rw Ow)
 (a `clockTick` prelude for both `ce` values) gives the general step
 `arrive_selected_of_general_step_unicast_taken_plus` takes: for `ce = true` the
 `clockTick` goes first in the step's own events. -/
-theorem general_step_of_ticked
+theorem general_step_of_ticked [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (stepT : ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -608,8 +604,7 @@ theorem general_step_of_ticked
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    [noCookie : NoCookieKey cookieKey] :
+        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective cs,
       let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)

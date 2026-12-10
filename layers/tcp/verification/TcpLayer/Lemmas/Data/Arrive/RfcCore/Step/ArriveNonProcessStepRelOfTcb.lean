@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
-theorem arrive_nonProcess_step_rel_of_tcb
+theorem arrive_nonProcess_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -163,8 +163,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
-    (hflight : row'.flight = row.flight := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

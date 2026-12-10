@@ -79,15 +79,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Discharges the `timerRowDeferred` hypothesis of
 `TcpLayerTopAssemblyDischarges.prepareStep_live` and
 `TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged`. -/
-theorem timerRowDeferred_live
+theorem timerRowDeferred_live [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    [noCookie : NoCookieKey cookieKey] :
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧

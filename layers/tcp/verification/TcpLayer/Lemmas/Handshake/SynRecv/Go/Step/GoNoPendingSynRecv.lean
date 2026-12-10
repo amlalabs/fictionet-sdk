@@ -198,7 +198,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
 
 /-- `go_slice_reads_open` on the SYN-RECEIVED log: the host reads the receive,
 its own reactions, the urgent report and the reactions `rs`. -/
-theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_reads_synRecv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -248,8 +248,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs)
-    [noCookie : NoCookieKey cookieKey] :
+      rs) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm

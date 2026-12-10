@@ -132,7 +132,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival meets the arrival's
 obligation: the row returns to LISTEN. The step names its witness (`RecordsStep`). -/
-theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_passive_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -187,8 +187,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    [noCookie : NoCookieKey cookieKey] :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
@@ -273,7 +272,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     clean
 
 /-- `arm_toListen_passive_records` without the records step. -/
-theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_passive_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -328,8 +327,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    [noCookie : NoCookieKey cookieKey] :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
@@ -343,7 +341,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
   exact ⟨final, es, run, rel, atClock, onTime⟩
 
 /-- The passive return to LISTEN discharges the taken arrival obligation. -/
-theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem arm_toListen_passive [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -398,8 +396,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    [noCookie : NoCookieKey cookieKey] :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

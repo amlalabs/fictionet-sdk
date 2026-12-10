@@ -430,7 +430,7 @@ holds the sequence floor of a TIME-WAIT hand-off has issued its ISS before the a
 held from the hand-off, the ISS issued when the <SYN,ACK> is pulled, so this is a fact of
 the arrival, not of the row: a SYN-RECEIVED step gives it from the ACK it took
 (`TcpLayerTopDataGeneralProcHost.iss_issued_of_synReceived_ack`). -/
-theorem arrive_process_step_rel_of_out
+theorem arrive_process_step_rel_of_out [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -470,8 +470,7 @@ theorem arrive_process_step_rel_of_out
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest

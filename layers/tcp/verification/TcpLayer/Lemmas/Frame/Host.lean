@@ -376,7 +376,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-theorem rowsInv_after_handoff
+theorem rowsInv_after_handoff [noCookie : NoCookieKey cookieKey]
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
@@ -389,8 +389,7 @@ theorem rowsInv_after_handoff
     (retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true → row'.reopen.from_tw = row.reopen.from_tw)
     (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
       row'.reopen = row.reopen)
-    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    [noCookie : NoCookieKey cookieKey] :
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -616,7 +615,7 @@ theorem rowsInv_after_handoff
     · exact C.reopen_saved_sync hact_i hftw
     · exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
 
-theorem rowsInv_after
+theorem rowsInv_after [noCookie : NoCookieKey cookieKey]
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
@@ -627,8 +626,7 @@ theorem rowsInv_after
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
-    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    [noCookie : NoCookieKey cookieKey] :
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

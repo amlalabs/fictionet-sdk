@@ -81,12 +81,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Route 10 (R2, passive return to LISTEN), carried.** -/
-theorem synRecv_due_r2_listen_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_listen_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

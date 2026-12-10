@@ -181,7 +181,7 @@ theorem selected_listener_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The actual rejected SYN leaves the offer pending when the selected
 listener's reset ring is full. The policy readback relates the native
 listener's Timestamp setting to the selected host record. -/
-theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_phase_one_listener_zero_mss_full [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -220,8 +220,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -287,7 +286,7 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
 /-- Dispatch a decoded handshake arrival through the native selection.
 The two connected handshake states are passed to their respective
 continuations at the exact translated lookup. -/
-theorem arrive_phase_one_transport_decoded
+theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -320,8 +319,7 @@ theorem arrive_phase_one_transport_decoded
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → row.state = .SynReceived →
-      ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -429,7 +427,7 @@ theorem arrive_phase_one_transport_decoded
 
 /-- Classify decoded group traffic before dispatching to rows. Invalid
 segments retain the decoder's exact reason for either destination. -/
-theorem arrive_transport_of_decoded
+theorem arrive_transport_of_decoded [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -444,8 +442,7 @@ theorem arrive_transport_of_decoded
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-      ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -512,7 +509,7 @@ def ConnectedHandshakeArrival
 
 /-- Dispatch the Phase 1 arrival obligation across all public input
 constructors, with a continuation for each connected handshake state. -/
-theorem arrive_phase_one
+theorem arrive_phase_one [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -526,8 +523,7 @@ theorem arrive_phase_one
         RowsInv mem laws config key cookieKey host cs log →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (synSent : ConnectedHandshakeArrival mem laws config key cookieKey host log events now .SynSent)
-    (synReceived : ConnectedHandshakeArrival mem laws config key cookieKey host log events now .SynReceived)
-    [noCookie : NoCookieKey cookieKey] :
+    (synReceived : ConnectedHandshakeArrival mem laws config key cookieKey host log events now .SynReceived) :
     ArriveObl mem laws config key cookieKey host log events now input := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -553,7 +549,7 @@ theorem arrive_phase_one
 which `Phase4Timers.prepare_step` gives for every related state. The
 listener Timestamp readback and the two connected handshake states stay
 continuations. -/
-theorem arrive_handshake_of_continuations
+theorem arrive_handshake_of_continuations [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (prepareTotal : ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey s l h →
@@ -567,8 +563,7 @@ theorem arrive_handshake_of_continuations
     (synSent : ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey s l h →
       ConnectedHandshakeArrival mem laws config key cookieKey s l h now .SynSent)
     (synReceived : ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey s l h →
-      ConnectedHandshakeArrival mem laws config key cookieKey s l h now .SynReceived)
-    [noCookie : NoCookieKey cookieKey] :
+      ConnectedHandshakeArrival mem laws config key cookieKey s l h now .SynReceived) :
     ∀ {s l h} (now : U64) (b : Bl),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase1Arrival mem s b →

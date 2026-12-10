@@ -399,7 +399,7 @@ without `eceCut`): wires `goStep_adv` with `open_go_rtt_bundle`, `open_go_record
 `est_adv_cong_sync_any`, `adv_kept_fin_backed`, `adv_tail_fields`, `est_proc_alive_sync`,
 `adv_owed_sync`, and `adv_ecn_sync_slice_nocut`, leaving only `hreact` (`AdvReactionOk`)
 and `hclock` (clock RTO margins). -/
-theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -457,8 +457,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false)
     (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
-      c.now.val + c'.rtt.rto.val < seq.FAR.val)
-    [noCookie : NoCookieKey cookieKey] :
+      c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
       let samp := sampOf c sg.stamps ack tv
@@ -812,14 +811,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `dataQuietOther_live` with `unaIssCrossingOffers` discharged unconditionally via
 `TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` and `DataQuietGoInputs`
 reduced to `DataQuietGoInputsResidual`. -/
-theorem dataQuietOther_of_inputsResidual
+theorem dataQuietOther_of_inputsResidual [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : (DataQuietGoInputsResidual cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (res : (DataQuietGoInputsResidual cookieKey)) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -852,7 +850,7 @@ theorem dataQuietOther_of_inputsResidual
 /-- **Drop-in `DataArrive` producer over `TcpTopRel`**: discharges `unaIssCrossingOffers`
 unconditionally via `unaIssCrossingOffers_live` and reduces `DataQuietGoInputs` to
 `DataQuietGoInputsResidual`. -/
-theorem dataArrive_of_due_and_inputsResidual
+theorem dataArrive_of_due_and_inputsResidual [noCookie : NoCookieKey cookieKey]
     (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
@@ -863,8 +861,7 @@ theorem dataArrive_of_due_and_inputsResidual
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : (DataQuietGoInputsResidual cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (res : (DataQuietGoInputsResidual cookieKey)) :
     DataArrive mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

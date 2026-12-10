@@ -517,7 +517,7 @@ theorem arrive_take_unicast_inv
 
 /-- Lift a `TakenArriveObl` on the open-ticked host `after` (at `eff`, log `l ++ events`)
 back to `ArriveObl` on `s` (at `now`, log `l`). -/
-theorem arriveObl_of_open_tick_taken
+theorem arriveObl_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -566,8 +566,7 @@ theorem arriveObl_of_open_tick_taken
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+    (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -607,7 +606,7 @@ theorem arriveObl_of_open_tick_taken
 /-- When `0 < s.owed_len.val`, lift ANY `ArriveObl` (both `Taken` and `Offered`)
 on the open-ticked host `after` back to `ArriveObl` on `s` when control-only
 classification for a refused segment carries back to the original log. -/
-theorem arriveObl_of_open_tick_owed_pos
+theorem arriveObl_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -663,8 +662,7 @@ theorem arriveObl_of_open_tick_owed_pos
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (hobl : ArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+    (hobl : ArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -718,7 +716,7 @@ theorem arriveObl_of_open_tick_owed_pos
 
 /-- Case A (`closed = true`): after the due `SYN-RECEIVED` tick closes `slot`,
 dispatch either to the CLOSED-port path or to a redispatched listener. -/
-theorem finish_synRecv_due_closed_case_of_control
+theorem finish_synRecv_due_closed_case_of_control [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
@@ -762,8 +760,7 @@ theorem finish_synRecv_due_closed_case_of_control
     (hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -947,7 +944,7 @@ return keeps slot `slot` in `LISTEN`, the listener takes the segment
 (`listen_tick_records` at the witness of `after`, through all five listener outcomes).
 The relation before the tick, the Timestamp-offer reading and the ring before the tick are
 not needed: `after` carries the ring length and its rows' readings. -/
-theorem finish_synRecv_due_listen_case_of_control
+theorem finish_synRecv_due_listen_case_of_control [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -986,8 +983,7 @@ theorem finish_synRecv_due_listen_case_of_control
     (hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -132,7 +132,7 @@ private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn
 /-- A LISTEN arrival with room in the reset ring, or carrying `<RST>`, is taken over the
 carried relation: the usable SYN accept, the zero-MSS SYN reset, and the non-SYN arms
 (ignored, ACK reset). -/
-theorem listen_room_or_rst_taken_plus
+theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -152,8 +152,7 @@ theorem listen_room_or_rst_taken_plus
       ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (roomOrRst : host.owed_len.val < ((owedLaw laws).view host.owed).length ∨
-      (Flags.ofNat decoded.fields.flags.val).rst = true)
-    [noCookie : NoCookieKey cookieKey] :
+      (Flags.ofNat decoded.fields.flags.val).rst = true) :
     TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) host log events now
       (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
@@ -223,7 +222,7 @@ theorem listen_room_or_rst_taken_plus
 
 /-- **Route 4 (unsent, due, R2) over the carried relation.** The R2 receipt of the due
 deferred tick installs a CLOSED, LISTEN or TIME-WAIT row; the arrival is then taken on it. -/
-theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
@@ -231,8 +230,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       TickDeferredDue)
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
-      (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock))
-    [noCookie : NoCookieKey cookieKey] :
+      (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

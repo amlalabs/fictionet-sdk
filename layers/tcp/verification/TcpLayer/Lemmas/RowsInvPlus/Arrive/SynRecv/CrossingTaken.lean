@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Retry
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The marked crossing SYN,ACK over the carried relation
 
@@ -108,6 +109,8 @@ open TcpLayerTopRowsInvPlusArriveSynRecv (TakenArriveOblPlus)
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Spec facts of the crossing log -/
 
@@ -359,8 +362,7 @@ end Records
 /-! ## The carried arm -/
 
 /-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
-theorem crossingTakenPlus
-    [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
+theorem crossingTakenPlus [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus

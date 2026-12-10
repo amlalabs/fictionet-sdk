@@ -95,7 +95,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- `arrive_transport_ignored` at a named witness `cs`: advances only the host clock,
 keeping all rows and the witness `cs`. -/
-theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_ignored_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -142,8 +142,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblOver mem config key cookieKey (RowsKeptAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
@@ -248,7 +247,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[.host he], ⟨hRel', rfl, hwit⟩, hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_ignored_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -295,8 +294,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -305,7 +303,7 @@ theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (Call
       hhost_le hdec hsyns hign hrec_raw hseg_hdr hbytes_eq hloc_eq hbcast_eq hsrcv_eq hnet_pair
       hbelow_eq htake_arr hreads hrows hnb hdue))
 
-theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_ignored_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -348,8 +346,7 @@ theorem arrive_transport_ignored_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -367,7 +364,7 @@ reply queue (`s.owed_len.val < cap`). The take on `s` itself reaches `.Closed` a
 whose row table reads as that of `s` at the witness `cs` (`RowsSameAt`). It names the take,
 not the public arrival, so it also serves a take on a host reached by an earlier step
 (the due TIME-WAIT continuation). -/
-theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_closed_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -412,8 +409,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ next events,
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
@@ -654,7 +650,7 @@ theorem arrive_transport_closed_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     exact ⟨s2, [ev], htake_ok,
       ⟨hRel2, hcnt2, hrow2, hreads1, hrows2, hnb2, hdue2⟩, hAt, hOT⟩
 
-theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_closed_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -703,8 +699,7 @@ theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -715,7 +710,7 @@ theorem arrive_transport_closed_records {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   exact arriveOblRecords_of_rowsSame ⟨.Done, next, htake_arr _ _ took, trivial,
     Or.inl ⟨events, same, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_closed_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -760,8 +755,7 @@ theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -771,7 +765,7 @@ theorem arrive_transport_closed_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
       hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr reads rows notBefore due)
 
 /-- `arrive_transport_listener_zero_mss` at a named witness `cs`. -/
-theorem arrive_transport_listener_zero_mss_records
+theorem arrive_transport_listener_zero_mss_records [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -821,8 +815,7 @@ theorem arrive_transport_listener_zero_mss_records
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
     TakenOver mem config key cookieKey
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
         RecordsStep mem laws config key cookieKey host cs s' l')
@@ -1031,7 +1024,7 @@ theorem arrive_transport_listener_zero_mss_records
     (by change ¬ HasFourTuple listener.incarnation.state; rw [hlis_next]; exact id)
     (fun _ _ => rfl)
 
-theorem arrive_transport_listener_zero_mss_plus
+theorem arrive_transport_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -1077,8 +1070,7 @@ theorem arrive_transport_listener_zero_mss_plus
     (finish : ∀ r next,
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1090,7 +1082,7 @@ theorem arrive_transport_listener_zero_mss_plus
 
 /-- `arrive_transport_listen_non_syn` at a named witness `cs`: bumps only the listener row's
 `now` to `eff`, preserving all records at `cs`. -/
-theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_listen_non_syn_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -1145,8 +1137,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TakenOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
@@ -1554,7 +1545,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
         ⟨hRel2, hreads1, hrows2, hnb2, hdue2, hcnt2, at_, row, eff, hslot, hrow_now_le, hother2, hat2⟩,
         hAt, hOT⟩
 
-theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_listen_non_syn_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -1609,8 +1600,7 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1620,7 +1610,7 @@ theorem arrive_transport_listen_non_syn_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
       hbytes_eq hloc_eq hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr hreads
       hrows hnb hdue).over)
 
-theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_listen_non_syn_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -1671,8 +1661,7 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1683,7 +1672,7 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
       reads rows notBefore due).over)
 
 /-- A rejected zero-MSS SYN when the host's reset queue is full (`ArriveOblRecords`). -/
-theorem arrive_listener_zero_mss_full_records
+theorem arrive_listener_zero_mss_full_records [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -1725,8 +1714,7 @@ theorem arrive_listener_zero_mss_full_records
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey host cs log)
-    (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log)
-    [noCookie : NoCookieKey cookieKey] :
+    (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log) :
     ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1787,7 +1775,7 @@ theorem arrive_listener_zero_mss_full_records
     rowRead state sgStamps options decodedFlags guard reads named dispatch
     (timestampOffer cs reads rows) inputLocal accepted initial⟩
 
-theorem arrive_listener_zero_mss_full_plus
+theorem arrive_listener_zero_mss_full_plus [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -1825,8 +1813,7 @@ theorem arrive_listener_zero_mss_full_plus
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1874,8 +1861,7 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
 
 /-- Turn the selected native listener acceptance into a carried arrival. -/
-theorem listenSynAcceptPlus
-    [noCookie : NoCookieKey cookieKey] :
+theorem listenSynAcceptPlus [noCookie : NoCookieKey cookieKey] :
     ListenSynAcceptPlus mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1892,7 +1878,7 @@ theorem listenSynAcceptPlus
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/
-theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_listen_syn_usable_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1915,8 +1901,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (ack : (Flags.ofNat decoded.fields.flags.val).ack = false)
     (syn : (Flags.ofNat decoded.fields.flags.val).syn = true)
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
-    (usable : ListenSynMssUsable row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+    (usable : ListenSynMssUsable row decoded) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1930,7 +1915,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 `.closedPort` with room or full queue, `.listen` non-SYN with room or full queue, `.listen`
 rejected zero-MSS SYN with room or full queue) and hand the active connection arms
 (`listen` usable-MSS SYN accept, `synSent`, `synReceived`, `openData`, `closing`) to their leaves. -/
-theorem arrive_transport_decoded_plus
+theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1983,8 +1968,7 @@ theorem arrive_transport_decoded_plus
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → IsClosingState row.state →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -2093,7 +2077,7 @@ theorem arrive_transport_decoded_plus
 - group decode-error arrival (discharged via `arrive_transport_discarded_same_plus`),
 - unicast decode-error arrival (`discardedUnicast`),
 - unicast decoded arrival (dispatched through `arrive_transport_decoded_plus`). -/
-theorem arrive_transport_of_decoded_plus
+theorem arrive_transport_of_decoded_plus [noCookie : NoCookieKey cookieKey]
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (H : TcpTopInvPlus mem laws config key cookieKey host log events)
@@ -2124,8 +2108,7 @@ theorem arrive_transport_of_decoded_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d) →
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
-      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -2170,7 +2153,7 @@ theorem arrive_transport_of_decoded_plus
 `RecordsPreserved.arrive` (`TcpLayer/Top/Assembly/Discharges/`), routing every
 arrival input `b : Bl` across all non-active arms and leaving only the active connection/ICMP
 leaves parameterized. -/
-theorem recordsPreserved_arrive_of_leaves
+theorem recordsPreserved_arrive_of_leaves [noCookie : NoCookieKey cookieKey]
     (prepare : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -2300,8 +2283,7 @@ theorem recordsPreserved_arrive_of_leaves
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → IsClosingState row.state →
-      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →

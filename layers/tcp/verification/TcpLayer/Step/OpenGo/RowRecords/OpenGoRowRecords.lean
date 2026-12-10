@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.OpenGo.RowRecords.GoRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueUntakenPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ open TcpLayerTopDataGeneralGoAckObs (ReactEntry)
 set_option autoImplicit false
 
 namespace TcpLayerTopOpenGoRowRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- **`OpenGoRowRecords`**, composed from the lemmas above. -/
 theorem openGoRowRecords : (OpenGoRowRecords cookieKey) := by

@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Fresh passive OPEN (`reset = None`) over `TcpTopInvPlus`. -/
-theorem call_open_passive_fresh_plus
+theorem call_open_passive_fresh_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
@@ -58,8 +58,7 @@ theorem call_open_passive_fresh_plus
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
-    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
     CallOblPlus mem laws config key cookieKey s l h now (.OpenPassive at_ lp bound, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

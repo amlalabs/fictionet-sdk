@@ -127,7 +127,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `synRecv_due_tick_plus`, with the state each R2 branch leaves the row in. -/
-theorem synRecv_due_tick_plus_branch
+theorem synRecv_due_tick_plus_branch [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -143,8 +143,7 @@ theorem synRecv_due_tick_plus_branch
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff)
-    [noCookie : NoCookieKey cookieKey] :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧

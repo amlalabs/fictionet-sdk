@@ -218,7 +218,7 @@ fifth check): on a LAST-ACK row whose clock is at or below the arrival's
 clock `now1` and no timer is due, the arrival whose in-range ACK
 acknowledges our FIN runs on the ticked row, closes it, and the host keeps
 `TcpTopRel` with the burst at the call's clock and on time. -/
-theorem lastAck_close_take_general_ticked
+theorem lastAck_close_take_general_ticked [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -300,8 +300,7 @@ theorem lastAck_close_take_general_ticked
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := now1 } sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
-    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
     let useWith : Bool :=
       ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||

@@ -324,7 +324,7 @@ any CE mark and queue and every urgent report: the cut's record (`est_adv_cut_co
 `cwndReduced`, which a processed ECN-Echo on a connection that may mark justifies in a window not
 yet reduced (`adv_reaction_ece_cut`, `eceCut_facts`), the log not in LAST-ACK after the receive
 (`hlast`, the caller's: `lastAck_of_fin_unsent` while our FIN is unsent). -/
-theorem adv_cut_reaction_ok_any
+theorem adv_cut_reaction_ok_any [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -362,8 +362,7 @@ theorem adv_cut_reaction_ok_any
     (hno_ent : ¬ advEntered c c2 ack)
     (hcut : eceCut c sg)
     (hlast : lastAck inc.agreed (inc.proto ++ [.received
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false)
-    [noCookie : NoCookieKey cookieKey] :
+      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))
       m (rttOf c sg.stamps ack tv) optUrg
@@ -436,7 +435,7 @@ state** (`AdvKept`: ESTABLISHED, or FIN-WAIT-1 leaving our FIN unacknowledged), 
 recovery and with no SACK entry, for every queue and urgent report: `adv_cut_reaction_ok_any`,
 past our SYN (`advKept_iss_lt_una`), the log outside LAST-ACK after the receive
 (`lastAck_takesText_receive`). -/
-theorem est_adv_cut_reaction_ok
+theorem est_adv_cut_reaction_ok [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -478,8 +477,7 @@ theorem est_adv_cut_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ advEntered c c2 ack)
-    (hcut : eceCut c sg)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcut : eceCut c sg) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))

@@ -340,13 +340,12 @@ def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) : Prop :=
 /-- The marked arm meets `ArriveObl` by its first disjunct: the host takes the
 row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
-theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem synRecv_crossing_arm_taken [noCookie : NoCookieKey cookieKey] (stepOk : (SynRecvCrossingStepOk cookieKey)) :
     (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
-    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith none)
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
@@ -411,13 +410,12 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey))
       hok
   exact ⟨_, _, harr, hR1, hAt, hOT⟩
 
-theorem synRecv_crossing_arm (stepOk : (SynRecvCrossingStepOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem synRecv_crossing_arm [noCookie : NoCookieKey cookieKey] (stepOk : (SynRecvCrossingStepOk cookieKey)) :
     (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
-    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith none)
+    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast

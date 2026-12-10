@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `arrive_synSent_synAck_bare_of` with the named inputs `SynSentFactsOk`
 and `SynAckReactOk`: the further row facts are the row records. -/
-theorem arrive_synSent_synAck_bare
+theorem arrive_synSent_synAck_bare [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -67,8 +67,7 @@ theorem arrive_synSent_synAck_bare
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
-    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

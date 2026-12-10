@@ -42,7 +42,7 @@ open TcpLayerArrive (ok_inj le32_nat lt32_nat ofNat32)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The reset step with the record witness hidden behind `TcpTopRel`. -/
-theorem arrive_reset_step_rel
+theorem arrive_reset_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -129,8 +129,7 @@ theorem arrive_reset_step_rel
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

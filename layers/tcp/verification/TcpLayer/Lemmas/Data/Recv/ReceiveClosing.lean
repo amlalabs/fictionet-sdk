@@ -37,7 +37,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The closing refusal of `call_receive_records`: a live row whose peer has
 closed and whose receive buffer is empty answers `.Refused .ConnectionClosing`
 and logs the refusal. -/
-theorem receive_closing
+theorem receive_closing [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -51,8 +51,7 @@ theorem receive_closing
     (hans : ans = .Refused .ConnectionClosing)
     (hout_eq : out' = [])
     (hrow'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows nm.row =
-      ok (some { row with now := if now1 > row.now then now1 else row.now }))
-    [noCookie : NoCookieKey cookieKey] :
+      ok (some { row with now := if now1 > row.now then now1 else row.now })) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.ReceiveRead nm count, data) := by
   have noCookieEq := noCookie.eq

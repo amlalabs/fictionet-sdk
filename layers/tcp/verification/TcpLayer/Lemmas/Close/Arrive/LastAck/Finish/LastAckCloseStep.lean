@@ -74,7 +74,7 @@ variable {M Bf Rn Rw Ow : Type}
 LAST-ACK row whose arrival's ACK acknowledges our FIN, the host that holds
 the closed row, the call's clock and the pending report keeps `TcpTopRel`
 with the burst's events, all at the call's clock and on time. -/
-theorem lastAck_close_step
+theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -138,8 +138,7 @@ theorem lastAck_close_step
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
-    (hclose : LastAckCloseRel laws config i row c' now1)
-    [noCookie : NoCookieKey cookieKey] :
+    (hclose : LastAckCloseRel laws config i row c' now1) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧

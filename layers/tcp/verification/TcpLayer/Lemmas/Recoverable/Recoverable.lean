@@ -134,7 +134,7 @@ variable {M Bf Rn Rw Ow : Type}
 Every `TcpTopRel` state with `s.clock.val ≤ t`, `AckDeadlinesOkCalls` on all incarnations,
 `FinishedAckOkCalls` on all closed incarnations, `no_abort_call` on live incarnations,
 and no missed `needsAck` deadline by `t` on any active row is `Recoverable l t`! -/
-theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_at [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -153,8 +153,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           (tx.t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) ∧
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
-    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

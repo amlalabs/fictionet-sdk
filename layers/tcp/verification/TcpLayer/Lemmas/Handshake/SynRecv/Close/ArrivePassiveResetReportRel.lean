@@ -75,7 +75,7 @@ open TcpLayerTopHandshakeSynRecvEndNextListenSlot in
 /-- The positive pending-send arm validates and queues the report at the
 selected passive reset, then preserves the arrival relation and timing
 with the row back in LISTEN. -/
-theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
@@ -107,8 +107,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       (entries (endInc inc x m).log) inc.start.isReopened)
     (syns : Uniq.SynsWsConsistent (endInc inc x m).proto)
     (rs : conn.ReopenState) (mask : U8) (changed : Bool) (clean : rs.from_tw = false)
-    (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    [noCookie : NoCookieKey cookieKey] :
+    (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     let pending := core.num.U64.saturating_add row.reports.abandoned (UScalar.cast .U64 row.send_buffer.len)
     let report := { row.reports with abandoned := pending, pending := true }
     let listener := { listenRow { row with now := s'.clock, reports := report } rs with
@@ -357,7 +356,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A passive SYN-RECEIVED row's `toListen` arrival returns it to LISTEN, with the
 LISTEN row's cold mask `cm` and `changed` flag as the row's step left them. -/
-theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_toListen_listen_step_rel_cm [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -401,8 +400,7 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }))
     (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m

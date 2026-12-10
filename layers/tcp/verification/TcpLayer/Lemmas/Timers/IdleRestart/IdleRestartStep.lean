@@ -67,7 +67,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem slotInv_after_idleRestart
+theorem slotInv_after_idleRestart [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -88,8 +88,7 @@ theorem slotInv_after_idleRestart
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-      inc'.start.isReopened)
-    [noCookie : NoCookieKey cookieKey] :
+      inc'.start.isReopened) :
     SlotInv laws config key cookieKey cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
@@ -351,7 +350,7 @@ theorem slotInv_after_idleRestart
         obtain ⟨rfl, _⟩ := hback inc0 ha
         exact (hneg hno').elim }
 
-theorem idleRestart_step
+theorem idleRestart_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -375,8 +374,7 @@ theorem idleRestart_step
         ok (true, restarted))
     (hcnt : TcpLayerTopRowReads.ClosingNoText row)
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TcpLayerTopRowRecovery.LastSendLe row inc)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopRowRecovery.LastSendLe row inc) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',

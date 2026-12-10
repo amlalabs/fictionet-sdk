@@ -107,8 +107,7 @@ the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the 
 -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
-theorem crossingRowOk_of_records
-    [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) := by
+theorem crossingRowOk_of_records [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
@@ -519,7 +518,7 @@ theorem crossing_recovery_unsent {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synSent_unsent_after_quiet_native_tick
+theorem synSent_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -549,8 +548,7 @@ theorem synSent_unsent_after_quiet_native_tick
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock
       closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
-    (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    [noCookie : NoCookieKey cookieKey] :
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynSent ∧ current.now = s0.clock ∧

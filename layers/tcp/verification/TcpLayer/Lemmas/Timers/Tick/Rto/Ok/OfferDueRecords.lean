@@ -273,14 +273,13 @@ theorem twAnchor_cw (cr : Bool) (t : Nat) (p : List Event) (a : Agreed) :
     cases seen : timeWait a p <;> simp [seen]
 
 /-- Backoff leaves the retransmission evidence available to every later slot. -/
-theorem TickBackoffOut.other_timer_resent_range
+theorem TickBackoffOut.other_timer_resent_range [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize}
     {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (tick : TickBackoffOut laws config key cookieKey s s' cs l h i r row inc)
     (before : ∀ j later, i < j → SlotSome mem s j later → ∀ init next,
-      cs (slotRecordId j later) = init ++ [next] → TimerResentRange later next)
-    [noCookie : NoCookieKey cookieKey] :
+      cs (slotRecordId j later) = init ++ [next] → TimerResentRange later next) :
     let suffix := (rtoEntries inc r row.congestion s.clock).map (closeEv (slotRecordId i r) inc.pair)
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -436,7 +435,7 @@ theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
 /-- A due nondeferred offer (`cs`-scoped `TickRecordInputsCs`) hands the planner
 the checked row writer, the untouched row frame, and the histories from the same
 tick writeback. -/
-theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -448,8 +447,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputsCs laws config key cookieKey cs i r s.clock)
     (deadline : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceipt laws config key cookieKey) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
@@ -476,7 +474,7 @@ theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
 
 /-- A due nondeferred offer hands the planner the checked row writer, the
 untouched row frame, and the histories from the same tick writeback. -/
-theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -488,8 +486,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputs laws config key cs i r s.clock)
     (deadline : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceipt laws config key cookieKey) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
@@ -505,7 +502,7 @@ theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
 /-- The due branch of the public offer (`cs`-scoped `TickRecordInputsCs`) first
 writes back the observed row, then advances the clock and hands the actual tick
 writeback to the planner. -/
-theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -519,8 +516,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputsCs laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now))
     (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
-    (deferred : TickDeferredReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceipt laws config key cookieKey) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -587,7 +583,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
 
 /-- The due branch of the public offer first writes back the observed row,
 then advances the clock and hands the actual tick writeback to the planner. -/
-theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -601,8 +597,7 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (inputs : TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
-    (deferred : TickDeferredReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceipt laws config key cookieKey) :
     let eff := TcpLayerStepClock.effNow s now
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []

@@ -62,13 +62,12 @@ open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_set_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A fresh passive OPEN with no reset to flush uses only the actual old
 prefix's recovery certificate. Its timing follows the same source step. -/
-theorem call_open_passive_fresh
+theorem call_open_passive_fresh [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -65,8 +65,7 @@ theorem call_open_passive_fresh
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
-    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive at_ lp bound, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

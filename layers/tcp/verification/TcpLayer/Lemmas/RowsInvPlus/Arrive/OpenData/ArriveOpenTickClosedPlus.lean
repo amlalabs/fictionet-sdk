@@ -196,7 +196,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 (ignored, full-queue untaken, ACK reset, zero-MSS SYN reset, usable-MSS SYN accept).
 `starting` / `clocked` / `startNow` are the host the closing tick ran on, so it serves any
 four-tuple row whose tick closed it (open-data, `SYN-SENT`). -/
-theorem finish_after_closing_tick_listener_plus
+theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKey]
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {listener : conn.Conn Bf Rn}
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -235,8 +235,7 @@ theorem finish_after_closing_tick_listener_plus
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    [noCookie : NoCookieKey cookieKey] :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -341,7 +340,7 @@ listener usable-MSS SYN accept, closed-port full-queue untaken, closed-port `<RS
 closed-port non-`<RST>` reset), generalized over `start` / `startNow` / `TcpObsEq` and the start
 log so it serves both `ce = true` and `ce = false` (`take_route` + `fold`) identically and any
 four-tuple row whose tick closed it (open-data, `CLOSING`, `LAST-ACK`). -/
-theorem finish_open_after_closing_tick_plus
+theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
     {s start after : Tcp M Bf Rn Rw Ow} {l events L0 : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -385,8 +384,7 @@ theorem finish_open_after_closing_tick_plus
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    [noCookie : NoCookieKey cookieKey] :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -458,7 +456,7 @@ theorem finish_open_after_closing_tick_plus
 /-- **`ArriveOblPlus` for a due open-data arrival whose `tick_row_for_take` closed slot `i`.**
 Discharges `controlOnly` for idle closes and outstanding-R2 aborts via `open_due_controlOnly`,
 delegating only deferred-R2 aborts on a full reset ring to `deferredControl`. -/
-theorem arrive_open_tick_closed_plus
+theorem arrive_open_tick_closed_plus [noCookie : NoCookieKey cookieKey]
     {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -510,8 +508,7 @@ theorem arrive_open_tick_closed_plus
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    [noCookie : NoCookieKey cookieKey] :
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

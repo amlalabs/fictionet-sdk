@@ -349,7 +349,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
       (passiveReturnAbandon row) hph hprojlc)
 
 /-- **An R2 return to LISTEN.** -/
-theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem return_listen_keep_step_onTime [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -373,8 +373,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hrt : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    [noCookie : NoCookieKey cookieKey] :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     (TcpTopRel mem laws config key cookieKey
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
         (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧

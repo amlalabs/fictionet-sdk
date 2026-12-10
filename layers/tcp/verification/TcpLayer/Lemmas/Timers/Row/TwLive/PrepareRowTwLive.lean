@@ -59,12 +59,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The walk.** The row `choose_len` prepares is live at `effNow s now`. -/
-theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem choose_len_tw [noCookie : NoCookieKey cookieKey] {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (now : U64) (o : Option Usize) (count ridx : Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hcl : Tcp.choose_len mem s now = ok (o, s1))
-    (hprep : s1.prepared = Prepared.Row ridx)
-    [noCookie : NoCookieKey cookieKey] :
+    (hprep : s1.prepared = Prepared.Row ridx) :
     s1.clock = effNow s now ∧
     ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
       TwLive (effNow s now) c := by
@@ -185,13 +184,12 @@ theorem choose_len_tw {s s1 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       cases hprep
 
 /-- **The prepared row is live in TIME-WAIT** at the prepared host's clock. -/
-theorem prepare_row_tw_live {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem prepare_row_tw_live [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (selected : s'.prepared = .Row at_)
-    [noCookie : NoCookieKey cookieKey] :
+    (selected : s'.prepared = .Row at_) :
     effNow s' now = s'.clock ∧ ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

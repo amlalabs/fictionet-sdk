@@ -268,7 +268,7 @@ Named: `hstep` (the reaction's endpoint rules; producer
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, or
 `reactionStep_nil` when the reaction is empty), `halive`,
 `hretrans`, `hrtimer_armed`. -/
-theorem take_general_go_same_ack_quiet
+theorem take_general_go_same_ack_quiet [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -390,8 +390,7 @@ theorem take_general_go_same_ack_quiet
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
-    [noCookie : NoCookieKey cookieKey] :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now

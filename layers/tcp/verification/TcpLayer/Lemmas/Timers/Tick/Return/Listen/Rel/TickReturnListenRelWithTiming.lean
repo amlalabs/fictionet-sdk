@@ -101,7 +101,7 @@ theorem coldTx_listen {Bf Rn : Type} {row row1 : conn.Conn Bf Rn}
   tauto
 
 /-- **The arrival tick of an R2 return to LISTEN.** -/
-theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_return_listen_rel_with_timing [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -122,8 +122,7 @@ theorem tick_return_listen_rel_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List 
     (retry : SynRetryMatches (cs := cs) at_ row)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
-      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    [noCookie : NoCookieKey cookieKey] :
+      ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
     ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧

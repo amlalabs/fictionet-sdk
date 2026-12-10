@@ -197,7 +197,7 @@ theorem open_next_listener
 /-- A non-reset segment targeting a connection row is `controlOnly`
 on the pre-arrival log when outstanding data, idle settings, or a released
 FIN-WAIT-2 row allow a timeout to close the connection. -/
-theorem open_due_controlOnly
+theorem open_due_controlOnly [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -217,8 +217,7 @@ theorem open_due_controlOnly
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have noCookieEq := noCookie.eq
@@ -326,7 +325,7 @@ theorem open_due_controlOnly
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem open_after_closing_tick_lookup
+theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -338,8 +337,7 @@ theorem open_after_closing_tick_lookup
     (tick : Tcp.tick_row_for_take mem (stepped s now) i (effNow s now) = ok (true, after))
     (frame : TickFrame mem (stepped s now) after i)
     (currentSlot : SlotSome mem after i current)
-    (closed : current.state = .Closed)
-    [noCookie : NoCookieKey cookieKey] :
+    (closed : current.state = .Closed) :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,

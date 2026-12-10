@@ -103,7 +103,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Single-pass `plan_row` + `offerTail` classification over `RowsInvPlus` / `TcpTopInvPlus`. -/
-theorem offer_tail_single_pass_plus
+theorem offer_tail_single_pass_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -113,8 +113,7 @@ theorem offer_tail_single_pass_plus
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
-    (inputs : OfferRowPlusInputs row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (inputs : OfferRowPlusInputs row (effNow s now)) :
     let r := tcpHostForm config.receive_bytes key
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst

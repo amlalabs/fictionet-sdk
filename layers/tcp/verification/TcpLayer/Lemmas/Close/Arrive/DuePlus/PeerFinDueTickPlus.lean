@@ -144,7 +144,7 @@ holding any `IsCloseOrOpenState` row (`Established`, `FinWait1`, `FinWait2`, `Cl
 5. held-deferred future ECN release (`TcpLayerTopTimersTickHeldFuture`, `closed = false`),
 6. deferred-RTO expiry (`unheld` or `heldExpiry`, via `TickDeferredPlusReceipt`),
 7. calm tick (`closed = false`). -/
-theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem close_open_due_tick_plus [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -160,8 +160,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
     (wake : TcpEffect.tickWakeDue row eff = true)
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff)
     (hdeferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+      TickDeferredPlusReceipt laws config key cookieKey) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickRowOut mem laws config key cookieKey s0 l h slot row eff closed after ∧
@@ -664,7 +663,7 @@ theorem close_open_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Co
 steps the host clock (`Tcp.step_clock`) and runs `close_open_due_tick_plus`, upgrading
 `TcpLayerTopTimersTickRtoOk.arrival_due_tick_records` to carry `RowsInvPlus` and `TcpTopInvPlus`
 across every branch for any `IsCloseOrOpenState` row. -/
-theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem close_open_arrival_due_tick_plus [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -680,8 +679,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     (wake : TcpEffect.tickWakeDue row (effNow s now) = true)
     (inputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs i row (effNow s now))
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+      TickDeferredPlusReceipt laws config key cookieKey) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -751,7 +749,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Due `CLOSING` or `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
 specializes `close_open_arrival_due_tick_plus` to `row.state = .Closing ∨ row.state = .LastAck`
 from `RowsInvPlus`. -/
-theorem closing_due_tick_plus
+theorem closing_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -765,8 +763,7 @@ theorem closing_due_tick_plus
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+      TickDeferredPlusReceipt laws config key cookieKey) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -808,7 +805,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Due peer-`<FIN>` (open-data) arrival tick over `TcpTopInvPlus`:**
 specializes `close_open_arrival_due_tick_plus` to `IsOpenDataState row.state` with
 `RowsInvPlus`. -/
-theorem peerFin_due_tick_plus
+theorem peerFin_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -822,8 +819,7 @@ theorem peerFin_due_tick_plus
     (openRow : IsOpenDataState row.state)
     (wake : TcpEffect.tickWakeDue row (effNow s now) = true)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+      TickDeferredPlusReceipt laws config key cookieKey) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []

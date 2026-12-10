@@ -135,8 +135,7 @@ abbrev EstAdvNoCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **The ESTABLISHED accepted advancing ACK without SACK entry or cut**: the advancing producer
 `est_adv_procOut_no_cut`, with `AdvReactionOk` in fast recovery (`adv_fast_reaction_ok_any`) and
 outside it (`adv_open_reaction_ok_any`). -/
-theorem estAdvNoCutStep
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @EstAdvNoCutSlice := by
+theorem estAdvNoCutStep [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @EstAdvNoCutSlice := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
@@ -197,8 +196,7 @@ theorem estAdvNoCutStep
 
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` the run leaves untaken** (`PeerFinUntakenCase`), by
 state and ACK class through the `other_go` slices (module docstring). -/
-theorem peerFinUntakenStep_holds
-    [noCookie : NoCookieKey cookieKey] : (PeerFinUntakenStep cookieKey) := by
+theorem peerFinUntakenStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinUntakenStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

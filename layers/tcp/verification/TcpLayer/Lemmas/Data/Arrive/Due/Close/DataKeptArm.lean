@@ -152,15 +152,14 @@ theorem take_with_ce_due_to_general_received
 /-- A transport arrival selecting a row uses the decoded group verdict before
 touching the row (`TcpLayerTopCloseArrivalRoute.arrive_close_transport`, from a
 `TargetsRow` of either `<FIN>` flag). -/
-theorem arrive_data_transport
+theorem arrive_data_transport [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

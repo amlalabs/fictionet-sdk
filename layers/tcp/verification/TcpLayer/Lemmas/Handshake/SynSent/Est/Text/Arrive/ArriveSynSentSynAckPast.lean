@@ -130,7 +130,7 @@ variable {M Bf Rn Rw Ow : Type}
 and no text on a zero window `win` (RFC 9293 section 3.10.7.4, eighth check:
 the FIN is outside the window and not taken, the row stays ESTABLISHED and
 owes an ACK). -/
-theorem arrive_synSent_synAck_past
+theorem arrive_synSent_synAck_past [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -149,8 +149,7 @@ theorem arrive_synSent_synAck_past
       SynSentSynAckPastGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (procRow : (SynAckTextProcRowOk cookieKey)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

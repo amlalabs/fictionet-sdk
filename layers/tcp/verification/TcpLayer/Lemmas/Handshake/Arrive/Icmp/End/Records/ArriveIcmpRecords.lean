@@ -92,7 +92,7 @@ open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -100,8 +100,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
-    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

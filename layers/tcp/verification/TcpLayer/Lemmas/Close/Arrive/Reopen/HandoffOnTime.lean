@@ -22,7 +22,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs after : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
-theorem handoff_onTime
+theorem handoff_onTime [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (beforeClock : ClockInv mem laws config.receive_bytes key cookieKey host l)
@@ -38,8 +38,7 @@ theorem handoff_onTime
     (donorLive : ended priorDonor.proto = false)
     (openedProto : opened.proto = [.received rx])
     (boundBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ rx.t)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     let calls := handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
     let lf := l ++ calls
     let retired := extendMany priorDonor [closeEv rx.t .handOff, (reportTag rx.t .closedNormally).ev]

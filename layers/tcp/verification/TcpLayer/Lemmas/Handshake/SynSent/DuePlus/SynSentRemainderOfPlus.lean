@@ -630,7 +630,7 @@ theorem rowRecords_synSent_rto_backoff
 clock-stepped host `s0` holding a sent `SYN-SENT` row with a due timer at
 `eff = s0.clock`, carrying `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus`
 across every branch. -/
-theorem synSent_due_tick_plus
+theorem synSent_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -646,8 +646,7 @@ theorem synSent_due_tick_plus
     (hss : row.state = .SynSent)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff)
-    [noCookie : NoCookieKey cookieKey] :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -1240,14 +1239,13 @@ transport segment arriving for a `SYN-SENT` row whose `<SYN>` has already been
 sent and whose timer is due at `(tcpHostForm config.receive_bytes key).clock l now`
 satisfies `ArriveObl`, threading `TcpTopInvPlus` across the due tick into
 `inputs.processOwedPos` and `inputs.processTakenEmptyQueue`. -/
-theorem arrive_synSent_due_sent_plus
+theorem arrive_synSent_due_sent_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (inputs : SynSentDuePlusInputs mem laws config key cookieKey s l h now)
-    [noCookie : NoCookieKey cookieKey] :
+    (inputs : SynSentDuePlusInputs mem laws config key cookieKey s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1485,7 +1483,7 @@ theorem arrive_synSent_due_sent_plus
 /-- **Full due `SYN-SENT` arrival dispatcher over `TcpTopInvPlus`:** dispatches
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synSent_due_sent_plus`. -/
-theorem synSent_due_arrive_plus
+theorem synSent_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1509,8 +1507,7 @@ theorem synSent_due_arrive_plus
       SlotSome mem s slot row → row.state = .SynSent →
       row.send.max.val ≤ row.send.iss.val →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
-    (inputs : SynSentDuePlusInputs mem laws config key cookieKey s l h now)
-    [noCookie : NoCookieKey cookieKey] :
+    (inputs : SynSentDuePlusInputs mem laws config key cookieKey s l h now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1545,7 +1542,7 @@ theorem synSent_due_arrive_plus
 `SYN-SENT` arrival into the unsent `<SYN>` arm (`send.max ≤ send.iss`), the
 due-timer arm (`arrive_synSent_due_sent_plus`), and the quiet peer-`<SYN>`
 process arm (`synProcess`). -/
-theorem synSentRemainder_of_plus
+theorem synSentRemainder_of_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1591,8 +1588,7 @@ theorem synSentRemainder_of_plus
         row.timers.wake < seq.FAR) →
       SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) :
     SynSentRemainder mem laws config key cookieKey s l h now := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

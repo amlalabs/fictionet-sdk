@@ -682,8 +682,7 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- Build `DataQuietGoStep` from `DataQuietGoInputs` via `old_ack_deadlines`,
 `go_slice_reads_open`, and `procOut_of_adv`. -/
-theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (DataQuietGoStep cookieKey) := by
+theorem dataQuietGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (DataQuietGoInputs cookieKey)) : (DataQuietGoStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

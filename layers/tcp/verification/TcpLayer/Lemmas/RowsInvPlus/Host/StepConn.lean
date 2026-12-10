@@ -67,7 +67,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem step_status_or_setting_conn_plus
+theorem step_status_or_setting_conn_plus [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row row' : conn.Conn Bf Rn) (uc : UserCall)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -101,8 +101,7 @@ theorem step_status_or_setting_conn_plus
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)

@@ -191,7 +191,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Second-lookup listener usable-MSS SYN accept arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_listener_accept_plus
+theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -225,8 +225,7 @@ theorem finish_open_due_listener_accept_plus
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final)
-    [noCookie : NoCookieKey cookieKey] :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

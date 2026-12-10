@@ -18,7 +18,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A listener selected after a timeout uses the ordinary SYN accept and
 its records step. -/
-theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listen_syn_accept_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -103,8 +103,7 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key cookieKey s2 (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es

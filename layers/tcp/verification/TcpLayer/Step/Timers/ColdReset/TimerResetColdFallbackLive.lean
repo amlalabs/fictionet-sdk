@@ -41,13 +41,12 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Provides the reset fallback continuation for `TcpLayerTopAssemblyDischarges`. -/
-theorem timerResetColdFallback_live
+theorem timerResetColdFallback_live [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    [noCookie : NoCookieKey cookieKey] :
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     TcpTopRel mem laws config key cookieKey s l h →

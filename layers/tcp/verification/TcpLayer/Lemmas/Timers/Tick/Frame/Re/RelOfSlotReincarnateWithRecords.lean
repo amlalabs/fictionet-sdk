@@ -125,7 +125,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Frame D.** A live four-tuple leaves its current connection record. The old
 record ends and the selected row may carry a new record. -/
-theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_with_arrival_clock [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -190,8 +190,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
       Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
@@ -538,7 +537,7 @@ theorem rel_of_slot_reincarnate_with_arrival_clock {s s' : Tcp M Bf Rn Rw Ow} {l
     hRel.open_first.appendCalls (by rw [hhost]; exact NoActiveOpen.notOpen hxopen)⟩,
     hR', hRows', hnb', hdue', hcs_ne⟩
 
-theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_with_input_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h next : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -600,8 +599,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
       Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) next)
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) next ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧
@@ -634,7 +632,7 @@ theorem rel_of_slot_reincarnate_with_input_records {s s' : Tcp M Bf Rn Rw Ow} {l
     (fun e he => (htime e he).trans (congrArg some sameClock))
     howed hprs hpend history hnew hclosed hmatched hkept
 
-theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_reincarnate_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -687,8 +685,7 @@ theorem rel_of_slot_reincarnate_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Lis
         (row'.state = .Closed → ClosedIncOk config key cookieKey (l ++ es) (slotRecordId at_ row) cn))
     (hdtw : TcpLayerTopInv.DeferredTwLive s.deferred_at row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopInv.DeferredTwLive s.deferred_at row' := by dtw_step_at) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey (s') cs' (l ++ es) ∧

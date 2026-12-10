@@ -193,7 +193,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- **Drop-in `openData` matched-arrival leaf over `TcpTopInvPlus`:**
 the open-data leaf of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`. -/
-theorem arrive_openData_plus
+theorem arrive_openData_plus [noCookie : NoCookieKey cookieKey]
     (res : OpenDataArriveResidual mem laws config key cookieKey)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
@@ -218,8 +218,7 @@ theorem arrive_openData_plus
     (hign : syn_ignored decoded.fields.flags sy net = ok false)
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (hslot : SlotSome mem s slot row)
-    (hopen : IsOpenDataState row.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (hopen : IsOpenDataState row.state) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

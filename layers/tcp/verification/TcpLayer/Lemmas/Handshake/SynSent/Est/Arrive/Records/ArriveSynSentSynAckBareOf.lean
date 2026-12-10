@@ -149,7 +149,7 @@ reactions, read from then on under the `Agreed` the `<SYN,ACK>` fixes
 (`synAckSpecAgreed`). `facts` gives the SYN-SENT row facts with the further
 facts `R` (kept as the row's clock moves, `Rbump`), and `react` the reactions
 from them. -/
-theorem arrive_synSent_synAck_bare_records_of
+theorem arrive_synSent_synAck_bare_records_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -173,8 +173,7 @@ theorem arrive_synSent_synAck_bare_records_of
     (R : conn.Conn Bf Rn → Inc Msg → Prop)
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
-    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R)
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -787,7 +786,7 @@ theorem arrive_synSent_synAck_bare_records_of
 
 /-- **The bare `<SYN,ACK>` arrival.** `arrive_synSent_synAck_bare_records_of` at the
 carried relation's witness. -/
-theorem arrive_synSent_synAck_bare_of
+theorem arrive_synSent_synAck_bare_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -807,8 +806,7 @@ theorem arrive_synSent_synAck_bare_of
     (R : conn.Conn Bf Rn → Inc Msg → Prop)
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
-    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R)
-    [noCookie : NoCookieKey cookieKey] :
+    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

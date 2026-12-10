@@ -208,7 +208,7 @@ theorem rowEmitInputs_of_residual
 
 /-- Direct producer matching `TcpLayerTopAssemblyDischarges.timerRowEmit` verbatim from
 `RowEmitResidual`. -/
-theorem timer_row_emit_of_residual
+theorem timer_row_emit_of_residual [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (res : RowEmitResidual mem laws config key cookieKey)
@@ -219,8 +219,7 @@ theorem timer_row_emit_of_residual
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (out : Slice U8) (hout : out.length = hd.len.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (out : Slice U8) (hout : out.length = hd.len.val) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧

@@ -130,8 +130,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
-theorem timer_row_unsent_plus_of_minimal
-    [noCookie : NoCookieKey cookieKey] :
+theorem timer_row_unsent_plus_of_minimal [noCookie : NoCookieKey cookieKey] :
     TimerRowUnsentPlus mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `time_wait_due = true`, `host_abort` ticks the `TIME-WAIT` row closed with
 `CloseReport.Normal`, queues `ClosedNormally`, and refuses `ABORT` with
 `ConnectionDoesNotExist`. -/
-theorem call_abort_tw_expired
+theorem call_abort_tw_expired [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
@@ -101,8 +101,7 @@ theorem call_abort_tw_expired
     (hset : TcpLayerTopCloseSpec.RowSet mem s.rows t_rows nm.row
       (TcpLayerTopCloseSpec.closedRow
         { { r with now := if r.now.val < now1.val then now1 else r.now } with
-          reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }))
-    [noCookie : NoCookieKey cookieKey] :
+          reports := { r.reports with close := conn.CloseReport.Normal, pending := true } })) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

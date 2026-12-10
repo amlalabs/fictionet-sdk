@@ -604,14 +604,13 @@ theorem generalTake_of_decoded {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Decoded arrivals targeting a live row have the general route from the
 host relation, including the folded-checksum path for non-CE datagrams. -/
-theorem generalTake_of_targetsRow
+theorem generalTake_of_targetsRow [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h) (now : U64)
-    (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin)
-    [noCookie : NoCookieKey cookieKey] :
+    (hTarget : TcpLayerTopAssembly.TargetsRow mem s b i row hasFin) :
     GeneralTake mem s b now := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

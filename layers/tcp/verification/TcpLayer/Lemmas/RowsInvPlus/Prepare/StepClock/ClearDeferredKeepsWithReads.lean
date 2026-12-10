@@ -348,15 +348,14 @@ theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
 
 /-- `Tcp.clear_deferred` preserves `TcpTopRel`, `RowsInvPlus`, `NotBeforeInv`, and `DueInv`
 at the same witness `cs`. -/
-theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem clear_deferred_keeps_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
-    (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdue : DueInv mem laws s cs l) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey s' l h ∧
       RowsInvPlus mem laws config key cookieKey s' cs l ∧

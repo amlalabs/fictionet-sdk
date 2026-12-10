@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 (`connectionPortsOk_snoc_rx`, from the arrival's ports `hfits`) and the
 dispatch of the arrival to the row's TCB (`targetsRow_dispatch_tcb`) proved
 from the invariant. -/
-theorem goStep_slice_take {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_take [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -135,8 +135,7 @@ theorem goStep_slice_take {mem : memory.Memory M Bf Rn Rw Ow}
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
-    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧

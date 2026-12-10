@@ -197,7 +197,7 @@ theorem closing_next_listener
 
 /-- A `CLOSING` or `LAST-ACK` row bypasses header prediction (`take_with_ce`
 enters `take_general` after releasing the row borrow). -/
-theorem closing_public_take_general
+theorem closing_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -205,8 +205,7 @@ theorem closing_public_take_general
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧
@@ -260,7 +259,7 @@ theorem closing_public_take_general
 incarnation satisfies `TimerCloseCond ... .r2Timeout` (including a `CLOSING` row
 whose deferred first send reached R2) is `controlOnly` on the pre-arrival log,
 using the exact `earliestRtoPosition` origin witnessed inside `TimerCloseCond`. -/
-theorem closing_due_controlOnly_of_timerCloseCond
+theorem closing_due_controlOnly_of_timerCloseCond [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -282,8 +281,7 @@ theorem closing_due_controlOnly_of_timerCloseCond
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have noCookieEq := noCookie.eq
@@ -316,7 +314,7 @@ theorem r2RetryMatches_of_same_host
 selected `CLOSING` or `LAST-ACK` row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem closing_after_closing_tick_lookup
+theorem closing_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -328,8 +326,7 @@ theorem closing_after_closing_tick_lookup
     (tick : Tcp.tick_row_for_take mem (stepped s now) i (effNow s now) = ok (true, after))
     (frame : TickFrame mem (stepped s now) after i)
     (currentSlot : SlotSome mem after i current)
-    (closed : current.state = .Closed)
-    [noCookie : NoCookieKey cookieKey] :
+    (closed : current.state = .Closed) :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -411,7 +408,7 @@ theorem closing_after_closing_tick_lookup
 `LAST-ACK` arrival whose `tick_row_for_take` closed slot `i`, covering all
 second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
-theorem finish_closing_after_closing_tick
+theorem finish_closing_after_closing_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -462,8 +459,7 @@ theorem finish_closing_after_closing_tick
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    [noCookie : NoCookieKey cookieKey] :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

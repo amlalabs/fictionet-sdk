@@ -192,7 +192,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- **Unified open-data arrival step carrying `RecordsStep` across all three classifier outcomes
 (`reset`, `nonProc`, and `ackStage/.Go`), for both `hasFin = false` and `hasFin = true`,
 and both quiet and post-kept-tick hosts.** -/
-theorem openData_classified_step_records
+theorem openData_classified_step_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now1 : U64) (b : Bl)
@@ -236,8 +236,7 @@ theorem openData_classified_step_records
         ok (arrive.Reply.None, final))
     (quietGo : (DataQuietGoPlusStep cookieKey))
     (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (goRecords : (OpenGoRowRecords cookieKey)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with

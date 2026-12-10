@@ -49,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The donor row answers a retained arrival itself: a discarded SYN leaves the
 row as its wake check left it, any other segment takes the ordinary TIME-WAIT
 receive. -/
-theorem retained_time_wait_taken
+theorem retained_time_wait_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -73,8 +73,7 @@ theorem retained_time_wait_taken
         row.incarnation.challenge.window_ms.val)
     (hopen : ∀ (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now b i row inc)
-    [noCookie : NoCookieKey cookieKey] :
+    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now b i row inc) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -62,12 +62,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Field 7 (`call_set`) — EXACT `RecordsPreserved.call_set` signature.**
 Modular on `SettingPreserves` / `SettingWf` / `RowStepOk` / `SettingRecordsKept`
 (using `TcpLayerUser.set_timestamps_readback` cleanly for `.Timestamps`). -/
-theorem call_set_plus
+theorem call_set_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     CallOblPlus mem laws config key cookieKey s l h now (.Set nm setting, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

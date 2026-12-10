@@ -31,7 +31,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The SEND in place on a live (not CLOSED) row of the named generation, refused with `e`:
 the host call records the refused SEND and keeps every invariant. -/
-theorem host_send_live_refused
+theorem host_send_live_refused [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -79,8 +79,7 @@ theorem host_send_live_refused
     (hres_err : ∀ e, res = .Err e → ∃ te, tcp_error_of e = ok te ∧ ans = .Refused te)
     (e : user.CallError) (hres : res = .Err e)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

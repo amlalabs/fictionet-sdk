@@ -287,7 +287,7 @@ SYN is exempt from the limit or goes with an ACK (`firstSynAckOwed`,
 of `owed_conn_replies` (ruling O).
 `active_open_syn_due` and `zwp_armed` need no premise: the retransmit timer that
 stays armed over the flight discharges them. -/
-theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
+theorem slotInv_denied_no_ack [noCookie : NoCookieKey cookieKey] (mem : memory.Memory M Bf Rn Rw Ow)
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {wake : U64}
@@ -324,8 +324,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
     (beforeFin : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       row.state ≠ .TimeWait → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
       ourFinSeq inc.proto = none)
-    (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk)
-    [noCookie : NoCookieKey cookieKey] :
+    (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk) :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
     SlotInv laws config key cookieKey cs l clk ro ao i
       { row with

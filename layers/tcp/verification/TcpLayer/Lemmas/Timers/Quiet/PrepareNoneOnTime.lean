@@ -45,7 +45,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- For the `o = none` branch of `prepare_step`: `OnTime r l es (r.clock l now + 1) (r.clock l now)`
 follows directly from `prepare_none_quiet` + `recoverable_of_rel_due_at_sync`. -/
-theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_none_onTime [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
@@ -54,8 +54,7 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hot0 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
-    [noCookie : NoCookieKey cookieKey] :
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now + 1)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by

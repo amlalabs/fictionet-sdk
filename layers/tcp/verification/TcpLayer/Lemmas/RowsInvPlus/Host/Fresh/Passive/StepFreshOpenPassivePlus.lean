@@ -76,7 +76,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Fresh passive OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 exposing `(row', back, ev)` so both `call_open_passive_fresh_plus` and the
 `Reset.Owed` flush+open branch compose cleanly. -/
-theorem step_fresh_open_passive_plus
+theorem step_fresh_open_passive_plus [noCookie : NoCookieKey cookieKey]
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (cb : conn.Bound)
@@ -89,8 +89,7 @@ theorem step_fresh_open_passive_plus
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
-    (hrep0 : row.reports.pending = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrep0 : row.reports.pending = false) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),

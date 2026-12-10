@@ -73,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` with no URG on a SYN-SENT row's
 record; the row goes to ESTABLISHED, or to CLOSE-WAIT when the segment's FIN
 is taken (RFC 9293 section 3.10.7.4, eighth check). -/
-theorem synAck_procOut
+theorem synAck_procOut [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
@@ -114,8 +114,7 @@ theorem synAck_procOut
       at_ after (synAckInc inc a' x m rtt cg none))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
-      ∃ r, rtt = some r)
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ r, rtt = some r) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none := by
   have noCookieEq := noCookie.eq

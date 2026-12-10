@@ -302,7 +302,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The ordinary accepted SYN installs the same row clauses and storage
 bounds whether the listener was selected directly or by a handoff. -/
-theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accepted_syn_row_frame [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l finalLog : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
@@ -316,8 +316,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := eff } decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff = ok row')
     (offsetRun : ts_offset key ends = ok ts_off)
-    (latest : last = some inc')
-    [noCookie : NoCookieKey cookieKey] :
+    (latest : last = some inc') :
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
     RowMatchesInc (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
     RowClauses laws config key finalRow ∧ RowSlotWf laws config last finalLog recordId finalRow := by

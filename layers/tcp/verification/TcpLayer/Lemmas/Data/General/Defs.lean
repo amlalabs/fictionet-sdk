@@ -95,7 +95,7 @@ local macro "xfer " f:term : tactic =>
 
 /-- Row observation preserves the host relation and the supplied incarnation
 records. A writeback of the same row need only preserve the table's reads. -/
-theorem tcpTopRel_of_obsEq_with_records
+theorem tcpTopRel_of_obsEq_with_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -103,8 +103,7 @@ theorem tcpTopRel_of_obsEq_with_records
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey b cs l)
-    (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l) :
     TcpTopRel mem laws config key cookieKey a l h ∧ RowsInv mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
   have noCookieEq := noCookie.eq
@@ -184,12 +183,11 @@ theorem tcpTopRel_of_obsEq_with_records
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/
-theorem tcpTopRel_of_obsEq
+theorem tcpTopRel_of_obsEq [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h) :
     TcpTopRel mem laws config key cookieKey a l h := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

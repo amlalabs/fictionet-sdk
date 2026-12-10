@@ -210,15 +210,14 @@ theorem time_wait_next_listener
 
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
-theorem time_wait_arrival_tick
+theorem time_wait_arrival_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
-    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ after current events,
@@ -271,15 +270,14 @@ theorem time_wait_arrival_tick
 /-- Reuse the actual decoded segment for the second lookup. When it finds
 no matching row, the native receive continues on the ticked host. A reset
 does not need queue room after the selected slot has expired. -/
-theorem time_wait_arrival_after_tick
+theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
-    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -369,7 +367,7 @@ theorem time_wait_arrival_after_tick
         mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
         step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
-private theorem time_wait_due_control
+private theorem time_wait_due_control [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -385,8 +383,7 @@ private theorem time_wait_due_control
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have noCookieEq := noCookie.eq
@@ -471,7 +468,7 @@ theorem finish_time_wait_due_untaken
 
 /-- A full reset ring leaves a non-reset input offered after the selected
 TIME-WAIT row expires, unless the second lookup selects a listener. -/
-theorem arrive_time_wait_due_full_queue
+theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -487,8 +484,7 @@ theorem arrive_time_wait_due_full_queue
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
-      ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    [noCookie : NoCookieKey cookieKey] :
+      ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -546,7 +542,7 @@ theorem arrive_time_wait_due_full_queue
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
 the reset ring is full, unless a listener takes the redispatched segment. -/
-theorem arrive_time_wait_due_rst
+theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -560,8 +556,7 @@ theorem arrive_time_wait_due_rst
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
-      ((seg.flags &&& arrive.RST) != 0#u8) = true)
-    [noCookie : NoCookieKey cookieKey] :
+      ((seg.flags &&& arrive.RST) != 0#u8) = true) :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }

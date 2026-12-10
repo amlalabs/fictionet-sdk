@@ -110,7 +110,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- All three quiet non-processing `SYN-SENT` arms (`.dropSilent`, `.reset`,
 `.replyRst` with room) discharged as `TakenArriveOblPlus`. -/
-theorem arrive_synSent_quiet_taken_plus
+theorem arrive_synSent_quiet_taken_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
@@ -126,8 +126,7 @@ theorem arrive_synSent_quiet_taken_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
-        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
-    [noCookie : NoCookieKey cookieKey] :
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -554,7 +553,7 @@ theorem arrive_synSent_quiet_taken_plus
     exact ⟨at_, after, _, take, related, atTime, onTime, recStep⟩
 
 /-- Quiet non-processing `SYN-SENT` arms as `ArriveOblPlus`. -/
-theorem arrive_synSent_quiet_plus
+theorem arrive_synSent_quiet_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     {outcome : RxAction}
@@ -570,8 +569,7 @@ theorem arrive_synSent_quiet_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
-        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
-    [noCookie : NoCookieKey cookieKey] :
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

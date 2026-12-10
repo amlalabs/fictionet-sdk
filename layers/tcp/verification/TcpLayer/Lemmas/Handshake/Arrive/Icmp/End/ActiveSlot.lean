@@ -122,7 +122,7 @@ theorem active_hard_icmp_slot_inv {M B E W O : Type}
 
 /-- An active hard opening error ends the selected connection record while
 keeping its earlier incarnations and any report emitted by the close. -/
-theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
+theorem active_hard_icmp_rel_of_closed_slot [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -157,8 +157,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
-        s'.clock s'.reports_owed s'.advice_owed slot after)
-    [noCookie : NoCookieKey cookieKey] :
+        s'.clock s'.reports_owed s'.advice_owed slot after) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
@@ -319,7 +318,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
 
 /-- An active hard quote writes its native close and reports at the host clock. -/
-theorem active_hard_icmp_native_step {M B E W O : Type}
+theorem active_hard_icmp_native_step [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -347,8 +346,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     (rs : conn.ReopenState) (mask : U8)
     (shape : after = { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
       incarnation.cold_mask := mask })
-    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    [noCookie : NoCookieKey cookieKey] :
+    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)

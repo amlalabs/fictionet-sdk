@@ -88,13 +88,12 @@ theorem arriveOblRecords_of_rowBump {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
 
 /-- **The carried arrival over a kept row table.** An arrival whose `_with` form reads the
 old row table at every witness holds over the carried relation. -/
-theorem arriveOblPlus_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arriveOblPlus_of_rowsSame [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -103,13 +102,12 @@ theorem arriveOblPlus_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 /-- **The carried arrival over one row's clock bump.** An arrival whose `_with` form bumps
 one row's clock at every witness holds over the carried relation. -/
-theorem arriveOblPlus_of_rowBump {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arriveOblPlus_of_rowBump [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -198,7 +196,7 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
 
 /-- `tcpTopRel_of_owed_view_eq` at a named witness `cs`. -/
-theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopRel_of_owed_view_eq_with [noCookie : NoCookieKey cookieKey] {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
     (hstart : s0.owed_start = s.owed_start) (hlen : s0.owed_len = s.owed_len)
@@ -214,8 +212,7 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
       NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l := by
   have noCookieEq := noCookie.eq
@@ -226,7 +223,7 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)
 when appending a non-`.conn` host event `ev` (`toHostLog [ev] = [he]`) and advancing the host
 clock to `eff`. -/
-theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem witness_of_non_conn_ev [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -239,8 +236,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hevok : EvOk cs (toHostLog l) he true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hevok : EvOk cs (toHostLog l) he true) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧
@@ -307,7 +303,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 /-! ## `LISTEN` unmatched / non-SYN / full-queue / rejected zero-MSS SYN arrivals -/
 
 /-- `replace_listen_row_now_rel` at a named witness `cs`. -/
-theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
+theorem replace_listen_row_now_with [noCookie : NoCookieKey cookieKey] {s s_a s_b : Tcp M Bf Rn Rw Ow}
     {l' : List (CallsEv Msg)} {h' : List LayerEv} {cs : Nat → List (Inc Msg)}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)
     (hlis : row.state = .Listen)
@@ -331,8 +327,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s_b cs l')
     (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
-    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' ∧ RowsInv mem laws config key cookieKey s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
   have noCookieEq := noCookie.eq

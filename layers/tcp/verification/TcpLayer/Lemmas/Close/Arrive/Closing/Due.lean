@@ -58,7 +58,7 @@ host's report and advice flags raised (`raiseFlags`). With the Phase 4
 conclusion `tickRel` for that tick, the host after it keeps `TcpTopRel`
 with the tick's own events `es` at `now1`, slot `i` holds `row1`, and
 `row1` is in the row's state or CLOSED. -/
-theorem close_due_tick
+theorem close_due_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
@@ -68,8 +68,7 @@ theorem close_due_tick
     (now1 : U64) (hclk : s1.clock = now1)
     (due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val)
     (tickRel : ∀ closed s', Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s') →
-      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s')
-    [noCookie : NoCookieKey cookieKey] :
+      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s') :
     ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧

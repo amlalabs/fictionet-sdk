@@ -105,7 +105,7 @@ theorem synRecv_row_would_owe_reset_spec
 
 /-- A segment for a SYN-RECEIVED row that would owe a reset while the reset
 ring is full: `Untaken`, and `ArriveObl` by its second disjunct. -/
-theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -145,8 +145,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
@@ -231,7 +230,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     hAt, hOT⟩⟩
 
 
-theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_untaken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -267,8 +266,7 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -196,7 +196,7 @@ handles BOTH `hasFin = false` and `hasFin = true`, BOTH `ce = false` and `ce = t
 ticking the selected row with `peerFin_due_tick_plus`, routing closing ticks through
 `arrive_open_tick_closed_plus`, and routing kept ticks through `openData_classified_step_records`
 + `take_general_open_after_kept_tick_{closed,row}`. -/
-theorem openData_due_arrive_plus
+theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -235,8 +235,7 @@ theorem openData_due_arrive_plus
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto' dg')))))
     (quietGo : (DataQuietGoPlusStep cookieKey))
     (peerFinGo : (PeerFinGoPlusStep cookieKey))
-    (goRecords : (OpenGoRowRecords cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (goRecords : (OpenGoRowRecords cookieKey)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

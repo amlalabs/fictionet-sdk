@@ -65,7 +65,7 @@ ACK, no RST, a positive send MSS) leaves on the SYN-SENT row `row` of slot
 arrival's clock), for the record after it read under any `a'` and the call
 log with the arrival, given the new row's match (`hmatch'`). The clauses come
 from the relation before the arrival at that slot and the native run. -/
-theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -96,8 +96,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hholdRow : row.ecn.timer_hold = false) (hhold : after.ecn.timer_hold = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
-      (slotRecordId at_ row) after (crossingInc inc a' x m))
-    [noCookie : NoCookieKey cookieKey] :
+      (slotRecordId at_ row) after (crossingInc inc a' x m)) :
     ProcRowOk mem laws config key cookieKey s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by

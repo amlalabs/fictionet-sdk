@@ -123,7 +123,7 @@ theorem tick_row_for_take_timeWait_live_step
 runs its wake check and the open-row receive under the offer the host read; the
 received row is written to slot `i` and the host owes reports when the row does. A
 segment the donor discards leaves the row as its wake check left it. -/
-theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
+theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -136,8 +136,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
-    (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    [noCookie : NoCookieKey cookieKey] :
+    (farRto : row.incarnation.timers.retransmit = seq.FAR) :
     ∃ live after rowsFinal,
       TwLiveStep row live (effNow s now) ∧
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst

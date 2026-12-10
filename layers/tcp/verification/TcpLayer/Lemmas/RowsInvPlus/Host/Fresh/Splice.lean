@@ -83,7 +83,7 @@ single-slot open (`ev = .host (.conn nm' tg)`, `nm' ∉ names (toHostLog l)`, sl
 replaces `.Closed` `row` with `row'` where `slotRecordId at_ row' = nm'`, and `cs_rel' nm' = [inc']`),
 splicing `cs_comb n := if n = nm' then [inc'] else cs n` lifts `hRel'` to `TcpTopInvPlus`
 given `HostReads` on `cs_comb` and `LastRecords` on `(row', [inc'])`. -/
-theorem tcpTopInvPlus_of_fresh_open_splice
+theorem tcpTopInvPlus_of_fresh_open_splice [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm' : Nat} {tg : Tagged Msg}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -108,8 +108,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ [.host (.conn nm' tg)]))
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
-        LastRecords (runsLaw laws) row' [inc'])
-    [noCookie : NoCookieKey cookieKey] :
+        LastRecords (runsLaw laws) row' [inc']) :
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A consumed general take yields the public arrival on either native
 transport route. The folded route preserves the general result's row
 observations, including the relation after its event suffix. -/
-theorem arrive_selected_of_general_step
+theorem arrive_selected_of_general_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -97,8 +97,7 @@ theorem arrive_selected_of_general_step
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    [noCookie : NoCookieKey cookieKey] :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -107,7 +106,7 @@ theorem arrive_selected_of_general_step
   exact step proto dg src dst net bytes sy ce base effective hb ha hn hd
 
 /-- The selected-row transport bridge for open Phase 2 data. -/
-theorem arrive_data_of_general_step
+theorem arrive_data_of_general_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -131,8 +130,7 @@ theorem arrive_data_of_general_step
       TargetsRow mem base b at_ row false → IsOpenDataState row.state →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    [noCookie : NoCookieKey cookieKey] :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -144,13 +142,12 @@ theorem arrive_data_of_general_step
     datagram syns marked route baseRel clock target state
 
 /-- Assemble the data phase from its arrival proof and the native host calls. -/
-theorem phase_two_data
+theorem phase_two_data [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (arrive : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b) :
     Phase2Data mem laws config key cookieKey where
   arrive_data := by
   have noCookieEq := noCookie.eq
@@ -161,7 +158,7 @@ theorem phase_two_data
 
 /-- A quiet same-ACK receive on the native CE-marked transport route.
 The same-ACK observer premises are those of the native host step. -/
-theorem arrive_data_quiet_same_ack_marked
+theorem arrive_data_quiet_same_ack_marked [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -289,8 +286,7 @@ theorem arrive_data_quiet_same_ack_marked
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
-    [noCookie : NoCookieKey cookieKey] :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

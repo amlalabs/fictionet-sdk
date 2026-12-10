@@ -58,7 +58,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A path reduction adds a timed protocol event without introducing an ACK
 obligation or changing which incarnation is live. -/
-theorem onTime_path_reduction
+theorem onTime_path_reduction [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
@@ -78,8 +78,7 @@ theorem onTime_path_reduction
     (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])) (tcpCookieTags cookieKey))
     (nextRows : RowsInv mem laws config key cookieKey after
-      (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es))
-    [noCookie : NoCookieKey cookieKey] :
+      (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

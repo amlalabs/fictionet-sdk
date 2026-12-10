@@ -299,7 +299,7 @@ theorem take_listener_zero_mss_with_room {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- With room for a reply, the ordinary selector keeps the listening slot
 through its quiet tick and enters the native receive path. -/
-theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_listen_room [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -310,8 +310,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
-    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length) :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -587,7 +586,7 @@ theorem listener_slot_wf_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Every row-local obligation still holds after the rejected SYN
 returns the selected slot to LISTEN. -/
-theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_slot_inv_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {log : List (CallsEv Msg)}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -608,8 +607,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
-      host.reports_owed host.advice_owed slot row)
-    [noCookie : NoCookieKey cookieKey] :
+      host.reports_owed host.advice_owed slot row) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
   have noCookieEq := noCookie.eq
@@ -777,7 +775,7 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Install the actually restored listener in the same record after the
 host reply is recorded. -/
-theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listener_after_zero_mss [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host next : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     {slot : Usize} {row accepted restored listener : conn.Conn Bf Rn}
@@ -798,8 +796,7 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
-    (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed)
-    [noCookie : NoCookieKey cookieKey] :
+    (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
     TcpTopRel mem laws config key cookieKey next log events := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

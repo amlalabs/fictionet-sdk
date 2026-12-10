@@ -186,7 +186,7 @@ theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Native listener-only selection and the host's minimum record name agree
 for the same addresses and decoded ports. -/
-theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
+theorem firstMatchingListener_of_find [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {source destination : fictionet_core.addresses.Address}
@@ -194,8 +194,7 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey host cs log)
     (netRead : network_of source destination = ok (some net))
-    (find : Tcp.find_for_with true mem host net sp dp = ok (some i))
-    [noCookie : NoCookieKey cookieKey] :
+    (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
     let pair : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
     ∃ row, SlotSome mem host i row ∧ row.state = .Listen ∧

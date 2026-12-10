@@ -149,7 +149,7 @@ private theorem owe_with_ts_clock {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Complete `ArriveObl` for `Closed` (unmatched port, `s.owed_len < cap`) -/
 
-theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_closed [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -195,8 +195,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     let b : Bl := .Upward (.Transport proto dg)
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ next events,
@@ -446,7 +445,7 @@ private theorem flag_test_iff (flags flag : U8) (k : Nat) (hfk : flag.val = 2 ^ 
       UScalar.ofNatCore_val_eq, Nat.zero_testBit] at hv
     rw [ht] at hv; cases hv
 
-theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listen_non_syn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -498,8 +497,7 @@ theorem arrive_transport_listen_non_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1080,7 +1078,7 @@ theorem controlOnly_of_row_would_owe_reset {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `arrive_transport_untaken` at a named witness `cs`: the row table and the witness
 are kept (`RowsSameAt`). -/
-theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -1117,8 +1115,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by

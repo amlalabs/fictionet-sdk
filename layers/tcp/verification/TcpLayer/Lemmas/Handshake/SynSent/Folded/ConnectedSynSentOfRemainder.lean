@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Backpressure on an invalid ACK that needs a reset leaves the packet offered
 and advances both the host and selected SYN-SENT row clocks. -/
-theorem arrive_synSent_full_reset_with
+theorem arrive_synSent_full_reset_with [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -97,8 +97,7 @@ theorem arrive_synSent_full_reset_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h
       now (.Upward (.Transport proto dg)) := by
@@ -264,7 +263,7 @@ theorem arrive_synSent_full_reset_with
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-theorem arrive_synSent_full_reset
+theorem arrive_synSent_full_reset [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -286,8 +285,7 @@ theorem arrive_synSent_full_reset
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (guard : QuietSynSentFullReset laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
-    [noCookie : NoCookieKey cookieKey] :
+      row decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -381,7 +379,7 @@ def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves, using a host-local
 `stampsOff` proof on the current state `s`. -/
-theorem connected_synSent_of_remainder_stamps
+theorem connected_synSent_of_remainder_stamps [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -390,8 +388,7 @@ theorem connected_synSent_of_remainder_stamps
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
     (stampsOff : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      row.agreed.stamps = .Off)
-    [noCookie : NoCookieKey cookieKey] :
+      row.agreed.stamps = .Off) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -459,15 +456,14 @@ theorem connected_synSent_of_remainder_stamps
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
-theorem connected_synSent_of_remainder
+theorem connected_synSent_of_remainder [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
-    (stampsOff : SynSentStampsOff mem laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

@@ -88,11 +88,10 @@ theorem activeAt_back {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   exact ⟨hne, hlast, rmi_last_of_slot h hne hlast⟩
 
 /-- The slot facts hold after `row.now := n'` with `row.now ≤ n' ≤ clk`. -/
-theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem slotInv_now_bump [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
-    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ clk.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ clk.val) :
     SlotInv laws config key cookieKey cs l clk ro ao i { row with now := n' } := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

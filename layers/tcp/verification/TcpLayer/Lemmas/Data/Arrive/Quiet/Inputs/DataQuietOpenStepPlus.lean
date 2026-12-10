@@ -139,7 +139,7 @@ automatically extracts `RowRecords` on the bumped row `row0`, discharges RFC 596
 `challenge` via `TcpLayerTopChallengeWire.challengeCount_of_rowReads`, discharges
 `CrossingOffers` via `RowMatchesInc.crossing_offers`, and supplies `sackUsed_ce_back`
 and `arv.segment = takeSeg hdec` to `DataQuietGoPlusStep`. -/
-theorem dataQuiet_open_step_plus
+theorem dataQuiet_open_step_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -163,8 +163,7 @@ theorem dataQuiet_open_step_plus
     (target : TargetsRow mem base b at_ row false)
     (openRow : IsOpenDataState row.state)
     (notDue : ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val))
-    (goPlus : (DataQuietGoPlusStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (goPlus : (DataQuietGoPlusStep cookieKey)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]

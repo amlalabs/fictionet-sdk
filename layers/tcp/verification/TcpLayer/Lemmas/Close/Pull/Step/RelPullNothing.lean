@@ -212,15 +212,14 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
 
 /-! ## `TcpTopRel` after `pull_report` returns `.Nothing` (clearing `reports_owed`) -/
 
-theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_nothing [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {now1 : U64} {t' : Rw} {count : Usize}
     (hnow : s.clock.val ≤ now1.val) (hfar : now1.val < seq.FAR.val)
     (hcount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
     (hsk : Skimmed mem s.rows t' 0 count.val)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    [noCookie : NoCookieKey cookieKey] :
+    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
     TcpTopRel mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := false }
       (l ++ [.clockTick tEv]) h := by
   have noCookieEq := noCookie.eq

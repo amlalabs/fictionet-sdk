@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Before an arrival is dispatched, a live TIME-WAIT tick preserves the
 selected incarnation and frames all other slot records. -/
-theorem live_timeWait_tick_with_records
+theorem live_timeWait_tick_with_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -47,8 +47,7 @@ theorem live_timeWait_tick_with_records
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
-    (unaMax : row.send.una = row.send.max)
-    [noCookie : NoCookieKey cookieKey] :
+    (unaMax : row.send.una = row.send.max) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
@@ -169,7 +168,7 @@ theorem live_timeWait_tick_with_records
 
 /-- The live native tick supplies the donor row read and preserves its current
 incarnation for the handoff that follows. -/
-theorem live_timeWait_before_handoff
+theorem live_timeWait_before_handoff [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -182,8 +181,7 @@ theorem live_timeWait_before_handoff
     (notDue : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (TcpLayerStepClock.effNow s now).val))
-    (farRto : row.timers.retransmit = seq.FAR)
-    [noCookie : NoCookieKey cookieKey] :
+    (farRto : row.timers.retransmit = seq.FAR) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]

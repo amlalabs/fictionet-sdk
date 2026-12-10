@@ -151,7 +151,7 @@ across ALL four advancing-ACK congestion paths — ordinary outside recovery wit
 entry `advEntered` (`adv_entry_row` + `adv_cong_sync_entry` with `entryReaction`, the episode's
 segment budget from `adv_entry_budget` over the record's `FlightCover`); `hsaved` from
 `est_adv_saved_loss_flight`, SND.UNA after the arrival from `go_snd_sync_open`. -/
-theorem peerFin_est_bare_adv_cong_sync_any
+theorem peerFin_est_bare_adv_cong_sync_any [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
@@ -177,8 +177,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     (htkCold : c'.send_cold = c2.send_cold) (htkA : c'.agreed = c2.agreed) (htkE : c'.ends = c2.ends)
     (htkW : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (htkL : c'.last_rx_ack_window = c2.last_rx_ack_window)
-    (hft' : HasFourTuple c'.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (hft' : HasFourTuple c'.state) :
     let x := openRx c c.now.val bts arv .process ceHon q samp
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
@@ -593,7 +592,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
 `pinCwndRed`, `pinReaction`): with the SACK entry, the entry's reaction after the RTT sample
 (`peerFin_est_bare_adv_cong_sync_any`, its second half); without it, the congestion record of the
 row's values, and `cwndReduced` after it on the ECN-Echo cut (`cong_sync_snoc_cwndReduced`). -/
-theorem peerFin_adv_cong_sync_pinned
+theorem peerFin_adv_cong_sync_pinned [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
@@ -614,8 +613,7 @@ theorem peerFin_adv_cong_sync_pinned
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
-    (hft' : HasFourTuple c'.state) (optUrg : Option Nat)
-    [noCookie : NoCookieKey cookieKey] :
+    (hft' : HasFourTuple c'.state) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] samp
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg (pinCong c c2 c' ack)
@@ -651,7 +649,7 @@ open-data state past our SYN, for any receive tail that keeps the ACK check's se
 congestion state: the RTT sample and the arrival's sample are the run's (`rttOf`, `sampOf`, none
 on an ACK that does not advance); advancing, `peerFin_adv_cong_sync_pinned`; not advancing,
 `peerFin_est_bare_nonAdv_cong_sync`. -/
-theorem peerFin_cong_sync_pinned
+theorem peerFin_cong_sync_pinned [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
@@ -673,8 +671,7 @@ theorem peerFin_cong_sync_pinned
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
-    (hft' : HasFourTuple c'.state) (optUrg : Option Nat)
-    [noCookie : NoCookieKey cookieKey] :
+    (hft' : HasFourTuple c'.state) (optUrg : Option Nat) :
     let x := openRx c c.now.val bts arv .process ceHon [] (sampOf c sg.stamps ack tv)
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) optUrg

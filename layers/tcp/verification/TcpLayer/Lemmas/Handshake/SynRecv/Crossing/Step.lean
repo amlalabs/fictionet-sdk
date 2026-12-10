@@ -169,7 +169,7 @@ variable {M Bf Rn Rw Ow : Type}
 and the row half from `synRecvCrossing_procRowOk_of_arm`, the latter reading
 `Same` and the crossing test from the former, both taking the awaited row's
 facts from its reads. -/
-theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -211,8 +211,7 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hfin : arrive.Conn.crossing_syn_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
-    (reads : RowReads row inc)
-    [noCookie : NoCookieKey cookieKey] :
+    (reads : RowReads row inc) :
     ∃ a' : Agreed,
       SynRecvCrossingLog mem config key cookieKey l now cs (slotRecordId at_ row) init inc
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
@@ -250,8 +249,7 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynRecvCrossingStepOk`: every run of the marked arm, with the row's reads
 against its last log. -/
-theorem synRecvCrossingStepOk
-    [noCookie : NoCookieKey cookieKey] : (SynRecvCrossingStepOk cookieKey) := by
+theorem synRecvCrossingStepOk [noCookie : NoCookieKey cookieKey] : (SynRecvCrossingStepOk cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold SynRecvCrossingStepOk

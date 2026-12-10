@@ -702,7 +702,7 @@ reads the record's log with the arrival, its own reactions and the reactions
 `close_go_procOut`'s first conclusion. The field reads only the log, so it
 holds for any row and call log, and for any CE decision `ceHon` and
 out-of-order queue `q` the decision reports. -/
-theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
@@ -738,8 +738,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
-      rs)
-    [noCookie : NoCookieKey cookieKey] :
+      rs) :
     let x := openRx c c.now.val bts arv .process ceHon q samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     ∀ (l' : List (CallsEv Msg)) (nm' : Nat) (row : conn.Conn Bf Rn),

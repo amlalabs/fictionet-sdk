@@ -53,7 +53,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet take writes the pending FIN back to the selected slot.
 The processed receive then extends the host relation and the timed log. -/
-theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_general_go_pending_fin [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {below : Bl} {at_ : Usize} {c final : conn.Conn Bf Rn}
@@ -80,8 +80,7 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, final))
     (pending : TcpLayerArrive.KeptFin final)
     (read : tcpReading.below (downs h) (.record below) =
-      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    [noCookie : NoCookieKey cookieKey] :
+      .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m))) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ c) inc.pair x m :: rest

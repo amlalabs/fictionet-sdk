@@ -194,7 +194,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Top-level `timerRowEmit` discharge (`TcpLayerTopAssemblyDischarges:677-690`), proved from
 the concrete `prepare` + `emit` execution, wire segment decoding, frame theorems
 (`rowMatchesInc_frame`, `rowsInv_after`, `notBefore_after`, `due_after`), and `RowEmitInputs`. -/
-theorem timer_row_emit
+theorem timer_row_emit [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (inputs : RowEmitInputs mem laws config key cookieKey)
@@ -205,8 +205,7 @@ theorem timer_row_emit
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (out : Slice U8) (hout : out.length = hd.len.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (out : Slice U8) (hout : out.length = hd.len.val) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧

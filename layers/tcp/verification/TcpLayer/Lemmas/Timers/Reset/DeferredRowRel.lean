@@ -61,7 +61,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Lower deferral at the selected row's prepare clock. The first unsent
 segment can arm its retransmission timer without altering the protocol log. -/
-theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_row_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Row at_)
@@ -69,8 +69,7 @@ theorem deferred_row_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopRel mem laws config key cookieKey s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧

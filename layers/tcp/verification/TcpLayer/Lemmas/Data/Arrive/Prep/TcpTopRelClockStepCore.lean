@@ -50,7 +50,7 @@ open TcpLayerAcceptable (ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tcpTopRel_clock_step_core_with
+theorem tcpTopRel_clock_step_core_with [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -62,8 +62,7 @@ theorem tcpTopRel_clock_step_core_with
     {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey s cs l)
-    (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
@@ -304,7 +303,7 @@ theorem tcpTopRel_clock_step_core_with
     exact hte.symm
   · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
-theorem tcpTopRel_clock_step_core
+theorem tcpTopRel_clock_step_core [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -312,8 +311,7 @@ theorem tcpTopRel_clock_step_core
     (htb : tookBelow tcpReading h hs = [])
     (hta : tookAbove tcpReading h hs = [])
     (hup : ups hs = []) (hdown : downs hs = [])
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now

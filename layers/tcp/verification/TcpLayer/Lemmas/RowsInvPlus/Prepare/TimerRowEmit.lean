@@ -99,7 +99,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Complete `TcpTopInvPlus` emission producer across `Layer.emit` on `Prepared.Row at_`:
 automatically discharges `RowPathCong`, `RowSackCong` via
 `sent_preserves_path_and_cmss`, and the emitted row records. -/
-theorem timer_row_emit_plus
+theorem timer_row_emit_plus [noCookie : NoCookieKey cookieKey]
     (res : RowEmitPlusResidual mem laws config key cookieKey)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -108,8 +108,7 @@ theorem timer_row_emit_plus
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
-    (out : Slice U8) (hout : out.length = hd.len.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (out : Slice U8) (hout : out.length = hd.len.val) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧

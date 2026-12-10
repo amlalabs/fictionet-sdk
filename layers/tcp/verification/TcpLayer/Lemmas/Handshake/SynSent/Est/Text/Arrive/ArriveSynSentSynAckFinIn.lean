@@ -134,7 +134,7 @@ checks, then section 3.10.7.4, seventh and eighth checks): the row moves to
 CLOSE-WAIT with the text queued, and the record's log takes the processed
 arrival and its reactions. `facts`, `react`, `synw` and `procRow` are the
 named inputs. -/
-theorem arrive_synSent_synAck_finIn
+theorem arrive_synSent_synAck_finIn [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -153,8 +153,7 @@ theorem arrive_synSent_synAck_finIn
       SynSentSynAckFinInGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (procRow : (SynAckTextProcRowOk cookieKey)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

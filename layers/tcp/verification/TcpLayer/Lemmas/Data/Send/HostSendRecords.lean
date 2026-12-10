@@ -27,7 +27,7 @@ variable {M Bf Rn Rw Ow : Type}
 on a host whose send room the caller wrote `data` in (`hwrit`: on the live named row,
 counting the octets written makes the ring hold its octets then `data`). The RFC
 reading reads the SEND of `data`. -/
-theorem host_send_records
+theorem host_send_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -42,8 +42,7 @@ theorem host_send_records
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
-          ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
-    [noCookie : NoCookieKey cookieKey] :
+          ringBytes (bufLaw laws) r₁.send_buffer ++ data.val) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

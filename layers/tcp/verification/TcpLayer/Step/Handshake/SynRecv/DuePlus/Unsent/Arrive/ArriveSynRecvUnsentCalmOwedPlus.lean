@@ -126,7 +126,7 @@ private theorem synRecv_unsent_release_of_due
 
 /-- A due deferred retry below R2 keeps the selected unsent row and then
 takes or offers the arrival using its actual reset queue. -/
-theorem arrive_synRecv_unsent_deferred_waiting_plus
+theorem arrive_synRecv_unsent_deferred_waiting_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -135,8 +135,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -178,7 +177,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
 /-- A due unsent SYN-RECEIVED retry at R2 uses the actual installed row for the
 arrival's second lookup. A deferred origin in the old selected log justifies
 control-only handling when the existing reset queue leaves the arrival offered. -/
-theorem arrive_synRecv_unsent_deferred_r2_plus
+theorem arrive_synRecv_unsent_deferred_r2_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -190,8 +189,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       TickDeferredDue)
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
-      (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock))
-    [noCookie : NoCookieKey cookieKey] :
+      (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock)) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -276,7 +274,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
     afterPlus, afterNB, afterDue, atTick, timed, outcome, .inr ⟨empty, marker⟩, proc⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
-theorem arrive_synRecv_unsent_held_future_plus
+theorem arrive_synRecv_unsent_held_future_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -284,8 +282,7 @@ theorem arrive_synRecv_unsent_held_future_plus
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -317,7 +314,7 @@ theorem arrive_synRecv_unsent_held_future_plus
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases with no retained handoff. -/
-theorem arrive_synRecv_unsent_paced_plus
+theorem arrive_synRecv_unsent_paced_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -325,8 +322,7 @@ theorem arrive_synRecv_unsent_paced_plus
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -358,7 +354,7 @@ theorem arrive_synRecv_unsent_paced_plus
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_owed_plus
+theorem arrive_synRecv_unsent_calm_owed_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -367,8 +363,7 @@ theorem arrive_synRecv_unsent_calm_owed_plus
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧

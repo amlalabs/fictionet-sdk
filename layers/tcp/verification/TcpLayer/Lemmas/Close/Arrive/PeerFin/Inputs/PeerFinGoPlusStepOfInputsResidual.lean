@@ -600,9 +600,8 @@ structure PeerFinGoInputsResidual : Prop where
 /-- **`PeerFinGoPlusStep` from `PeerFinGoInputsResidual`**: the FIN-WAIT-1 row of a
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
-theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
-    (untaken : (PeerFinUntakenStep cookieKey)) (keptJoin : (PeerFinKeptJoinStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (PeerFinGoPlusStep cookieKey) := by
+theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (res : PeerFinGoInputsResidual)
+    (untaken : (PeerFinUntakenStep cookieKey)) (keptJoin : (PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

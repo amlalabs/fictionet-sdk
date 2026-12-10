@@ -106,7 +106,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The keep-alive probe-limit active-RST abort of a row tick.** -/
-theorem tick_row_ka_abort_rel_with_timing
+theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -129,8 +129,7 @@ theorem tick_row_ka_abort_rel_with_timing
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
        (now = seq.FAR ∧ row.tw_at_far = true))))
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
-    (hka_due : KeepAliveAbortDue row now)
-    [noCookie : NoCookieKey cookieKey] :
+    (hka_due : KeepAliveAbortDue row now) :
     ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧

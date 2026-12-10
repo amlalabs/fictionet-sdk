@@ -75,7 +75,7 @@ local notation "net⟦" n "⟧" => (match n with
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_row_written [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -84,8 +84,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (f : Nr)
-    [noCookie : NoCookieKey cookieKey] :
+    (f : Nr) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
       (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),
       SlotSome mem s' at_ row ∧

@@ -127,7 +127,7 @@ theorem take_general_silent_drop_row
 
 /-- The actual silent-drop host certificate supplies the complete state
 frame for the existing receive-history and timing step. -/
-theorem take_general_silent_drop_step_rel
+theorem take_general_silent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -165,8 +165,7 @@ theorem take_general_silent_drop_step_rel
     (hinv_sync' : ∀ (rb : Usize) (k : Std.Array U8 32#usize),
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
-      | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
-    [noCookie : NoCookieKey cookieKey] :
+      | some t => row.incarnation.recv_cold.invalid_ack_at.val = t) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
       ⟨some inc.pair, none, .entry (.received x m)⟩)

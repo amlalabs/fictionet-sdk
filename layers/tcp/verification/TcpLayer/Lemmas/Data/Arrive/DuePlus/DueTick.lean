@@ -149,15 +149,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Due open-data arrival tick threading `TcpTopInvPlus` on `clocked` through every
 non-closing branch, or proving `closed = true` with `TcpTopRel`. -/
-theorem open_data_due_tick_plus
+theorem open_data_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (now : U64)
     (hslot : SlotSome mem s at_ row)
     (openRow : IsOpenDataState row.state)
-    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []

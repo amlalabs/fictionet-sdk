@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 any open-data, CLOSING or LAST-ACK row past our SYN, for the decision of any CE mark and queue:
 the SACK entry, fast recovery, the ECN-Echo cut, or the ACK check's record (see the module
 comment). -/
-theorem adv_reaction_ok_pinned_any
+theorem adv_reaction_ok_pinned_any [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -111,8 +111,7 @@ theorem adv_reaction_ok_pinned_any
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hlast : eceCut c sg → lastAck inc.agreed (inc.proto ++ [.received
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false)
-    [noCookie : NoCookieKey cookieKey] :
+      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by

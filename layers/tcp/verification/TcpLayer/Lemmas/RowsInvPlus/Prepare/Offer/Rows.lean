@@ -70,7 +70,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Complete `offerTail` `TcpTopInvPlus` discharge across every planner branch. -/
-theorem offer_tail_records_plus
+theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -84,8 +84,7 @@ theorem offer_tail_records_plus
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
-      OfferRowPlusInputs r0 (effNow s0 now0))
-    [noCookie : NoCookieKey cookieKey] :
+      OfferRowPlusInputs r0 (effNow s0 now0)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
@@ -232,7 +231,7 @@ theorem offer_tail_records_plus
         rw [hEqRed] at hFalse; cases hFalse
 
 /-- Complete `Tcp.offer` `TcpTopInvPlus` discharge at `(s, l, h, now, i, row)`. -/
-theorem offer_row_records_plus
+theorem offer_row_records_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -243,8 +242,7 @@ theorem offer_row_records_plus
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
-      OfferRowPlusInputs r0 (effNow s0 now0))
-    [noCookie : NoCookieKey cookieKey] :
+      OfferRowPlusInputs r0 (effNow s0 now0)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (length, after) ∧
@@ -369,7 +367,7 @@ theorem offer_row_records_plus
       hPlusA, hAt, hOn⟩
 
 /-- `TcpTopInvPlus` upgrade of `offer_row_records_at_prior`. -/
-theorem offer_row_records_at_prior_plus
+theorem offer_row_records_at_prior_plus [noCookie : NoCookieKey cookieKey]
     {s current : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -384,8 +382,7 @@ theorem offer_row_records_at_prior_plus
       (now0 : U64) {j : Usize} {r0 : conn.Conn Bf Rn},
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
-      OfferRowPlusInputs r0 (effNow s0 now0))
-    [noCookie : NoCookieKey cookieKey] :
+      OfferRowPlusInputs r0 (effNow s0 now0)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
       TcpTopInvPlus mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧

@@ -25,7 +25,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- A selected native handoff uses the ordinary listener receive for the
 decoded packet and records the donor close in the same public arrival. -/
-theorem public_handoff_of_selected_decoded
+theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {original start clocked stepped : Tcp M B E R O}
@@ -79,8 +79,7 @@ theorem public_handoff_of_selected_decoded
     (prefixAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
     (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs)
-    (noKey : start.cookies = none := by cookie_none)
-    [noCookie : NoCookieKey cookieKey] :
+    (noKey : start.cookies = none := by cookie_none) :
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -259,7 +258,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
 
 /-- The original transport entry follows the actual listener decision after
 the live donor tick. A selected listener yields both public record updates. -/
-theorem public_time_wait_handoff_or_donor
+theorem public_time_wait_handoff_or_donor [noCookie : NoCookieKey cookieKey]
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {s : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -273,8 +272,7 @@ theorem public_time_wait_handoff_or_donor
     (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
-    (unicast : DestinationUnicast input)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : DestinationUnicast input) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now input ∨
       Nonempty (RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc) := by
   have noCookieEq := noCookie.eq

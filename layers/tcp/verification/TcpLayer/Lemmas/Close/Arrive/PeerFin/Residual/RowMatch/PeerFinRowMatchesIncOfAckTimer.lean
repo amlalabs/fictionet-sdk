@@ -122,7 +122,7 @@ duplicate `<FIN>` or bare in-order `<FIN>` on `Established`/`FinWait1`/`FinWait2
 discharges 49 of the 59 fields of `RowMatchesInc` directly (including `no_pending_obl`
 from `AdvReactionOk` + `ReactionStep` via `go_slice_trace_open_compatible` and `ts_sync`),
 taking only `PeerFinOpenFields` (the 10 remaining slice-specific fields). -/
-theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -249,8 +249,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    [noCookie : NoCookieKey cookieKey] :
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -802,7 +801,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
 
 /-- `peerFin_rowMatchesInc_arm` from the old row's unacknowledged count kept or raised by one and
 the delayed-ACK timer kept or armed over unacknowledged segments. -/
-theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -932,8 +931,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    [noCookie : NoCookieKey cookieKey] :
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
@@ -951,7 +949,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
 
 /-- `peerFin_rowMatchesInc_arm` when an armed delayed-ACK timer after the step is either
 the one before it or backed by unacknowledged segments (including on entry to TIME-WAIT). -/
-theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_rowMatchesInc_of_ackTimer [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l r : List (CallsEv Msg)} {h_ev : List LayerEv} {now : U64} {at_ : Usize}
     {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1080,8 +1078,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    [noCookie : NoCookieKey cookieKey] :
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'

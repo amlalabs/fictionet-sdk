@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The public arrival of a data segment on an open data row due at the
 arrival clock is the general take on rows equal to the host's
 (`take_with_ce_due_to_general_received`), with the same selected slot. -/
-theorem data_due_public_take_general
+theorem data_due_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -59,8 +59,7 @@ theorem data_due_public_take_general
     (target : TargetsRow mem s b i row false)
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (unicast : DestinationUnicast b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧

@@ -342,7 +342,7 @@ theorem row_matches_planner_writeback
 
 /-- A selected fallback acknowledgment keeps the slot ready while denial clears
 only resend and a reached persist deadline. No send event is credited here. -/
-theorem slotInv_denied_ack_selected
+theorem slotInv_denied_ack_selected [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
@@ -353,8 +353,7 @@ theorem slotInv_denied_ack_selected
       wake.val = min row.timers.retransmit.val
         (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
     (whenNotReached : ¬ (row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val) →
-      wake = row.timers.wake)
-    [noCookie : NoCookieKey cookieKey] :
+      wake = row.timers.wake) :
     let reached : Prop := row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
     let after : conn.Conn Bf Rn := { row with
       incarnation.resend := .No

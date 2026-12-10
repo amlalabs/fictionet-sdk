@@ -189,7 +189,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `TcpLayerTopHandshakeConnRstStep.connRst_step_rel` for a SYN-RECEIVED row
 that answers a reset and stays as it was. -/
-theorem unsent_replyRst_step_rel
+theorem unsent_replyRst_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -272,8 +272,7 @@ theorem unsent_replyRst_step_rel
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n' }))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp
@@ -355,7 +354,7 @@ theorem unsent_replyRst_step_rel
   simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack) (tsval := tsval)]
     using step
 
-theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -401,8 +400,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
-    (hack : seg.header.flags.ack = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hack : seg.header.flags.ack = true) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -550,7 +548,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0 [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -596,8 +594,7 @@ theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
-    (hack : seg.header.flags.ack = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hack : seg.header.flags.ack = true) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -631,7 +628,7 @@ theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}
 check answering `false`: the row takes the segment, answers
 `<SEQ=0><CTL=RST>` and stays as it was, and the full ring drops the reset.
 The segment is offered back. -/
-theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_full [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -663,8 +660,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.Reset 0#u32, { row with now := eff }))
-    [noCookie : NoCookieKey cookieKey] :
+        ok (.Reset 0#u32, { row with now := eff })) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

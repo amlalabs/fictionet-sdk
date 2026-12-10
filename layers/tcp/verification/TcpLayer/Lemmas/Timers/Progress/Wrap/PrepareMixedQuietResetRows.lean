@@ -57,7 +57,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- A pending row reset with queue space is selected by the native offer.
 The initial row writeback preserves the observations used by the host relation. -/
-theorem offer_pending_reset_rel
+theorem offer_pending_reset_rel [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (i : Usize) (row : conn.Conn Bf Rn)
@@ -66,8 +66,7 @@ theorem offer_pending_reset_rel
     (rel : TcpTopRel mem laws config key cookieKey s l h) (slot : SlotSome mem s i row)
     (future : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     ∃ len after es, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
       after.prepared = .Reset ∧ 0 < after.owed_len.val ∧ after.clock = effNow s now ∧
       after.deferred_mask = s.deferred_mask ∧ after.deferred_at = s.deferred_at ∧
@@ -105,15 +104,14 @@ theorem offer_pending_reset_rel
 
 /-- With no queued resets or deferrals, visit quiet slots until the first
 pending reset or exhaustion. Both outcomes preserve the actual host log. -/
-theorem prepare_mixed_quiet_reset_rows
+theorem prepare_mixed_quiet_reset_rows [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧
-      (row.owes = true → row.reset ≠ .None))
-    [noCookie : NoCookieKey cookieKey] :
+      (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
@@ -234,7 +232,7 @@ theorem prepare_mixed_quiet_reset_rows
 /-- Preparation across the actual slot scan and the owed queue's native
 priority, forwarding `priorAt : r.At (r.clock l now) prior` to each slot
 offer callback (`TcpLayerTopTimersOfferRow.offer_row_records_at_prior`). -/
-theorem prepare_records_of_offers_at_prior
+theorem prepare_records_of_offers_at_prior [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -246,8 +244,7 @@ theorem prepare_records_of_offers_at_prior
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
-        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
-    [noCookie : NoCookieKey cookieKey] :
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
@@ -287,7 +284,7 @@ theorem prepare_records_of_offers_at_prior
 
 /-- Preparation across the actual slot scan and the owed queue's native
 priority. Each visited offer contributes its own checked event suffix. -/
-theorem prepare_records_of_offers
+theorem prepare_records_of_offers [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -298,8 +295,7 @@ theorem prepare_records_of_offers
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
-        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
-    [noCookie : NoCookieKey cookieKey] :
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧

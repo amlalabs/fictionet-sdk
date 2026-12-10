@@ -212,7 +212,7 @@ theorem rel_of_slot_update_log_plus {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
 /-- **Carried** `tick_row_out_calm_with_records`: the due tick with no host
 events keeps the logs; the ticked row keeps its records against them
 (`hnew`, for the row the tick leaves in the slot). -/
-theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_calm_with_records_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {cs : Nat → List (Inc Msg)}
     (H : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
@@ -221,8 +221,7 @@ theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (hrec : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)
     (hnew : ∀ row', SlotSome mem s' at_ row' → LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
-      LastRecords (runsLaw laws) row' (cs (slotRecordId at_ row')))
-    [noCookie : NoCookieKey cookieKey] :
+      LastRecords (runsLaw laws) row' (cs (slotRecordId at_ row'))) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
@@ -238,13 +237,12 @@ theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
 
 /-- **Carried** `tcpTopRel_of_obsEq_with_records`: the observed host has the
 same rows. -/
-theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopRel_of_obsEq_with_records_plus [noCookie : NoCookieKey cookieKey] {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInvPlus mem laws config key cookieKey b cs l)
-    (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l) :
     TcpTopRel mem laws config key cookieKey a l h ∧ RowsInvPlus mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
   have noCookieEq := noCookie.eq
@@ -260,7 +258,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The arrival clock advances without changing any row or the selected
 incarnation, under the same witness `cs`. The path record is read from that
 witness, as the row match is. -/
-theorem clock_step_selected_path
+theorem clock_step_selected_path [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -270,8 +268,7 @@ theorem clock_step_selected_path
     (oldRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (selected : SlotSome mem s at_ row) (tuple : HasFourTuple row.state)
-    (inFlight : row.send.una ≤ position ∧ position < row.send.max)
-    [noCookie : NoCookieKey cookieKey] :
+    (inFlight : row.send.una ≤ position ∧ position < row.send.max) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let lClk := l ++ [CallsEv.clockTick t]

@@ -84,8 +84,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` past the kept one** (`PeerFinKeptJoinCase`), through
 the kept-join steps (module docstring). -/
-theorem peerFinKeptJoinStep_holds
-    [noCookie : NoCookieKey cookieKey] : (PeerFinKeptJoinStep cookieKey) := by
+theorem peerFinKeptJoinStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinKeptJoinStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

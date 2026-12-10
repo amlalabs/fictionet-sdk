@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, at the witness `cs` of `after`.** -/
-theorem listen_tick_records
+theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -118,8 +118,7 @@ theorem listen_tick_records
     (hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblOver mem config key cookieKey
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
         RecordsStep mem laws config key cookieKey after cs s' l')

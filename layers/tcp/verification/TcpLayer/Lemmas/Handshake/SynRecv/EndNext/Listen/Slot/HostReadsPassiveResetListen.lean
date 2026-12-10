@@ -110,7 +110,7 @@ open TcpLayerTopTimersTickReads (tickTag tagOk_tickTag extendMany extendMany_log
 open TcpLayerTopTimersTickReturnReads (csEnd endIncWith) in
 /-- A passive reset and its abandoned SEND report end the old host record
 before its listener resumes. -/
-theorem hostReads_passive_reset_listen {B E : Type}
+theorem hostReads_passive_reset_listen [noCookie : NoCookieKey cookieKey] {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -133,8 +133,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
       (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer (hostHandedOff (toHostLog l) cs nm inc))
     (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
     (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
-      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m]))
-    [noCookie : NoCookieKey cookieKey] :
+      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m])) :
     let report : Entry Msg := .report x.t (.abandoned octets)
     let after := endIncWith inc [.received x m] report
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

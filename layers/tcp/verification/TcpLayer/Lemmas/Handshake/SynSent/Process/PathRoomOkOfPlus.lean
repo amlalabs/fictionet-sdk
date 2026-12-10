@@ -141,9 +141,8 @@ def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `PathRoomOk` from the row records: the path facts of the selected row's last
 log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
-theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
-    [noCookie : NoCookieKey cookieKey] :
+theorem pathRoomOk_of_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
     PathRoomOk (cookieKey := cookieKey) mem laws config key := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -157,15 +156,14 @@ theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A quiet SYN-SENT row whose SYN was sent, of a host of the carried relation,
 has no Timestamps in use: its `SynSentFacts` against its record's last log, from
 the records of the witness, carry `agreed.stamps = Off`. -/
-theorem stampsOff_of_plus
+theorem stampsOff_of_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} (facts : (SynSentFactsOk cookieKey))
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
-    (sent : row.send.iss.val < row.send.max.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (sent : row.send.iss.val < row.send.max.val) :
     row.agreed.stamps = .Off := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -177,7 +175,7 @@ theorem stampsOff_of_plus
 
 /-- `SynSentStampsOff` from the records of every witness (`records`): a quiet SYN-SENT
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
-theorem synSentStampsOff_of_records
+theorem synSentStampsOff_of_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey))
     (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -185,8 +183,7 @@ theorem synSentStampsOff_of_records
       TcpTopRel mem laws config key cookieKey s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l →
-      TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
     SynSentStampsOff mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

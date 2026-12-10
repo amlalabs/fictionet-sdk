@@ -262,7 +262,7 @@ queue whose receive moves SND.UNA to the ACK (`hunaq`, `adv_post_una_any`):
 its log's trace (`HostReads`), the timestamp offset of the pair (`ts_offset_of_pair`) and the
 arrival's ports (`connectionPortsOk_snoc_rx`). A non-SYN arrival leaves whether Timestamps are
 in use. -/
-theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem adv_honce_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -290,8 +290,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hunaq : (sndState inc.agreed (inc.proto ++ [.received
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))])).una =
-        UInt32.ofNat ack.val)
-    [noCookie : NoCookieKey cookieKey] :
+        UInt32.ofNat ack.val) :
     ∀ i s0 n,
       let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
       i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →

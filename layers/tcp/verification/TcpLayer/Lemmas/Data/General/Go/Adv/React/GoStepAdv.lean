@@ -96,7 +96,7 @@ after `procEv` are `advRest`. `hreact`: the RFC justifications of the
 receive's own reactions (`optRtt`, `optCong`, `emitCwndRed`); `hrs`: each
 entry of `rs` is a reaction at the call's clock; `hstep`: `rs` is justified
 after the receive's own reactions. -/
-theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -170,8 +170,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
           burstEs c.now.val optRtt optUrg optCong emitCwndRed)
         rs)
     -- the row's `ShiftOff` (`RowReads.shift_off`): settles a crossed handshake at SND.UNA = ISS
-    (hoff : TcpLayerTopRowReads.ShiftOff c)
-    [noCookie : NoCookieKey cookieKey] :
+    (hoff : TcpLayerTopRowReads.ShiftOff c) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -262,7 +261,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host events
 `procEv :: advRest ..` meets every clause of `ProcOut` given the row's
 `ProcRowOk`. `hreact`, `hrs` and `hstep` as in `goStep_adv_react_reads`. -/
-theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -348,8 +347,7 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       ∃ r, optRtt = some r)
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -425,7 +423,7 @@ the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
 covered Karn marker is the first reaction entry (`karn_sync`), and
 `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
 processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
-theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -533,8 +531,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- the row's `ShiftOff` (`RowReads.shift_off`)
     (hoff : TcpLayerTopRowReads.ShiftOff c)
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧

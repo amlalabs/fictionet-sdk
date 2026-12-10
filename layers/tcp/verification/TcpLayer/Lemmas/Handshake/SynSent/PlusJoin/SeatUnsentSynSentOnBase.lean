@@ -73,7 +73,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-private theorem rel_invs_of_slot_update_in_cs
+private theorem rel_invs_of_slot_update_in_cs [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -105,8 +105,7 @@ private theorem rel_invs_of_slot_update_in_cs
         s'.advice_owed at_ row')
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have noCookieEq := noCookie.eq
@@ -306,7 +305,7 @@ private theorem rel_invs_of_slot_update_in_cs
   exact ⟨⟨hRel.kept, hClk', hQ', ⟨cs, hR, hRows', hnb', hdue'⟩, hRel.no_wire_close, hRel.no_rtt_cleared,
     hRel.open_first⟩, hRows', hnb', hdue'⟩
 
-theorem seat_unsent_synSent_on_base
+theorem seat_unsent_synSent_on_base [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -329,8 +328,7 @@ theorem seat_unsent_synSent_on_base
     (hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val)
     (hNoRed : row.isn = .Due → ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       lastReductionOffset inc.agreed (entries inc.log) = none)
-    (clockAt : nativeClock.val ≤ base.clock.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (clockAt : nativeClock.val ≤ base.clock.val) :
     ∃ baseSeated rowSeat,
       SeatedUnsentBase mem laws config key cookieKey base baseSeated cs l h at_ row rowSeat
         decoded sg bytes net ce nativeClock := by

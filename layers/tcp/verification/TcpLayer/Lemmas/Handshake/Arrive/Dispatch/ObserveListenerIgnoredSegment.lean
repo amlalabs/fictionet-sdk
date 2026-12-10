@@ -55,7 +55,7 @@ cannot owe another reset. This also covers an expiry that leaves the host's
 reset ring full, since the native queue view is unchanged. The last conjunct
 names the one recorded event and its check at every witness of `s`, from which
 `TcpLayerTopRowsInvPlusArrive.observe_closed_port_reset_with` carries the witness. -/
-theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_closed_port_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -75,8 +75,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (networkPair : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
       some (netSwap (netOf net)))
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
-    [noCookie : NoCookieKey cookieKey] :
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input)) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
@@ -148,7 +147,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A listener that takes the segment (`ListenerTakes`) can take it without a reply. The only row
 change in this case is the clock read by the actual arrival. -/
-theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
+theorem observe_listener_ignored_segment [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -168,8 +167,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
     (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore true)
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment arr.source arr.destination arr.s))
-    [noCookie : NoCookieKey cookieKey] :
+      .host (.segment arr.source arr.destination arr.s)) :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let final := { s with
       rows := back (some { row with now := clock })

@@ -187,7 +187,7 @@ theorem offer_of_not_due
 #print axioms offer_of_not_due
 
 /-- A row that owes no output is written back with the same observations and histories. -/
-theorem offer_tail_not_owed_records
+theorem offer_tail_not_owed_records [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -198,8 +198,7 @@ theorem offer_tail_not_owed_records
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s at_ row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
-    (quiet : row.owes = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (quiet : row.owes = false) :
     let after := { s with rows := back (some row) }
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
     TcpLayerTopTimersTickFrame.SlotUpdate mem s after at_ row ∧

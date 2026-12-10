@@ -184,8 +184,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal` (the row's `RowReads` from
 `RowsInvPlus`): the changed row's `RowRecovery` (`TcpLayerTopRowEmitRecords.emit_recovery`) and
 `RowReads` (`TcpLayerTopRowEmitRecords.emit_reads_after`) across `output.Conn.sent`. -/
-theorem rowEmitPlusResidual_of_minimal
-    [noCookie : NoCookieKey cookieKey] :
+theorem rowEmitPlusResidual_of_minimal [noCookie : NoCookieKey cookieKey] :
     RowEmitPlusResidual mem laws config key cookieKey where
   step := by
     have noCookieEq := noCookie.eq

@@ -816,14 +816,13 @@ theorem arrive_close_transport_cases
       exact broadcast.symm.trans group
 
 /-- A selected close arrival uses the decoded group verdict before touching a row. -/
-theorem arrive_close_transport
+theorem arrive_close_transport [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

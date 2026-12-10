@@ -112,7 +112,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A due sent `SYN-RECEIVED` row whose idle / user-timeout test holds at the tick clock:
 `tick_row_for_take` closes it. -/
-theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem synRecv_idle_tick_closed [noCookie : NoCookieKey cookieKey] {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {slot : Usize} {row : conn.Conn Bf Rn}
     {closed : Bool} {after : Tcp M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
@@ -123,8 +123,7 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hwake : row.timers.wake.val ≤ s0.clock.val ∧ row.timers.wake < seq.FAR)
     (hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock)
-    (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after)) :
     closed = true := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -154,12 +153,11 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
   exact hcl1
 
 /-- **Route 8 (sent, due, idle / user-timeout close) over the carried relation.** -/
-theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_idle_close_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

@@ -64,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ProcRowOk` of the row the crossing SYN,ACK leaves on the SYN-RECEIVED row
 `row` of slot `at_`, given that row's match against the record after it. -/
-theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finalRow_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -81,8 +81,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hpass : passiveOpen inc.proto = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
-      (finalRow row eff k) (crossingInc inc a' x m))
-    [noCookie : NoCookieKey cookieKey] :
+      (finalRow row eff k) (crossingInc inc a' x m)) :
     ProcRowOk mem laws config key cookieKey s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
   have noCookieEq := noCookie.eq

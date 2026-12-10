@@ -313,7 +313,7 @@ theorem crossing_agreed_parts {mem : memory.Memory M Bf Rn Rw Ow}
 crossing SYN,ACK and `Same inc.agreed a' inc.proto`. Named inputs: the
 awaited row's log (`AwaitedLog`), a row without window scaling has send shift
 0, and an awaited row was not reopened from TIME-WAIT. -/
-theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_step_log [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -351,8 +351,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (aw : AwaitedLog row inc.proto)
-    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
-    [noCookie : NoCookieKey cookieKey] :
+    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
     crossingSynAck inc.proto
         (crossingDecision { row with now := eff } eff.val segIn.bytes
           (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) = true ∧

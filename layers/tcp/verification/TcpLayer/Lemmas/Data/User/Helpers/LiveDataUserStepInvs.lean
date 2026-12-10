@@ -56,7 +56,7 @@ variable {M Bf Rn Rw Ow : Type}
 (both `Ok` and `Refused` branches), returning `Allowed`, all 4 `TcpTopInv`
 components (`ClockInv`, `HostQueueInv`, `HostReads`, `RowsInv`, `NotBeforeInv`,
 `DueInv`), and `OnTime`. -/
-theorem live_dataUser_step_invs
+theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -182,8 +182,7 @@ theorem live_dataUser_step_invs
     (hr_first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
       first | rfl | assumption)
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
-      first | exact fun _ => rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+      first | exact fun _ => rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)

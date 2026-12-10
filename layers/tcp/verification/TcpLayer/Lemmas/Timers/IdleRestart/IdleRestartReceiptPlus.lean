@@ -75,7 +75,7 @@ variable {M Bf Rn Rw Ow : Type}
 `RowReads.closing_no_text` (the row is established, `established_of_open_state`)
 and `RowRecovery.last_send_sync` (the gap is measured from the log's last text
 send), and `RowsInvPlus` holds on the post-state. -/
-theorem idleRestartReceipt_plus
+theorem idleRestartReceipt_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -96,8 +96,7 @@ theorem idleRestartReceipt_plus
     (hrun : output.Conn.restart_after_idle mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
-        ok (true, restarted))
-    [noCookie : NoCookieKey cookieKey] :
+        ok (true, restarted)) :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',

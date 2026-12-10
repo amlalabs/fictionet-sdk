@@ -291,7 +291,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
 #print axioms go_slice_trace_open_compatible
 
 /-- The open-row trace proof when any crossing options have already settled. -/
-abbrev go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (net : Network)
+abbrev go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore}
@@ -368,7 +368,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rw [hest] at h; exact h
-  exact go_slice_trace_open rb key cookieKey net lwB lwE env hm hsettled
+  exact go_slice_trace_open rb key net lwB lwE env hm hsettled
     (fun h => by rw [hnla] at h; cases h) htr hrecv hact hsyn hchallenge hurg_ok hurg_new hports
     htime hlocal hret hreact
 
@@ -411,7 +411,7 @@ theorem toHostLog_advRest (nm t : Nat) (optRtt optUrg : Option Nat)
 /-- The host's reading of a processed arrival with its reactions, from what
 it reads of the old log (not in TIME-WAIT, past the start; see
 `go_slice_trace_proc`): any state that processes the segment's ACK takes it. -/
-theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore}
@@ -462,8 +462,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs)
-    [noCookie : NoCookieKey cookieKey] :
+      rs) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
@@ -516,7 +515,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
 #print axioms go_slice_reads_proc
 
 /-- `go_slice_reads_adv` on any open row with crossing ACK compatibility. -/
-theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_open_compatible [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -566,8 +565,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs)
-    [noCookie : NoCookieKey cookieKey] :
+      rs) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
@@ -608,7 +606,7 @@ record's last log becoming
 `procInc inc (.received x m :: (burstEs .. ++ rs))`, given the RFC
 justifications of the receive's reactions (`hreact`) and that `rs` is
 justified after them (`hstep`). -/
-theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -657,8 +655,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs)
-    [noCookie : NoCookieKey cookieKey] :
+      rs) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
@@ -704,7 +701,7 @@ extended log (`hreads`), and the processed row `c'` keeps the generation, the
 ends, the clock, the deferred bit and the negative advice, is neither CLOSED
 nor LISTEN, and changes its reports only by the urgent report. Then `c'`
 meets `ProcOut` given its `ProcRowOk`. -/
-theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
+theorem procOut_of_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}
@@ -745,8 +742,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       (∃ r, optRtt = some r) ∨
         ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs

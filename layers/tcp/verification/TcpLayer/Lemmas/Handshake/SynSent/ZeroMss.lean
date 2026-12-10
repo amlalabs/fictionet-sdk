@@ -341,7 +341,7 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare_taken
+theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -358,8 +358,7 @@ theorem arrive_synSent_zeroMss_bare_taken
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
-    (stampsOff : row.agreed.stamps = .Off)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : row.agreed.stamps = .Off) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -701,7 +700,7 @@ theorem arrive_synSent_zeroMss_bare_taken
 
 #print axioms reset_for_noAck_spec
 #print axioms owedItem_rstTx_noAck
-theorem arrive_synSent_zeroMss_bare
+theorem arrive_synSent_zeroMss_bare [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -718,8 +717,7 @@ theorem arrive_synSent_zeroMss_bare
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
-    (stampsOff : row.agreed.stamps = .Off)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

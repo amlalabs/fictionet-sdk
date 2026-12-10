@@ -56,7 +56,7 @@ private theorem handoff_close_at_boundary
 
 /-- The paired writes carry the earlier inherited sequence floors and install
 the selected donor's floor on the newly accepted listener. -/
-theorem handoff_floor_after
+theorem handoff_floor_after [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
@@ -80,8 +80,7 @@ theorem handoff_floor_after
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)
-    [noCookie : NoCookieKey cookieKey] :
+      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
     HandoffIsnFloor mem laws final after lf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -113,7 +112,7 @@ theorem handoff_floor_after
 
 /-- The paired row writes reuse the native terminal and passive-open slot
 facts. The records supply only the history clauses they own. -/
-theorem handoff_rows_body
+theorem handoff_rows_body [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
@@ -133,8 +132,7 @@ theorem handoff_rows_body
       TcpLayerTopTimersTickFrameRe.IncFacts inc)
     (closedFacts : ∀ n ∈ names (toHostLog lf), ∀ inc ∈ after n,
       ¬ ActiveRowOwns mem laws final lf n inc →
-        TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc)
-    [noCookie : NoCookieKey cookieKey] :
+        TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc) :
     RowsBody mem laws config tcpKey cookieKey final after lf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -179,7 +177,7 @@ theorem handoff_rows_body
 
 /-- The completed arrival marks only the accepted listener as the new recipient.
 Earlier recipients keep their evidence after the donor report. -/
-theorem handoff_rows_inv
+theorem handoff_rows_inv [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
@@ -223,8 +221,7 @@ theorem handoff_rows_inv
       (total listenerPre) opened)
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
-      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)
-    [noCookie : NoCookieKey cookieKey] :
+      (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
     RowsInv mem laws config tcpKey cookieKey final after lf ∧
       ActiveRowOwns mem laws final lf (slotRecordId listener next) opened := by
   have noCookieEq := noCookie.eq
@@ -338,7 +335,7 @@ theorem handoff_rows_inv
 /-- The two slot writes keep the host clock and owed-ring geometry. The
 changed slots supply their own clock facts, and all other slots read the old
 clock invariant through the unchanged-slot frame. -/
-theorem handoff_clock_inv {start : Tcp M B E R O}
+theorem handoff_clock_inv [noCookie : NoCookieKey cookieKey] {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey start l)
@@ -352,8 +349,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
     (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
-    (acceptedHold : EcnHoldClock accepted host.clock)
-    [noCookie : NoCookieKey cookieKey] :
+    (acceptedHold : EcnHoldClock accepted host.clock) :
     ClockInv mem laws config.receive_bytes tcpKey cookieKey final lf := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -397,7 +393,7 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
 
 
 /-- The concrete close, receive and report events share the call's clock. -/
-theorem handoff_call_clock_inv {start : Tcp M B E R O}
+theorem handoff_call_clock_inv [noCookie : NoCookieKey cookieKey] {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey start l)
@@ -410,8 +406,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
-    (acceptedHold : EcnHoldClock accepted host.clock)
-    [noCookie : NoCookieKey cookieKey] :
+    (acceptedHold : EcnHoldClock accepted host.clock) :
     ClockInv mem laws config.receive_bytes tcpKey cookieKey final
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) := by

@@ -141,7 +141,7 @@ carried invariant `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`:
 -/
 
 /-- Quiet `SYN-SENT` zero-MSS bare `<SYN>` with room in the reset ring, as `TakenArriveOblPlus`. -/
-theorem arrive_synSent_zeroMss_bare_taken_plus
+theorem arrive_synSent_zeroMss_bare_taken_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -154,8 +154,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroBareGuard laws s row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+      SynSentZeroBareGuard laws s row decoded) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -435,7 +434,7 @@ theorem arrive_synSent_zeroMss_bare_taken_plus
   rw [clock] at related atTime onTime recStep
   exact ⟨at_, after, _, take, related, atTime, onTime, recStep⟩
 
-theorem arrive_synSent_zeroMss_bare_plus
+theorem arrive_synSent_zeroMss_bare_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -448,8 +447,7 @@ theorem arrive_synSent_zeroMss_bare_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroBareGuard laws s row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+      SynSentZeroBareGuard laws s row decoded) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

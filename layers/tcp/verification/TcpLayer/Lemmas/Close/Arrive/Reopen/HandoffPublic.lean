@@ -30,7 +30,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 
 /-- Read the host, clock, rows and deadlines after the accepted native
 handoff, using the ordinary listener's prepared row and history. -/
-theorem handoff_final_witness
+theorem handoff_final_witness [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : TcpTopRel mem laws config key cookieKey stepped l h)
@@ -66,8 +66,7 @@ theorem handoff_final_witness
     (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
-    (actualClock : stepped.clock = clock)
-    [noCookie : NoCookieKey cookieKey] :
+    (actualClock : stepped.clock = clock) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := l ++ events
@@ -227,7 +226,7 @@ theorem handoff_final_witness
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/
-theorem public_handoff_of_accepted
+theorem public_handoff_of_accepted [noCookie : NoCookieKey cookieKey]
     (before : TcpTopRel mem laws config key cookieKey stepped (l ++ beforeEvents) h)
     (publicRun : ∀ result afterHost, Tcp.take_general mem start net bytes syns ce now =
       ok (result, afterHost) → (tcpTakes mem).arrive original now input = ok (.Done, afterHost))
@@ -245,8 +244,7 @@ theorem public_handoff_of_accepted
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
         (endsToPair accepted.ends).localSocket.address (rx.input more)))
-    (noKey : start.cookies = none := by cookie_none)
-    [noCookie : NoCookieKey cookieKey] :
+    (noKey : start.cookies = none := by cookie_none) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events

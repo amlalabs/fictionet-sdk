@@ -117,7 +117,7 @@ stays). Named: `halive`, `hretrans`, `hrtimer_armed`, and the fresh loss's
 `hnewreno` (NewReno's recovery end against the row's `recover`), `hlimited`
 (Limited Transmit octets against `limited_sent`) and `hsmssCap`
 (the row's SMSS within the endpoint's segment size cap after the receive). -/
-theorem take_general_go_same_ack_third
+theorem take_general_go_same_ack_third [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -232,8 +232,7 @@ theorem take_general_go_same_ack_third
       smssCap (tcpLocalConfigOf config.receive_bytes key) (TcpSegmentRfc.netOf netR) inc.agreed
         (entries inc.log ++
           [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m]))
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
-    [noCookie : NoCookieKey cookieKey] :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now

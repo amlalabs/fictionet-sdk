@@ -204,7 +204,7 @@ theorem activeRowInc_back {key : Std.Array U8 32#usize}
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees; the witness `cs` reads the grown log. -/
-theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
+theorem frame_with [noCookie : NoCookieKey cookieKey] {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
@@ -213,8 +213,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
-    [noCookie : NoCookieKey cookieKey] :
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
     TcpTopRel mem laws config key cookieKey s' l' h' ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
@@ -509,13 +508,12 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
 
 /-- `TcpTopRel` survives a step that moves only clocks and adds only events
 no host reading sees. -/
-theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
+theorem frame [noCookie : NoCookieKey cookieKey] {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h) (hs : Step mem s s')
     (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
-    [noCookie : NoCookieKey cookieKey] :
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
     TcpTopRel mem laws config key cookieKey s' l' h' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

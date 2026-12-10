@@ -246,8 +246,7 @@ def PeerFinGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
-theorem peerFinGoStep_of_inputs (inputs : (PeerFinGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (PeerFinGoStep cookieKey) := by
+theorem peerFinGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (PeerFinGoInputs cookieKey)) : (PeerFinGoStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

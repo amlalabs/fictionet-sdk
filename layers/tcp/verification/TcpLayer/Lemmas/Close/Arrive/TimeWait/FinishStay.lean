@@ -110,7 +110,7 @@ listener's, or the row's own when the log holds none. -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem finish_tw_stay
+theorem finish_tw_stay [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -172,8 +172,7 @@ theorem finish_tw_stay
     (htw_lt : x.t < twAnchor inc.agreed inc.proto + 2 * mslMs)
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hopen : TwStayOpen row c' inc x)
-    (hnd : Lookup.discardsIngress x.arrival = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnd : Lookup.discardsIngress x.arrival = false) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

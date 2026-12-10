@@ -69,7 +69,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem call_abort_no_sends
+theorem call_abort_no_sends [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
@@ -107,8 +107,7 @@ theorem call_abort_no_sends
     (hr1_rtt : r1.rtt_config = r.rtt_config)
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
-    (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

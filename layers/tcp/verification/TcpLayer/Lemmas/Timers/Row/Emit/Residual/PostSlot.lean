@@ -78,7 +78,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Combined `post_slot` discharge (`ChangedRows ∧ ChangedNotBefore ∧ ChangedDue`) across `Layer.emit`. -/
-theorem post_slot_after_emit
+theorem post_slot_after_emit [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -132,8 +132,7 @@ theorem post_slot_after_emit
         (∀ k t, idx < k → k < inc.proto.length → inc.proto[k]? = some (.sent t) →
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
         le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
-    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan)
-    [noCookie : NoCookieKey cookieKey] :
+    (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]

@@ -141,7 +141,7 @@ variable {M Bf Rn Rw Ow : Type}
 `Phase4Timers`), `Tcp` constructed by `Tcp.new` meets `TcpProtoSpec.HostCalls`
 (`tcpHostForm`) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
 Checks B1/B2/B3 & C1–C4 target statement! -/
-theorem tcp_meets_rfc_of_phases
+theorem tcp_meets_rfc_of_phases [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -160,8 +160,7 @@ theorem tcp_meets_rfc_of_phases
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc

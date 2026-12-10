@@ -148,8 +148,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
-theorem otherGoKeptJoinFw1IssAdvPart_kept
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssAdvPart_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val)
@@ -425,8 +424,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept
       hnone' hsome hok hft' hestR⟩
 
 /-- `otherGoKeptJoinFw1IssAdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssAdvPart
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssAdvPart [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val) := by
@@ -439,8 +437,7 @@ theorem otherGoKeptJoinFw1IssAdvPart
 /-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): an ACK
 of nothing new (`otherGoKeptJoinFw1IssNonAdv`, the row to CLOSING) or of our SYN, or SYN and FIN
 (`otherGoKeptJoinFw1IssAdvPart`, the row to CLOSING or TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Iss_kept
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1Iss_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

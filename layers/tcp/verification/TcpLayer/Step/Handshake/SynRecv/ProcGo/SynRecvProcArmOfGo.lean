@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,9 +50,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvProcGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `SynRecvProcArm` from its `Go` half (see the module comment). -/
-theorem synRecvProcArm_of_go (go : (SynRecvGoStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (SynRecvProcArm cookieKey) := by
+theorem synRecvProcArm_of_go [noCookie : NoCookieKey cookieKey] (go : (SynRecvGoStep cookieKey)) : (SynRecvProcArm cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold SynRecvProcArm

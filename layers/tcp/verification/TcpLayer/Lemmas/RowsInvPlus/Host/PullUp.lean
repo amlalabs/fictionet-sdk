@@ -92,7 +92,7 @@ private theorem pullRowsFrame_of_same {before after : Tcp M Bf Rn Rw Ow}
     PullRowsFrame mem before after :=
   fun i row slot => ⟨row, slots i row slot, row.reports, rfl⟩
 
-private theorem rowsWitnessAt_of_pull_up
+private theorem rowsWitnessAt_of_pull_up [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
     (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
@@ -114,8 +114,7 @@ private theorem rowsWitnessAt_of_pull_up
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    [noCookie : NoCookieKey cookieKey] :
+    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     ∃ prs prs', pendingReports l = some prs ∧ TcpLayerTopCloseReports.NoDupSlot prs ∧
@@ -154,10 +153,9 @@ private theorem rowsWitnessAt_of_pull_up
       exact ⟨row, old, row.reports, rfl⟩
   exact ⟨prs, prs', matched, noDup, popped, rel', ⟨reads', ⟨rows', records'⟩, notBefore', due'⟩, frame⟩
 
-private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+private theorem pull_core_plus_at [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
-    [noCookie : NoCookieKey cookieKey] :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ p s' es, m.pull s now = ok (p, s') ∧
@@ -242,9 +240,8 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       · exact TcpLayerTopCloseReports.onTime_pullReport config.receive_bytes key hprs hndSlot hrem
           (Nat.le_max_right _ _)
 
-theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem pull_core_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ p s' es, m.pull s now = ok (p, s') ∧
@@ -258,10 +255,9 @@ theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
 
 /-- **Field 4 (`pull_step_plus`)**: exact `TcpTopInvPlus` twin of
 `TcpLayerTopClosePullStep.pull_step`, including the `Takes.refused` branch. -/
-theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem pull_step_plus_at [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
-    [noCookie : NoCookieKey cookieKey] :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -389,9 +385,8 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   · intro e he t0 ht0; rw [List.mem_singleton] at he; subst he; cases ht0; rfl
   · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl hlt
 
-theorem pull_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem pull_step_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey

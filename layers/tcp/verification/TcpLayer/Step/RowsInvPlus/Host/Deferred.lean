@@ -156,9 +156,8 @@ private theorem deferRow_deferred_bit {Bf Rn : Type} (r : conn.Conn Bf Rn) :
   simp at hbit
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Nothing`. -/
-theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) (hp : s.prepared = .Nothing)
-    [noCookie : NoCookieKey cookieKey] :
+theorem deferred_nothing_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) (hp : s.prepared = .Nothing) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
@@ -200,11 +199,10 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
     hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset`. -/
-theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_reset_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hp : s.prepared = .Reset) (howed_pos : 0 < s.owed_len.val)
-    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerStepClock.effNow s now)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerStepClock.effNow s now) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧

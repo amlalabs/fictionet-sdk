@@ -690,7 +690,7 @@ row are proved here against this log (`go_slice_match_fields` for the arrival
 alone, carried over the reaction by `react_frame` and `react_kept`);
 `no_pending_obl` comes from `hstep`; the eight it names are named here in
 `hfields` against this log. -/
-theorem take_general_go_slice_react
+theorem take_general_go_slice_react [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -817,8 +817,7 @@ theorem take_general_go_slice_react
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now

@@ -105,9 +105,8 @@ theorem go_matched
   exact ⟨_, _, hmm⟩
 
 /-- The processed arrival reads the updated incarnation from the actual host log. -/
-theorem go_inc_ok
-    (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg)
-    [noCookie : NoCookieKey cookieKey] :
+theorem go_inc_ok [noCookie : NoCookieKey cookieKey]
+    (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg) :
     inc'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest))
         (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (slotRecordId at_ c) inc')
@@ -125,9 +124,8 @@ theorem go_inc_ok
   exact records.2.2.2.2.2.2.2.2 inc' (by simp)
 
 /-- Loss detection in the updated incarnation is backed by its endpoint trace. -/
-theorem go_loss_ok
-    (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg)
-    [noCookie : NoCookieKey cookieKey] :
+theorem go_loss_ok [noCookie : NoCookieKey cookieKey]
+    (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg) :
     LossDetectedOk inc'.agreed (entries inc'.log) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all five reachable
 branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
 `SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
-theorem synRecv_due_tick_plus
+theorem synRecv_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -85,8 +85,7 @@ theorem synRecv_due_tick_plus
     (hsr : row.state = .SynReceived)
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
-    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff)
-    [noCookie : NoCookieKey cookieKey] :
+    (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff) :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧

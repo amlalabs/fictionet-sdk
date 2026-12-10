@@ -99,7 +99,7 @@ and records the pacing expiry on the selected incarnation.
 The arrival tick runs `Conn::tick` at the host clock `now` and writes `row1` back with flags
 raised. Because the deferred deadline is not yet due, `es = []` (`cs' = cs`), preserving
 `TcpTopRel`, `RowsInv`, `NotBeforeInv`, `DueInv`, and `RecordsInv`. -/
-theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_held_future_rel_with_last [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -116,8 +116,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now > row.now then now else row.now } now = ok row1)
-    [noCookie : NoCookieKey cookieKey] :
+      { row with now := if now > row.now then now else row.now } now = ok row1) :
     let after := raiseFlags row1 { s with rows := back (some row1) }
     let nm := slotRecordId at_ row
     let es := [closeEv nm (endsToPair row.ends) (.ecnHoldReleased now.val)]
@@ -459,7 +458,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 
 /-- The `heldFuture` arrival tick step with exact slot write-back, frame, and `RecordsInv`. -/
-theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_held_future_with_last [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -475,8 +474,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     let nm := slotRecordId at_ row
     let es := [closeEv nm (endsToPair row.ends) (.ecnHoldReleased now.val)]
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧

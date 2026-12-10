@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run_with_reads [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -69,8 +69,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -90,7 +89,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
-theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_of_run [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -105,8 +104,7 @@ theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (
     (hdue : ReturnListen row now)
     (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -115,7 +113,7 @@ theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (
 
 #print axioms tick_row_out_return_listen_of_run_with_reads
 
-theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen_with_reads [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -128,8 +126,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnListen row now)
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -149,7 +146,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
   exact ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther⟩
 
-theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_return_listen [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {closed : Bool}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -158,8 +155,7 @@ theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hdue : ReturnListen row now)
     (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

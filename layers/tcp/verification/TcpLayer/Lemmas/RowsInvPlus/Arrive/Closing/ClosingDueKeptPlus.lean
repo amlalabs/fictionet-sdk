@@ -172,7 +172,7 @@ closes the row goes through `finish_open_after_closing_tick_plus`.
 discharges all arrival outcomes (`reset`, `nonProc`, `Go`, and `LAST-ACK -> CLOSED`) on the
 post-tick host `(after1, cs1, l ++ events)` using `rowsPlus1 : RowsInvPlus` directly, with
 **zero** `challengeCountOk`, **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
-theorem closing_due_kept_plus
+theorem closing_due_kept_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -215,8 +215,7 @@ theorem closing_due_kept_plus
     (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
-    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by

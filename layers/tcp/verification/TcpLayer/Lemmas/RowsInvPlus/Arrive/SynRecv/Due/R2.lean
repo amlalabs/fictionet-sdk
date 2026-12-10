@@ -104,7 +104,7 @@ whose wake is due, with no idle / user-timeout close, its retransmission timer d
 reached: the clock-stepped host `s0`, the tick of the row over the carried relation, and
 the state the tick left it in (CLOSED, or LISTEN after a passive
 open), with every fact a post-tick finisher reads. -/
-theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_after [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -128,8 +128,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)))
     (hret : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val)
-    (hr2 : RtoR2Hit row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (hr2 : RtoR2Hit row (effNow s now)) :
     ∃ (sg : arrive.Seg) (wireSeg : TcpProtoSpec.Segment) (ce : Bool)
       (cs0 : Nat → List (Inc Msg)) (s0 after : Tcp M Bf Rn Rw Ow) (current : conn.Conn Bf Rn)
       (closed : Bool) (events : List (CallsEv Msg)),
@@ -288,7 +287,7 @@ theorem synRecv_due_r2_after {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 
 /-- A due tick that left the row CLOSED: the second lookup over the carried relation
 (`finish_synSent_due_closed_plus`: a redispatched listener, or the CLOSED-port arms). -/
-theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_closed [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
@@ -335,8 +334,7 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (outcome : SynRecvDueTickOutcome row (effNow s now) closed current)
-    (hcl : current.state = .Closed)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcl : current.state = .Closed) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -358,12 +356,11 @@ theorem synRecv_due_r2_closed {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
 (it does not go back to LISTEN: opened actively, or the user called CLOSE,
 `returnsToListen`), then the second
 lookup over the carried relation. -/
-theorem synRecv_due_r2_abort_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_r2_abort_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
-      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s'')) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

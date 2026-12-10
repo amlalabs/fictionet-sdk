@@ -418,7 +418,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synSent_unsent_crossing_taken
+theorem arrive_synSent_unsent_crossing_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -435,8 +435,7 @@ theorem arrive_synSent_unsent_crossing_taken
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      TcpLayerTopHandshakeSynSentCrossingArrive.SynSentCrossingGuard mem row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopHandshakeSynSentCrossingArrive.SynSentCrossingGuard mem row decoded) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

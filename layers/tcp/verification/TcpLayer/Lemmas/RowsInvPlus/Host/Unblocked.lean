@@ -358,11 +358,10 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     exact H
 
 /-- Unblocking preserves the carried row facts at the selected host log reconstruction. -/
-theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step_plus_at [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
-    [noCookie : NoCookieKey cookieKey] :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsWitnessAt mem laws config key cookieKey s' l cs := by
   have noCookieEq := noCookie.eq
@@ -376,9 +375,8 @@ theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     exact witness
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
-theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem unblocked_step_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey s' l h := by
   have noCookieEq := noCookie.eq

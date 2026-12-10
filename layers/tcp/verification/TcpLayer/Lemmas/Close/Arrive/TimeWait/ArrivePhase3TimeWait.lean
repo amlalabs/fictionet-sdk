@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 listener that takes it (`public_time_wait_handoff_or_donor`), and otherwise the
 TIME-WAIT row processes the segment itself (`retained_time_wait_taken`). Each exit
 carries the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_taken
+theorem arrive_phase3_timeWait_live_taken [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -87,8 +87,7 @@ theorem arrive_phase3_timeWait_live_taken
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    [noCookie : NoCookieKey cookieKey] :
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -107,7 +106,7 @@ theorem arrive_phase3_timeWait_live_taken
 
 /-- A live TIME-WAIT arrival is handed to a listener that takes its fresh SYN, or is
 processed by the TIME-WAIT row itself. -/
-theorem arrive_phase3_timeWait_live
+theorem arrive_phase3_timeWait_live [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -134,8 +133,7 @@ theorem arrive_phase3_timeWait_live
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    [noCookie : NoCookieKey cookieKey] :
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -145,7 +143,7 @@ theorem arrive_phase3_timeWait_live
 
 /-- A selected live TIME-WAIT arrival before its deadline, at a named witness `cs`, with
 the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_records
+theorem arrive_phase3_timeWait_live_records [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -172,8 +170,7 @@ theorem arrive_phase3_timeWait_live_records
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    [noCookie : NoCookieKey cookieKey] :
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -68,14 +68,13 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem call_open_active_impl {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_impl [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

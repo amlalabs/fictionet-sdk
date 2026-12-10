@@ -34,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The SEND in place on a live (not CLOSED) row of the named generation, taken: the host
 call records the SEND of `data` (written in the room, `hwrit`) and keeps every invariant. -/
-theorem host_send_live_taken
+theorem host_send_live_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -88,8 +88,7 @@ theorem host_send_live_taken
     (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧

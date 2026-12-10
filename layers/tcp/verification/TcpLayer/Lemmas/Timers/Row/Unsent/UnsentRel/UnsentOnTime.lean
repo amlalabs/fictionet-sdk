@@ -153,7 +153,7 @@ structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_on_time [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
@@ -189,8 +189,7 @@ theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.acksRx inc2.agreed (inc2.proto.take idx) r tx0 = true) ∨
         TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r)
     (hicmp2 : TcpProtoSpec.HostCalls.UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+      tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by

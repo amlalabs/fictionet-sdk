@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type}
 `synRecv_due_arrive_plus`, and `synRecv_crossingOffers_of_match` — eliminating
 `rowReads`, `synRecvUnsentFresh`, `hco`, `hnc`, and `SYN-RECEIVED`
 `hchallenge` completely. -/
-theorem connected_synRecv_plus
+theorem connected_synRecv_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -89,8 +89,7 @@ theorem connected_synRecv_plus
     (dueInputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
     (awaited : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (hproc : (SynRecvProcArm cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hproc : (SynRecvProcArm cookieKey)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

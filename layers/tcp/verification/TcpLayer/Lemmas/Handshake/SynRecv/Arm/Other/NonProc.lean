@@ -64,7 +64,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A segment the SYN-RECEIVED row drops: `ArriveObl` by its first disjunct. -/
-theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_nonProc [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -134,8 +134,7 @@ theorem synRecv_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
               (arrOf srcA dstA segIn seg).arrival act ceHon rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
-        else row.incarnation.recv_cold.invalid_ack_at)
-    [noCookie : NoCookieKey cookieKey] :
+        else row.incarnation.recv_cold.invalid_ack_at) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

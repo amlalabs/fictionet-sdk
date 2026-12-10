@@ -73,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `FinWait2` and `CloseWait` discharge `CrossingOffers` unconditionally; only
 `FinWait1` with `SND.UNA = ISS` invokes `unaIssCrossingOffers` (rewritten along
 `effNow base effective = effNow s now`). -/
-theorem dataQuietOther_live
+theorem dataQuietOther_live [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -87,8 +87,7 @@ theorem dataQuietOther_live
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    [noCookie : NoCookieKey cookieKey] :
+        { row with now := arrivalClock s now } inc.agreed inc.proto) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -139,7 +138,7 @@ theorem dataQuietOther_live
 (at `effNow s now`) with `arrive_selected_of_general_step_unicast`,
 `dataQuietEst_live`, and `dataQuietOther_live` (threading `DestinationUnicast b`
 and `effNow base effective = effNow s now` internally). -/
-theorem dataArrive_of_due_and_go
+theorem dataArrive_of_due_and_go [noCookie : NoCookieKey cookieKey]
     (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
@@ -158,8 +157,7 @@ theorem dataArrive_of_due_and_go
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    [noCookie : NoCookieKey cookieKey] :
+        { row with now := arrivalClock s now } inc.agreed inc.proto) :
     DataArrive mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -102,7 +102,7 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem closed_inc_ended_timed_of_rowsInv
+theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -114,8 +114,7 @@ theorem closed_inc_ended_timed_of_rowsInv
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
-    (hend : ended inc.proto = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hend : ended inc.proto = true) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
@@ -150,7 +149,7 @@ theorem linked_init_ended :
 finishes every live record in `l'` (reusing `hrec` on unchanged live records and
 `hmod_live` on modified live records) and drains all owed resets and pending reports
 at time `t`. -/
-theorem recoverable_of_tcpTopInv_step
+theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
@@ -178,8 +177,7 @@ theorem recoverable_of_tcpTopInv_step
       ¬ ActiveRowOwns mem laws s' l' nm inc →
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
-    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -254,7 +252,7 @@ theorem recoverable_of_tcpTopInv_step
 
 /-- A recorded user entry that preserves the selected incarnation's protocol
 history carries the existing recovery obligations across its actual host write. -/
-theorem onTime_snoc_entry_step
+theorem onTime_snoc_entry_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -281,8 +279,7 @@ theorem onTime_snoc_entry_step
       (l ++ [ev]))
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
-    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
-    [noCookie : NoCookieKey cookieKey] :
+    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
@@ -360,7 +357,7 @@ theorem onTime_snoc_entry_step
 
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
-theorem onTime_snoc_dataUser_step
+theorem onTime_snoc_dataUser_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -383,8 +380,7 @@ theorem onTime_snoc_dataUser_step
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
     (hrows' : RowsInv mem laws config key cookieKey s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
-      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
-    [noCookie : NoCookieKey cookieKey] :
+      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)])) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by

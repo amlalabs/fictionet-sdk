@@ -169,7 +169,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Due surviving `LAST-ACK` → `CLOSED` with `FinAckedLog` discharged
 internally**: same proof as `lastAck_fin_acked_due` with `lastAck_finAckedLog_of_run`
 called directly on `(rel1b, hR)` instead of taking an external `log` callback. -/
-theorem lastAck_fin_acked_due_closed
+theorem lastAck_fin_acked_due_closed [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -192,8 +192,7 @@ theorem lastAck_fin_acked_due_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1)
     (acked0 : ∀ dg src dst net bytes decoded sg,
       DecodedArrival b dg src dst net bytes decoded sg →
-      FinAckedRun mem row1 decoded sg bytes (dgCeBit dg) row1.now)
-    [noCookie : NoCookieKey cookieKey] :
+      FinAckedRun mem row1 decoded sg bytes (dgCeBit dg) row1.now) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -750,8 +749,7 @@ def OpenDataGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- Build `OpenDataGoStep` from `OpenDataGoInputs` through
 `go_slice_reads_open_compatible` and `procOut_of_adv`. -/
-theorem openDataGoStep_of_inputs (inputs : (OpenDataGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (OpenDataGoStep cookieKey) := by
+theorem openDataGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (OpenDataGoInputs cookieKey)) : (OpenDataGoStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

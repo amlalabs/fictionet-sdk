@@ -96,7 +96,7 @@ The RFC lemmas of the user timeout (`idle_due_true_rfc`,
 -/
 
 /-- **The user-timeout close of a row tick.** -/
-theorem tick_row_idle_rel_with_timing
+theorem tick_row_idle_rel_with_timing [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
@@ -120,8 +120,7 @@ theorem tick_row_idle_rel_with_timing
        (now = seq.FAR ∧ row.tw_at_far = true))))
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (hut : (row.user_timeout_at.val ≤ now.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row now)
-    [noCookie : NoCookieKey cookieKey] :
+      idleUtAtFar row now) :
     ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -286,7 +285,7 @@ theorem tick_row_idle_rel_with_timing
 
 #print axioms tick_row_idle_rel_with_timing
 /-- The orphan deadline closes the selected row and preserves its pending reports. -/
-theorem tick_row_orphan_rel_with_timing
+theorem tick_row_orphan_rel_with_timing [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
@@ -303,8 +302,7 @@ theorem tick_row_orphan_rel_with_timing
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (due : TcpEffect.isFinWait2Due row now = true)
     (history : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
-      OrphanDeadlineMatches row inc)
-    [noCookie : NoCookieKey cookieKey] :
+      OrphanDeadlineMatches row inc) :
     let events := (orphanCloseEntries now.val).map (closeEv (slotRecordId at_ row) (endsToPair row.ends))
     let next := raiseFlags row1 { s with rows := back (some row1) }
     row1.state = .Closed ∧ TcpTopRel mem laws config key cookieKey next (l ++ events) h ∧
@@ -406,7 +404,7 @@ def TickCloseAt (cs : Nat → List (Inc Msg)) (at_ : Usize) (row : conn.Conn Bf 
       IdleCloseDue row now)
 
 /-- Read the closed row and its records for a closing timer branch. -/
-theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_close_with_timing [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -416,8 +414,7 @@ theorem tick_row_out_close_with_timing {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (closes : TickCloseAt cs at_ row now)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     closed = true ∧ TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧

@@ -229,7 +229,7 @@ Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), a
 `TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` for the tails
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
-theorem est_adv_kept_join_reaction_ok
+theorem est_adv_kept_join_reaction_ok [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -266,8 +266,7 @@ theorem est_adv_kept_join_reaction_ok
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
-    [noCookie : NoCookieKey cookieKey] :
+    (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -345,7 +344,7 @@ with the FIN taken, RCV.NXT one past the FIN, the early runs cleared, the
 window edge, IRS, reports and clock kept, the ACK owed, the unacknowledged
 count stepped by the text (`text_taken`, saturating), and the ring holding
 the octets through the FIN (`BackedFinReceiveBytes`). -/
-theorem kept_join_step
+theorem kept_join_step [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
@@ -367,8 +366,7 @@ theorem kept_join_step
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c'))
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
-    (hslice : KeptJoinText laws c arv sg)
-    [noCookie : NoCookieKey cookieKey] :
+    (hslice : KeptJoinText laws c arv sg) :
     TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c' ∧
     c'.state = .CloseWait ∧ c'.ack_owed = true ∧ c'.recv.fin = true ∧
     c'.recv.next.val = c.recv_cold.early_fin.val + 1 ∧ c'.early.len = 0#usize ∧
@@ -564,7 +562,7 @@ theorem kept_join_step
 retained FIN (`TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`), no
 close was requested on the ESTABLISHED row and our FIN is not queued, so the log
 after the receive is in CLOSE-WAIT. -/
-theorem kept_join_state_sync
+theorem kept_join_state_sync [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -610,8 +608,7 @@ theorem kept_join_state_sync
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     let samp := sampOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state := by
@@ -637,7 +634,7 @@ theorem kept_join_state_sync
 
 /-- **`ts_sync` of the CLOSE-WAIT row** (item 4): the receive tail keeps the
 Timestamps state `note_timestamp` left (`ts_recent`, `recv_cold.ts_recent_at`). -/
-theorem kept_join_ts_sync
+theorem kept_join_ts_sync [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -685,8 +682,7 @@ theorem kept_join_ts_sync
     (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
@@ -723,7 +719,7 @@ theorem kept_join_ts_sync
 /-- **The receive ring of the CLOSE-WAIT row** (item 5): `BackedFinReceiveBytes`
 keeps the storage and writes the octets up to the FIN, so the shift and capacity
 carry and the window to the old edge fits the free room. -/
-theorem kept_join_ring
+theorem kept_join_ring [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -769,8 +765,7 @@ theorem kept_join_ring
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    [noCookie : NoCookieKey cookieKey] :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
         tcpShiftFor config.receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧

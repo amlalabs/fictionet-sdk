@@ -153,7 +153,7 @@ theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
 /-- `TcpLayerTopCloseArrivalRoute.arrive_close_transport` at a named witness: the group
 discard keeps the row table at `cs` (`arrive_transport_group_records`), and the unicast
 branch is given at the witness. -/
-theorem arrive_close_transport_records
+theorem arrive_close_transport_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -162,8 +162,7 @@ theorem arrive_close_transport_records
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
-    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -198,14 +197,13 @@ theorem lastRecords_lastAck_closed
 
 /-- `RecordsInv` preserved when `tick_row_for_take` closes a due `CLOSING` / `LAST-ACK` row
 before the second lookup (`TickRowOut ... true s'`). -/
-theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_closing_due_closed [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hold : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now true s')
     (hclosed : ∀ r, SlotSome mem s' at_ r → r.state = .Closed)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    [noCookie : NoCookieKey cookieKey] :
+    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsInv laws s' cs' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -184,7 +184,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the row
 moves to CLOSING. -/
-theorem fw1_iss_kept_quiet_procRowOk
+theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -258,8 +258,7 @@ theorem fw1_iss_kept_quiet_procRowOk
              decide (v < uOff)) = true →
         ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
-    [noCookie : NoCookieKey cookieKey] :
+      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -739,8 +738,7 @@ theorem fw1_iss_kept_quiet_procRowOk
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING. -/
-theorem otherGoKeptJoinFw1IssNonAdv_kept
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val)
@@ -855,8 +853,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept
       (by rw [hs0, hr0]; exact hestR)⟩
 
 /-- `otherGoKeptJoinFw1IssNonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssNonAdv
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssNonAdv [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val) := by

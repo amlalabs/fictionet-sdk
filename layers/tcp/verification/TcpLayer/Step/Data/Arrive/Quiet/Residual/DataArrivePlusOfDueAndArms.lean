@@ -295,7 +295,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietEst`** from the proved arms. -/
-theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
+theorem dataQuietEst_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
     (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
     (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
@@ -307,8 +307,7 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
     (finWaitKept : OtherGoKeptJoinFw1QuietStep)
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
-    (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    [noCookie : NoCookieKey cookieKey] :
+    (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -341,7 +340,7 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietOther`** (`FinWait1`, `FinWait2`,
 `CloseWait`) from the proved arms. -/
-theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
+theorem dataQuietOther_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
     (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
     (finWaitSame : OtherGoFinWaitSameStep)
     (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
@@ -353,8 +352,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
     (finWaitKept : OtherGoKeptJoinFw1QuietStep)
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
-    (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    [noCookie : NoCookieKey cookieKey] :
+    (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -389,7 +387,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
 
 /-- **End-to-end `DataArrivePlus` producer over `TcpTopInvPlus`** from `dataDuePlus` and
 the proved arms. -/
-theorem dataArrive_plus_of_due_and_arms
+theorem dataArrive_plus_of_due_and_arms [noCookie : NoCookieKey cookieKey]
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
@@ -408,8 +406,7 @@ theorem dataArrive_plus_of_due_and_arms
     (finWaitKept : OtherGoKeptJoinFw1QuietStep)
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
-    (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    [noCookie : NoCookieKey cookieKey] :
+    (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     DataArrivePlus mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

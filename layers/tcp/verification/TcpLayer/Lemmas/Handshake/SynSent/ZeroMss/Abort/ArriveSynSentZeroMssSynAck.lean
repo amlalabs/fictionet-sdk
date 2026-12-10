@@ -115,7 +115,7 @@ ACK that leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1).
 the segment and the reset (`connRstOwe`), then the abort in response to the
 segment (`.wire (.closed t .abort)`, `synSentNoRoomAbort`) and its `.aborted`
 report. `hpath`: the row's path MSS leaves room past the Timestamps option. -/
-theorem arrive_synSent_zeroMss_synAck_taken
+theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -131,8 +131,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -672,7 +671,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     have both := onTimeB (onTimeA recoverable)
     simpa only [List.append_assoc, List.singleton_append] using both
 
-theorem arrive_synSent_zeroMss_synAck
+theorem arrive_synSent_zeroMss_synAck [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -688,8 +687,7 @@ theorem arrive_synSent_zeroMss_synAck
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
-    [noCookie : NoCookieKey cookieKey] :
+      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

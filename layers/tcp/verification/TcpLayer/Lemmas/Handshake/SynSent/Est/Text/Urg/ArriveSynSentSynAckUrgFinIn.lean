@@ -275,7 +275,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` on a SYN-SENT row's record, the
 urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
-theorem synAck_urgProcOut
+theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
@@ -321,8 +321,7 @@ theorem synAck_urgProcOut
       at_ after (synAckInc inc a' x m rtt cg urg))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg urg))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
-      ∃ r, rtt = some r)
-    [noCookie : NoCookieKey cookieKey] :
+      ∃ r, rtt = some r) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg) (synAckInc inc a' x m rtt cg urg)
       urg where
@@ -440,7 +439,7 @@ ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP, the user signalled of SEG.UP - 1
 octets of urgent data when SEG.UP is at least 2, and the text queued; the record's log takes the processed arrival, its
 reactions and the urgent report. `facts`, `react`, `synw` and `procRow` are
 the named inputs. -/
-theorem arrive_synSent_synAck_urgPast
+theorem arrive_synSent_synAck_urgPast [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -459,8 +458,7 @@ theorem arrive_synSent_synAck_urgPast
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckUrgProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (procRow : (SynAckUrgProcRowOk cookieKey)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1120,7 +1118,7 @@ SEG.UP is at least 2, the text is queued, the FIN taken, and the row moves to
 CLOSE-WAIT; the record's log takes the processed arrival, its reactions and
 the urgent report. `facts`, `react`, `synw` and `procRow` are the named
 inputs. -/
-theorem arrive_synSent_synAck_urgFinIn
+theorem arrive_synSent_synAck_urgFinIn [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1139,8 +1137,7 @@ theorem arrive_synSent_synAck_urgFinIn
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckUrgProcRowOk cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (procRow : (SynAckUrgProcRowOk cookieKey)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

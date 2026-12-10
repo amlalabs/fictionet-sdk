@@ -99,7 +99,7 @@ variable {M Bf Rn Rw Ow : Type}
 on the PMTU no-reduction branch (`noCut`: explicit PMTU report at/above the current
 path limit or below the 68/1280 floor, or legacy IPv4 zero-MTU quiet floor / non-reducing
 plateau), carrying the selected row's `RowPathCong` and preserving `RecordsInv`. -/
-theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_path_mtu_no_reduce_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -162,8 +162,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         if j = at_ then ok (some reduced)
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

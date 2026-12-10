@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The context of a row emit**, from the step's hypotheses. -/
-theorem emitRecCtx_of
+theorem emitRecCtx_of [noCookie : NoCookieKey cookieKey]
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
@@ -114,8 +114,7 @@ theorem emitRecCtx_of
     (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hselected : s'.prepared = .Row at_)
-    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
-    [noCookie : NoCookieKey cookieKey] :
+    (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
     ∃ end1, EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg

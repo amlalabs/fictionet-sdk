@@ -22,15 +22,14 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT row bypasses prediction. The ordinary take may borrow the row
 before entering the general path, so the proof follows the returned storage. -/
-theorem time_wait_public_take_general
+theorem time_wait_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
-    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧

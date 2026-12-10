@@ -184,7 +184,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unified quiet `Tcp.take_general` step for any `IsOpenDataState` row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
-theorem dataQuiet_open_step
+theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -219,8 +219,7 @@ theorem dataQuiet_open_step
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row' inc →
       row'.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row'.incarnation.challenge.window_ms.val)
-    [noCookie : NoCookieKey cookieKey] :
+        row'.incarnation.challenge.window_ms.val) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
@@ -762,14 +761,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 not due at `effNow base effective`, unicast destination): requires only
 `challengeCountOk` and `DataQuietGoInputs` (zero `unaIssCrossingOffers`, zero
 `closeCrossingSynAck`). -/
-theorem dataQuietEst_live
+theorem dataQuietEst_live [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (dataQuietGoInputs : (DataQuietGoInputs cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (dataQuietGoInputs : (DataQuietGoInputs cookieKey)) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

@@ -156,7 +156,7 @@ theorem slotInv_host {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- Match the endpoint fields used by the row's state when updating a slot
 under the same record histories. A row may also clear its deferral, and a row
 outside SYN-RECEIVED may clear its reopen record. -/
-theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_observed_unreopened [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -185,8 +185,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen ∨
-      (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived))
-    [noCookie : NoCookieKey cookieKey] :
+      (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived)) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have noCookieEq := noCookie.eq
@@ -375,7 +374,7 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
 
 /-- Match the endpoint fields used by the row's state when updating a slot
 under the same record histories. A row may also clear its deferral. -/
-theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_observed_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -403,8 +402,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have noCookieEq := noCookie.eq
@@ -413,7 +411,7 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
     hgen hends hport hbound hstate hreset hpend hpendR hdef hrmi hnew hdtw (Or.inl hreopen)
 
 /-- An unchanged log keeps the caller's record histories through the slot update. -/
-theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -440,8 +438,7 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have noCookieEq := noCookie.eq
@@ -451,7 +448,7 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
     hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew hdtw hreopen)
 
 /-- One slot changes and the host log is unchanged. -/
-theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
@@ -477,8 +474,7 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

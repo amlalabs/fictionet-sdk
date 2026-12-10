@@ -91,7 +91,7 @@ variable {M Bf Rn Rw Ow : Type}
 (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE):
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked` without its
 no-timer premise. -/
-theorem lastAck_fin_acked_due
+theorem lastAck_fin_acked_due [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -127,8 +127,7 @@ theorem lastAck_fin_acked_due
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
           TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog L2) cs (slotRecordId i row1) inc)
-        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt))
-    [noCookie : NoCookieKey cookieKey] :
+        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt)) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →

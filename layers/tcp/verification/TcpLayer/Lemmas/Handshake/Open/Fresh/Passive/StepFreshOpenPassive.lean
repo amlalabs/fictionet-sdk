@@ -78,7 +78,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_fresh_open_passive [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (lp : U16)
@@ -92,8 +92,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
-    (hrep0 : row.reports.pending = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrep0 : row.reports.pending = false) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),

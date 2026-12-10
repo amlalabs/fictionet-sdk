@@ -157,7 +157,7 @@ relation (`ArriveOblPlus`), for `TcpLayerTopRowsInvPlusArriveSynRecvJoin`:
 /-! ## The `<SEQ=0>` reset -/
 
 /-- **Carried `<SEQ=0>` reset with room in the ring** (`synRecv_connRst_step_plus`). -/
-theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -203,8 +203,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
-    (hack : seg.header.flags.ack = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hack : seg.header.flags.ack = true) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -356,7 +355,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- A taken segment on an unsent SYN-RECEIVED row: from `classify_unsent`'s
 outcome to a taken receipt or a full reset queue and arrival obligation. -/
-theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_of_outcome_selected_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -428,8 +427,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ok (reply, c'))
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
-          (netSwap (netOf net)).localGroup)) = false)
-    [noCookie : NoCookieKey cookieKey] :
+          (netSwap (netOf net)).localGroup)) = false) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
@@ -534,13 +532,12 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
           hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The carried unsent arrival on a row whose wake is not due. -/
-theorem synRecv_unsent_quiet_selected_plus
+theorem synRecv_unsent_quiet_selected_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    [noCookie : NoCookieKey cookieKey] :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -694,7 +691,7 @@ theorem synRecv_unsent_quiet_selected_plus
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm) hgen hdisc
 
 /-- An unsent row's due tick that leaves it SYN-RECEIVED and quiet, then the carried arrival. -/
-theorem unsent_quiet_tick_carried
+theorem unsent_quiet_tick_carried [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -724,8 +721,7 @@ theorem unsent_quiet_tick_carried
         current.state = .SynReceived ∧ current.now = effNow s now ∧
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) ∧
-        current.incarnation.tw_at_far = false)
-    [noCookie : NoCookieKey cookieKey] :
+        current.incarnation.tw_at_far = false) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -901,7 +897,7 @@ theorem unsent_quiet_tick_carried
       (by simpa only [List.append_assoc] using offered)
 
 /-- **Route 5** (unsent, deferred retry below R2): the tick, then the carried arrival. -/
-theorem synRecv_unsent_deferred_waiting_carried_of
+theorem synRecv_unsent_deferred_waiting_carried_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -910,8 +906,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

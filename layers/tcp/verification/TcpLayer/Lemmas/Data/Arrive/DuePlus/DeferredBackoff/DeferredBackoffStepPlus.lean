@@ -126,7 +126,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Unified waiting deferred RTO backoff (`unheld` or `heldExpiry` with `¬ RtoR2Hit`)
 on an open data row, preserving `TcpTopInvPlus`. -/
-theorem deferred_backoff_step_plus
+theorem deferred_backoff_step_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {after : Tcp M Bf Rn Rw Ow} {ack : Bool} {ackAt persist wake : U64} {closed : Bool}
@@ -162,8 +162,7 @@ theorem deferred_backoff_step_plus
       incarnation.ack_owed := ack,
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (htick : Tcp.tick_row_for_take mem s at_ s.clock = ok (closed, after))
-    (hretFar : row.timers.retransmit.val < seq.FAR.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hretFar : row.timers.retransmit.val < seq.FAR.val) :
     closed = false ∧
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row s.clock false after ∧
     SlotSome mem after at_ row1 ∧

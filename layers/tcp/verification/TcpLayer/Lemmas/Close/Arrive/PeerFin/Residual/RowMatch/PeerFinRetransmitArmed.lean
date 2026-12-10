@@ -96,7 +96,7 @@ the ACK check keeps the timer or arms it at now plus the RTO (`handle_ece`, RFC 
 6.1.2), keeps the estimator and the FIN, and never clears the timer hold (`same_ack_ecn_walk`,
 `same_ack_handle_ece`, `duplicate_ecn`). The receive tail keeps the timer, the estimator, the
 hold and the send record, and raises `owes`. -/
-theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_retransmit_armed [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -113,8 +113,7 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (hclk : s.clock.val ≤ s'.clock.val) (hnow_le : c.now.val ≤ s'.clock.val)
     (howes' : c'.owes = true)
     (hecn_hold : c'.state ≠ .TimeWait → c'.ecn.timer_hold = c2.ecn.timer_hold)
-    (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit) :
     c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
   have noCookieEq := noCookie.eq

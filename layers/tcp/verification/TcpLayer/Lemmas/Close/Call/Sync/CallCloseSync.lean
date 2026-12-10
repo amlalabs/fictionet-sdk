@@ -91,7 +91,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem close_sync_transition
+theorem close_sync_transition [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
@@ -113,8 +113,7 @@ theorem close_sync_transition
       r.orphaned = true → OrphanReleaseRecorded r (entries inc.log))
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
-      r.state = conn.State.CloseWait)
-    [noCookie : NoCookieKey cookieKey] :
+      r.state = conn.State.CloseWait) :
     let after : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := reports }
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
@@ -1848,7 +1847,7 @@ theorem close_sync_transition
         ⟨nm.row, r1, hslotI', hst1_ne_cl, hid1_eq, hid1_eq ▸ hrmi_r1⟩⟩)
       (fun e he _ _ heq => by rcases List.mem_singleton.mp he with rfl; cases heq)
 
-theorem call_close_sync
+theorem call_close_sync [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
@@ -1861,8 +1860,7 @@ theorem call_close_sync
     (howner : TcpEffect.ownsName r nm.generation)
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
-      r.state = conn.State.CloseWait)
-    [noCookie : NoCookieKey cookieKey] :
+      r.state = conn.State.CloseWait) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Close nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

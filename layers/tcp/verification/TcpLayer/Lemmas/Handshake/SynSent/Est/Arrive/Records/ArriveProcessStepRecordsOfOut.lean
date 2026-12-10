@@ -268,7 +268,7 @@ theorem rowRecords_of_text_taken {Bf Rn : Type}
 
 /-- An arrival whose obligation holds at the carried relation's witness, with its
 records: its obligation. -/
-theorem arriveObl_of_records_at
+theorem arriveObl_of_records_at [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
@@ -277,8 +277,7 @@ theorem arriveObl_of_records_at
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

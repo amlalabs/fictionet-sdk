@@ -442,13 +442,12 @@ theorem arrivalClock_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
 
 /-- Stepping the host clock to `arrivalClock s now` and moving slot `i`'s row clock to
 `arrivalClock s now` preserves `TcpTopRel` and `SlotSome`. -/
-theorem bumped_rel_open
+theorem bumped_rel_open [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
-    {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
-    [noCookie : NoCookieKey cookieKey] :
+    {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)),
       TcpTopRel mem laws config key cookieKey s1 L h ∧
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
@@ -500,15 +499,14 @@ theorem bumped_rel_open
 
 /-- On any selected `IsOpenDataState` row, the native open-row general arrival on the
 ticked row always returns `ok (.None, final)`. -/
-theorem peer_fin_returns
+theorem peer_fin_returns [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (openRow : IsOpenDataState row.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (openRow : IsOpenDataState row.state) :
     ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
       ∃ (reply : arrive.Reply) (final : conn.Conn Bf Rn),
         CloseRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now) reply final := by

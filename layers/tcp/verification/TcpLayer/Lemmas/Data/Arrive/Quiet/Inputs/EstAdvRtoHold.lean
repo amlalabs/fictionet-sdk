@@ -112,12 +112,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Advancing the host clock to `max now s.clock` with `.clockTick` preserves
 `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_clock_step
+theorem tcpTopInvPlus_clock_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s

@@ -96,7 +96,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Lift a plain `SelectedTickReceipt` (with `events := none`) into `SelectedTickPlusReceipt`,
 discharging `closed = true` automatically via `recordsInv_out_gone` and asking for `RecordsInv`
 preservation only when `closed = false`. -/
-theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem selectedTickPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {guard : conn.Conn Bf Rn → U64 → Prop}
     (plain : SelectedTickReceipt laws config key cookieKey guard)
     (keepRecords : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
@@ -111,8 +111,7 @@ theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv laws s' cs')
-    [noCookie : NoCookieKey cookieKey] :
+      RecordsInv laws s' cs') :
     SelectedTickPlusReceipt laws config key cookieKey guard := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -133,7 +132,7 @@ theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
 
 /-- Lift a plain `TickDeferredReceipt` into `TickDeferredPlusReceipt` by supplying `RecordsInv`
 preservation only on non-closing (`closed = false`) deferred-RTO backoff steps. -/
-theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
+theorem tickDeferredPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}
     (plain : TickDeferredReceipt laws config key cookieKey)
     (keepUnheld : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
@@ -161,8 +160,7 @@ theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv laws s' cs')
-    [noCookie : NoCookieKey cookieKey] :
+      RecordsInv laws s' cs') :
     TickDeferredPlusReceipt laws config key cookieKey where
   unheld := by
   have noCookieEq := noCookie.eq
@@ -182,7 +180,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Due `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
 requires no `TickDeferredPlusReceipt`, since
 `lastAck_una_lt_max` rules out `¬ (row.send.una < row.send.max)` unconditionally. -/
-theorem lastAck_due_tick_plus
+theorem lastAck_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -194,8 +192,7 @@ theorem lastAck_due_tick_plus
     (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
     (state : row.state = .LastAck)
-    (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hwake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -284,7 +281,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTopInvPlus` and
 `RowsInvPlus`), sends a closing tick to `arrive_open_tick_closed`, and hands a state-keeping
 tick directly to `PeerFinKeptPlusArm`. -/
-theorem peerFin_due_arrive_plus
+theorem peerFin_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -297,8 +294,7 @@ theorem peerFin_due_arrive_plus
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+      TickDeferredPlusReceipt laws config key cookieKey) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

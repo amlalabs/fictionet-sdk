@@ -51,7 +51,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `Received` branch of `call_receive_records`: a live row with octets
 ready (or not yet closed by the peer) hands over `n = min count len` octets,
 consumes them from the receive ring, and logs the user receive. -/
-theorem receive_taken
+theorem receive_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -87,8 +87,7 @@ theorem receive_taken
       RingWf (bufLaw laws) row.recv_buffer ∧
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
-        row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2))
-    [noCookie : NoCookieKey cookieKey] :
+        row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.ReceiveRead nm count, data) := by
   have noCookieEq := noCookie.eq

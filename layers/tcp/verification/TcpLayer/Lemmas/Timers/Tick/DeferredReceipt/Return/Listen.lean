@@ -177,7 +177,7 @@ private theorem rmi_listenOf_ready
 
 /-- Branch B (R2 return to `LISTEN`): handles a passive `SYN-RECEIVED` row with a
 waiting deferred SYN-ACK whose R2 timer expires; the row returns to `LISTEN`. -/
-theorem deferred_return_listen_branch
+theorem deferred_return_listen_branch [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -211,8 +211,7 @@ theorem deferred_return_listen_branch
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (hr2 : RtoR2Hit row now)
     (hinputs : DeferredHostInputs mem s cs)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     DeferredR2Installed mem s' at_ row now closed := by

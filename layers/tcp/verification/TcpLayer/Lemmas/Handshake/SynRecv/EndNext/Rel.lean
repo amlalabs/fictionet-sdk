@@ -55,7 +55,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -77,8 +77,7 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < d.proto.length ∧ d.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx d.agreed (d.proto.take idx) r tx = true) ∨
-        AckDeferredBelow (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row) r)
-    [noCookie : NoCookieKey cookieKey] :
+        AckDeferredBelow (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row) r) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m

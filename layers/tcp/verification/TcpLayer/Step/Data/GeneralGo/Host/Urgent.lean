@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual row writer and native report ownership update publish the
 receive and its optional urgent report, given the ordinary post-row invariant. -/
-theorem take_general_go_slice_urgent
+theorem take_general_go_slice_urgent [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -157,8 +157,7 @@ theorem take_general_go_slice_urgent
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
     ∃ rows' c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧

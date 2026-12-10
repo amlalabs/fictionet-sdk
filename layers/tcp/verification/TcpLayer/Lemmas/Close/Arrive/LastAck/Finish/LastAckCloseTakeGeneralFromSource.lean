@@ -157,7 +157,7 @@ theorem lastAck_arrive_row_closed
 #print axioms lastAck_arrive_row_closed
 
 /-- The actual selected-row writer feeds the close history at the row clock. -/
-theorem lastAck_close_take_general
+theorem lastAck_close_take_general [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -243,8 +243,7 @@ theorem lastAck_close_take_general
     (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
-    (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes })
-    [noCookie : NoCookieKey cookieKey] :
+    (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
@@ -277,7 +276,7 @@ theorem lastAck_close_take_general
 #print axioms lastAck_close_take_general
 
 /-- The native general-call output supplies the selected close writeback. -/
-theorem lastAck_close_take_general_from_source
+theorem lastAck_close_take_general_from_source [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -358,8 +357,7 @@ theorem lastAck_close_take_general_from_source
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
-    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
     let useWith : Bool :=
       ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||

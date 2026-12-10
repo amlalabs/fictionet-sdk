@@ -123,7 +123,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synRecv_due_selected_plus
+theorem arrive_synRecv_due_selected_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -133,8 +133,7 @@ theorem arrive_synRecv_due_selected_plus
       TcpTopInvPlus mem laws config key cookieKey after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (condition : conn.Conn Bf Rn → Prop)
-    (tickSelected : SelectedSynRecvDueTick mem laws config key cookieKey s l h now condition)
-    [noCookie : NoCookieKey cookieKey] :
+    (tickSelected : SelectedSynRecvDueTick mem laws config key cookieKey s l h now condition) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => condition row ∧
         row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
@@ -498,14 +497,13 @@ transport segment arriving for a `SYN-RECEIVED` row whose `<SYN,ACK>` has alread
 been sent and whose timer is due at `max now s.clock` satisfies `ArriveObl`,
 carrying `TcpTopInvPlus` across all five branches of `Tcp.tick_row_for_take` and
 discharging `hco`, `hnc`, and `hchallenge` directly from `TcpTopInvPlus`. -/
-theorem arrive_synRecv_due_sent_plus
+theorem arrive_synRecv_due_sent_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
-    [noCookie : NoCookieKey cookieKey] :
+    (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
@@ -527,7 +525,7 @@ theorem arrive_synRecv_due_sent_plus
 the `due` route of `connected_synRecv_crossing_plus_joined`, dispatching
 unsent rows (`send.max ≤ send.iss`) to `unsent` and sent due rows to
 `arrive_synRecv_due_sent_plus`. -/
-theorem synRecv_due_arrive_plus
+theorem synRecv_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -536,8 +534,7 @@ theorem synRecv_due_arrive_plus
     (unsent : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)))
-    (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
-    [noCookie : NoCookieKey cookieKey] :
+    (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
   have noCookieEq := noCookie.eq

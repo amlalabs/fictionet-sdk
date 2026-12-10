@@ -138,12 +138,11 @@ peerFin_arrival_plus_of_residuals}` and `TcpLayerTopCloseArrivePeerFinResidual.p
 eliminating `prepareTotal`, `rowReads`, `twRowFacts`, `peerFinDue`, `LAST-ACK` `deferredControl`,
 `lastAckFinAckedLog`, `timerTickRecordInputs`, and `timerTickDeferredReceipt`, and shrinking
 `PeerFinGoInputs` to nothing. -/
-theorem closeInputs_plus_of_duePlus
+theorem closeInputs_plus_of_duePlus [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config cookieKey key)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config cookieKey key) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →
@@ -240,7 +239,7 @@ Phase-1/2/3/4 `TcpTopInvPlus` producers:
   `TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`, `SYN-SENT` is
   `TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_plus`, open data and `CLOSING` /
   `LAST-ACK` are discharged with `OpenGoRowRecords`). -/
-theorem tcp_meets_rfc_discharged
+theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -255,8 +254,7 @@ theorem tcp_meets_rfc_discharged
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀))
-    [noCookie : NoCookieKey cookieKey] :
+    (start : Tcp.new mem config arenas key = ok (some s₀)) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,

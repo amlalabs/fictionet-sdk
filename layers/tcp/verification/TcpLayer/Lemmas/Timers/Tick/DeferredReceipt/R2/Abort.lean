@@ -224,7 +224,7 @@ theorem synRecv_deferred_retry_waiting_fields
 
 /-- Branch C (R2 abort close): handles deferred SYN, open-window data, and ZWP when
 `RtoR2Hit` fires and the row is not a `SYN-RECEIVED` return to `LISTEN` or `TIME-WAIT`. -/
-theorem deferred_r2_abort_branch
+theorem deferred_r2_abort_branch [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
@@ -259,8 +259,7 @@ theorem deferred_r2_abort_branch
     (hnsr : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
     (hinputs : DeferredHostInputs mem s cs)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    [noCookie : NoCookieKey cookieKey] :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     DeferredR2Installed mem s' at_ row now closed := by

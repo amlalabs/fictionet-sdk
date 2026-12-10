@@ -136,7 +136,7 @@ variable {M Bf Rn Rw Ow : Type}
 `est_quiet_cut_step_and_latch`, `retrans_timer_ge_lastSend` from `same_ack_retransmit` (the cut
 may arm the retransmission timer at one SMSS), `ecn_sync` with the cut's `ecnMayMark`. With or
 without URG; `hretrans` as without a cut. -/
-theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_quiet_cut_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -206,8 +206,7 @@ theorem est_quiet_cut_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
               rs.map (reactCall (slotRecordId at_ c))))
           (slotRecordId at_ c') c'
           (procInc inc (Entry.received x m :: (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))))
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c').toList) none

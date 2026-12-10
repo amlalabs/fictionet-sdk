@@ -427,7 +427,7 @@ non-`RowMatchesInc` `slot_wf` conjuncts, all 10 `NotBeforeInv` clauses, all 10 `
 including `ack_deadline_armed` via `c'.ack_owed = true ∧ c'.owes = true`, `unacked_rto_armed`,
 and `pending_report_pullable`, and `from_tw_clear`) given `RowMatchesInc` and the row/timer
 readbacks already proved above. -/
-theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_procRowOk_of_match [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
@@ -519,8 +519,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (hrtx : c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
-      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
-    [noCookie : NoCookieKey cookieKey] :
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)

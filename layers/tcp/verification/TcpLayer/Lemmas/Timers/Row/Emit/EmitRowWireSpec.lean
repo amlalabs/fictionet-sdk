@@ -331,7 +331,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_total_of_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {history : List LayerEv}
     {i len : Usize} {row : conn.Conn Bf Rn}
@@ -341,8 +341,7 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row s.built.plan)
-    (flight : RowFlightWf (runsLaw laws) row)
-    [noCookie : NoCookieKey cookieKey] :
+    (flight : RowFlightWf (runsLaw laws) row) :
     ∃ after, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built s.clock = ok after ∧
@@ -363,7 +362,7 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
     connected.next_le_edge connected.congestion_wf.1 flight queuedEnd connected.iss_min
 
-theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_post_of_run [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
     {i : Usize} {row after : conn.Conn Bf Rn}
@@ -376,8 +375,7 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     (actual : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) row) s'.built
-      (effNow s' now) = ok after)
-    [noCookie : NoCookieKey cookieKey] :
+      (effNow s' now) = ok after) :
     SentCorePreserved (rowAtClock (effNow s' now) row) after ∧
     SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) after s'.built.plan := by
@@ -401,7 +399,7 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -410,8 +408,7 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (hout : out.length = hd.len.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hout : out.length = hd.len.val) :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
       out'.length = hd.len.val ∧
@@ -524,7 +521,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
@@ -539,8 +536,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out'))
-    [noCookie : NoCookieKey cookieKey] :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out')) :
     ∃ (seg : TcpProtoSpec.Segment),
       TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val) ∧
       TcpProtoSpec.decode (rowNet row.ends.network) (tcpOcts out'.val) = .ok seg ∧

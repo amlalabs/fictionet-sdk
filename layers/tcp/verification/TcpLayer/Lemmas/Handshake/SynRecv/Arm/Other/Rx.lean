@@ -266,10 +266,10 @@ open TcpLayerTopHandshakeSynRecvClassify (CrossingTimestampOutcome)
 /-- The marked arm: on a row awaiting the crossing SYN,ACK, a run of
 `arrive_open_general_with` that marked it (`CrossingTimestampOutcome`), then
 `crossing_syn_ack` taking its options, meets `ArriveObl`. -/
-def SynRecvCrossingArmWith
+def SynRecvCrossingArmWith (cookieKey : Option TcpCookieKey)
     (result : ∀ {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow), TcpStorageLaws mem →
       memory.Config → Std.Array U8 32#usize → Option TcpCookieKey → Tcp M Bf Rn Rw Ow →
-      List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) (cookieKey : Option TcpCookieKey) : Prop :=
+      List (CallsEv Msg) → List LayerEv → U64 → Bl → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -342,9 +342,9 @@ def SynRecvCrossingArmWith
     result mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 abbrev SynRecvCrossingArm (cookieKey : Option TcpCookieKey) : Prop :=
-  SynRecvCrossingArmWith (@ArriveObl) cookieKey
+  SynRecvCrossingArmWith cookieKey (@ArriveObl)
 
 abbrev SynRecvCrossingTaken (cookieKey : Option TcpCookieKey) : Prop :=
-  SynRecvCrossingArmWith (@TcpLayerTopCloseArriveCommon.TimeWaitTaken) cookieKey
+  SynRecvCrossingArmWith cookieKey (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
 
 end TcpLayerTopHandshakeSynRecvDispatch

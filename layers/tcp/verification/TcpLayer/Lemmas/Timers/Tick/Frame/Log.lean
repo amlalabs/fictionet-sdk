@@ -115,7 +115,7 @@ theorem SlotLogObservation.silent {rb : Usize} {key : Std.Array U8 32#usize}
   cases (silent _ member).1
 
 /-- Update a live slot and extend the selected record with the observed host events. -/
-theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem rel_of_slot_update_log [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h h' : List LayerEv} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {es : List (CallsEv Msg)} {xs : List (Tagged Msg)}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -187,8 +187,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       tag.ev ≠ .entry (.wire (.closed t .handOff)))
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

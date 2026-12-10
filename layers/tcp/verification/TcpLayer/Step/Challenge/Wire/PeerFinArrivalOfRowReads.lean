@@ -155,7 +155,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_quiet_of_challengeCountFour
+theorem peerFin_arrival_quiet_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -167,8 +167,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (hcnt : ChallengeCountFour laws config key cookieKey)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -177,7 +176,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_quiet_of_rowReads
+theorem peerFin_arrival_quiet_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -189,8 +188,7 @@ theorem peerFin_arrival_quiet_of_rowReads
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (reads : RowReadsFour laws)
-    [noCookie : NoCookieKey cookieKey] :
+    (reads : RowReadsFour laws) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -199,7 +197,7 @@ theorem peerFin_arrival_quiet_of_rowReads
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_of_challengeCountFour
+theorem peerFin_arrival_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -212,8 +210,7 @@ theorem peerFin_arrival_of_challengeCountFour
         inc.agreed inc.proto)
     (hcnt : ChallengeCountFour laws config key cookieKey)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -223,7 +220,7 @@ theorem peerFin_arrival_of_challengeCountFour
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_of_rowReads
+theorem peerFin_arrival_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -236,8 +233,7 @@ theorem peerFin_arrival_of_rowReads
         inc.agreed inc.proto)
     (reads : RowReadsFour laws)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

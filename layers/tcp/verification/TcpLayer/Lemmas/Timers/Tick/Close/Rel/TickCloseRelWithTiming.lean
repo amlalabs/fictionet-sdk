@@ -130,7 +130,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Closing a selected row extends its record and carries the other slots forward. -/
-theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {events : List (Entry Msg)} {cause : CloseCause}
@@ -187,8 +187,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ events) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ events))
-    [noCookie : NoCookieKey cookieKey] :
+        (entries inc.log ++ events)) :
     TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ events.map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
@@ -300,7 +299,7 @@ theorem tick_close_rel_of_entries {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         TcpLayerTopTimersTickCloseInc.entries_map_entry])).2
 
 /-- **A tick that closes a live row keeps `TcpTopRel` (scoped to the given `cs`).** -/
-theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_close_rel_of_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
@@ -355,8 +354,7 @@ theorem tick_close_rel_of_cs {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ closeEntries now.val adv fresh expired cause r))
-    [noCookie : NoCookieKey cookieKey] :
+        (entries inc.log ++ closeEntries now.val adv fresh expired cause r)) :
     TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧

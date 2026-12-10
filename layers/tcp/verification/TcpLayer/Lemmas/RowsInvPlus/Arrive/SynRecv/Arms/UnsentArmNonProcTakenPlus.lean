@@ -94,7 +94,7 @@ in `TcpLayerTopRowsInvPlusArriveSynRecv`.
 /-! ## A segment the unsent row drops -/
 
 /-- **Carried unsent drop / ACK** (see the module comment). -/
-theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_nonProc_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -170,8 +170,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
               (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
-        else row.incarnation.recv_cold.invalid_ack_at)
-    [noCookie : NoCookieKey cookieKey] :
+        else row.incarnation.recv_cold.invalid_ack_at) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -248,7 +247,7 @@ theorem unsent_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ## An <RST> that resets the actively opened unsent row -/
 
 /-- **Carried unsent reset**: `unsent_arm_reset_taken` through `synRecv_reset_step_plus`. -/
-theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_reset_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -294,8 +293,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
-    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0)
-    [noCookie : NoCookieKey cookieKey] :
+    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -339,7 +337,7 @@ theorem unsent_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ## An <RST> that resets the actively opened sent row -/
 
 /-- **Carried reset on a sent row**: `synRecv_arm_reset` through `synRecv_reset_step_plus`. -/
-theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_reset_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -387,8 +385,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
-    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0)
-    [noCookie : NoCookieKey cookieKey] :
+    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -434,7 +431,7 @@ theorem synRecv_arm_reset_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
 set_option linter.unusedSimpArgs false in
 /-- **Carried replyRst on a sent row**: `arrive_replyRst_synRecv_arm` through
 `synRecv_connRst_step_plus` (the reset's TSval, `resetTsval_ok`). -/
-theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_replyRst_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -486,8 +483,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hack : seg.header.flags.ack = true)
     (hnc : crossingSynAck inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .replyRst false rs.queued none) = false)
-    [noCookie : NoCookieKey cookieKey] :
+        .replyRst false rs.queued none) = false) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

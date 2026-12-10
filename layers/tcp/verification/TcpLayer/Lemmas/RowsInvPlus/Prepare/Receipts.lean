@@ -116,11 +116,10 @@ def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s.clock closed) ∧
     row.retrans.first_handoff = .Deferred
 
-theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
+theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {guard : conn.Conn Bf Rn → U64 → Prop}
-    (receipt : SelectedDeferredTickReceiptPlus laws config key cookieKey guard)
-    [noCookie : NoCookieKey cookieKey] :
+    (receipt : SelectedDeferredTickReceiptPlus laws config key cookieKey guard) :
     SelectedTickReceiptPlus laws config key cookieKey guard := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -141,7 +140,7 @@ theorem tickRowRecordsPlus_of_deferredKeep {laws : TcpStorageLaws mem}
   exact ⟨events, rel, atNow, own, next, reads, ⟨rows, preserve old⟩, nb, due, other, onTime⟩
 
 /-- Both deferred expiry receipts use the same selected host records and TIME-WAIT restoration. -/
-theorem selectedDeferredTickReceiptsPlus_of_native
+theorem selectedDeferredTickReceiptsPlus_of_native [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     (origins : ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {h : List LayerEv},
@@ -149,8 +148,7 @@ theorem selectedDeferredTickReceiptsPlus_of_native
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey s cs l →
       NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs)
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs) :
     SelectedDeferredTickReceiptPlus laws config key cookieKey TcpLayerTopTimersTickRtoOk.TickDeferredDue ∧
     SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧

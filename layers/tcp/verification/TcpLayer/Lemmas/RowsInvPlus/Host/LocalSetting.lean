@@ -16,7 +16,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- A local setting keeps the protocol log and gives only the named slot a later clock
 and new idle settings. -/
-theorem step_local_setting_bump_plus
+theorem step_local_setting_bump_plus [noCookie : NoCookieKey cookieKey]
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -44,8 +44,7 @@ theorem step_local_setting_bump_plus
     (hnow_ge : row.now.val ≤ row'.now.val) (hnow_le : row'.now.val ≤ eff.val)
     (hask : tcpSettingAsk setting = .setLocal)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)

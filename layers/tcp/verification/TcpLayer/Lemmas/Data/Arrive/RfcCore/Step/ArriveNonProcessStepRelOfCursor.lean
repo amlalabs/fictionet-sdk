@@ -80,7 +80,7 @@ either SND.NXT stays and an answered segment is no passive SYN retry, or SND.NXT
 goes back to ISS on a row whose SYN is unacknowledged, the row owes output, and
 the step gives the owed replies of the rewound row (the passive SYN retry).
 The last conjunct names the witness of the grown log, for a step that carries row records. -/
-theorem arrive_nonProcess_step_rel_of_cursor
+theorem arrive_nonProcess_step_rel_of_cursor [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -222,8 +222,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
-    (hflight : row'.flight = row.flight := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

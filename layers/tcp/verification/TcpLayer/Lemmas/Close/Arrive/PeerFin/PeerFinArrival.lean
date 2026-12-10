@@ -114,7 +114,7 @@ With no wake timer due at `arrivalClock s now`:
 Named inputs: `PeerFinGoStep`, `CrossingOffers` only when `SND.UNA = ISS` (when
 `SND.UNA > ISS` the connection is already established), and the challenge-ACK
 counter bound (`challenge`). -/
-theorem peerFin_arrival_quiet
+theorem peerFin_arrival_quiet [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -134,8 +134,7 @@ theorem peerFin_arrival_quiet
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    [noCookie : NoCookieKey cookieKey] :
+        row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -684,7 +683,7 @@ theorem peerFin_arrival_quiet
 /-- **Top-level producer for `CloseArrivalInputs.peer_fin` / `CloseArrivalLeaves.peer_fin`**:
 splits on whether the selected open data row has a wake timer due at `arrivalClock s now`,
 routing the quiet branch through `peerFin_arrival_quiet` and the due branch to `onDue`. -/
-theorem peerFin_arrival
+theorem peerFin_arrival [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -705,8 +704,7 @@ theorem peerFin_arrival
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key cookieKey s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

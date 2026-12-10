@@ -55,7 +55,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Core `controlOnly` builder for any four-tuple row with a witnessed `HostReads`
 and `(earliestRtoPosition ...).isSome = true`. -/
-private theorem fourTuple_deferred_controlOnly_core
+private theorem fourTuple_deferred_controlOnly_core [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -66,8 +66,7 @@ private theorem fourTuple_deferred_controlOnly_core
     (four : HasFourTuple row.state)
     (rtoPos : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true)
-    [noCookie : NoCookieKey cookieKey] :
+      (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true) :
     ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -188,7 +187,7 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
 /-- A due deferred RTO supplies the pre-arrival control position for a segment
 targeting a four-tuple row. The unheld case reads the deferred first handoff
 from the same incarnation that supplies row recovery. -/
-theorem fourTuple_deferred_controlOnly_of_plus
+theorem fourTuple_deferred_controlOnly_of_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -202,8 +201,7 @@ theorem fourTuple_deferred_controlOnly_of_plus
       row.retrans.first_handoff = .Deferred)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
-    (defDue : ClosingDeferredDue row eff)
-    [noCookie : NoCookieKey cookieKey] :
+    (defDue : ClosingDeferredDue row eff) :
     ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →

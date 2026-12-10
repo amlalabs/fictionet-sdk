@@ -34,13 +34,12 @@ variable {cookieKey : Option TcpCookieKey}
 /-- The ports of a record's last log with one more arrival `x` whose ports
 are the pair's (`hfits`): every segment of the log is for the pair
 (`hostReads_entries_ports_localAddr`), so `ConnectionPortsOk` holds. -/
-theorem connectionPortsOk_snoc_rx {rb : Usize} {key : Std.Array U8 32#usize}
+theorem connectionPortsOk_snoc_rx [noCookie : NoCookieKey cookieKey] {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {x : Rx}
     (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hmem : inc ∈ cs nm)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
-      x.seg.header.srcPort = inc.pair.remoteSocket.port)
-    [noCookie : NoCookieKey cookieKey] :
+      x.seg.header.srcPort = inc.pair.remoteSocket.port) :
     ConnectionPortsOk (inc.proto ++ [.received x]) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

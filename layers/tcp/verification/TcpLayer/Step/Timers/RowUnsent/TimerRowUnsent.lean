@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayer/Top/Assembly/Discharges/`): given the
 per-segment `UnsentSentCond` obligations on the concrete chosen row,
 `Layer.unsent` succeeds on `.Row at_` and preserves `TcpTopRel`, `At`, and `OnTime`. -/
-theorem timerRowUnsent_of_cond
+theorem timerRowUnsent_of_cond [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
@@ -114,8 +114,7 @@ theorem timerRowUnsent_of_cond
       s''.clock = TcpLayerStepClock.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →
-      UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
-    [noCookie : NoCookieKey cookieKey] :
+      UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
     ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
       TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧

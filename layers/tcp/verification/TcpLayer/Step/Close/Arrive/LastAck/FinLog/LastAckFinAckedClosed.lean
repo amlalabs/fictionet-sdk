@@ -114,7 +114,7 @@ private theorem decodedArrival_unique {b : Bl}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem lastAck_finAckedLog
+theorem lastAck_finAckedLog [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -135,8 +135,7 @@ theorem lastAck_finAckedLog
     (segSpec : TcpProtoSpec.Segment)
     (harrival : DecodedArrival b dg src dst net bytes decoded sg)
     (hrecv : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
-    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
     ∃ (x : Rx) (rsE : List (Entry Msg)),
       x.t = (arrivalClock s now).val ∧
       x.bytes = tcpOcts bytes.val ∧
@@ -369,7 +368,7 @@ internally** (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE): wraps
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_close_take_general_ticked`
 and `lastAck_finAckedLog`, removing the external `log` premise of
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked`. -/
-theorem lastAck_fin_acked_closed
+theorem lastAck_fin_acked_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -379,8 +378,7 @@ theorem lastAck_fin_acked_closed
     (state : row.state = .LastAck)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (acked : ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
-      FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
-    [noCookie : NoCookieKey cookieKey] :
+      FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

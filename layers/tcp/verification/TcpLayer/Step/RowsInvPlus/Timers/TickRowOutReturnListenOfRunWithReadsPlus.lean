@@ -631,7 +631,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** closing tick with endpoint records. -/
-theorem tick_row_out_close_with_reads_plus
+theorem tick_row_out_close_with_reads_plus [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -653,8 +653,7 @@ theorem tick_row_out_close_with_reads_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -698,7 +697,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickCloseR2.tick_row_out_r2_with_reads`. -/
-theorem tick_row_out_r2_with_reads_plus
+theorem tick_row_out_r2_with_reads_plus [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -720,8 +719,7 @@ theorem tick_row_out_r2_with_reads_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -760,7 +758,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Carried** `TcpLayerTopTimersTickReturnOut.tick_row_out_return_listen_of_run_with_reads`. -/
-theorem tick_row_out_return_listen_of_run_with_reads_plus
+theorem tick_row_out_return_listen_of_run_with_reads_plus [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)}
     {h : List LayerEv}
@@ -783,8 +781,7 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧

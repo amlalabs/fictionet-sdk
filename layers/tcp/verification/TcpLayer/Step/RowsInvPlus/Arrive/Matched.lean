@@ -71,7 +71,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- A unicast segment that does not decode, at a named witness: the host records the discard,
 and `Tcp.take` either keeps the row table or has copied the payload into one row's free
 receive space, which keeps that row's records. -/
-theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_unicast_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -94,8 +94,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey s cs l)
-    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -153,7 +152,7 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
 `ArriveMatchedLeaves.discardedUnicast`. With the CE mark, `Tcp.take_with_ce` only steps the
 clock (`arrive_transport_discarded_same_plus`); without it, see
 `arrive_transport_discarded_unicast_records`. -/
-theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
+theorem arrive_transport_discarded_unicast_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -173,8 +172,7 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
     (finish : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -258,7 +258,7 @@ theorem activeOpen_of_openCall_not_listens {Message : Type}
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
-theorem arrive_synSent_quiet_nonProcess_of_stampsOff
+theorem arrive_synSent_quiet_nonProcess_of_stampsOff [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -277,8 +277,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
-    (stampsOff : row.agreed.stamps = .Off)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -750,7 +749,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
-theorem arrive_synSent_quiet_of_stampsOff
+theorem arrive_synSent_quiet_of_stampsOff [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -767,8 +766,7 @@ theorem arrive_synSent_quiet_of_stampsOff
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
-    (stampsOff : row.agreed.stamps = .Off)
-    [noCookie : NoCookieKey cookieKey] :
+    (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

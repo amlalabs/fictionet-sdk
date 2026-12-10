@@ -118,7 +118,7 @@ proves the endpoint-log witness of a `LAST-ACK` arrival that acknowledges our
 FIN without requiring `¬ (row.timers.wake ≤ arrivalClock s now ∧ ...)`, using
 `lastAck_close_row_fin_acked` directly for `final.state = .Closed` and
 `TcpLayerTopCloseArriveLastAckFinLog.finAckedLog_of_recvOk` for the log. -/
-theorem lastAck_finAckedLog_of_run
+theorem lastAck_finAckedLog_of_run [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -136,8 +136,7 @@ theorem lastAck_finAckedLog_of_run
     (segSpec : TcpProtoSpec.Segment)
     (harrival : DecodedArrival b dg src dst net bytes decoded sg)
     (hrecv : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
-    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
     ∃ (x : Rx) (rsE : List (Entry Msg)),
       x.t = (arrivalClock s now).val ∧
       x.bytes = tcpOcts bytes.val ∧

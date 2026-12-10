@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## `TcpTopRel` after `pull_report` hands up a report from slot `i` -/
 
-theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_up_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -78,8 +78,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    [noCookie : NoCookieKey cookieKey] :
+    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     let post := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
@@ -491,7 +490,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         pending_report_pullable := fun j r' inc ha hno =>
           absurd ha.2.2.2.no_pending_obl hno }
 
-theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem rel_pull_up [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {now1 : U64} {t' tr : Rw} {i : Usize} {r : conn.Conn Bf Rn}
     {rep : conn.Report} {rs : conn.Reports}
@@ -511,8 +510,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    [noCookie : NoCookieKey cookieKey] :
+    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     ∃ prs prs', pendingReports l = some prs ∧ NoDupSlot prs ∧
@@ -528,9 +526,8 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       hsro tEv htEv hlt
   exact ⟨before, after, matched, noDup, popped, next⟩
 
-theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem pull_core [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
@@ -600,9 +597,8 @@ theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
 /-- **Phase 3, Field 1 (`pull_step`)**: complete `Takes.pull` + `Takes.refused`
 proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
 arenas, memory, and keys. -/
-theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+theorem pull_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey

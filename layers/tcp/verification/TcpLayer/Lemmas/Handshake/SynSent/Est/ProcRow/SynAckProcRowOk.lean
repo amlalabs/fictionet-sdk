@@ -78,7 +78,7 @@ steps (`synAck_after_facts`, `synAck_offered_rowFacts`,
 sample (`hobs`, as `synAck_ten` takes it), the SYN-SENT row's SACK history
 (`hsack`), the new log's endpoint trace (`htr`, as `synAck_procOut` takes it,
 for `est_fin_none`), and the new row's match (`hmatch'`). -/
-theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -134,8 +134,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
-      (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none))
-    [noCookie : NoCookieKey cookieKey] :
+      (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)) :
     ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map

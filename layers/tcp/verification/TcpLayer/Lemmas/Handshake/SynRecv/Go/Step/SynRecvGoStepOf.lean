@@ -131,8 +131,7 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
   ce && rxInWin c s && (match c.agreed.ecn with | .On => true | .Off => false)
 
 /-- **`SynRecvGoStep`** from its named inputs (see the module comment). -/
-theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvGoStepSyn cookieKey)) :
     (SynRecvGoStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

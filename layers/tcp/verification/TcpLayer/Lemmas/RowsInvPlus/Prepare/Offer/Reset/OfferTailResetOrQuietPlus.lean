@@ -69,15 +69,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Unconditional `Tcp.offer_reset` over `TcpTopInvPlus`: slot `at_` is already `Closed`
 and is rewritten to `{ row with incarnation.state := .Closed, owes := false, reset := .None }`,
 so `recordsInv_gone` preserves `RecordsInv` at `H`'s witness `cs`. -/
-theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem offer_reset_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
-    (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let o_head : Owed :=
       if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt
@@ -645,13 +644,12 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   rw [ho1, ho1_eq]
 
 /-- `TcpTopInvPlus` lift of `TcpLayerTopTimersProgressWrap.offer_tail_reset_or_quiet_records`. -/
-theorem offer_tail_reset_or_quiet_plus
+theorem offer_tail_reset_or_quiet_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) (slot : SlotSome mem s i row)
     (writer : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
-    (quiet : row.owes = false ∨ row.reset ≠ .None)
-    [noCookie : NoCookieKey cookieKey] :
+    (quiet : row.owes = false ∨ row.reset ≠ .None) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧

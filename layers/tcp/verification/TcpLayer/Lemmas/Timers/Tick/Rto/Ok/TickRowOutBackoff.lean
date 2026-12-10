@@ -628,7 +628,7 @@ theorem row_matches_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {se
 
 /-- The actual arrival tick preserves the host relation on a live timeout.
 The same prefix carries the resend marks, and the expiry rewinds the cursor. -/
-theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_out_backoff [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {init : List (Inc Msg)} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     {back : Option (conn.Conn Bf Rn) → Rw} {closed : Bool}
@@ -645,8 +645,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock)
-    [noCookie : NoCookieKey cookieKey] :
+    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickBackoffOut laws config key cookieKey s s' cs l h i r row inc := by
   have noCookieEq := noCookie.eq

@@ -117,8 +117,7 @@ end
 blocks taken and no CE mark honored): with the general path's ACK check
 answering `Go`, the decision `.process` meets `RecvOk` and the processed row
 meets `ProcOut`. -/
-theorem open_go_step (hgo : (GoStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem open_go_step [noCookie : NoCookieKey cookieKey] (hgo : (GoStep cookieKey)) :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
       {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -172,8 +171,7 @@ theorem open_go_step (hgo : (GoStep cookieKey))
 
 /-- `GoStep` for `arrive_open`'s header-predicted branches: their own run gives
 the general path's ACK check answering `Go`, and the reply `None`. -/
-theorem open_go_step_predicted (hgo : (GoStep cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+theorem open_go_step_predicted [noCookie : NoCookieKey cookieKey] (hgo : (GoStep cookieKey)) :
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
       {config : memory.Config} {key : Std.Array U8 32#usize}
       {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}

@@ -414,7 +414,7 @@ private theorem take_falls_to_general_of_syn
 /-- `ArriveObl` for any `Upward (.Transport proto dg)` whose decoded segment is
 discarded by `syn_ignored = ok true`. Works for ANY `s` (even with `Established`
 rows) because `SYN = true` prevents `Tcp.take` from entering the fast path! -/
-theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_ignored [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -458,8 +458,7 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

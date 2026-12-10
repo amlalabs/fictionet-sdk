@@ -52,8 +52,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeListenBackpressure
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
@@ -75,7 +73,7 @@ theorem listener_syn_reset_controlOnly {Message Secret : Type}
     (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
     (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
     (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
     (hold : Holds cs (toHostLog log) nm (.listen listener))
     (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
@@ -111,7 +109,7 @@ private theorem listener_would_reset
 
 /-- A LISTEN row that needs to send a reset and has a full reset ring keeps
 the transport offer blocked. The row clock still advances before refusal. -/
-theorem arrive_listen_reset_full_of_guard_with
+theorem arrive_listen_reset_full_of_guard_with [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -145,8 +143,7 @@ theorem arrive_listen_reset_full_of_guard_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey host cs) host log events now
       (.Upward (.Transport proto dg)) := by
@@ -310,7 +307,7 @@ theorem arrive_listen_reset_full_of_guard_with
     timing, onTime⟩⟩
 
 
-theorem arrive_listen_reset_full_of_guard
+theorem arrive_listen_reset_full_of_guard [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -340,8 +337,7 @@ theorem arrive_listen_reset_full_of_guard
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -353,7 +349,7 @@ theorem arrive_listen_reset_full_of_guard
 #print axioms arrive_listen_reset_full_of_guard_with
 
 /-- The ordinary LISTEN ACK leaves the offer blocked when its reset ring is full. -/
-theorem arrive_listen_reset_full
+theorem arrive_listen_reset_full [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -378,8 +374,7 @@ theorem arrive_listen_reset_full
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

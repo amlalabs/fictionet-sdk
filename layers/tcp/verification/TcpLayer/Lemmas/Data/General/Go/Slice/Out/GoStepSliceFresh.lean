@@ -84,7 +84,7 @@ per-slot clauses of the row (`ProcRowOk`) and the record's ACK deadlines
 `hce_back`, `hbytes`, `hdata`, `hnet`, `hports`, `hlocal`, `hret`,
 `hfits` and `hdispatch` are what `Tcp.take` furnishes and `GoStep` does not
 carry. -/
-theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -140,8 +140,7 @@ theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
-    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧
@@ -267,7 +266,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `goStep_slice` with the ACK deadlines discharged by `go_slice_acks`
 from the strict historic timing premise `hfresh` of the record's log before
 the arrival: the slice's run meets `ProcOut` given the row's `ProcRowOk`. -/
-theorem goStep_slice_fresh {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_fresh [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -331,8 +330,7 @@ theorem goStep_slice_fresh {mem : memory.Memory M Bf Rn Rw Ow}
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
-    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧

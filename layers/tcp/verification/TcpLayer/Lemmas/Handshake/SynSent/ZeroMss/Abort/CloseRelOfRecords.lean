@@ -100,7 +100,7 @@ RST whose effective send MSS would be zero is answered with
 of the grown log asked only of the record logs `cs` the call names (`hrfc`), so a
 caller that knows that record's last log (here: the log the reset step left)
 can give them. -/
-theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem close_rel_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
@@ -155,8 +155,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ closeEntries now.val adv fresh expired cause r))
-    [noCookie : NoCookieKey cookieKey] :
+        (entries inc.log ++ closeEntries now.val adv fresh expired cause r)) :
     TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧

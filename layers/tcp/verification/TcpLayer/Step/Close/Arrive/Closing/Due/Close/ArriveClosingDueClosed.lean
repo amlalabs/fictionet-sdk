@@ -64,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via `idle_due` (`user_timeout_at` reached or `idleUtAtFar`). -/
-theorem arrive_closing_due_idle_close
+theorem arrive_closing_due_idle_close [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -76,8 +76,7 @@ theorem arrive_closing_due_idle_close
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (idle : ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+      idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -150,7 +149,7 @@ theorem arrive_closing_due_idle_close
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via an outstanding R2 abort (`SND.UNA < SND.MAX ∧ R2Hit`). -/
-theorem arrive_closing_due_r2_close
+theorem arrive_closing_due_r2_close [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -166,8 +165,7 @@ theorem arrive_closing_due_r2_close
       row.timers.retransmit.val < seq.FAR.val)
     (outstanding : row.send.una.val < row.send.max.val)
     (reached : R2Hit row (effNow s now))
-    (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -250,7 +248,7 @@ theorem arrive_closing_due_r2_close
 selected row (`ClosingTickCloses row (effNow s now)`): since `lastAck_una_lt_max`
 rules out `TickDeferredDue`, no `TickDeferredReceipt` or extra `controlOnly`
 premise is needed. -/
-theorem arrive_lastAck_due_closed
+theorem arrive_lastAck_due_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -262,8 +260,7 @@ theorem arrive_lastAck_due_closed
     (state : row.state = .LastAck)
     (closes : ClosingTickCloses row (effNow s now))
     (retry : R2Hit row (effNow s now) →
-      TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -285,7 +282,7 @@ tick closes the selected row (`ClosingTickCloses row (effNow s now)`):
   `TickDeferredReceipt` (`unheld` or `heldExpiry`) for the tick's `TcpTopRel`
   step and `deferredControl` only when the reset ring is full and the incoming
   segment is non-`<RST>`. -/
-theorem arrive_closing_due_closed
+theorem arrive_closing_due_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -309,8 +306,7 @@ theorem arrive_closing_due_closed
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    [noCookie : NoCookieKey cookieKey] :
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

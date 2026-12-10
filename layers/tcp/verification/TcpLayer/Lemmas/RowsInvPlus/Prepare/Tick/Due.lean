@@ -217,7 +217,7 @@ private theorem tick_r2_post_state
 /-- Full due-tick `RowsInvPlus` dispatch mirroring `tick_row_due_records`:
 covers `TwDue`, `IdleUt`, `ReturnListen`, `CloseR2`, `TickRtoBackoff`,
 `TickEcnRelease` (`.None` and `.Deferred`), and `TickCalm`. -/
-theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
+theorem tick_row_due_records_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn} {closed : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -228,8 +228,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
   have noCookieEq := noCookie.eq
@@ -411,7 +410,7 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
           ⟨tw, (fun _ => ⟨noIdle.1, noIdle.2.1, noIdle.2.2, retransmit⟩), orphan⟩ _
 
 /-- `RowsInvPlus` upgrade of `offer_after_tick_records`. -/
-theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -422,8 +421,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (wake : r.timers.wake.val ≤ s.clock.val ∧ TcpLayerTier1.offerWakeActive r = true)
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
@@ -453,7 +451,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
       tick mutable, plannedSlot, mutable, tickFrame, records⟩
 
 /-- `RowsInvPlus` upgrade of `offer_due_records`. -/
-theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -465,8 +463,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true)
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    [noCookie : NoCookieKey cookieKey] :
+    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
     let eff := effNow s now
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -568,9 +565,8 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
       OnTime r l clockEvents (r.clock l now) (r.clock l now)
 
 /-- Close `DueOfferReceiptPlus` from `TickDeferredReceiptPlus`. -/
-theorem dueOfferPlus_of_plus_inputs
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    [noCookie : NoCookieKey cookieKey] :
+theorem dueOfferPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
     DueOfferReceiptPlus mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

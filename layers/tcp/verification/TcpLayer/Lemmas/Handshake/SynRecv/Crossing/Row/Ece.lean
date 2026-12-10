@@ -193,7 +193,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `TcpLayerTopHandshakeSynRecvCrossingRowStep.synRecvCrossing_procRowOk`
 with its ECN-Echo premise read from the arm's run of
 `arrive_open_general_with` (`crossing_run_ecn`). -/
-theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk_of_run [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -239,8 +239,7 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
-    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
     ProcRowOk mem laws config key cookieKey
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }

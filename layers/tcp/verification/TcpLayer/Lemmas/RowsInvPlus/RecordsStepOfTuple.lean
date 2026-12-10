@@ -168,11 +168,10 @@ def RecordsStep (mem : memory.Memory M Bf Rn Rw Ow)
     DueInv mem laws s' cs' l' ∧ (RecordsInv laws s cs → RecordsInv laws s' cs')
 
 /-- The carried relation after a step that names its witness. -/
-theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TcpTopInvPlus.of_step [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s' l' h') (step : RecordsStep mem laws config key cookieKey s cs s' l')
-    (hrec : RecordsInv laws s cs)
-    [noCookie : NoCookieKey cookieKey] : TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
+    (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
@@ -221,13 +220,12 @@ def CallOblPlus (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- **The carried call.** A call whose obligation holds at every witness with its
 records step holds over the carried relation. -/
-theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem callOblPlus_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {q : HostQ} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      CallOblRecords mem laws config key cookieKey s cs l h now q)
-    [noCookie : NoCookieKey cookieKey] :
+      CallOblRecords mem laws config key cookieKey s cs l h now q) :
     CallOblPlus mem laws config key cookieKey s l h now q := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -274,13 +272,12 @@ theorem ArriveOblPlus.toArriveObl {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 /-- **The carried arrival.** An arrival whose obligation holds at every witness
 with its records steps holds over the carried relation. -/
-theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arriveOblPlus_of_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblRecords mem laws config key cookieKey s cs l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -547,14 +544,13 @@ theorem arriveOblRecords_of_rowsKept {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 
 /-- A records step from the witness tuple of the grown log, given the records
 of every witness the tuple can name. -/
-theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem recordsStep_of_tuple [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {Q : (Nat → List (Inc Msg)) → Prop}
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
       DueInv mem laws s' cs' l' ∧ Q cs')
-    (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs')
-    [noCookie : NoCookieKey cookieKey] :
+    (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs') :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

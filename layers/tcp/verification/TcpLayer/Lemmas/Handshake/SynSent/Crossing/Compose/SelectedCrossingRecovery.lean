@@ -103,6 +103,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -121,6 +122,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- **The crossing row's congestion state.** `agree` opens it with the send MSS and
 at most the initial window (RFC 5681 section 3.1). When the SYN-SENT row's
@@ -336,10 +339,9 @@ theorem crossing_issGuard {B E : Type}
 
 /-- `CrossingRowOk` from the SYN-SENT row facts: the match of the SYN-RECEIVED
 row through the generic producer, then the other clauses. -/
-theorem crossingRowOk_of
+theorem crossingRowOk_of [noCookie : NoCookieKey cookieKey]
     (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
-    (extra : (CrossingSynSentExtra cookieKey))
-    [noCookie : NoCookieKey cookieKey] : (CrossingRowOk cookieKey) := by
+    (extra : (CrossingSynSentExtra cookieKey)) : (CrossingRowOk cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg

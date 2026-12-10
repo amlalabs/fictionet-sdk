@@ -113,7 +113,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `DestinationUnicast b`) across all four open data states (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`) from `challengeCountOk`,
 `openDataGoInputs`, and `unaIssCrossingOffers`. -/
-theorem dataStillDue_of_open_go
+theorem dataStillDue_of_open_go [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -127,8 +127,7 @@ theorem dataStillDue_of_open_go
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    [noCookie : NoCookieKey cookieKey] :
+        { row with now := arrivalClock s now } inc.agreed inc.proto) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

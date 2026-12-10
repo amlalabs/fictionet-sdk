@@ -82,7 +82,7 @@ open TcpLayerTopTimersTickSlot (SlotInv) in
 open TcpLayerTopTimersTickReads (tickTag) in
 /-- A positive abandoned SEND report is carried through the slot written back
 after the arrival. -/
-theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M B E W O}
+theorem passive_reset_report_step_rel [noCookie : NoCookieKey cookieKey] {M B E W O : Type} {mem : memory.Memory M B E W O}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {slot : Usize}
@@ -136,8 +136,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
         Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) → Uniq.SynsWsConsistent c.proto →
         (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
           t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-        ClosedIncOk config key cookieKey (l ++ es) n c)
-    [noCookie : NoCookieKey cookieKey] :
+        ClosedIncOk config key cookieKey (l ++ es) n c) :
     let nm := slotRecordId slot row
     let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
@@ -350,7 +349,7 @@ open TcpLayerTopTimersTickReturnReads (endIncWith) in
 open TcpLayerTopTimersTickLogParts (ClosedIncOk) in
 /-- A validated report leaves the ended reset record's protocol and timer
 obligations closed. The timed checks read the actual post-arrival host log. -/
-theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem passive_reset_closed_record [noCookie : NoCookieKey cookieKey] {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
@@ -361,8 +360,7 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)
     (reopenClean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
-      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
-    [noCookie : NoCookieKey cookieKey] :
+      t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :
     ClosedIncOk config key cookieKey l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -425,7 +423,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The records step of an `EndNextStep`: the witness `endCs`, the record's next log `d`
 the slot's row's, its records from the SYN-RECEIVED row's against its last log (`hnew`,
 `endNext_rowsInvPlus`). -/
-theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNextStep_recordsStep [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -439,8 +437,7 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
     (hretry : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d]))
-    [noCookie : NoCookieKey cookieKey] :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d])) :
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   have noCookieEq := noCookie.eq

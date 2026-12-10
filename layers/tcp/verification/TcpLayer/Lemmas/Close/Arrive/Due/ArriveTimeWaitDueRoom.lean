@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- With room in the reset ring, the real closed-port continuation follows
 the timer close. Both bursts belong to the same effective arrival time. -/
-theorem finish_time_wait_due_closed
+theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -85,8 +85,7 @@ theorem finish_time_wait_due_closed
     (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -140,7 +139,7 @@ theorem finish_time_wait_due_closed
 
 /-- A due TIME-WAIT arrival with reset ring room continues in the CLOSED
 port path or selects the actual listener found after the timeout. -/
-theorem arrive_time_wait_due_room
+theorem arrive_time_wait_due_room [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -149,8 +148,7 @@ theorem arrive_time_wait_due_room
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -214,7 +212,7 @@ theorem arrive_time_wait_due_room
       clockAfter clockBefore kept atTime onTime take)
 
 /-- Expose the actual listener writeback after TIME-WAIT expiry to its caller. -/
-theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored_cases [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {P : Prop} {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -259,8 +257,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
         ok (.Done, { after with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || after.reports_owed }) →
-      P)
-    [noCookie : NoCookieKey cookieKey] : P := by
+      P) : P := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have noKey : starting.cookies = none :=
@@ -350,7 +347,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
 
 /-- A listener selected after expiry consumes an ignored segment using
 its actual writeback, with the timeout and listener observation at one time. -/
-theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -383,8 +380,7 @@ theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow
     (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

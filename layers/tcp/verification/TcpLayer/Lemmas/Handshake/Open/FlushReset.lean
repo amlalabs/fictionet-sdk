@@ -91,7 +91,7 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
@@ -102,8 +102,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
-    (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
     let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,

@@ -83,7 +83,7 @@ variable {M Bf Rn Rw Ow : Type}
 host `s1` at the arrival clock `now1`, when `row.timers.wake` is due,
 `Tcp.tick_row_for_take` runs `TickRun`, preserves `TcpTopRel` via Phase 4's
 `TickRowOut`, sets `row1.now = now1`, and leaves `row1` in `row.state` or `Closed`. -/
-theorem open_data_due_tick
+theorem open_data_due_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
@@ -93,8 +93,7 @@ theorem open_data_due_tick
     (now1 : U64) (hclk : s1.clock = now1)
     (due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val)
     (tickRel : ∀ closed s', Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s') →
-      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s')
-    [noCookie : NoCookieKey cookieKey] :
+      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s') :
     ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧

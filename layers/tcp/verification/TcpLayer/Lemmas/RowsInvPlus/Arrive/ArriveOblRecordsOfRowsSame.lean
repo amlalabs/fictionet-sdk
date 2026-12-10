@@ -155,15 +155,14 @@ theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → 
   exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
 
 /-- A taken arrival with its records step at every witness is carried. -/
-theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem TakenOver.plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TakenOver mem config key cookieKey
         (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
-          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b) :
     TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

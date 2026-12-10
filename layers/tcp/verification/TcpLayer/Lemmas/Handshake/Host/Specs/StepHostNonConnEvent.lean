@@ -38,7 +38,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok sub_ok ok_of_spec)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `step_host_non_conn_event_with` at the relation's own witness. -/
-theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_non_conn_event [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
@@ -67,8 +67,7 @@ theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]

@@ -86,7 +86,7 @@ abbrev SelectedGeneralTake
 /-- A consumed general take yields a consumed public arrival on either native
 transport route. The folded route preserves the general result's row
 observations and the relation after its event suffix. -/
-theorem arrive_selected_of_general_step_unicast_taken
+theorem arrive_selected_of_general_step_unicast_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -94,8 +94,7 @@ theorem arrive_selected_of_general_step_unicast_taken
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -205,7 +204,7 @@ theorem arrive_selected_of_general_step_unicast_taken
       simpa only [Bool.false_eq_true, ↓reduceIte, List.append_assoc, clockEvents, t, r] using
         onTime (clockOnTime recover)
 
-theorem arrive_selected_of_general_step_unicast
+theorem arrive_selected_of_general_step_unicast [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -213,8 +212,7 @@ theorem arrive_selected_of_general_step_unicast
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
-      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
-    [noCookie : NoCookieKey cookieKey] :
+      (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

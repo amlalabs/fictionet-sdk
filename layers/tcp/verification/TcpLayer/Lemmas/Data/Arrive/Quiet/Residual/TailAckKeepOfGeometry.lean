@@ -255,7 +255,7 @@ past establishment, the ACK at most SND.MAX (`open_go_ack_lift`), SND.UNA after 
 the ACK (`adv_post_una_any`), so the receive acknowledges new data; the RTT witness
 (`open_rtt_inputs`), the SMSS cap for every urgent report (`open_go_records_bundle`) and `honce`
 (`adv_honce_any`). -/
-theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem adv_base_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -286,8 +286,7 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    [noCookie : NoCookieKey cookieKey] :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv) :
     let x := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
     established inc.agreed inc.proto = true ∧ ack.val ≤ c.send.max.val ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
@@ -436,7 +435,7 @@ cut. Reno: `adv_cc_ack_of_no_eceCut` (any state but SYN-RECEIVED and TIME-WAIT) 
 `adv_reaction_ok_open_all`; CUBIC: `adv_cubic_reaction_ok_core` with `adv_cubic_cw_bound_any`.
 The facts every advancing ACK reads are `adv_base_any`'s; the receive tail keeps the ACK check's
 send and congestion state (`htailSend`, `htailCong`). -/
-theorem adv_open_reaction_ok_any {ceHon : Bool} {q : List UInt32} (optUrg : Option Nat)
+theorem adv_open_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bool} {q : List UInt32} (optUrg : Option Nat)
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -471,8 +470,7 @@ theorem adv_open_reaction_ok_any {ceHon : Bool} {q : List UInt32} (optUrg : Opti
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hncut : ¬ eceCut c sg)
-    [noCookie : NoCookieKey cookieKey] :
+    (hncut : ¬ eceCut c sg) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
@@ -518,7 +516,7 @@ open-data, CLOSING or LAST-ACK row past our SYN**, for the decision of any CE ma
 record of `adv_fast_congestion` (a partial ACK, RFC 6582 section 3.2 step 4, or a full ACK that
 deflates the window, step 3), from `adv_reaction_ok_fast`. The facts every advancing ACK reads
 are `adv_base_any`'s; the receive tail keeps the ACK check's send and congestion state. -/
-theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
+theorem adv_fast_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -552,8 +550,7 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hf : c.congestion.recovery = .Fast)
-    (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    [noCookie : NoCookieKey cookieKey] :
+    (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by

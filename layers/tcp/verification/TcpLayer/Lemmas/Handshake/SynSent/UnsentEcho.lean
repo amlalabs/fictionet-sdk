@@ -332,7 +332,7 @@ private theorem net_of_ends_eq {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc
 /-- For a `SYN-SENT` row whose opening SYN has been sent, `TcpEffect.echoesUnsentAt`
 at arrival time `x.t` agrees exactly with the specification's
 `TcpProtoSpec.synSentUnsentEcho` under `tcpLocalConfigOf`. -/
-theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
+theorem echoesUnsentAt_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -350,8 +350,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (sent : row.send.iss.val < row.send.max.val)
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
-    (hseg : arrive.seg_of d len = ok sg)
-    [noCookie : NoCookieKey cookieKey] :
+    (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
   have noCookieEq := noCookie.eq
@@ -485,7 +484,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
         simp only [hz, ↓reduceIte, hne0, Bool.true_and]
 
 /-- Clock-stepped form of `echoesUnsentAt_eq_synSentUnsentEcho`. -/
-theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
+theorem echoesUnsent_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -504,8 +503,7 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hclock : clock.val = x.t)
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
-    (hseg : arrive.seg_of d len = ok sg)
-    [noCookie : NoCookieKey cookieKey] :
+    (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
   have noCookieEq := noCookie.eq

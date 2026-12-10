@@ -96,7 +96,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- Lift `TakenArriveOblPlus` on the open-ticked host `after` (at `eff`, log `l ++ events`)
 back to `ArriveOblPlus` on `s` (at `now`, log `l`). -/
-theorem arriveOblPlus_of_open_tick_taken
+theorem arriveOblPlus_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -143,8 +143,7 @@ theorem arriveOblPlus_of_open_tick_taken
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+    (htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -179,7 +178,7 @@ theorem arriveOblPlus_of_open_tick_taken
 /-- Lift ANY `ArriveOblPlus` (taken or offered) on the open-ticked host `after` when
 `0 < s.owed_len.val` back to `ArriveOblPlus` on `s`; an offered segment reads as
 control only on `s` (`hctrl_s`: the selected `SYN-SENT` row, its SYN sent or not). -/
-theorem arriveOblPlus_of_open_tick_owed_pos
+theorem arriveOblPlus_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -230,8 +229,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (hobl : ArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    [noCookie : NoCookieKey cookieKey] :
+    (hobl : ArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -282,7 +280,7 @@ second-lookup arm over `ArriveOblPlus`: the closed-port arms (full-queue untaken
 non-RST, RST) here, and every redispatched-listener arm through
 `TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus`. A non-RST
 segment offered reads as control only on `s` (`hctrl_s`: the selected row). -/
-theorem finish_synSent_due_closed_plus
+theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -323,8 +321,7 @@ theorem finish_synSent_due_closed_plus
     (hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events)
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -75,7 +75,7 @@ theorem firstMatchingListener_none_of_find
 /-- A SYN that stays with its TIME-WAIT row was judged with the offer of the
 first matching listener of the host log, or with the row's own offer when the
 log holds no matching listener. -/
-theorem retained_offer_read
+theorem retained_offer_read [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E} {offers : Bool}
@@ -86,8 +86,7 @@ theorem retained_offer_read
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
-    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss 0#u32 = ok (offers, none))
-    [noCookie : NoCookieKey cookieKey] :
+    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss 0#u32 = ok (offers, none)) :
     offers = ((firstMatchingListener cs (toHostLog l)
         ⟨⟨tcpToAddr dst, UInt16.ofNat dp.val⟩, ⟨tcpToAddr src, UInt16.ofNat sp.val⟩⟩).map
       (tsForNewAt cs (toHostLog l))).getD previous.settings.offer_timestamps := by

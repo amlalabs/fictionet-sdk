@@ -404,10 +404,10 @@ end DischargedSubObligations
 
 /-- The `ProcOut` of a step in the arm `slice` of
 `dataQuietGoPlusStep_of_arms`, with its premises. -/
-def OtherGoKeptStepOf
+def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
     (slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop)
-    (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop (cookieKey : Option TcpCookieKey) :=
+    (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop :=
       fun _ _ => FinOk) :
     Prop :=
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

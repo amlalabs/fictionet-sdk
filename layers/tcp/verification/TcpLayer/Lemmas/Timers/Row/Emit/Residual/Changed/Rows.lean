@@ -90,7 +90,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **100% unconditional `ChangedRows` discharge** across `Layer.emit`. -/
-theorem changedRows_after_emit
+theorem changedRows_after_emit [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -126,8 +126,7 @@ theorem changedRows_after_emit
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
       row.send.fin ≠ conn.Fin.Queued)
     (htext_acked : 0 < s'.built.plan.text.val →
-      row.incarnation.send.iss.val < row.incarnation.send.una.val)
-    [noCookie : NoCookieKey cookieKey] :
+      row.incarnation.send.iss.val < row.incarnation.send.una.val) :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]

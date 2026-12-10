@@ -66,7 +66,7 @@ due at the arrival clock, and an arrival whose in-range ACK acknowledges our
 FIN (`FinAckedRun`). The endpoint log of the received entry and the ACK's
 reactions (`FinAckedLog`) is the receive obligation of the processed
 segment. -/
-theorem lastAck_fin_acked
+theorem lastAck_fin_acked [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -86,8 +86,7 @@ theorem lastAck_fin_acked
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
           FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
-    [noCookie : NoCookieKey cookieKey] :
+        (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

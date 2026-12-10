@@ -282,9 +282,8 @@ variable {M Bf Rn Rw Ow : Type}
 last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 `SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
 from `RowPathCong`). -/
-theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    [noCookie : NoCookieKey cookieKey] :
+theorem synAck_bare_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
     SynAckBareReact mem laws config key cookieKey (fun r inc => RowRecords (runsLaw laws) r inc) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -324,8 +323,7 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
-theorem synAckReactOk
-    [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) := by
+theorem synAckReactOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (synAck_bare_react)

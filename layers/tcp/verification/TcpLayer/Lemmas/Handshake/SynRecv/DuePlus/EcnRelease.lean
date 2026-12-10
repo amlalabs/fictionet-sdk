@@ -88,7 +88,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `RowRecords` across an ECN timer-hold release (`TickEcnRelease` with
 `first_handoff = .None`) on an unsent `SYN-RECEIVED` row (`send.max = send.iss`). -/
-theorem rowRecords_synRecv_ecn_release
+theorem rowRecords_synRecv_ecn_release [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -103,8 +103,7 @@ theorem rowRecords_synRecv_ecn_release
     (hnoHf : row.retrans.first_handoff = .None)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    [noCookie : NoCookieKey cookieKey] :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
     RowRecords (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
       row1.state = .SynReceived := by

@@ -97,15 +97,14 @@ theorem prepare_none_finished
 
 /-- The full prepare step for a scan of quiet slots and pending resets,
 including exhaustion without a packet. -/
-theorem prepare_mixed_quiet_reset_step
+theorem prepare_mixed_quiet_reset_step [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.incarnation.timers.wake) ∧
-      (row.owes = true → row.reset ≠ .None))
-    [noCookie : NoCookieKey cookieKey] :
+      (row.owes = true → row.reset ≠ .None)) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
@@ -163,7 +162,7 @@ open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_cl
 
 /-- The native due offer closes the selected TIME-WAIT row, queues its report,
 and preserves every other slot for the remaining prepare scan. -/
-theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
+theorem offer_time_wait_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (present : SlotSome mem s i row)
@@ -171,8 +170,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (expires : row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-        (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
-    [noCookie : NoCookieKey cookieKey] :
+        (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ after events, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
@@ -314,7 +312,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The native scan can finish without a header while closing due
 TIME-WAIT rows among quiet slots and preserving every queued report. -/
-theorem prepare_quiet_and_time_wait_due
+theorem prepare_quiet_and_time_wait_due [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -324,8 +322,7 @@ theorem prepare_quiet_and_time_wait_due
       (row.timers.wake.val ≤ (effNow s now).val ∧ TcpLayerTier1.offerWakeActive row = true) ∧
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-          (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
-    [noCookie : NoCookieKey cookieKey] :
+          (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ after es, m.LayerInst.prepare s now = ok (none, after) ∧

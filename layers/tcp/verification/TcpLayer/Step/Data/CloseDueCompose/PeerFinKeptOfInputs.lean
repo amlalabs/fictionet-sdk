@@ -123,7 +123,7 @@ After the due tick keeps the selected open data row in its state, the ticked row
 classifier outcomes (`reset`, `nonProc`, `ackStage` → `Go`) then write back
 directly through `take_general_open_after_kept_tick_{closed,row}` and
 `publicRun`. -/
-theorem peerFinKept_of_inputs
+theorem peerFinKept_of_inputs [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -137,8 +137,7 @@ theorem peerFinKept_of_inputs
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
-        { row with now := arrivalClock s now } inc.agreed inc.proto)
-    [noCookie : NoCookieKey cookieKey] :
+        { row with now := arrivalClock s now } inc.agreed inc.proto) :
     TcpLayerTopCloseArrivePeerFinDue.PeerFinKeptArm mem laws config key := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

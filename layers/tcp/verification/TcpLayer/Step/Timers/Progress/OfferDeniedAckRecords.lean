@@ -109,7 +109,7 @@ theorem offer_tail_planned_nothing_spec
 
 /-- A non-due offer that finds no output advances only the host clock and
 clears the selected row's owes flag. Its only possible event is the clock tick. -/
-theorem offer_planned_nothing_records
+theorem offer_planned_nothing_records [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
@@ -129,8 +129,7 @@ theorem offer_planned_nothing_records
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
-    [noCookie : NoCookieKey cookieKey] :
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let after := { s with rows := back (some { row with owes := false }), clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
@@ -295,7 +294,7 @@ theorem offer_tail_denied_spec
 /-- A non-due offer that selects an acknowledgment after retransmission denial
 writes the real prepared row and keeps the same chosen connection histories.
 Only the effective host-clock event is appended; no transmission is credited. -/
-theorem offer_denied_ack_records
+theorem offer_denied_ack_records [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
@@ -335,8 +334,7 @@ theorem offer_denied_ack_records
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
         { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers } ack = ok (some built))
-    (length : output.Built.length built = ok len)
-    [noCookie : NoCookieKey cookieKey] :
+    (length : output.Built.length built = ok len) :
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let after := { s with
       rows := back (some { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers })

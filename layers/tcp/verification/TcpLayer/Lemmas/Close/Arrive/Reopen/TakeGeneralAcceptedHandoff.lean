@@ -344,7 +344,7 @@ theorem AcceptedHandoff.listener_ends
 
 /-- A positive native routing result identifies the first matching listener
 in the host log and takes the ordinary accepted SYN path. -/
-theorem accepted_handoff_of_selected
+theorem accepted_handoff_of_selected [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M B E R O} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {donor listener : Usize} {previous : conn.Conn B E} {offers ce : Bool} {clock : U64}
@@ -359,8 +359,7 @@ theorem accepted_handoff_of_selected
     (donorSlot : SlotSome mem host donor previous)
     (timeWait : previous.state = .TimeWait)
     (selected : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener))
-    [noCookie : NoCookieKey cookieKey] :
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener)) :
     let pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -416,7 +415,7 @@ theorem accepted_handoff_of_selected
 
 /-- The live donor's native decision is total. The possible recipient is read
 by the ordinary listener scan, with the current listener's send-room check. -/
-theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
+theorem time_wait_handoff_decision [noCookie : NoCookieKey cookieKey] {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {host : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {donor : Usize} {previous : conn.Conn B E}
@@ -425,8 +424,7 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
     (rows : RowsInv mem laws config key cookieKey host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
-    (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
-    [noCookie : NoCookieKey cookieKey] :
+    (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
     ∃ offers recipient,
       Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
         decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, recipient) := by

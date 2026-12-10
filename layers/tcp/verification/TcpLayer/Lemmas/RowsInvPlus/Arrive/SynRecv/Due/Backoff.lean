@@ -363,7 +363,7 @@ hit: the tick backs the RTO off (`synRecv_due_tick_plus`, `backoff_tick_state`) 
 arrival on the ticked row is untaken (`synRecv_arm_untaken_plus`), the classifier's outcome
 (`OutcomeTakenPlus`) or the marked crossing (`CrossingTakenPlus`), lifted back through the
 tick (`arriveOblPlus_of_open_tick_owed_pos` / `_taken`). -/
-theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_due_backoff_route [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
@@ -391,8 +391,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       row.user_timeout_at.val < seq.FAR.val) ∨ TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)))
     (hret : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val)
-    (hr2 : ¬ RtoR2Hit row (effNow s now))
-    [noCookie : NoCookieKey cookieKey] :
+    (hr2 : ¬ RtoR2Hit row (effNow s now)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

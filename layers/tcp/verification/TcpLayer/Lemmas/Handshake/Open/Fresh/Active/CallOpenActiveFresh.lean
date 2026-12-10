@@ -57,7 +57,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_fresh_open_active [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
@@ -74,8 +74,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    [noCookie : NoCookieKey cookieKey] :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -104,7 +103,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
 initial SYN row and its forward timing, including the timestamp offset. -/
-theorem call_open_active_fresh
+theorem call_open_active_fresh [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -121,8 +120,7 @@ theorem call_open_active_fresh
     (href : user.Conn.open_active_refusal c
       { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s
-      { network := net, local_port := lp, remote_port := rp } = ok false)
-    [noCookie : NoCookieKey cookieKey] :
+      { network := net, local_port := lp, remote_port := rp } = ok false) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -73,7 +73,7 @@ private theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_reply_owe [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
@@ -112,8 +112,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_new : ((owedLaw laws).view s'.owed).val[(s.owed_start.val + s.owed_len.val) % ((owedLaw laws).view s.owed).length]? = some item)
     (hmatch : OwedItemMatches item (.reply arr r_seg bs))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
@@ -317,7 +316,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Shared helper: step `.host he` (no deferred reply) -/
 
-theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_host_non_conn_with_rec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (he : HostEv Msg)
@@ -334,8 +333,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]

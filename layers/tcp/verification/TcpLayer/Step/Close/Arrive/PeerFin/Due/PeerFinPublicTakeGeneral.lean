@@ -66,7 +66,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A segment carrying `<FIN>` for an open data row bypasses header prediction
 (`take_with_ce` enters `take_general` after releasing the row borrow), as a
 `CLOSING` or `LAST-ACK` row does (`closing_public_take_general`). -/
-theorem peerFin_public_take_general
+theorem peerFin_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -74,8 +74,7 @@ theorem peerFin_public_take_general
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row true)
     (openRow : IsOpenDataState row.state)
-    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    [noCookie : NoCookieKey cookieKey] :
+    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧

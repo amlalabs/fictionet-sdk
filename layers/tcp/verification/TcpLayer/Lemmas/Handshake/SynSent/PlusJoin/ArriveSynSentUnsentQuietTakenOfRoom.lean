@@ -56,7 +56,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synSent_unsent_quiet_taken_of_room
+theorem arrive_synSent_unsent_quiet_taken_of_room [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -77,8 +77,7 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (notSent : row.send.max.val ≤ row.send.iss.val)
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
-      row.timers.wake < seq.FAR))
-    [noCookie : NoCookieKey cookieKey] :
+      row.timers.wake < seq.FAR)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq

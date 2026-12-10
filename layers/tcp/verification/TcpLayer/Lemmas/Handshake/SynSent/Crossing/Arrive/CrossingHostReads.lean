@@ -268,7 +268,7 @@ theorem start_fresh_or_listen_of_noProc {Secret : Type}
 read from then on under the `Agreed` `a'` the peer's SYN fixes
 (`hostReads_snoc_conn_received_swap_of_tcb`): the log after the arrival meets
 the endpoint rules (`endpointTraceUntimed_crossingSyn`). -/
-theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem crossing_hostReads [noCookie : NoCookieKey cookieKey] {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
     (a' : Agreed)
@@ -301,8 +301,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       (inc.proto ++ [.received x]) a')
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x)
     (hzero : ∀ t, bytesSent inc.proto t = 0)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    [noCookie : NoCookieKey cookieKey] :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm

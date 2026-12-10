@@ -488,7 +488,7 @@ theorem emit_ipFields_of_routeFree {Bf Rn : Type}
 
 /-- Direct `Kept` + `HostReads` specialization of `emit_ipFields_of_routeFree` via
 `TcpLayerTopRouteFree.routeFree_of_kept`. -/
-theorem emit_ipFields_of_kept {Bf Rn : Type}
+theorem emit_ipFields_of_kept [noCookie : NoCookieKey cookieKey] {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -499,8 +499,7 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrm : RowMatchesInc lwB lwE l nm row inc)
-    (hmem : inc ∈ cs nm)
-    [noCookie : NoCookieKey cookieKey] :
+    (hmem : inc ∈ cs nm) :
     let m := rowSendMore row inc.pair
     let tr := entries inc.log
     m.ttl = ttlNow tcpEndpointConfig tr ∧

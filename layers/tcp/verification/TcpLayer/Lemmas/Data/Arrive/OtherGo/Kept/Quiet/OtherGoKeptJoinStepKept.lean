@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Arrive.OtherGo.Kept.Quiet.OtherGoKeptJoinUrgKept
 import TcpLayer.Lemmas.Data.Arrive.OtherGo.KeptFin.OtherGoKeptJoinAdvKept
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.EnterSackRecoveryRk
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Residual.SameAckRetransWalk
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,13 +56,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`OtherGoKeptJoinStep`**: the arms of `other_go` where the in-order text
 reaches a retained FIN. -/
-theorem otherGoKeptJoinStep_kept
-    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinCase (fun _ _ => KeptFinStepOk) := by
+theorem otherGoKeptJoinStep_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinCase (fun _ _ => KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   exact (otherGoKeptStepOf_or3 TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv_kept

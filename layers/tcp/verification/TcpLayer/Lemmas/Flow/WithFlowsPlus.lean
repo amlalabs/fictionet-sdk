@@ -24,8 +24,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
 
 /-- `TcpTopInvPlus` moves to the host with another flow table. -/
-theorem tcpTopInvPlus_with_flows (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (f : FlowTable)
-    [noCookie : NoCookieKey cookieKey] :
+theorem tcpTopInvPlus_with_flows [noCookie : NoCookieKey cookieKey] (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (f : FlowTable) :
     TcpTopInvPlus mem laws config key cookieKey { s with flows := f } l h := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

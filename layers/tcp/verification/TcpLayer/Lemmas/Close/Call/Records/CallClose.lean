@@ -60,14 +60,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Record the release before any ordinary CLOSE entries it produces. -/
-theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+theorem release_call_reads [noCookie : NoCookieKey cookieKey] {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (last : cs nm = init ++ [inc])
     (times : ∀ ev ∈ toHostLog l, ∀ time, ev.time = some time → time ≤ t)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    [noCookie : NoCookieKey cookieKey] :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
@@ -277,7 +276,7 @@ private theorem release_same_state_native
   · rw [installedHost]
 
 /-- Establish the release record on the exact selected row installed by the host write. -/
-private theorem release_prefix_step
+private theorem release_prefix_step [noCookie : NoCookieKey cookieKey]
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
@@ -292,8 +291,7 @@ private theorem release_prefix_step
     (prepared : after.prepared = s.prepared) (built : after.built = s.built)
     (reports : after.reports_owed = (s.reports_owed ||
       (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock }).reports.pending))
-    (advice : after.advice_owed = s.advice_owed)
-    [noCookie : NoCookieKey cookieKey] :
+    (advice : after.advice_owed = s.advice_owed) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let log := l ++ [.release t (slotRecordId nm.row row) false]
@@ -440,7 +438,7 @@ private theorem release_prefix_step
       exact release_finWait2_arming bumped waiting clockValue entryTimes cap
 
 /-- A public RELEASE that keeps the protocol history appends only its release entry. -/
-theorem call_release_same_state
+theorem call_release_same_state [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
@@ -450,8 +448,7 @@ theorem call_release_same_state
     (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
-    (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state)
-    [noCookie : NoCookieKey cookieKey] :
+    (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -489,12 +486,11 @@ private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
   exact ⟨host, owed, reported, defer⟩
 
 /-- Folding the release and close entries also preserves the recovery continuation. -/
-private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : Nat)
+private theorem onTime_fold_release_close [noCookie : NoCookieKey cookieKey] (l tail : List (CallsEv Msg)) (t n : Nat)
     (nonDecreasing : NonDecreasing l) (latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (atTime : ∀ e ∈ tail, e.time = some t)
-    (noIcmp : ∀ e ∈ tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err)
-    [noCookie : NoCookieKey cookieKey] :
+    (noIcmp : ∀ e ∈ tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err) :
     let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (.release t n false :: close :: tail) t t →
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (.release t n true :: tail) t t := by
@@ -592,15 +588,14 @@ private theorem release_log_observation
     · exact noIcmp e rest at_ err
 
 /-- The recorded release and CLOSE entries belong to one public RELEASE operation. -/
-private theorem fold_release_close
+private theorem fold_release_close [noCookie : NoCookieKey cookieKey]
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {tail : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (atTime : ∀ e ∈ tail, e.time = some ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
     (silent : ∀ e ∈ tail, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
-    (noIcmp : ∀ e ∈ tail, ∀ t err, e ≠ .unmatchedIcmp t err)
-    [noCookie : NoCookieKey cookieKey] :
+    (noIcmp : ∀ e ∈ tail, ∀ t err, e ≠ .unmatchedIcmp t err) :
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let n := tcpNameId nm
     let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
@@ -648,7 +643,7 @@ private theorem fold_release_close
   exact ⟨related, records, postReads, postRows, postNb, postDue, carry⟩
 
 /-- An accepted synchronized RELEASE uses the ordinary close transition on its recorded release prefix. -/
-theorem call_release_sync_records
+theorem call_release_sync_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
@@ -658,8 +653,7 @@ theorem call_release_sync_records
     (oldNb : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (empty : row.send.fin = .None)
-    (synchronized : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
-    [noCookie : NoCookieKey cookieKey] :
+    (synchronized : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -834,7 +828,7 @@ theorem call_release_sync_records
   · simpa only [form, t, n, nameEq] using finalRecords
 
 /-- Prepare the same early CLOSE trace after recording the application's RELEASE. -/
-private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -844,8 +838,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     (phaseRead : phase inc.agreed inc.proto = .start ∨ phase inc.agreed inc.proto = .synSent)
     (stillEarly : lastAck inc.agreed inc.proto = false ∧ timeWait inc.agreed inc.proto = false)
     (live : connectionLive inc.agreed (entries inc.log) inc.start.isReopened = true)
-    (notClosing : (entries inc.log).any Entry.closeCall = false)
-    [noCookie : NoCookieKey cookieKey] :
+    (notClosing : (entries inc.log).any Entry.closeCall = false) :
     let ev : Ev Msg := .entry (.user t .release)
     let released := TcpLayerTopFrame.Inc.appendOwn inc [ev]
     let host := toHostLog l ++ [.conn nm ⟨none, none, ev⟩]
@@ -924,7 +917,7 @@ private theorem release_early_endpoint {l : List (CallsEv Msg)} {cs : Nat → Li
     fun h => noReport (queueEq ▸ h), fun h => report (queueEq ▸ h)⟩
 
 /-- Append the early CLOSE and its closed observation to the selected release record. -/
-private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -937,8 +930,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     (notClosing : (entries inc.log).any Entry.closeCall = false)
     (report : Bool)
     (hasQueued : if report then 0 < queued inc.agreed (entries inc.log)
-      else queued inc.agreed (entries inc.log) = 0)
-    [noCookie : NoCookieKey cookieKey] :
+      else queued inc.agreed (entries inc.log) = 0) :
     let wire : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.wire (.closed t .userClose))⟩)
     let es := [.release t nm true, wire] ++ if report then [.queueReport nm t .closing] else []
     let log : List (Ev Msg) := [.entry (.user t .release), .entry (.user t .close),
@@ -1246,7 +1238,7 @@ private theorem early_release_slot
     rfl rfl rfl old.slot_wf.challenge_le rfl rfl rfl rfl rfl rfl
     rfl rfl (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1 rfl rfl rfl rfl
 
-private theorem early_release_frame
+private theorem early_release_frame [noCookie : NoCookieKey cookieKey]
     {before after : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {row : conn.Conn Bf Rn} {t : Nat}
     {inc : Inc Msg} {init : List (Inc Msg)} {placed : Rw}
@@ -1271,8 +1263,7 @@ private theorem early_release_frame
       (earlyReleaseRow row before.clock clear report))
     (afterEq : after = { before with
       rows := placed
-      reports_owed := before.reports_owed || (earlyReleaseRow row before.clock clear report).reports.pending })
-    [noCookie : NoCookieKey cookieKey] :
+      reports_owed := before.reports_owed || (earlyReleaseRow row before.clock clear report).reports.pending }) :
     let n := slotRecordId nm.row row
     let wire : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.wire (.closed t .userClose))⟩)
     let tail := wire :: if report then [.queueReport n t .closing] else []
@@ -1487,7 +1478,7 @@ private theorem early_release_frame
     (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther
 
 /-- An early RELEASE closes the selected LISTEN or SYN-SENT row in one native write. -/
-theorem call_release_early_records
+theorem call_release_early_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {row : conn.Conn Bf Rn}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
@@ -1496,8 +1487,7 @@ theorem call_release_early_records
     (rows : RowsInv mem laws config key cookieKey s cs l)
     (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
-    (empty : row.send.fin = .None) (early : row.state = .Listen ∨ row.state = .SynSent)
-    [noCookie : NoCookieKey cookieKey] :
+    (empty : row.send.fin = .None) (early : row.state = .Listen ∨ row.state = .SynSent) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1658,14 +1648,13 @@ theorem call_release_early_records
           fun old => records (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq old sameRows)⟩)
 
 /-- Dispatch public RELEASE at the named row and use the close transition when it starts a close. -/
-theorem call_release_records
+theorem call_release_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (rel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey s cs l)
-    (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1696,11 +1685,10 @@ theorem call_release_records
   · exact call_release_stale_records now nm data rel reads rows nb due
       (fun row read named => live ⟨row, read, named⟩)
 
-theorem call_release
+theorem call_release [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (rel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.Release nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -1708,11 +1696,10 @@ theorem call_release
   exact (call_release_records now nm data rel reads rows nb due).toCallObl
 
 /-- **Phase 3, Field 2 (`call_close`).** -/
-theorem call_close
+theorem call_close [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    [noCookie : NoCookieKey cookieKey] :
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.Close nm, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

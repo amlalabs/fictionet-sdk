@@ -65,7 +65,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Fresh active OPEN (`Closed` slot with `reset = None`) over `TcpTopInvPlus`,
 built directly on public `TcpLayerTopHandshakeOpen.step_fresh_open_active_with_estimator`
 + `tcpTopInvPlus_of_fresh_open_splice` + `rowRecords_of_open_active`. -/
-theorem step_fresh_open_active_plus
+theorem step_fresh_open_active_plus [noCookie : NoCookieKey cookieKey]
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
@@ -81,8 +81,7 @@ theorem step_fresh_open_active_plus
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    [noCookie : NoCookieKey cookieKey] :
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -290,7 +289,7 @@ theorem step_fresh_open_active_plus
   exact ⟨g, row', back, ev, hg, hmut, hoa, hev_t, hev_eq ▸ hPlus', hOT⟩
 
 /-- Fresh active OPEN (`reset = None`) over `TcpTopInvPlus`. -/
-theorem call_open_active_fresh_plus
+theorem call_open_active_fresh_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
@@ -303,8 +302,7 @@ theorem call_open_active_fresh_plus
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal c { network := net, local_port := lp, remote_port := rp } = ok none)
-    (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false)
-    [noCookie : NoCookieKey cookieKey] :
+    (howed : Tcp.owed_matches_ends mem s { network := net, local_port := lp, remote_port := rp } = ok false) :
     CallOblPlus mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

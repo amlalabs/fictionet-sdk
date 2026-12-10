@@ -103,7 +103,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The record's last log after a closing tick.** -/
-theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
+theorem close_record [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm t : Nat}
     {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)} {cause : CloseCause}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -131,8 +131,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    (notHandOff : cause ≠ .handOff)
-    [noCookie : NoCookieKey cookieKey] :
+    (notHandOff : cause ≠ .handOff) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) ∧
     ClosedIncOk config key cookieKey (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧

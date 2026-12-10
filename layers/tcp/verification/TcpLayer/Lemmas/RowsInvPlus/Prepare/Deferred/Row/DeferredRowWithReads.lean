@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Witness-explicit `deferred_row_rel` preserving the caller's exact `cs` witness on
 `l ++ [.deferred (effNow s now).val (slotRecordId at_ row)]`. -/
-theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem deferred_row_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -75,8 +75,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hlive : row.state ≠ .Closed)
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
-    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
-    [noCookie : NoCookieKey cookieKey] :
+    (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row) :
     let ev : CallsEv Msg := .deferred (effNow s now).val (slotRecordId at_ row)
     ∃ s'' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧

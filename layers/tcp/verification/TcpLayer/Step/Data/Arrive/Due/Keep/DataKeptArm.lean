@@ -70,7 +70,7 @@ is settled and a fixed point of the tick (`tick_settles_open`,
 clock (`take_general_retake`), whose arrival the quiet producers give:
 `dataQuietEst` / `dataQuietOther` (their exact types) when the ticked row is
 not due, `dataStillDue` when its persist timer is still reached. -/
-theorem data_kept_arm
+theorem data_kept_arm [noCookie : NoCookieKey cookieKey]
     (dataQuietEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -143,8 +143,7 @@ theorem data_kept_arm
         (row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-          r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    [noCookie : NoCookieKey cookieKey] :
+          r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

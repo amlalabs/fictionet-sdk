@@ -64,7 +64,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- The host reads the crossing `<SYN,ACK>` into the record's last log, read
 from then on under `a'`. -/
-theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
+theorem synRecvCrossing_hostReads [noCookie : NoCookieKey cookieKey] {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
     (a' : Agreed)
@@ -103,8 +103,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
-    [noCookie : NoCookieKey cookieKey] :
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm

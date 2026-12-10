@@ -187,13 +187,12 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     (fun t0 la b0 r0 _ hy => False.elim (hnot_act t0 la b0 r0 hy))
 
 /-- Moving the row clock keeps the user-call frame and weakens only the time bounds. -/
-theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowStepOk_of_clock [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {t : Nat}
     (rows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val) :
     RowStepOk row { row with now := clock } t := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -271,7 +270,7 @@ theorem sameStateUserRow_of_ne_release {B E : Type} (uc : UserCall) (row : conn.
 
 /-- Update a live slot when the user call appends one entry and keeps the
 incarnation's protocol history. -/
-theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (i : Usize) (row shape : conn.Conn Bf Rn) (uc : UserCall)
@@ -318,8 +317,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
     (hretry : shape.retrans.retry_since = row.retrans.retry_since)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false

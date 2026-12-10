@@ -141,7 +141,7 @@ open TcpLayerTopCloseArriveUnaSpec (DuplicateFirstGuard) in
 (RFC 6675 section 5; not the third duplicate ACK, `hnt`; the ACK check changed the recovery
 state, `hentered`), with or without URG: the record's new last log is the arrival, its optional
 urgent report `u` and `lossSuffix`. -/
-theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -197,8 +197,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         ((sg.flags &&& arrive.FIN) != 0#u8) = false))
     (hentered : c2.congestion.recovery ≠ c.congestion.recovery)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
-    [noCookie : NoCookieKey cookieKey] :
+    (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
         (keptPeerFin c').toList) none

@@ -111,7 +111,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for any `Up.Upward (.Error _ e)` where `Tcp.report` leaves
 `{ s with clock := eff }` unchanged (short quote, invalid quoted IP header, or no matching connection). -/
-theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_unmatched_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -122,8 +122,7 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now (.Upward (.Error p e)) := by
   have noCookieEq := noCookie.eq
@@ -146,14 +145,13 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## `CallObl` discharges for all refusal branches of `OpenActive` -/
 
-theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_invalid_remote [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hnet : network_of la ra = ok none)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnet : network_of la ra = ok none) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -169,7 +167,7 @@ theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw 
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InvalidRemote
     .invalidRemote hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_no_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -177,8 +175,7 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net))
-    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -196,7 +193,7 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .InsufficientResources
     .insufficientResources hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_conflicts [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -205,8 +202,7 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true)
-    [noCookie : NoCookieKey cookieKey] :
+    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -226,7 +222,7 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
   exact call_refused_of_rowsEquiv now eff (.OpenActive row la lp ra rp) data .ConnectionAlreadyExists
     .connectionAlreadyExists hRel heff hcall (tcpRowsEquiv_refl mem s1) trivial
 
-theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_active_refused_listen [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
@@ -236,8 +232,7 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
-    (hlis : c.state = .Listen)
-    [noCookie : NoCookieKey cookieKey] :
+    (hlis : c.state = .Listen) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -259,14 +254,13 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## `CallObl` discharges for all non-`PortInUse` refusal branches of `OpenPassive` -/
 
-theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem call_open_passive_refused_no_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none)
-    [noCookie : NoCookieKey cookieKey] :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

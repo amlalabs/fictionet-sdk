@@ -764,9 +764,8 @@ theorem classE3_third_cong (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c s
 /-- **`ProcOut` of the processed row from `Out`** at any witnesses
 (`TcpLayerTopCloseArriveClosingGoStep.close_go_procOut_of_parts`; the row's `ShiftOff` and the
 peer's FIN of a CLOSE-WAIT row from its `RowReads`). -/
-theorem procOut_of_out (H : CTX) {optCong : Option CongestionVars}
-    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr)
-    [noCookie : NoCookieKey cookieKey] :
+theorem procOut_of_out [noCookie : NoCookieKey cookieKey] (H : CTX) {optCong : Option CongestionVars}
+    {emit : Bool} {rr : List (Entry Msg)} (hout : OUT (rttOf c sg.stamps ack tv) optCong emit rr) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc

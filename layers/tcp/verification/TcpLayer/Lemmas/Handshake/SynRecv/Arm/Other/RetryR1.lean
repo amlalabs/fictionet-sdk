@@ -34,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The passive SYN retry past R1**: the take, the relation after the arrival and the negative
 advice, and the witness of the grown log. -/
-theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_r1_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -84,8 +84,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false)
-    (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS)
-    [noCookie : NoCookieKey cookieKey] :
+    (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)

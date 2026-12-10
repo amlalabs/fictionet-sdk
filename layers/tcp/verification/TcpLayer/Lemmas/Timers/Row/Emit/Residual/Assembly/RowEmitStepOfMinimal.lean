@@ -81,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Build `RowEmitStepResidual`** for one prepared row emit from the step's own hypotheses
 (producing `SentCursor` via `sent_cursor` and `SentPost` via `sent_post_spec`), given the row's
 `RowReads` (from `RowsInvPlus`). -/
-theorem rowEmitStep_of_minimal
+theorem rowEmitStep_of_minimal [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -130,8 +130,7 @@ theorem rowEmitStep_of_minimal
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
     (hpathRow : RowPathCong row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
-    (hflightWf : RowFlightWf (runsLaw laws) row)
-    [noCookie : NoCookieKey cookieKey] :
+    (hflightWf : RowFlightWf (runsLaw laws) row) :
     RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

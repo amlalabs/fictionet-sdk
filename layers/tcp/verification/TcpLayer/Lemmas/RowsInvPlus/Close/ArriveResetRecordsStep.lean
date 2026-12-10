@@ -174,7 +174,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- Unconditional `RecordsStep` across the due `TIME-WAIT` arrival clock step and
 `tick_row_for_take` close (`TcpLayerTopCloseArriveDue.time_wait_arrival_tick`). -/
-theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem time_wait_arrival_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -182,8 +182,7 @@ theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
-    (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true)
-    [noCookie : NoCookieKey cookieKey] :
+    (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true) :
     let clock := TcpLayerStepClock.effNow s now
     let steppedHost := TcpLayerStepClock.stepped s now
     ∃ after current events,
@@ -317,7 +316,7 @@ theorem finish_time_wait_due_after_records
     cases impossible
 
 /-- Compose the timeout and listener records steps with their arrival logs. -/
-private theorem finish_time_wait_due_listener_records
+private theorem finish_time_wait_due_listener_records [noCookie : NoCookieKey cookieKey]
     {s after : Tcp M Bf Rn Rw Ow} {cs middle : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv} {now clock : U64} {b : Bl}
     (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
@@ -328,8 +327,7 @@ private theorem finish_time_wait_due_listener_records
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix) (h ++ .below b :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key cookieKey after middle final (l ++ events ++ suffix))
-    [noCookie : NoCookieKey cookieKey] :
+      RecordsStep mem laws config key cookieKey after middle final (l ++ events ++ suffix)) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -356,7 +354,7 @@ private theorem finish_time_wait_due_listener_records
     cases impossible
 
 /-- The ignored segment after TIME-WAIT expiry preserves the listener records. -/
-theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -390,8 +388,7 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (tickRecords : RecordsStep mem laws config key cookieKey s cs after (l ++ events))
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    [noCookie : NoCookieKey cookieKey] :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -409,7 +406,7 @@ theorem finish_time_wait_due_listener_ignored_records {mem : memory.Memory M Bf 
 
 /-- After the actual timeout, carry records through the second lookup's listener,
 CLOSED port, consumed reset or offered segment. -/
-theorem arrive_time_wait_due_records
+theorem arrive_time_wait_due_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
@@ -421,8 +418,7 @@ theorem arrive_time_wait_due_records
     (target : TargetsRow mem s b i row hasFin)
     (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true)
     (unicast : DestinationUnicast b)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    [noCookie : NoCookieKey cookieKey] :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -645,15 +641,14 @@ theorem arrive_time_wait_due_records
         atTime onTime later laterOn
 
 /-- A due TIME-WAIT arrival preserves the carried invariant. -/
-theorem arrive_time_wait_due_plus
+theorem arrive_time_wait_due_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true)
     (unicast : DestinationUnicast b)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    [noCookie : NoCookieKey cookieKey] :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -664,14 +659,13 @@ theorem arrive_time_wait_due_plus
       target deadline unicast prepare)
 
 /-- A selected TIME-WAIT row carries its records through either expiry or the live take. -/
-theorem arrive_time_wait_plus
+theorem arrive_time_wait_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin) (state : row.state = .TimeWait)
     (unicast : DestinationUnicast b)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    [noCookie : NoCookieKey cookieKey] :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -723,7 +717,7 @@ theorem recordsInv_lastAck_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
   recordsInv_gone hold count other hslot at_row (by rw [hclose.state]; exact id) cs'_other
 
 /-- Lifts a `LAST-ACK -> CLOSED` witness tuple to `RecordsStep`. -/
-theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem lastAck_close_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {i : Usize} {row c' : conn.Conn Bf Rn} {now1 : U64}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -735,8 +729,7 @@ theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
-      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n)
-    [noCookie : NoCookieKey cookieKey] :
+      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -762,7 +755,7 @@ theorem recordsInv_arrive_reset {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Lis
   recordsInv_gone hold count other hslot at_row (by rw [hstate]; exact id) cs'_other
 
 /-- Lifts an accepted `<RST>` (`arrive_reset_step_rel`) witness tuple to `RecordsStep`. -/
-theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem arrive_reset_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -774,8 +767,7 @@ theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
-      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
-    [noCookie : NoCookieKey cookieKey] :
+      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

@@ -84,7 +84,7 @@ urgent report: the host reads the receive, the report and one `reactCall` per
 reaction, the record's last log becoming
 `procInc inc (.received x m :: (ur ++ rs))`, given that the reaction is
 justified after the receive and the report (`hstep`). -/
-theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -132,8 +132,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
-        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) rs)
-    [noCookie : NoCookieKey cookieKey] :
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) rs) :
     let ur : List (CallsEv Msg) := match optUrg with
       | none => []
       | some n => [.queueReport nm x.t (.urgent n)]
@@ -208,7 +207,7 @@ optional urgent report: the record's new last log is
 `procEv` are the report's and `rs.map (reactCall nm)`. `hrs`: each entry of
 `rs` is a reaction at the call's clock; `hstep`: the reaction is justified
 after the receive and any urgent prefix. -/
-theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -278,8 +277,7 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
         rs)
     -- the crossed handshake's settlement (`crossingAckCompatible_of_iss_lt` past our SYN,
     -- `crossingAckCompatible_of_row` at SND.UNA = ISS)
-    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y)
-    [noCookie : NoCookieKey cookieKey] :
+    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -355,7 +353,7 @@ urgent report: the run's row `c'` with the record's new last log
 `procEv :: (urgent report ++ rs.map reactCall)` meets every clause of
 `ProcOut` given the row's `ProcRowOk`. `hrs` and `hstep` as in
 `goStep_slice_react_reads`. -/
-theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -436,8 +434,7 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
     (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
-    [noCookie : NoCookieKey cookieKey] :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧

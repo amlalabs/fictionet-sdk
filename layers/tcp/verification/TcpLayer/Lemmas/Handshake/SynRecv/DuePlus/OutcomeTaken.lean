@@ -99,7 +99,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The taken outcomes of `synRecv_of_outcome` over the carried relation
 (`TcpTopInvPlus` / `RowsInvPlus`), each as `TakenArriveObl`, discharging `hchallenge` unconditionally from `RowsInvPlus` and passing `TcpTopInvPlus`
 and `RowsInvPlus` into `hprocTaken`. -/
-theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_of_outcome_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -163,8 +163,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
-    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey))
-    [noCookie : NoCookieKey cookieKey] :
+    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey)) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
