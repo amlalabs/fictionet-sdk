@@ -29,7 +29,7 @@ theorem lift_to_slice_len {N : Std.Usize} (a : Array Std.U8 N) (s : Slice Std.U8
     (h : Std.lift a.to_slice = ok s) : s.length = N.val := by
   simp only [Std.lift, ok.injEq] at h
   subst h
-  simp [Array.length_to_slice]
+  simp
 
 /-- The work of one `encode`: the copies, and SipHash-2-4 of 49 octets at most. -/
 theorem cookie.CookieCodec.encode.work (self : cookie.CookieCodec) (ends : conn.Ends)

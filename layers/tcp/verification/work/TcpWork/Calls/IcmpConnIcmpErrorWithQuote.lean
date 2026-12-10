@@ -25,6 +25,7 @@ theorem icmp.Conn.path_mtu_flight {B : Type _} {E : Type _}
   intro s1 c h
   unfold icmp.Conn.path_mtu at h
   run_walk h
+  iterate 8 (all_goals (try (split at h <;> run_walk h)))
   all_goals (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; rfl)
 
 theorem icmp.Conn.icmp_error_with_quote.work {B : Type _} {E : Type _}
