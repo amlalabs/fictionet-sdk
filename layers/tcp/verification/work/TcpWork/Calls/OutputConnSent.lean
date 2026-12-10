@@ -1,4 +1,5 @@
 import TcpWork.Calls.OutputConnSentFlight
+import TcpWork.RunTree
 import TcpWork.Calls.OutputConnResendWaits
 import TcpWork.Calls.FlightFlightRetransmitted
 import TcpWork.Calls.FlightFlightRepaired
@@ -51,9 +52,8 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
   have f4 : x.2.2.2.1.len.val ≤ self.flight.len.val + 5 := by
     clear h_5
-    set_option trace.split.failure true in
-    split at h4
-    all_goals sorry
+    run_tree h4
+    all_goals run_leaf h4
   obtain ⟨resend, agreed, congestion, f, repairs_fin⟩ := x
   dsimp only at h_5 f4
   obtain ⟨b, c6, c7, h6, h_7, e7⟩ := Counted.run_bind_inv_explicit h_5
@@ -65,7 +65,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k8 : c8 ≤ 500 + 3 * self.sacked.len.val := Counted.Bounded.run_le (by clear h_9; bound_done) h8
   have f8 : self1.flight.len.val ≤ f.len.val := by
     clear h_9
-    run_walk h8
+    run_tree h8
     all_goals run_leaf h8
   obtain ⟨i, c10, c11, h10, h_11, e11⟩ := Counted.run_bind_inv_explicit h_9
   clear h_9
@@ -82,7 +82,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k16 : c16 ≤ 300 := Counted.Bounded.run_le (by clear h_17; bound_done) h16
   have f16 : self2.flight.len.val ≤ self1.flight.len.val := by
     clear h_17
-    run_walk h16
+    run_tree h16
     all_goals run_leaf h16
   -- A FIN recorded.
   obtain ⟨y, c18, c19, h18, h_19, e19⟩ := Counted.run_bind_inv_explicit h_17
@@ -90,7 +90,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k18 : c18 ≤ 600 := Counted.Bounded.run_le (by clear h_19; bound_done) h18
   have f18 : y.1.flight.len.val ≤ self2.flight.len.val := by
     clear h_19
-    run_walk h18
+    run_tree h18
     all_goals run_leaf h18
   obtain ⟨self3, «end»⟩ := y
   dsimp only at h_19 f18
@@ -100,7 +100,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k20 : c20 ≤ 300 := Counted.Bounded.run_le (by clear h_21; bound_done) h20
   have f20 : self4.flight.len.val ≤ self3.flight.len.val := by
     clear h_21
-    run_walk h20
+    run_tree h20
     all_goals run_leaf h20
   -- The new text recorded in the flight table, the timers and state.
   have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h_21
