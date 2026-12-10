@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopDataGeneralGo: the third duplicate ACK: history, recovery, loss trigger and fast retransmit -/
 
@@ -619,7 +620,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     · exact Or.inr ⟨rfl, hfr'⟩
     · exact Or.inl ⟨rfl, Or.inl hthree⟩
   refine TcpLayerTopDataProcBurst.loss_detected_burst_ok (optCong := some _)
-    (emitCwndRed := reduced) htr hnp htime hend hrst hab hla htw
+    (emitCwndRed := reduced) htr (by exact_flag hnp) htime hend hrst hab hla htw
     ⟨hol, hlossOk.elim Or.inl (fun h => Or.inr (Or.inl h)), fun _ => hnor⟩ ?_
     (fun _ => ⟨_, rfl, hthreshold'⟩) ?_
   · intro v hv

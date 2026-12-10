@@ -158,11 +158,11 @@ private theorem mem_received_of_synced_shape {a : Agreed} {tr : List (Entry Mess
       | _ => simp [Entry.event?] at hev'
     | _ => simp [Event.rx?] at hrx
 
-theorem open_loc_of_synced {Secret : Type}
+theorem open_loc_of_synced {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
     (hloc_fits : ∀ y ∈ tr,
       (∀ s m, y = Entry.sent s m → m.localAddress = p.localSocket.address) ∧
       (∀ x m, y = Entry.received x m → m.localAddress = p.localSocket.address))

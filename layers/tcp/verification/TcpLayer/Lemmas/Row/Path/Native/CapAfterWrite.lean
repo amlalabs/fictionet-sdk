@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Icmp.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Icmp.PathMtu
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -431,7 +432,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
   exact ⟨reported, plateau, selectedWrite,
     TcpLayerTopHandshakeIcmpTrace.endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
       (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log)
-      reopened t (reported.val - 20) (tcpErroredOf e) before pending time nonsoft wire appendedPath⟩
+      reopened t (reported.val - 20) (tcpErroredOf e) before (by exact_flag pending) time nonsoft wire appendedPath⟩
 
 /-- The native explicit branch can change the row only when the advertised MTU clears the family floor. -/
 theorem explicit_pmtu_floor_of_native_change {Bf Rn : Type}
@@ -523,7 +524,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
   have lowering := (RowPathCong.path_cut_iff_after_write path four liveRow write legal rb key).mp cut
   rw [ipHeader, ← versionRead] at lowering
   refine ⟨write, ?_⟩
-  exact icmp_reading_explicit_reduction_trace t e msg v6 mtu before pending time message bounds
+  exact icmp_reading_explicit_reduction_trace t e msg v6 mtu before (by exact_flag pending) time message bounds
     reading version family protocol flight floor lowering live reset abort fin tw
 
 #print axioms RowPathCong.of_write
