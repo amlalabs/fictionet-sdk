@@ -132,9 +132,10 @@ theorem arrive_synSent_zeroMss_synAck_taken
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -688,9 +689,10 @@ theorem arrive_synSent_zeroMss_synAck
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact ((arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath controls).toArriveObl)
 
 #print axioms arrive_synSent_zeroMss_synAck

@@ -292,7 +292,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
@@ -303,7 +303,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [.host he]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _

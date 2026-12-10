@@ -150,14 +150,15 @@ private theorem synRecv_unsent_after_quiet_native_tick
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock inv selected
@@ -211,14 +212,15 @@ theorem synRecv_unsent_after_ecn_release
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     release.wake_due ?_ tick out rows' nb'
   intro current run
@@ -248,14 +250,15 @@ theorem synRecv_unsent_after_deferred_retry
     (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynReceived ∧ current.now = s0.clock ∧
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have wakeDue := retry.elim (fun unheld => unheld.wake_due) (fun held => held.1.1.wake_due)
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     wakeDue ?_ tick out rows' nb'

@@ -45,9 +45,10 @@ theorem seat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row lay = ok true)
     (run : Tcp.seat mem s at_ row = ok (r, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨lay, hlay, hfits⟩ := fits
   simp only [TcpEffect.Tcp.seat_eq] at run
   obtain ⟨_, _, run⟩ := bind_ok_inv run

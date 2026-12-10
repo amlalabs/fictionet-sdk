@@ -173,9 +173,10 @@ theorem tick_row_out_not_due {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hslot : SlotSome mem s at_ row)
     (hnd : ¬ TickDue row now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by

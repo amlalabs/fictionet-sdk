@@ -124,9 +124,10 @@ theorem synRecv_idle_tick_closed {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     (hidle : (row.user_timeout_at.val ≤ s0.clock.val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       TcpLayerTopTimersTickRow.idleUtAtFar row s0.clock)
     (htick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     closed = true := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩
   have hinv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hNB
     hDue hslot
@@ -158,7 +159,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -179,7 +180,8 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
           row.user_timeout_at.val < seq.FAR.val) ∨
         TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now))) →
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨⟨hsent, hwake_le, hwake_lt⟩, hidle⟩
   have rel : TcpTopRel mem laws config key none s l h := H.toRel

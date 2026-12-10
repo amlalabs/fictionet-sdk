@@ -95,9 +95,10 @@ theorem arrive_transport_discarded_unicast_records {s : Tcp M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
@@ -173,9 +174,10 @@ theorem arrive_transport_discarded_unicast_plus {s : Tcp M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes sy true now
        else Tcp.take mem s net bytes sy now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   cases ce with
   | true =>
     obtain ⟨eff, clock, effVal, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now

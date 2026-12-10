@@ -459,9 +459,10 @@ theorem arrive_transport_ignored {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hclk_idem : Tcp.step_clock mem s1 eff = ok (eff, s1) :=

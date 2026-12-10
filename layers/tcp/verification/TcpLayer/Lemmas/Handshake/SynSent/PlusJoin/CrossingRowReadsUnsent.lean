@@ -118,11 +118,12 @@ theorem crossing_procRowOk_unsent {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m))
     (hfreshSeat : row.reopen.from_tw = false →
       FreshIssSelected key row ∧ row.incarnation.isn_chosen_at.val ≤ s'.clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hact : ActiveRowInc mem laws s cs l at_ row inc :=
     ⟨hslot, (by rw [hst]; intro hc; cases hc), (by rw [hcs]; simp), hm⟩

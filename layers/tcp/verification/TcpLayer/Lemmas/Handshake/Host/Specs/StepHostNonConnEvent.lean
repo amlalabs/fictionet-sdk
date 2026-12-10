@@ -68,13 +68,14 @@ theorem step_host_non_conn_event {mem : memory.Memory M Bf Rn Rw Ow}
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) (CallsEv.host he).up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) (CallsEv.host he).down)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   obtain ⟨rel, at_, on, -⟩ := step_host_non_conn_event_with now eff he hRel heff hhost_le hnc hnorep
     htime hevok hport_in_use hbelow habove hup hdown hreads hrows hnb hdue

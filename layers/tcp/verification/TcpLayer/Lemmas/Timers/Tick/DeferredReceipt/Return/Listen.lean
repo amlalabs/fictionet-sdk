@@ -212,11 +212,12 @@ theorem deferred_return_listen_branch
     (hr2 : RtoR2Hit row now)
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     DeferredR2Installed mem s' at_ row now closed := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have armed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
   have hft : HasFourTuple row.state := by rw [hst]; trivial

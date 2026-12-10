@@ -43,10 +43,11 @@ theorem call_send_records
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.SendWritten nm count urgent, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_room : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =

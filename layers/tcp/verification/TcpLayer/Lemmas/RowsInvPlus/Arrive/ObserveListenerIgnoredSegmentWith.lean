@@ -100,10 +100,11 @@ theorem tcpTopRel_replace_recv_buf_free_with {s_a s_b : Tcp M Bf Rn Rw Ow}
     (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s_a l' h' ∧ RowsInv mem laws config key cookieKey s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hbyte_eq : ∀ k < row.recv_buffer.len.val,
       ringByteAt (bufLaw laws) r_buf k = ringByteAt (bufLaw laws) row.recv_buffer k := by
@@ -222,9 +223,10 @@ theorem arrive_closed_port_untaken_plus {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblPlus_of_rowsSame H fun _ =>
     arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr)
@@ -260,10 +262,11 @@ theorem arrive_listen_reset_full_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive_listen_reset_full_of_guard_with now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hbytes_eq hbelow_eq
     (Or.inl ⟨hrst, hack⟩)
@@ -295,9 +298,10 @@ theorem arrive_listen_reset_full_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblPlus_of_rowBump H fun _ =>
     arrive_listen_reset_full_with now proto dg srcA dstA net bytes syns ce segIn decoded
       at_ row H.toRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack hbytes_eq hbelow_eq
@@ -330,9 +334,10 @@ theorem arrive_transport_discarded_same_records {s : Tcp M Bf Rn Rw Ow} {l : Lis
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblRecords_of_rowsKept
     (TcpLayerTopHandshakeArriveBase.arrive_transport_discarded_same_with now eff proto dg srcA dstA
       net bytes segIn decErr hRel heff hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw
@@ -358,9 +363,10 @@ theorem arrive_transport_discarded_same_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val)
       (.drop (decodeErrorOf decErr)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_transport_discarded_same_records now eff proto dg srcA dstA net bytes segIn decErr H.toRel
       heff hhost_le harr hbytes_eq hloc_eq hnet_pair hbelow_eq hrec_raw reads rows notBefore due)
@@ -392,9 +398,10 @@ theorem arrive_transport_group_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblRecords_of_rowsKept
     (TcpLayerTopHandshakeArriveBase.arrive_transport_group_with now eff proto dg src dst net bytes
       input seg rel effVal hostTime arrived group inputBytes localAddress pairNet below wire
@@ -421,9 +428,10 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (wire : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_transport_group_records now eff proto dg src dst net bytes input seg H.toRel effVal
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due)
@@ -470,7 +478,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
@@ -481,7 +489,8 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel', hAt, hOT⟩ := step_host_reply_owe (hs'_ck := hs'_ck) now eff ev he arr r_seg bs item hRel heff
     hthl_ev hnc htime_ev htime_he howed_ev hrep_ev hne_def hevok hnot_ref hbelow habove hup hdown
     hs'_rows hs'_key hs'_turn hs'_rep hs'_adv hs'_dmask hs'_dat hs'_clk hs'_start hs'_cap hs'_len
@@ -513,7 +522,7 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [.host he]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
@@ -524,7 +533,8 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [.host he]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec now eff he hRel heff hnc hnorep htime
     hevok hnot_ref hbelow habove hup hdown
   obtain ⟨hreads', hrows1, hnb1, hdue1⟩ := witness_of_non_conn_ev now eff (.host he) he hRel heff
@@ -559,12 +569,13 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, RowsSameAt mem laws config key cookieKey s cs { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, evOk⟩ :=
     observe_closed_port_reset clock proto dg related atClock view networkEq selected wire
       sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
@@ -610,7 +621,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let final := { s with
       rows := back (some { row with now := clock })
@@ -618,7 +629,8 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
     observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
       networkEq takes pair localAddress accepted eligible ignored below
@@ -679,10 +691,11 @@ theorem replace_listener_after_zero_mss_with
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey next log events ∧ RowsInv mem laws config key cookieKey next cs log ∧
       NotBeforeInv mem laws next cs log ∧ DueInv mem laws next cs log := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

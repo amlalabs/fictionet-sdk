@@ -317,11 +317,12 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
       sg ends eff = ok row')
     (offsetRun : ts_offset key ends = ok ts_off)
     (latest : last = some inc')
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
     RowMatchesInc (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
     RowClauses laws config key finalRow ∧ RowSlotWf laws config last finalLog recordId finalRow := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro finalRow matchedFinalRow
   have rowFacts :=
     @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'

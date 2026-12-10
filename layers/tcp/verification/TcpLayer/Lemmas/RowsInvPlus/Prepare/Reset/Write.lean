@@ -252,10 +252,11 @@ theorem pop_owed_host_queue_and_clock
     (hev_host : toHostLog [ev] = [])
     (hev_rep : ∀ prs, reportsStep prs ev = some prs)
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hclk_le : s.clock.val ≤ (effNow s now).val := by

@@ -98,9 +98,10 @@ theorem arrive_selected_of_general_step
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd _
   exact step proto dg src dst net bytes sy ce base effective hb ha hn hd
@@ -131,9 +132,10 @@ theorem arrive_data_of_general_step
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨at_, row, target, state⟩ := phase
   refine arrive_selected_of_general_step rel target ?_
   intro proto dg src dst net bytes sy ce base effective _ _ _ transport addresses network
@@ -148,10 +150,11 @@ theorem phase_two_data
     (arrive : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase2Data mem laws config key cookieKey where
   arrive_data := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive
   call_send := TcpLayerTopDataSend.call_send
   call_receive := TcpLayerTopDataRecv.call_receive)
@@ -287,9 +290,10 @@ theorem arrive_data_quiet_same_ack_marked
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   refine arrive_data_of_general_step hrel phase ?_
   intro proto' dg' src' dst' net' bytes' sy' ce base effective _ _ r t prelude transport'

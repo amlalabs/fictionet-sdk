@@ -223,9 +223,10 @@ theorem finish_open_due_listener_reset_ack_plus
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -417,9 +418,10 @@ theorem finish_open_due_listener_zero_mss_plus
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h

@@ -46,9 +46,10 @@ theorem call_send
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CallObl mem laws config key cookieKey s l h now (.SendWritten nm count urgent, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_send_records now nm count urgent data hrel hreads hrows hnb hdue).toCallObl
 

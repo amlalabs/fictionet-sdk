@@ -81,7 +81,7 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     (pending : TcpLayerArrive.KeptFin final)
     (read : tcpReading.below (downs h) (.record below) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ c) inc.pair x m :: rest
@@ -90,7 +90,8 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
       (ProcOut mem laws config key cookieKey s' cs l t at_ c final init inc x m rest logged none →
         TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below below]) ∧
         r.At t es ∧ OnTime r l es t t) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t es
   obtain ⟨rows', take, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_write_open_row mem laws s net bytes sy ce now

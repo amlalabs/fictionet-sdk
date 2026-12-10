@@ -137,7 +137,7 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     (notDue : isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
     (farRto : row.incarnation.timers.retransmit = seq.FAR)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ live after rowsFinal,
       TwLiveStep row live (effNow s now) ∧
       arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -155,7 +155,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i = ok (some after) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,

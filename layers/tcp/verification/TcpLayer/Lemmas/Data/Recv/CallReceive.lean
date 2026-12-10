@@ -46,9 +46,10 @@ theorem call_receive
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CallObl mem laws config key cookieKey s l h now (.ReceiveRead nm count, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_receive_records now nm count data hrel hreads hrows hnb hdue).toCallObl
 

@@ -117,7 +117,7 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let after := raiseFlags row1 { s with rows := back (some row1) }
     let nm := slotRecordId at_ row
     let es := [closeEv nm (endsToPair row.ends) (.ecnHoldReleased now.val)]
@@ -133,7 +133,8 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (∀ n, n ≠ nm → cs' n = cs n) ∧
       (RecordsInv laws s cs → RecordsInv laws after cs')) ∧
     row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = row.state := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   set bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   set bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   set eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -475,7 +476,7 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId at_ row
     let es := [closeEv nm (endsToPair row.ends) (.ecnHoldReleased now.val)]
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
@@ -492,7 +493,8 @@ theorem tick_row_out_held_future_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       (∀ n, n ≠ nm → cs' n = cs n) ∧
       (RecordsInv laws s cs → RecordsInv laws s' cs')) ∧
     row1.generation = row.generation ∧ row1.state = row.state ∧ SlotSome mem s' at_ row1 := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨kept, atNow, own, timed, records, gen, _, state⟩ :=
     tick_row_held_future_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read
       held notDue notTimeWait run

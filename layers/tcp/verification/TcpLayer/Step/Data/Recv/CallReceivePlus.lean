@@ -45,9 +45,10 @@ theorem call_receive_plus
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey s l h now (.ReceiveRead nm count, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
     call_receive_records now nm count data H.toRel reads rows notBefore due))
 

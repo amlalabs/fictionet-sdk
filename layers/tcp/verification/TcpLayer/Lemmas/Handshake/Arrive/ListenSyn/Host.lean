@@ -147,7 +147,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_nega : row'.retrans.negative_advice_owed = false)
     (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
     (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let pair' : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -167,7 +167,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro pair' nm he cs' xs
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now

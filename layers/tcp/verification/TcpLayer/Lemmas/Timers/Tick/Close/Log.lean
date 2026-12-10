@@ -274,10 +274,11 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
     (hE : ∀ e ∈ E, CloseEntry t e)
     (hproj : proj E = [.closed t cause])
     (hproto : inc'.proto = inc.proto ++ proj E)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hproto' : inc'.proto = inc.proto ++ [.closed t cause] := by rw [hproto, hproj]
   refine ⟨?_, ?_⟩
   · rw [hes]

@@ -75,9 +75,10 @@ theorem time_wait_due_full
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -238,12 +239,13 @@ theorem time_wait_due_listener
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
       TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun _ _ _ selected state due _ =>
     time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due)
 

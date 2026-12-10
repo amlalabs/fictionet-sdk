@@ -74,7 +74,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
     (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
     (fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let tick := effNow s now
     let nm := slotRecordId at_ row
     let y := UInt32.ofNat s.built.plan.seq.val
@@ -94,7 +94,8 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨slot, live, lastSelected, matched⟩ := active
   let tick := effNow s now

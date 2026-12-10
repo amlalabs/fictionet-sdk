@@ -249,12 +249,13 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
       rs)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm
         (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) (tcpCookieTags cookieKey) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   rw [hnet] at hnet'

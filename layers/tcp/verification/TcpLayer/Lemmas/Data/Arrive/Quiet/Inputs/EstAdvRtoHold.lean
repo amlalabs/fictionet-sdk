@@ -117,13 +117,14 @@ theorem tcpTopInvPlus_clock_step
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
     TcpTopInvPlus mem laws config key cookieKey sClk (l ++ [.clockTick t]) h ∧
       r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t sClk
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relC, atC, onC, hRC, hRowsC, hNbC, hDueC⟩ :=

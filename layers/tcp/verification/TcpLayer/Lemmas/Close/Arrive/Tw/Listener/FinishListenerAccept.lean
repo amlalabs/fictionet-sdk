@@ -118,14 +118,15 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -346,9 +347,10 @@ theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_reset_ack_after_timeout now clock proto dg addresses network data syns decode segment admitted
@@ -398,14 +400,15 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -676,9 +679,10 @@ theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_zero_mss_after_timeout offerRead now clock proto dg addresses network data syns decode
@@ -726,14 +730,15 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -968,9 +973,10 @@ theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_accept_after_timeout now clock proto dg addresses network data syns decode

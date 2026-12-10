@@ -741,9 +741,10 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
         if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
     (hs'_gen := by split <;> rfl) (hs'_ck := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue

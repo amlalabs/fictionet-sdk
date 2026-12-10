@@ -392,9 +392,10 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hret : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val)
     (hr2 : ¬ RtoR2Hit row (effNow s now))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)

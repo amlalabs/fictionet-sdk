@@ -89,11 +89,12 @@ theorem slotInv_after_idleRestart
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
       inc'.start.isReopened)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SlotInv laws config key cookieKey cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hm_bound := ((hold.connected four).congestion_wf).1
   have hframe := restart_after_idle_full_frame
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -375,7 +376,7 @@ theorem idleRestart_step
     (hcnt : TcpLayerTopRowReads.ClosingNoText row)
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       TcpLayerTopRowRecovery.LastSendLe row inc)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
@@ -392,7 +393,8 @@ theorem idleRestart_step
         ∃ cv, cs' (slotRecordId i row) = (cs (slotRecordId i row)).dropLast ++
           [Inc.appendOwn inc [Ev.entry (.idleRestart s.clock.val cv)]] ∧
           cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

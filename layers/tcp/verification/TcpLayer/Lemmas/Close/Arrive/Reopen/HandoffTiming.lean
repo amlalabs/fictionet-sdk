@@ -91,9 +91,10 @@ theorem AcceptedHandoff.timing_after
     {inc : Inc Msg} (last : (after (slotRecordId listener next)).getLast? = some inc)
     (recipient : ChangedNotBefore mem laws final after lf listener accepted inc ∧
       ChangedDue mem laws final after lf listener accepted inc)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     NotBeforeInv mem laws final after lf ∧ DueInv mem laws final after lf := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨recipientNB, recipientDue⟩ := recipient
   obtain ⟨donorNB, donorDue⟩ := changedTiming_closed_slot (inc := inc) closedSlot
   have clockLe : host.clock.val ≤ final.clock.val := by

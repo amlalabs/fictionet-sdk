@@ -75,7 +75,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -94,7 +94,8 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href
@@ -121,9 +122,10 @@ theorem call_open_active_fresh
       { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s
       { network := net, local_port := lp, remote_port := rp } = ok false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now

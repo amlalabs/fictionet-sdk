@@ -116,9 +116,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s0 l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rel0 := tcpTopRel_of_rowsEquiv heq H.toRel
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
@@ -205,7 +206,7 @@ theorem connRst_step_records_rstTx
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold
@@ -214,7 +215,8 @@ theorem connRst_step_records_rstTx
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t tx ev
   have hpeer := peerSyn_none_of_synSent hst hmatch0
   have tsOff := TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none inc.agreed hpeer
@@ -547,14 +549,15 @@ theorem synSent_crossing_step_records
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [crossingInc inc a' x m]))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧ OnTime r l es t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [hcs_nm]; simp

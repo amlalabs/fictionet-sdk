@@ -354,7 +354,7 @@ theorem slotInv_denied_ack_selected
         (min row.timers.ack.val (min row.timers.time_wait.val (min seq.FAR.val row.timers.idle.val))))
     (whenNotReached : ¬ (row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val) →
       wake = row.timers.wake)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let reached : Prop := row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val
     let after : conn.Conn Bf Rn := { row with
       incarnation.resend := .No
@@ -363,7 +363,8 @@ theorem slotInv_denied_ack_selected
         persist := if reached then seq.FAR else row.timers.persist
         wake := wake } }
     SlotInv laws config key cookieKey cs l eff ro ao i after := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
   have clockEq : (if eff > row.now then eff else row.now) = eff := by
     split

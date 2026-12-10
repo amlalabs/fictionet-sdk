@@ -221,9 +221,10 @@ theorem arrive_phase_one_listener_zero_mss_full {mem : memory.Memory M Bf Rn Rw 
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -320,9 +321,10 @@ theorem arrive_phase_one_transport_decoded
       Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem host slot row → row.state = .SynReceived →
       ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := carried.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
     synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
@@ -443,9 +445,10 @@ theorem arrive_transport_of_decoded
       (dg.directed_broadcast ||
         (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false →
       ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨src, dst, net, bytes, sy, ce, input, addresses, network, datagram,
     _, _, inputBytes, inputLocal, broadcast, _, pairNet, below, clockOnly, finish⟩ :=
       arrive_transport_setup mem proto dg events
@@ -524,9 +527,10 @@ theorem arrive_phase_one
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog log) (slotRecordId slot row))
     (synSent : ConnectedHandshakeArrival mem laws config key cookieKey host log events now .SynSent)
     (synReceived : ConnectedHandshakeArrival mem laws config key cookieKey host log events now .SynReceived)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey host log events now input := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := carried.toRel
   cases input with
   | ProbeDue protocol notice => exact arrive_probe_due now protocol notice rel
@@ -564,12 +568,13 @@ theorem arrive_handshake_of_continuations
       ConnectedHandshakeArrival mem laws config key cookieKey s l h now .SynSent)
     (synReceived : ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey s l h →
       ConnectedHandshakeArrival mem laws config key cookieKey s l h now .SynReceived)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ {s l h} (now : U64) (b : Bl),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase1Arrival mem s b →
       ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun now b carried phase =>
     let rel := carried.toRel
     arrive_phase_one now b carried phase

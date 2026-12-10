@@ -260,7 +260,7 @@ theorem fw1_iss_kept_adv_procRowOk
         burstEs c.now.val (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
@@ -273,7 +273,8 @@ theorem fw1_iss_kept_adv_procRowOk
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hbts
   intro samp optRtt x u es rest
   let cv : CongestionVars :=

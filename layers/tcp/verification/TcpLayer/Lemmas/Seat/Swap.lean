@@ -80,9 +80,10 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         InitialRowFacts laws config r)
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := t, prepared := p }
   have back : ∀ j r, SlotSome mem s' j r → SlotSome mem s j r ∨ InitialRowFacts laws config r := by
     rintro j r ⟨n, hn, hlt, hr⟩

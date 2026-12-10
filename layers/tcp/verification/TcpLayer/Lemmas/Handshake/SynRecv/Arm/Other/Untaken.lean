@@ -146,11 +146,12 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   -- The take leaves the segment `Untaken` with host `s2`.
@@ -267,9 +268,10 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
     (synRecv_arm_untaken_with F hRel hslot hsr hprep hfull hwould hrec_raw hseg_hdr hbytes_eq

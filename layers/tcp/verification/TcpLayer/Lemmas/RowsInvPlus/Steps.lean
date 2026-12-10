@@ -222,11 +222,12 @@ theorem tick_row_out_calm_with_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hnew : ∀ row', SlotSome mem s' at_ row' → LastRecords (runsLaw laws) row (cs (slotRecordId at_ row)) →
       LastRecords (runsLaw laws) row' (cs (slotRecordId at_ row')))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨out, rel, rows, notBefore, due⟩ := H
   obtain ⟨_, _, _, _, frame, _, row', slot', _⟩ := id out
   exact ⟨out, rel,
@@ -243,10 +244,11 @@ theorem tcpTopRel_of_obsEq_with_records_plus {a b : Tcp M Bf Rn Rw Ow} {l : List
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInvPlus mem laws config key cookieKey b cs l)
     (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey a l h ∧ RowsInvPlus mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨rel, rows, notBefore, due⟩ :=
     TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs hrel hR hRows.1 hNB hDue
   exact ⟨rel, ⟨rows, recordsInv_of_rows hRows.2 hobs.2.1 hobs.2.2⟩, notBefore, due⟩
@@ -269,7 +271,7 @@ theorem clock_step_selected_path
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (selected : SlotSome mem s at_ row) (tuple : HasFourTuple row.state)
     (inFlight : row.send.una ≤ position ∧ position < row.send.max)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let lClk := l ++ [CallsEv.clockTick t]
@@ -281,7 +283,8 @@ theorem clock_step_selected_path
       NotBeforeInv mem laws sClk cs lClk ∧ DueInv mem laws sClk cs lClk ∧
       ActiveRowInc mem laws sClk cs lClk at_ row inc ∧ TcpLayerTopRowPath.RowPathCong row inc ∧
       row.state ≠ .TimeWait ∧ r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t lClk sClk
   obtain ⟨clockRel, atTime, onTime, newReads, rows, newNotBefore, newDue⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []

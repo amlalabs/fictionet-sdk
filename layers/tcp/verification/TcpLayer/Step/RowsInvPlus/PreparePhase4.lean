@@ -226,10 +226,11 @@ structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorag
 /-- Build `Phase4TimersPlus` directly from `PrepareStepPlus`: `unblocked_step_plus` (Section 1),
 `wake_step`, and `progress_step_of_prepare_step_plus` are all unconditional! -/
 theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase4TimersPlus mem laws config key cookieKey where
   prepare_step := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (prepare
   unblocked_step := unblocked_step_plus
   wake_step := fun H => TcpLayerTopTimersWakeStep.wake_step H.toRel
@@ -249,9 +250,10 @@ theorem prepareStepPlus_of_plus_inputs
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     PrepareStepPlus mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have dueOffer : DueOfferReceiptPlus mem laws config key none :=
     dueOfferPlus_of_plus_inputs tickDeferred
   intro s l h now H
@@ -319,9 +321,10 @@ theorem phaseFourTimersPlus_of_plus_inputs
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase4TimersPlus mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (phase_four_timers_plus
     (prepareStepPlus_of_plus_inputs tickDeferred idleRestart
       rowEmitResidual timerRowUnsent))
@@ -330,8 +333,9 @@ theorem phaseFourTimersPlus_of_plus_inputs
 
 /-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
 theorem idleRestartReceiptPlus
-    (noCookie : cookieKey = none := by first | rfl | assumption) : IdleRestartReceiptPlus mem laws config key cookieKey := by
-  subst noCookie
+    [noCookie : NoCookieKey cookieKey] : IdleRestartReceiptPlus mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut
@@ -339,13 +343,14 @@ theorem idleRestartReceiptPlus
 
 /-- Record the pacing expiry without recording a retransmission timeout. -/
 theorem heldFuturePlus
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SelectedTickReceiptPlus (mem := mem) laws config cookieKey key
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
       (some fun es => ∀ nm pair t,
         TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s s' cs l h i r closed rel reads rows notBefore dueBefore present guard tick
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present

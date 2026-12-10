@@ -130,7 +130,7 @@ theorem tick_row_ka_abort_rel_with_timing
        (now = seq.FAR ∧ row.tw_at_far = true))))
     (noOrphan : TcpEffect.isFinWait2Due row now ≠ true)
     (hka_due : KeepAliveAbortDue row now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -144,7 +144,8 @@ theorem tick_row_ka_abort_rel_with_timing
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot
   have hidle_exact :
       row.incarnation.timers.idle.val = min row.incarnation.keep_alive_at.val row.incarnation.user_timeout_at.val ∧

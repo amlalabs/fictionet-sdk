@@ -77,11 +77,12 @@ theorem tcpTopInvPlus_prelude {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hbase : if ce then base = s ∧ effective = now
       else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
         effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey base
       (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
       h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   cases ce with
   | true =>
     simp only [↓reduceIte] at hbase
@@ -132,9 +133,10 @@ theorem arrive_selected_of_general_step_unicast_plus
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast H.toRel target
     fun proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
       syns hce hbase _ clock baseTarget =>
@@ -184,9 +186,10 @@ theorem arrive_selected_of_general_step_unicast_records
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -396,9 +399,10 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have rel := H.toRel
   have selected := target
@@ -605,7 +609,7 @@ theorem general_step_of_ticked
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective cs,
       let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
@@ -633,7 +637,8 @@ theorem general_step_of_ticked
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addr network datagram
     unicast syns ceRead route rel reads rows notBefore due records clock target
   cases ce with

@@ -567,9 +567,10 @@ theorem arriveObl_of_open_tick_taken
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
@@ -663,9 +664,10 @@ theorem arriveObl_of_open_tick_owed_pos
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hobl : ArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, hobs0, htg_after0⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
@@ -761,9 +763,10 @@ theorem finish_synRecv_due_closed_case_of_control
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
   have hs0_clk_now : Tcp.step_clock mem s0 now = ok (eff, s0) := by
@@ -984,9 +987,10 @@ theorem finish_synRecv_due_listen_case_of_control
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads0, rows0, nb0, due0⟩ := hRel_after.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
     (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_records hprepare haddr hnet hbytes hdec hseg

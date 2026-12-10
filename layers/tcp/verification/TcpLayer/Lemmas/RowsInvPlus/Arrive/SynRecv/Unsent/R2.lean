@@ -153,10 +153,11 @@ theorem listen_room_or_rst_taken_plus
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (roomOrRst : host.owed_len.val < ((owedLaw laws).view host.owed).length ∨
       (Flags.ofNat decoded.fields.flags.val).rst = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) host log events now
       (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _,
@@ -231,7 +232,7 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       TickDeferredDue)
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -256,7 +257,8 @@ theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
         (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
       ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩
   have rel : TcpTopRel mem laws config key none s l h := H.toRel

@@ -122,7 +122,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let after := raiseFlags row1 { s with rows := back (some row1) }
     (∃ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
@@ -139,7 +139,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [extendLast inc (.entry (.timerExpired now.val))])))) ∧
     row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = row.state := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   set bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   set bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   set eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -459,7 +460,7 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
       now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -476,7 +477,8 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
           ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [extendLast inc (.entry (.timerExpired now.val))]))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨⟨es, atNow, own, timed, kept, cs', reads, rows, notBefore, due, off, lastLog⟩, gen, _,
       state⟩ :=
     tick_row_ecn_release_rel_with_last rel hR hRows oldNotBefore oldDue clock slot read release noHandoff noRetry hguard hfinPast run
@@ -512,7 +514,7 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
       now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -524,7 +526,8 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
         RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off, _⟩ :=
     tick_row_out_ecn_release_with_last rel hR hRows oldNotBefore oldDue clock slot read release
       noHandoff noRetry hguard hfinPast run tick

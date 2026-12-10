@@ -73,7 +73,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
     (stepped s now).rows = s.rows ∧
@@ -90,7 +90,8 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨hstep, hrows_eq, hclk_eq, heff, hRel', hR', hRows', hnb', hdue', hAt, hOn⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now hRel hR hRows.1 hnb hdue
@@ -103,7 +104,7 @@ theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.step_clock`. -/
 theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     TcpTopInvPlus mem laws config key cookieKey (stepped s now) (l ++ es) h ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
@@ -111,7 +112,8 @@ theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨_, _, _, _, hPlus, _, _, _, _, hAt, hOn⟩ :=
@@ -121,9 +123,10 @@ theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.clear_deferred`. -/
 theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨s', hcd, hPlus, _, _, _⟩ :=
     clear_deferred_keeps_with_reads H.toRel hR hRows hnb hdue
@@ -132,10 +135,11 @@ theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 /-- **Unconditional `Layer.unblocked` step over `TcpTopInvPlus`.** -/
 theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   rw [TcpLayerTopTimersDeferred.unblocked_spec]
   split
   · exact clear_deferred_keeps_plus H
@@ -147,9 +151,10 @@ theorem unblocked_records_preserved {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')
     (_hRel' : TcpTopRel mem laws config key cookieKey s' l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨s₁, hs₁, hPlus₁⟩ := unblocked_step_plus H
   obtain rfl := ok_inj (hs₁.symm.trans hunb)
   exact hPlus₁

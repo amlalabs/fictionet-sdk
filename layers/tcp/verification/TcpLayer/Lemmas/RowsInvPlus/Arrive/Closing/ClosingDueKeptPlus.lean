@@ -216,11 +216,12 @@ theorem closing_due_kept_plus
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
     (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b ∧
       (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rows1 := rowsPlus1.1
   obtain ⟨proto, dg, src, dst, decoded, hb_eq, haddr, hnet, hbytes, hdec, hsy, hign,
     hfind, hslot, hce⟩ := observed

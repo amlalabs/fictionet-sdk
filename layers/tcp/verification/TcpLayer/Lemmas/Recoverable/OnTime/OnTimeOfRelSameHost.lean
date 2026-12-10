@@ -110,9 +110,10 @@ theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=

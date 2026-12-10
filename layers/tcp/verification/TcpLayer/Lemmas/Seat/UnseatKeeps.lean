@@ -45,9 +45,10 @@ theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (clean : ClosedClean row)
     (ht : mem.fictionet_corelayerPlacesSelf_RowsConnInst.take s.rows at_ = ok (o, t))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   cases o with
   | none =>
     obtain rfl := places.2.2.2 s.rows at_ t ht
@@ -73,13 +74,14 @@ theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (run : Tcp.unseat mem s at_ = ok (o, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ es, TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   have unchanged : TcpTopInvPlus mem laws config key none s l h →
       ∃ es, TcpTopInvPlus mem laws config key none s (l ++ es) h ∧ r.At (r.latest l) es ∧

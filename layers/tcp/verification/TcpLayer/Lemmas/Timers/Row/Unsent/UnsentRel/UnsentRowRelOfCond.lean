@@ -128,14 +128,15 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     (hcond : UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
     (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption)
     (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
     TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId at_ row
   let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
   let x_tag : TcpProtoSpec.HostForm.Tagged Msg := ⟨some inc.pair, none, .entry (.sent hcond.tx hcond.more)⟩

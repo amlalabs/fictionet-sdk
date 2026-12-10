@@ -55,11 +55,12 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
     (hot0 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now + 1)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   have hrec' := hot0 hrec
   obtain ⟨cs', hR', hRows', _, hDue'⟩ := hRel'.witness

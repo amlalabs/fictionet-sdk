@@ -139,7 +139,7 @@ theorem lastAck_close_step
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
     (hclose : LastAckCloseRel laws config i row c' now1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
@@ -154,7 +154,8 @@ theorem lastAck_close_step
         DueInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)

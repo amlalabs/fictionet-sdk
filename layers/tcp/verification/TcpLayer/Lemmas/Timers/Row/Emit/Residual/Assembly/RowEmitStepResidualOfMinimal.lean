@@ -246,9 +246,10 @@ theorem rowEmitStepResidual_of_minimal
     (hpathRow : RowPathCong row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (hflightWf : RowFlightWf (runsLaw laws) row)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
   let tx : Tx :=

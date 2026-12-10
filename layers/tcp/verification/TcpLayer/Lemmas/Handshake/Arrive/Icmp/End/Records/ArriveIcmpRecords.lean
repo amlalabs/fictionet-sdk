@@ -101,9 +101,10 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →

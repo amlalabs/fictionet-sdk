@@ -390,9 +390,10 @@ theorem rowsInv_after_handoff
     (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
       row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
         inc0.carried.getLast? = some (.entry (.received y m0))) →
@@ -627,9 +628,10 @@ theorem rowsInv_after
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
     (fun rowLive _ => stillReopen rowLive) ordinary)

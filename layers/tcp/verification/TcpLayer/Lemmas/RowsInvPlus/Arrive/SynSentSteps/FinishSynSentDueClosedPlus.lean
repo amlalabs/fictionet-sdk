@@ -144,9 +144,10 @@ theorem arriveOblPlus_of_open_tick_taken
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRel_after := hPlus_after.toRel
   obtain ⟨final_after, suffix, harr_after, hPlus_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
@@ -230,9 +231,10 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (hobl : ArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRel_after := hPlus_after.toRel
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, hobs0, htg_after0⟩ :=
@@ -322,9 +324,10 @@ theorem finish_synSent_due_closed_plus
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRel_after := hPlus_after.toRel
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq

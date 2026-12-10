@@ -67,7 +67,7 @@ theorem handoff_final_witness
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
     (actualClock : stepped.clock = clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := l ++ events
@@ -83,7 +83,8 @@ theorem handoff_final_witness
       RowsInv mem laws config key cookieKey final after lf ∧ NotBeforeInv mem laws final after lf ∧
       DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   have listenPassive := TcpLayerTopRowReads.opened_passive_of_listen listenerMatch listenerState

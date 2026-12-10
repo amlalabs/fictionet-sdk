@@ -646,10 +646,11 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc)
     (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickBackoffOut laws config key cookieKey s s' cs l h i r row inc := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId i r
   let es := rtoEntries inc r row.congestion s.clock
   let evs := es.map (closeEv nm inc.pair)

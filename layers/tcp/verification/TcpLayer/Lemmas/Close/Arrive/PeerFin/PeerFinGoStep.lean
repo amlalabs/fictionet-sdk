@@ -448,11 +448,12 @@ theorem bumped_rel_open
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)),
       TcpTopRel mem laws config key cookieKey s1 L h ∧
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let sC : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
@@ -507,11 +508,12 @@ theorem peer_fin_returns
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (openRow : IsOpenDataState row.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
       ∃ (reply : arrive.Reply) (final : conn.Conn Bf Rn),
         CloseRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now) reply final := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro dg src dst net bytes decoded sg harr
   obtain ⟨-, -, -, -, hdec, hseg⟩ := harr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := selected.target

@@ -488,11 +488,12 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
     (htailCong : c'.congestion = c2.congestion)
     (hest' : established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
       ceHon q (sampOf c sg.stamps ack tv))]) = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hiss_max : c.send.iss.val < c.send.max.val := by
@@ -597,7 +598,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
 the bare FIN's tail keeps the ACK check's congestion state (`FinTailKeep`), and the log after it
 is established: `peerFin_fw1_iss_adv_reaction`. -/
 theorem peerFin_finWait1_bare_adv_reaction
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -674,7 +675,8 @@ theorem peerFin_finWait1_bare_adv_reaction
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept hcs_nm hmatch0
     hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn

@@ -220,10 +220,11 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hsk : Skimmed mem s.rows t' 0 count.val)
     (tEv : Nat) (htEv : tEv = now1.val)
     (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := false }
       (l ++ [.clockTick tEv]) h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := false }
   let l' : List (CallsEv Msg) := l ++ [.clockTick tEv]
   have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =

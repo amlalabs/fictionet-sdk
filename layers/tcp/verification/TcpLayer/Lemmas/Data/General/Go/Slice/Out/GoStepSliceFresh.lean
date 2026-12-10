@@ -141,7 +141,7 @@ theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
     (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧
@@ -163,7 +163,8 @@ theorem goStep_slice {mem : memory.Memory M Bf Rn Rw Ow}
             AckDeferredBelow l' (slotRecordId at_ c) r) →
       ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m [] inc' none) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hsui := (hRows.syn_una_iss_sync at_ c hslot hft).2
@@ -331,7 +332,7 @@ theorem goStep_slice_fresh {mem : memory.Memory M Bf Rn Rw Ow}
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
     (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧ StageKeep c c5 ∧ c'.early = c6.early ∧
@@ -345,7 +346,8 @@ theorem goStep_slice_fresh {mem : memory.Memory M Bf Rn Rw Ow}
         (entries inc'.log) inc'.start.isReopened ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m [] inc' none) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, he, hx⟩ := goStep_slice hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hrfin hnoKept hfin0 hverd hurg hnoadv hce_back hbytes hdata hnet m hlocal hret samp hsamp hports hfits hdispatch hkeep
   refine ⟨c5, c6, h6, hk, he, ?_⟩

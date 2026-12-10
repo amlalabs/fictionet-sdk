@@ -154,9 +154,10 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
           acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
   obtain ⟨ost, host, -⟩ := hQ.owed_match

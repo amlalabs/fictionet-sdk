@@ -156,7 +156,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
@@ -180,7 +180,8 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   have hE := closeEntries_close now.val adv fresh expired cause r
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ :=

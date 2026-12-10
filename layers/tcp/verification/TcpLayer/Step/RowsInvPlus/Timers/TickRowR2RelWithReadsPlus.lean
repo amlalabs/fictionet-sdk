@@ -232,7 +232,7 @@ theorem tick_row_out_return_listen_of_run_with_timing_plus
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val)
     (hrec : RecordsInv laws s cs)
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -245,7 +245,8 @@ theorem tick_row_out_return_listen_of_run_with_timing_plus
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, a3, lift_tuple_and (fun cs' off _ => recordsInv_out_gone hrec hslot out hgone off) rest⟩
 
@@ -296,7 +297,7 @@ theorem tick_row_out_return_listen_with_reads_plus
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
     (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -308,7 +309,8 @@ theorem tick_row_out_return_listen_with_reads_plus
           RowsInvPlus mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, a3, lift_tuple (fun cs' off => recordsInv_out_gone hrec hslot out hgone off) rest⟩
 

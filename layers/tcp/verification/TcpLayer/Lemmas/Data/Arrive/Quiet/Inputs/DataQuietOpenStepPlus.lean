@@ -164,14 +164,15 @@ theorem dataQuiet_open_step_plus
     (openRow : IsOpenDataState row.state)
     (notDue : ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val))
     (goPlus : DataQuietGoPlusStep)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t : Nat := r.clock l now
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]

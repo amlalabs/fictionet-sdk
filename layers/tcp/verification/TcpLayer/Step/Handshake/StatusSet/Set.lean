@@ -68,9 +68,10 @@ theorem call_set_impl {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CallObl mem laws config key cookieKey s l h now (.Set nm setting, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s.rows nm.row
   cases o with
   | none =>

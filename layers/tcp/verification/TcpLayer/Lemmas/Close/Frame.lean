@@ -214,12 +214,13 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l' h' ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
       DueInv mem laws s' cs l' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have postClock : ClockInv mem laws config.receive_bytes key none s' l' := by
@@ -514,9 +515,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
     (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l' h' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
 

@@ -128,7 +128,7 @@ theorem synRecv_unsent_due_tick_plus
           DueInv mem laws after cs' (l ++ events) ∧
           (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s0 l h slot row eff closed after ∧
       ∃ events cs',
         TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
@@ -149,7 +149,8 @@ theorem synRecv_unsent_due_tick_plus
         (TickHeldDeferred row eff ∧ ¬ DeferredDeadlineDue row eff →
           events = [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
             (endsToPair row.ends) (.ecnHoldReleased eff.val)]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2

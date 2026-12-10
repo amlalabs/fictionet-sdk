@@ -206,7 +206,7 @@ theorem closing_public_take_general
     (target : TargetsRow mem s b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧
@@ -222,7 +222,8 @@ theorem closing_public_take_general
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
@@ -325,7 +326,7 @@ theorem closing_after_closing_tick_lookup
     (frame : TickFrame mem (stepped s now) after i)
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -354,7 +355,8 @@ theorem closing_after_closing_tick_lookup
         (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
           ((seg.flags &&& arrive.RST) != 0#u8) = false →
           Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -458,9 +460,10 @@ theorem finish_closing_after_closing_tick
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, ceRead⟩ := observed

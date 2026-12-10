@@ -250,12 +250,13 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x es
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
@@ -932,12 +933,13 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
   apply peerFin_rowMatchesInc_arm (hawaits := hawaits) (hunack_le := hunack'.2)
@@ -1079,12 +1081,13 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
       awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hnss : c.state ≠ .SynSent := (open_data_state_ne hst).2.2.2.2
   apply peerFin_rowMatchesInc_arm (hawaits := hawaits) (hunack_le := hunack'.2)

@@ -193,9 +193,10 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {t : Nat}
     (rows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowStepOk row { row with now := clock } t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hwf_i := rows.slot_wf i row hslot
   exact
     { preserves := settingPreserves_refl { row with now := clock }
@@ -318,7 +319,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (hretry : shape.retrans.retry_since = row.retrans.retry_since)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false
@@ -335,7 +336,8 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ init inc, cs (slotRecordId i row) = init ++ [inc] ∧
         cs' (slotRecordId i row) = init ++ [{ inc with own := inc.own ++ [.entry (.user t uc)] }] ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm := slotRecordId i row

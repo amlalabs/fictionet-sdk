@@ -135,13 +135,14 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       at_ after (synAckInc inc a' x m rtt cg none) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial

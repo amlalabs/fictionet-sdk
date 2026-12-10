@@ -97,7 +97,7 @@ theorem idleRestartReceipt_plus
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
@@ -109,7 +109,8 @@ theorem idleRestartReceipt_plus
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

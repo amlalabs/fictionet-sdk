@@ -102,9 +102,10 @@ theorem call_abort_tw_expired
       (TcpLayerTopCloseSpec.closedRow
         { { r with now := if r.now.val < now1.val then now1 else r.now } with
           reports := { r.reports with close := conn.CloseReport.Normal, pending := true } }))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hle : s.clock.val ≤ now1.val := by omega
   have hne_cl : r.state ≠ conn.State.Closed := by rw [htw_st]; simp
   have hft : HasFourTuple r.state := by simp [HasFourTuple, htw_st]

@@ -87,7 +87,7 @@ theorem data_due_tick
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let eff := TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -107,7 +107,8 @@ theorem data_due_tick
       (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   have rel := inv.toRel
   obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := inv.witness

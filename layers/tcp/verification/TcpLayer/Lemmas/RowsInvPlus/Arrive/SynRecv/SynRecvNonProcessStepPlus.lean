@@ -155,7 +155,7 @@ theorem synRecv_nonProcess_step_plus
       | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -163,7 +163,8 @@ theorem synRecv_nonProcess_step_plus
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev
   let row' := owing { row with now := eff } ak ow ch ece cm invAt
   have hRows := hRowsPlus.1

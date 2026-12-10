@@ -77,7 +77,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hslot : SlotSome mem s at_ row)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let o_head : Owed :=
       if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt
@@ -94,7 +94,8 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok o_head := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
   have hci := H.clock_inv
@@ -650,12 +651,13 @@ theorem offer_tail_reset_or_quiet_plus
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) (slot : SlotSome mem s i row)
     (writer : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (quiet : row.owes = false ∨ row.reset ≠ .None)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after es, TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   obtain ⟨count, counted, inside, read⟩ := slot
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }

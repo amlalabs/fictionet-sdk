@@ -129,9 +129,10 @@ theorem time_wait_due
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
     (listener : TimeWaitDueListener mem laws config key cookieKey s l h now i →
       ArriveObl mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -207,10 +208,11 @@ theorem close_arrival_inputs
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
     (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CloseArrivalInputs mem laws config key cookieKey s l h now b where
   time_wait_due := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun i row hasFin selected state due =>
     time_wait_due rel (prepare_owed total now rel) selected state due
       (leaves.time_wait_due_listener i row hasFin selected state due)
@@ -233,11 +235,12 @@ theorem close_inputs
     (leaves : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun now b rel phase => close_arrival_inputs now b rel total (leaves now b rel phase))
 
 #print axioms close_arrival_inputs

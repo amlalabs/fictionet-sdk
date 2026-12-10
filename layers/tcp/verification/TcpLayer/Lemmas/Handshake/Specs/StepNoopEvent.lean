@@ -65,7 +65,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
@@ -76,7 +76,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [ev]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
@@ -368,13 +369,14 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
     (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   obtain ⟨rel, at_, on, -⟩ := step_noop_event_with now eff ev hRel heff htime hthl howed hrep
     hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue

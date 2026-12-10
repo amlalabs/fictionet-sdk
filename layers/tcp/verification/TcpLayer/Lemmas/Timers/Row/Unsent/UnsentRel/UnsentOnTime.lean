@@ -190,11 +190,12 @@ theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
         TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r)
     (hicmp2 : TcpProtoSpec.HostCalls.UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
       (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now := by

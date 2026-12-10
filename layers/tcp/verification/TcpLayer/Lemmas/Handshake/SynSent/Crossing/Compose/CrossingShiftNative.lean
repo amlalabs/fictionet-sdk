@@ -710,8 +710,9 @@ theorem episodeRetransmitted_noProc (a a' : Agreed) {tr : List (Entry Msg)}
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
 theorem crossingSynSentExtra_of_records
-    (noCookie : cookieKey = none := by first | rfl | assumption) : CrossingSynSentExtra (cookieKey := cookieKey) := by
-  subst noCookie
+    [noCookie : NoCookieKey cookieKey] : CrossingSynSentExtra (cookieKey := cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state
     _ list _
   exact TcpLayerTopRowsInvPlusAccept.crossingSynSentExtra_of_fresh

@@ -564,7 +564,7 @@ theorem phase3_public_take_general_plus
     (target : TargetsRow mem s b i row hasFin)
     (phase3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
     (unicast : DestinationUnicast b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧
@@ -583,7 +583,8 @@ theorem phase3_public_take_general_plus
       TargetsRow mem start b i row hasFin ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg

@@ -143,13 +143,14 @@ theorem closeInputs_plus_of_duePlus
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config cookieKey key)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b →
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b hRelPlus h3
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
@@ -255,7 +256,7 @@ theorem tcp_meets_rfc_discharged
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
@@ -316,7 +317,8 @@ theorem tcp_meets_rfc_discharged
             OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   obtain ⟨unheld, heldExpiry⟩ :=
     TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native

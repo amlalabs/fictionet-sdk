@@ -74,9 +74,10 @@ theorem retained_time_wait_taken
     (hopen : ∀ (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
     (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now b i row inc)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let now1 : U64 := effNow s now
   obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne⟩ :=
     frame.donor_run hrel hR hRows hNb hact htw hnot_tw hnot_ut farRto

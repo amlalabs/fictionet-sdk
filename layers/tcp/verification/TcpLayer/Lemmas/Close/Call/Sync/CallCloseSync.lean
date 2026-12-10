@@ -114,7 +114,7 @@ theorem close_sync_transition
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let after : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := reports }
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
@@ -123,7 +123,8 @@ theorem close_sync_transition
         (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) ∧
       form.At t [ev] ∧ OnTime form l [ev] t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
@@ -1861,9 +1862,10 @@ theorem call_close_sync
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Close nm, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm

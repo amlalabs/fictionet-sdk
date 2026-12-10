@@ -80,7 +80,7 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (hout : out.length =
       if (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt).ts_present
       then 32 else 20)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ s'' out' es, (tcpTakes mem).LayerInst.emit s now out = ok (s'', out') ∧
       out'.length = (if (((owedLaw laws).view s.owed).val[s.owed_start.val]'H.clock_inv.owed_start_lt).ts_present
         then 32 else 20) ∧
@@ -90,7 +90,8 @@ theorem emit_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨s'', out', _, hemit, hlen', _, _, _⟩ :=
     TcpLayerTopTimersReset.emit_reset_rel now rq out H.toRel hp hpos hrq hout
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
@@ -339,7 +340,7 @@ theorem prepare_selected_reset_plus
     (head : Owed)
     (headAt : Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head)
     (lenEq : len = TcpEffect.wireLen head)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -359,7 +360,8 @@ theorem prepare_selected_reset_plus
         Rel after' (l ++ es') h ∧
         r.At (r.clock l now) es' ∧
         OnTime r l es' (r.clock l now) (r.clock l now)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r Rel
   obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
   have run : m.LayerInst.prepare s now =
@@ -410,7 +412,7 @@ theorem prepare_owed_reset_step_plus
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hpos : 0 < s.owed_len.val)
     (himm : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -438,7 +440,8 @@ theorem prepare_owed_reset_step_plus
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r Rel
   obtain ⟨s2, o, req, hs2_or, hs2_ow, hs2_os, hs2_ol, hs2_clk, hs2_def, ho_eq, hsend, hprep⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_owed_reset_spec mem now H.toRel hpos himm
@@ -518,7 +521,7 @@ theorem timerResetColdFallback_plus
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hreset : s'.prepared = .Reset)
     (kept : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -536,7 +539,8 @@ theorem timerResetColdFallback_plus
       Rel s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r Rel
   obtain ⟨_, _, rows, _, _⟩ := H.toRel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok

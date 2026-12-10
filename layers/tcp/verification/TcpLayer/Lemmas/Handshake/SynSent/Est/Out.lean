@@ -115,11 +115,12 @@ theorem synAck_procOut
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
       ∃ r, rtt = some r)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
   time := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (hxt
   rest_internal := by
     intro e he

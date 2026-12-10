@@ -107,7 +107,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
@@ -136,7 +136,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto defaultAgreed
           ([.user t (.openActive (some (tcpToAddr la)) false none)] : List (Entry Msg))).estimate := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)

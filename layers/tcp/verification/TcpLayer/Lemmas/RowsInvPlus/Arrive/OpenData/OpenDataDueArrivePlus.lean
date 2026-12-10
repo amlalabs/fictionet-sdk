@@ -236,9 +236,10 @@ theorem openData_due_arrive_plus
     (quietGo : DataQuietGoPlusStep)
     (peerFinGo : PeerFinGoPlusStep)
     (goRecords : OpenGoRowRecords)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let b : Bl := .Upward (.Transport proto dg)
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now

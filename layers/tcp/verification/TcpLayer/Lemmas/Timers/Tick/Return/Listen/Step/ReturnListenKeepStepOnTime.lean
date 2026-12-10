@@ -374,7 +374,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (TcpTopRel mem laws config key cookieKey
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
         (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
@@ -387,7 +387,8 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (retListenEvs at_ row now (r1Fresh rowI)) now.val now.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def

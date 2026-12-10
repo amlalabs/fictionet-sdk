@@ -520,13 +520,14 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (hrtx : c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro es rest inc' l'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1

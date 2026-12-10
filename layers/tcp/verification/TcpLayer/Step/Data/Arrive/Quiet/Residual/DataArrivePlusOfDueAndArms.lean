@@ -308,7 +308,7 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -329,7 +329,8 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hst]
@@ -353,7 +354,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -375,7 +376,8 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by
@@ -407,9 +409,10 @@ theorem dataArrive_plus_of_due_and_arms
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     DataArrivePlus mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b relPlus phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
   by_cases hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val

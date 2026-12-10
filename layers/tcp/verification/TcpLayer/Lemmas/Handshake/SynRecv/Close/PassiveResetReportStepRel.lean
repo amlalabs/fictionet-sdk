@@ -137,7 +137,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
         (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
           t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
         ClosedIncOk config key cookieKey (l ++ es) n c)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId slot row
     let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
@@ -145,7 +145,8 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -361,9 +362,10 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     (reopenClean : Uniq.AllReopenClean (cs nm)) (listenClean : Uniq.AllListenStartClean (cs nm))
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ClosedIncOk config key cookieKey l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let after := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   have afterLog : entries after.log = entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
     change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
@@ -438,10 +440,11 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
     (hretry : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d]))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
   have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv
   have hreop' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_reopClean H hRows

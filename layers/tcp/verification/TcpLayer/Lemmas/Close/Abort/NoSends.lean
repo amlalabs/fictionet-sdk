@@ -108,9 +108,10 @@ theorem call_abort_no_sends
     (hcm_r1 : ColdMaskSound r1)
     (hwf_r1 : ∀ cs' l', SlotWf laws config cs' l' nm.row r1)
     (habS : ¬ TcpLayerTopCloseSpec.AbortSends r.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
   have hslI : SlotSome mem s nm.row r := slot_of_row hrel hrow

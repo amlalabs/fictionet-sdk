@@ -136,7 +136,7 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
     (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -146,7 +146,8 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -190,7 +191,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
       TickDeferredDue)
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row clock => TickHeldDeferred row clock ∧ DeferredDeadlineDue row clock))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -200,7 +201,8 @@ theorem arrive_synRecv_unsent_deferred_r2_plus
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have effVal : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
@@ -283,7 +285,7 @@ theorem arrive_synRecv_unsent_held_future_plus
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -291,7 +293,8 @@ theorem arrive_synRecv_unsent_held_future_plus
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
         ¬ DeferredDeadlineDue row (effNow s now)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, hold, handoff, future⟩
@@ -323,14 +326,15 @@ theorem arrive_synRecv_unsent_paced_plus
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .None) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -364,13 +368,14 @@ theorem arrive_synRecv_unsent_calm_owed_plus
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive_synRecv_unsent_calm_plus H (fun _ => prepare owed) prepareTotal)
 
 #print axioms arrive_synRecv_unsent_deferred_waiting_plus

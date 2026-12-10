@@ -79,9 +79,10 @@ theorem onTime_path_reduction
       (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])) (tcpCookieTags cookieKey))
     (nextRows : RowsInv mem laws config key cookieKey after
       (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro recoverable
   let nm := slotRecordId slot row
   have lastName : nm ∈ names (toHostLog l) := active.2.2.2.in_names

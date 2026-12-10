@@ -220,7 +220,7 @@ theorem timer_row_emit_of_residual
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (out : Slice U8) (hout : out.length = hd.len.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
@@ -228,7 +228,8 @@ theorem timer_row_emit_of_residual
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (timer_row_emit (rowEmitInputs_of_residual res) now hd at_ rel prep selected rel' out hout)
 
 end ResidualAndAssembly

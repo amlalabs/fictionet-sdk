@@ -78,9 +78,10 @@ theorem arrive_synSent_synAck_textOut
         decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive_synSent_synAck_past H target state sent quiet
     (fun hb ha hn hd hdec => by
       obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb ha hn hd hdec

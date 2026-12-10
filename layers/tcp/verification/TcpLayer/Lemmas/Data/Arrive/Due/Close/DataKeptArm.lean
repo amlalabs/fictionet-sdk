@@ -160,9 +160,10 @@ theorem arrive_data_transport
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
     (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
     _, _, _, _, _⟩ := target
   subst b

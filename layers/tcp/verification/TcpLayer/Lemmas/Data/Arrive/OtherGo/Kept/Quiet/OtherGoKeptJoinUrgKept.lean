@@ -242,7 +242,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       (entries inc.log ++ Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m ::
         burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
         (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -252,7 +252,8 @@ theorem peerFin_est_kept_quiet_procRowOk
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hbts
   intro x rs u es rest
   have htext' := htext
@@ -848,7 +849,7 @@ theorem kept_urg_report_log
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ q samp,
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
@@ -871,7 +872,8 @@ theorem kept_urg_report_log
                decide (v < uOff)) = true →
           ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧
             n = uOff - (receivedStream (entries inc.log)).length) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro q samp x
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -953,7 +955,7 @@ theorem kept_urg_adv_procRowOk
         burstEs c.now.val (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
@@ -963,7 +965,8 @@ theorem kept_urg_adv_procRowOk
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x u es rest
   obtain ⟨hurg_ok, hurg_new⟩ := kept_urg_report_log (s' := s') (m := m) (tv := tv) hrel hR hRows
     hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet
@@ -1032,7 +1035,7 @@ theorem kept_urg_quiet_procRowOk
     (hsackArg : (sack = ds.sack ∧ sack_len = ds.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8)))
     (hbts : bts = tcpOcts bytes.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
@@ -1041,7 +1044,8 @@ theorem kept_urg_quiet_procRowOk
     ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x u rs es rest
   have hest : c.state = .Established := hslice.1
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hcls

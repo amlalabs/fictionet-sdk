@@ -92,9 +92,10 @@ theorem slotInv_now_bump {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ clk.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SlotInv laws config key cookieKey cs l clk ro ao i { row with now := n' } := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hback : ∀ inc, ActiveAt laws cs l i { row with now := n' } inc →
       ActiveAt laws cs l i row inc := fun inc ha =>
     activeAt_back (row' := { row with now := n' }) h rfl rfl ha

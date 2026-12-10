@@ -291,10 +291,11 @@ theorem tick_row_out_backoff_plus {s s' : Tcp M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TcpLayerTopTimersTickRtoOk.TimerResentRange r inc)
     (retry : TcpLayerTopTimersTickRtoOk.BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickBackoffOutPlus laws config key cookieKey s s' cs l h i r row inc := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId i r
   let es := TcpLayerTopTimersTickRtoCond.rtoEntries inc r row.congestion s.clock
   let evs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)

@@ -232,7 +232,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (endInc inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
@@ -245,7 +245,8 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ s1 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.peerSyns (endInc inc x m).proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   set nm := slotRecordId at_ row with hnm_def
   have hne : x.d.action ≠ .process := by rw [hact]; intro h; cases h
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; intro h; cases h

@@ -81,9 +81,10 @@ theorem handoff_floor_after
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     HandoffIsnFloor mem laws final after lf := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have append := frame.log_append
   refine handoffIsnFloor_append_cases rows.handoff_isn_floor rows.handOffs_complete append
     (fun _ _ _ _ atTag closes => handoff_prior_donor_current reads donorNamed listenerNamed donorRecord
@@ -133,9 +134,10 @@ theorem handoff_rows_body
     (closedFacts : ∀ n ∈ names (toHostLog lf), ∀ inc ∈ after n,
       ¬ ActiveRowOwns mem laws final lf n inc →
         TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsBody mem laws config tcpKey cookieKey final after lf := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine
     { count_ok := ?_
       rows := ?_
@@ -222,10 +224,11 @@ theorem handoff_rows_inv
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInv mem laws config tcpKey cookieKey final after lf ∧
       ActiveRowOwns mem laws final lf (slotRecordId listener next) opened := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let log := toHostLog l
   let donorId := slotRecordId donor previous
   let listenerId := slotRecordId listener next
@@ -350,9 +353,10 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
       final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ClockInv mem laws config.receive_bytes tcpKey cookieKey final lf := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have closedClock : final.clock = host.clock := by rw [run.host_frame]
   have clocks : start.clock.val ≤ final.clock.val := by rwa [closedClock]
   have counts := run.count.trans sameRows.1
@@ -407,11 +411,12 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ClockInv mem laws config.receive_bytes tcpKey cookieKey final
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
   let form := tcpHostForm config.receive_bytes tcpKey (tcpCookieTags none)

@@ -76,7 +76,7 @@ theorem tcpTopRel_snoc_hostRefused_with
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
@@ -86,7 +86,8 @@ theorem tcpTopRel_snoc_hostRefused_with
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl

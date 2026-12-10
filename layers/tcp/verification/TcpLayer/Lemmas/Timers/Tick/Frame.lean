@@ -186,10 +186,11 @@ theorem rel_of_slot_update_observed_unreopened {s s' : Tcp M Bf Rn Rw Ow} {l : L
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen ∨
       (row'.reopen.from_tw = false ∧ row.state ≠ .SynReceived))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid : slotRecordId at_ row' = slotRecordId at_ row := by
@@ -403,10 +404,11 @@ theorem rel_of_slot_update_observed_with_records {s s' : Tcp M Bf Rn Rw Ow} {l :
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact rel_of_slot_update_observed_unreopened hRel hR hRows hnb hdue hslot hup hro hao
     hgen hends hport hbound hstate hreset hpend hpendR hdef hrmi hnew hdtw (Or.inl hreopen)
 
@@ -439,10 +441,11 @@ theorem rel_of_slot_update_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Ca
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (rel_of_slot_update_observed_with_records hRel hR hRows hnb hdue hslot hup hro hao
     hgen (fun _ => hends) (fun _ => congrArg conn.Ends.local_port hends) hbound hstate hreset
     hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew hdtw hreopen)
@@ -475,9 +478,10 @@ theorem rel_of_slot_update {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   exact (rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup hro hao
     hgen hends hbound hstate hreset hpend hpendR hdef hrmi (hnew cs hR hRows) hdtw hreopen).1

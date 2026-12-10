@@ -66,9 +66,10 @@ theorem call_open_passive_fresh
     (hcb : bound_of bound = ok cb) (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed) (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep : row.reports.pending = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive at_ lp bound, data) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by

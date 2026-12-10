@@ -48,7 +48,7 @@ theorem live_timeWait_tick_with_records
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (unaMax : row.send.una = row.send.max)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
@@ -60,7 +60,8 @@ theorem live_timeWait_tick_with_records
     NotBeforeInv mem laws final cs (l ++ events) ∧ DueInv mem laws final cs (l ++ events) ∧
     (RecordsInv laws s cs → RecordsInv laws final cs) ∧
     form.At t events ∧ OnTime form l events t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let eff := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   let started : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows }
@@ -182,7 +183,7 @@ theorem live_timeWait_before_handoff
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧
       row.user_timeout_at.val ≤ (TcpLayerStepClock.effNow s now).val))
     (farRto : row.timers.retransmit = seq.FAR)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
@@ -197,7 +198,8 @@ theorem live_timeWait_before_handoff
       NotBeforeInv mem laws stepped cs (l ++ events) ∧ DueInv mem laws stepped cs (l ++ events) ∧
       (RecordsInv laws s cs → RecordsInv laws stepped cs) ∧
       form.At t events ∧ OnTime form l events t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro form t events clock clocked
   have advanced := TcpLayerStepClock.step_clock_eq mem s now
   rw [TcpLayerStepClock.stepped_eq] at advanced

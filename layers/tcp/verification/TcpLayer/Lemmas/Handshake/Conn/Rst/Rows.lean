@@ -48,9 +48,10 @@ theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] tq at_ row
       { row with now := row.now, owes := ow } init inc inc2 :=
     { slot := H.slot, at_row := H.at_row, count := H.count, other := H.other,

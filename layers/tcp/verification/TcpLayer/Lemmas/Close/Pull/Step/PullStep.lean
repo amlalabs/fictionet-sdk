@@ -79,7 +79,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
     (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     let post := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
@@ -91,7 +91,8 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       RowsInv mem laws config key cookieKey post cs events ∧
       NotBeforeInv mem laws post cs events ∧ DueInv mem laws post cs events ∧
       TcpLayerTopTimersTickFrame.SlotUpdate mem { s with clock := now1 } post i { r with reports := rs } := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let rr : fictionet_interface_streams.tcp.TcpRowReport :=
     { «name» := { row := i, generation := r.generation }, report := tr' }
   let s' : Tcp M Bf Rn Rw Ow :=
@@ -511,7 +512,7 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
     (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     ∃ prs prs', pendingReports l = some prs ∧ NoDupSlot prs ∧
@@ -519,7 +520,8 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
       TcpTopRel mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := s.reports_owed }
         (l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)])
         (h ++ [.up (.record (.Report rr))]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hrel.witness
   obtain ⟨before, after, matched, noDup, popped, next, _⟩ :=
     rel_pull_up_with hrel reads rows notBefore due hnow hfar hsk hrow hpend htake hct hrows' htr
@@ -528,13 +530,14 @@ theorem rel_pull_up {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List L
 
 theorem pull_core {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
     ∃ p s' es, m.pull s now = ok (p, s') ∧ Rel s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   have hspec := takes_pull_spec mem s now
   cases hro : s.reports_owed
@@ -599,7 +602,7 @@ proof for `TcpLayerTopAssembly.Phase3Close.pull_step`, over all valid configs,
 arenas, memory, and keys. -/
 theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
@@ -609,7 +612,8 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨p, s', es, hpull, hrel', hat, hot⟩ := pull_core now hrel
   refine ⟨p, s', es, hpull, hrel', hat, hot, ?_⟩
   intro x hp why _

@@ -352,7 +352,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (aw : AwaitedLog row inc.proto)
     (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     crossingSynAck inc.proto
         (crossingDecision { row with now := eff } eff.val segIn.bytes
           (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) = true ∧
@@ -364,7 +364,8 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc (crossingAgreed inc.agreed c')
           (crossingDecision { row with now := eff } eff.val segIn.bytes
             (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hcl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hclk := hRel.clock_inv

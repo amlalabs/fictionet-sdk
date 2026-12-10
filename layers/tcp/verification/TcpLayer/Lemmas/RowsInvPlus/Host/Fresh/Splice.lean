@@ -109,9 +109,10 @@ theorem tcpTopInvPlus_of_fresh_open_splice
           (toHostLog (l ++ [.host (.conn nm' tg)]))
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
         LastRecords (runsLaw laws) row' [inc'])
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness

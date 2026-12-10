@@ -218,10 +218,11 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (matched : let es := rtoEntries inc r row.congestion clk
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
         (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SlotInv laws config key cookieKey cs' (l ++ (rtoEntries inc r row.congestion clk).map
       (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only at step matched
   let es := rtoEntries inc r row.congestion clk
   let after := Inc.appendOwn inc (es.map Ev.entry)

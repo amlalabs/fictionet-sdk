@@ -105,7 +105,7 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (hretry : row'.retrans.retry_since = row.retrans.retry_since)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
@@ -115,7 +115,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)

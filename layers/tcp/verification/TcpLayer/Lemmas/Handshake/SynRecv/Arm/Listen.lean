@@ -188,13 +188,14 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -328,12 +329,13 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
     arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
@@ -397,9 +399,10 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨final, es, run, rel, atClock, onTime⟩ :=
     arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow

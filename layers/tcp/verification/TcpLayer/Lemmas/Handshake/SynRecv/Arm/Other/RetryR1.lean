@@ -85,7 +85,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false)
     (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
@@ -107,7 +107,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
         (toHostLog (l ++ [ev, adv])) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ [ev, adv]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev, adv]) ∧ DueInv mem laws s' cs' (l ++ [ev, adv]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r x nm t ev adv row' s' inc1
   have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow row eff) :=
     passiveSynRetryRow_of_reached reached

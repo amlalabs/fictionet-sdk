@@ -105,7 +105,7 @@ theorem prepare_mixed_quiet_reset_step
     (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.incarnation.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopRel mem laws config key cookieKey
@@ -133,7 +133,8 @@ theorem prepare_mixed_quiet_reset_step
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r Rel
   obtain ⟨result, after, es, run, kept, atNow, onTime, selected⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_mixed_quiet_reset_rows mem now rel empty clear rows
@@ -171,7 +172,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     (expires : row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ after events, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
@@ -181,7 +182,8 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       ∃ closed, SlotSome mem after i closed ∧ closed.state = .Closed ∧
         closed.reports.close = .Normal ∧ closed.reports.pending = true ∧
         closed.owes = false ∧ closed.timers.wake = seq.FAR := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let eff := effNow s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -323,13 +325,14 @@ theorem prepare_quiet_and_time_wait_due
         (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∧ row.state = .TimeWait ∧
         ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
           (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ after es, m.LayerInst.prepare s now = ok (none, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r
   let t := r.clock l now
   let Allowed (row : conn.Conn Bf Rn) : Prop :=

@@ -80,9 +80,10 @@ theorem public_handoff_of_selected_decoded
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
     (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs)
     (noKey : start.cookies = none := by cookie_none)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
     accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
@@ -273,10 +274,11 @@ theorem public_time_wait_handoff_or_donor
     (notDue : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = false)
     (notIdle : ¬ (row.user_timeout_at.val < seq.FAR.val ∧ row.user_timeout_at.val ≤ (effNow s now).val))
     (unicast : DestinationUnicast input)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now input ∨
       Nonempty (RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRun⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,

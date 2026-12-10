@@ -143,12 +143,13 @@ theorem quiet_iface (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat) {e : E
 
 theorem quiet_flatMap (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat)
     (es : List (Entry Msg)) (hes : ∀ e ∈ es, Quiet e)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).below = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).above = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).up = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down = [] := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons e rest ih =>

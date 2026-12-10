@@ -88,9 +88,10 @@ theorem arrive_phase3_timeWait_live_taken
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
     exact slot
@@ -134,9 +135,10 @@ theorem arrive_phase3_timeWait_live
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   exact (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toTaken.toArriveObl
@@ -171,9 +173,10 @@ theorem arrive_phase3_timeWait_live_records
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact ((arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords)
 

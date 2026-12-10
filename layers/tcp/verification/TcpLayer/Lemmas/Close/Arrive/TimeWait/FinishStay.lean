@@ -173,9 +173,10 @@ theorem finish_tw_stay
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hopen : TwStayOpen row c' inc x)
     (hnd : Lookup.discardsIngress x.arrival = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }

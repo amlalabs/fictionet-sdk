@@ -131,9 +131,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Direct `TcpTopInvPlus` discharge of `Layer.unsent` on `Prepared.Row at_`. -/
 theorem timer_row_unsent_plus_of_minimal
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimerRowUnsentPlus mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let res : RowEmitPlusResidual mem laws config key none := rowEmitPlusResidual_of_minimal
   intro s s' l es h now hd at_
   dsimp only

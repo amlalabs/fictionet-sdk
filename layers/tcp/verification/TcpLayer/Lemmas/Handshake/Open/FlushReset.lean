@@ -103,7 +103,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
     let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
@@ -118,7 +118,8 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm_old := slotRecordId at_ row

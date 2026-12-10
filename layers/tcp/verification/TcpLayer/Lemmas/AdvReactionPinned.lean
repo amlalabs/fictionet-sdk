@@ -112,11 +112,12 @@ theorem adv_reaction_ok_pinned_any
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hlast : eceCut c sg → lastAck inc.agreed (inc.proto ++ [.received
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   by_cases hE : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack
   · obtain ⟨hcg, hcr, -⟩ := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg)
       (t := c.now.val)).2.2.1 hE

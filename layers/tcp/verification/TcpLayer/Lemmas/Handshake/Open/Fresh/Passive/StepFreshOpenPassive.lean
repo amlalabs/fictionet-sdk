@@ -93,7 +93,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (hrst : row.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
@@ -108,7 +108,8 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now

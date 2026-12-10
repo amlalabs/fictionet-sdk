@@ -377,9 +377,10 @@ theorem progress_step_of_offers
         OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ prior) events
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TimerProgress mem laws config key := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (progress_step_of_prepare_step mem laws config key (by
     intro s l h now rel
     obtain ⟨_, _, rows, _, _⟩ := rel.witness

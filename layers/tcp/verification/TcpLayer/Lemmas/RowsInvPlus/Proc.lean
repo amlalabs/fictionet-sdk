@@ -140,7 +140,7 @@ theorem arrive_process_step_records
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -148,7 +148,8 @@ theorem arrive_process_step_records
     r.At t es ∧
     OnTime r l es t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t es
   obtain ⟨rel, at_t, on, rows, notBefore, due⟩ :=
     TcpLayerTopDataGeneralProcHost.arrive_process_step_rel_with (hs'_ck := hs'_ck)
@@ -217,14 +218,15 @@ theorem arrive_process_step_records_of_out
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopRowsInvPlusProc.arrive_process_step_records (hs'_ck := hs'_ck) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
     (handoffIssued := handoffIssued)

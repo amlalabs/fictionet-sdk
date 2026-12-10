@@ -183,7 +183,7 @@ theorem live_dataUser_step_invs
       first | rfl | assumption)
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
       first | exact fun _ => rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
@@ -197,7 +197,8 @@ theorem live_dataUser_step_invs
     NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
     DueInv mem laws s' cs' (l ++ [ev]) ∧
     OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t ev cs'
   let hev : HostEv Msg := .conn (tcpNameId nm) ⟨none, none, .entry e⟩
   let last' : Inc Msg := { last with own := last.own ++ [.entry e] }

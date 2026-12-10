@@ -325,7 +325,7 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
       row.state ≠ .TimeWait → Reply.synAck ∈ owedReplies inc.agreed inc.proto →
       ourFinSeq inc.proto = none)
     (blocked : TcpLayerTopStreamResendGate.R2Blocked row clk)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
     SlotInv laws config key cookieKey cs l clk ro ao i
       { row with
@@ -334,7 +334,8 @@ theorem slotInv_denied_no_ack (mem : memory.Memory M Bf Rn Rw Ow)
         incarnation.timers := { row.timers with
           persist := if reached then seq.FAR else row.timers.persist,
           wake := wake } } := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let reached : Prop := row.timers.persist.val ≤ clk.val ∧ row.timers.persist.val < seq.FAR.val
   let after : conn.Conn Bf Rn :=

@@ -153,7 +153,7 @@ theorem arrive_replyRst_synRecv_step_rel
       ok (some { row with now := n', owes := row.ack_owed || row.owes }))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp (rstHeld inc.agreed (inc.proto ++ [.received x]))
@@ -162,7 +162,8 @@ theorem arrive_replyRst_synRecv_step_rel
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t tx ev
   set nm := slotRecordId at_ row with hnm_def
   set hold := rstHeld inc.agreed (inc.proto ++ [.received x]) with hhold_def

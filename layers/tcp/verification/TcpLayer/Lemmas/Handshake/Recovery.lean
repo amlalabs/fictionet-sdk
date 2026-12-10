@@ -65,12 +65,13 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
     (hcs : cs' nm = cs nm) {inc : Inc Msg} (hinc : inc ∈ cs nm) (hend : ended inc.proto = true)
     (hle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
       AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l' nm inc.agreed inc.proto := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hpost
   have hhost : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta →
       ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := fun e he ta hta => by
@@ -100,9 +101,10 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=

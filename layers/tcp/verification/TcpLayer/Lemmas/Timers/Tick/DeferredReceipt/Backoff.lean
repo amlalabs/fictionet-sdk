@@ -176,10 +176,11 @@ theorem deferred_backoff_branch
     (hnoR2 : ¬ RtoR2Hit row now)
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have harmed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
   have hS := slotInv_of_invs hRel.clock_inv hRel.host_queue hRows oldNotBefore oldDue hslot

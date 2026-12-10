@@ -95,9 +95,10 @@ theorem arrive_selected_of_general_step_unicast_taken
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -213,9 +214,10 @@ theorem arrive_selected_of_general_step_unicast
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact ((arrive_selected_of_general_step_unicast_taken rel target step).toArriveObl)
 
 #print axioms arrive_selected_of_general_step_unicast

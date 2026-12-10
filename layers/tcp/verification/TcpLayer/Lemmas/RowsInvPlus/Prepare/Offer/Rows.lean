@@ -85,14 +85,15 @@ theorem offer_tail_records_plus
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   have H_s : TcpTopInvPlus mem laws config key none s l h :=
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
@@ -243,14 +244,15 @@ theorem offer_row_records_plus
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (length, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   have rel := H.toRel
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
@@ -383,13 +385,14 @@ theorem offer_row_records_at_prior_plus
       TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
       TcpTopInvPlus mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   obtain ⟨_, _, rowsC, _, _⟩ := currPlus.witness
   obtain ⟨cntC, countedC, _⟩ := rowsC.1.count_ok

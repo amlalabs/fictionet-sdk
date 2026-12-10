@@ -76,7 +76,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
       some (netSwap (netOf net)))
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
@@ -85,7 +85,8 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
         ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
@@ -168,7 +169,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore true)
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let final := { s with
       rows := back (some { row with now := clock })
@@ -180,7 +181,8 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
         ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
           RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=

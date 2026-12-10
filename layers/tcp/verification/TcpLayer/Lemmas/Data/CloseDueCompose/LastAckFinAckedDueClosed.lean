@@ -193,9 +193,10 @@ theorem lastAck_fin_acked_due_closed
     (acked0 : ∀ dg src dst net bytes decoded sg,
       DecodedArrival b dg src dst net bytes decoded sg →
       FinAckedRun mem row1 decoded sg bytes (dgCeBit dg) row1.now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have state : row.state = .Closing ∨ row.state = .LastAck := .inr hlaR
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩

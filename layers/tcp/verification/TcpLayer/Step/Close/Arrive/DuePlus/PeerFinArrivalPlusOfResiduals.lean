@@ -148,9 +148,10 @@ uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCoun
 `unaIssCrossingOffers`, and the `RowRecords` premise of `PeerFinGoPlusStep` directly. -/
 theorem peerFinKeptPlus_of_goPlus
     (goPlus : PeerFinGoPlusStep)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     PeerFinKeptPlusArm mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1
     _ selected openRow unicast relS observed targetS publicRun
     hstep htick frame curSlot curState relPlus1 reads1 rowsPlus1 nb1 due1 at1 on1
@@ -676,9 +677,10 @@ theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual)
     (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
     (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     PeerFinKeptPlusArm mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
@@ -701,9 +703,10 @@ theorem peerFin_arrival_plus_of_residuals
     (openRow : IsOpenDataState row.state)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>

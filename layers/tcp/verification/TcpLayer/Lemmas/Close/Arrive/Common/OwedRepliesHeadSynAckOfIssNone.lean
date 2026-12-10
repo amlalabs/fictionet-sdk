@@ -823,9 +823,10 @@ theorem arrive_close_transport
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
     (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by

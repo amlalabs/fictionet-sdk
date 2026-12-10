@@ -163,7 +163,7 @@ theorem deferred_backoff_step_plus
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (htick : Tcp.tick_row_for_take mem s at_ s.clock = ok (closed, after))
     (hretFar : row.timers.retransmit.val < seq.FAR.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     closed = false ∧
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row s.clock false after ∧
     SlotSome mem after at_ row1 ∧
@@ -179,7 +179,8 @@ theorem deferred_backoff_step_plus
       NotBeforeInv mem laws after cs' (l ++ events) ∧
       DueInv mem laws after cs' (l ++ events) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   set clk : U64 := s.clock
   have hnow : s.clock = clk := rfl
   have hRows := hRowsPlus.1

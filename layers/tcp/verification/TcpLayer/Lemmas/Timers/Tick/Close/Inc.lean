@@ -132,7 +132,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (notHandOff : cause ≠ .handOff)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) ∧
     ClosedIncOk config key cookieKey (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
@@ -149,7 +149,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       (∀ s1 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
         ∀ s2 ∈ TcpProtoSpec.peerSyns (extendMany inc (E.map Ev.entry)).proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hent : entries (extendMany inc (E.map Ev.entry)).log = entries inc.log ++ E := by
     rw [extendMany_log, TcpLayerTopRecoverable.entries_append, entries_map_entry]
   have hproto : (extendMany inc (E.map Ev.entry)).proto = inc.proto ++ [.closed t cause] := by

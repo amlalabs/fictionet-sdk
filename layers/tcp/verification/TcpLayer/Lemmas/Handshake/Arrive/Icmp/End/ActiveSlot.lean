@@ -158,7 +158,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
         s'.clock s'.reports_owed s'.advice_owed slot after)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
@@ -166,7 +166,8 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro reported logs
   let nm := slotRecordId slot row
   let es := openingHardIcmpEntries s.clock.val ie false reported
@@ -347,7 +348,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     (shape : after = { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
       incarnation.cold_mask := mask })
     (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
@@ -355,7 +356,8 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
   have reset := rows.live_no_reset slot row active.1 active.2.1

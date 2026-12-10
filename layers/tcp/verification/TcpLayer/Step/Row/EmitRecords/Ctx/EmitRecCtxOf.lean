@@ -115,7 +115,7 @@ theorem emitRecCtx_of
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hselected : s'.prepared = .Row at_)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ end1, EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg
@@ -125,7 +125,8 @@ theorem emitRecCtx_of
         loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
         isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
       (rowSendMore row inc.pair) end1 := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRows := hRowsP.1
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot

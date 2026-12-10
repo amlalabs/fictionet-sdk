@@ -106,10 +106,11 @@ private theorem rel_invs_of_slot_update_in_cs
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hall : ∀ j r, SlotSome mem s' j r →
       TcpLayerTopTimersTickSlot.SlotInv laws config key none cs l s'.clock s'.reports_owed
         s'.advice_owed j r := by
@@ -329,11 +330,12 @@ theorem seat_unsent_synSent_on_base
     (hNoRed : row.isn = .Due → ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       lastReductionOffset inc.agreed (entries inc.log) = none)
     (clockAt : nativeClock.val ≤ base.clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ baseSeated rowSeat,
       SeatedUnsentBase mem laws config key cookieKey base baseSeated cs l h at_ row rowSeat
         decoded sg bytes net ce nativeClock := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let stepped : conn.Conn Bf Rn := { row with now := nativeClock }
   have hwakeFalse : seq.reached stepped.incarnation.timers.wake nativeClock = ok false :=
     reached_false quietAtClock

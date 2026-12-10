@@ -162,7 +162,7 @@ theorem synSent_drop_step_records
     (hnow' : n'.val ≤ s'.clock.val) (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -171,7 +171,8 @@ theorem synSent_drop_step_records
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev
   obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (n' := n')
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 openTcb hdrop hrec hecho hts hverd hinv hqd hrtt
@@ -459,7 +460,7 @@ theorem synSent_reset_step_records
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -469,7 +470,8 @@ theorem synSent_reset_step_records
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev1 ev2
   obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (hs'_ck := hs'_ck) (s' := s')
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0 hreset hrst hrec hecho hts hverd hinv

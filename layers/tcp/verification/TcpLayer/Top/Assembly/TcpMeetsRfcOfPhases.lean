@@ -161,7 +161,7 @@ theorem tcp_meets_rfc_of_phases
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -195,7 +195,8 @@ theorem tcp_meets_rfc_of_phases
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         Rel := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   refine ⟨TcpTopRel mem laws config key none, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩

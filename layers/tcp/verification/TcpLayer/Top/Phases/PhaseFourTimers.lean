@@ -81,10 +81,11 @@ theorem phase_one_handshake
     (handshakeTransport : HandshakeTransport mem laws config key cookieKey)
     (openActive : OpenActive mem laws config key cookieKey)
     (openPassive : OpenPassive mem laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase1Handshake mem laws config key cookieKey where
   arrive_handshake := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun {_ _ _} now b rel phase => by
     cases b with
     | ProbeDue p notice => exact TcpLayerTopHandshakeRowSpecs.arrive_probe_due now p notice rel
@@ -125,10 +126,11 @@ theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieK
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/
 theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase4Timers mem laws config key cookieKey where
   prepare_step := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (prepare
   unblocked_step := TcpLayerTopTimersDeferred.unblocked_step
   wake_step := TcpLayerTopTimersWakeStep.wake_step

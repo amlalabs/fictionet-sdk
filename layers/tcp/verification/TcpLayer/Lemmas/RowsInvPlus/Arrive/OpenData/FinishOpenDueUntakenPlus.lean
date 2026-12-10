@@ -745,9 +745,10 @@ theorem compose_arriveOblPlus_after_events
     (related : TcpTopInvPlus mem laws config key cookieKey sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
     (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have relatedSf : TcpTopInvPlus mem laws config key none sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
     simpa only [List.append_assoc] using
@@ -781,9 +782,10 @@ theorem finish_open_due_untaken_plus
     (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have positive : 0 < s.owed_len.val := by
     have cap := rel.clock_inv.owed_cap_pos
     rw [full, Slice.len_val]

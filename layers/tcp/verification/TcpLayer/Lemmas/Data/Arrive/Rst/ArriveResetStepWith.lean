@@ -155,7 +155,7 @@ theorem arrive_reset_step_with
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -169,7 +169,8 @@ theorem arrive_reset_step_with
       NotBeforeInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
       DueInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
       ∀ n, n ≠ nm → cs' n = cs n := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev1 ev2
   have hrep_or : rep = .aborted ∨ rep = .refused := by
     rcases hcrep with ⟨-, h⟩ | ⟨-, h⟩

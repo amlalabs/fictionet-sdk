@@ -57,9 +57,10 @@ theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b)
     (H : TcpTopInvPlus mem laws config key cookieKey b l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey a l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := H.witness
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus hobs H.toRel hR hRows hNB hDue

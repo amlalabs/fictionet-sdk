@@ -218,7 +218,7 @@ theorem time_wait_arrival_tick
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ after current events,
@@ -229,7 +229,8 @@ theorem time_wait_arrival_tick
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -278,7 +279,7 @@ theorem time_wait_arrival_after_tick
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -314,7 +315,8 @@ theorem time_wait_arrival_after_tick
           (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
             ((seg.flags &&& arrive.RST) != 0#u8) = false →
             Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -483,7 +485,7 @@ theorem arrive_time_wait_due_full_queue
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -491,7 +493,8 @@ theorem arrive_time_wait_due_full_queue
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -555,7 +558,7 @@ theorem arrive_time_wait_due_rst
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -563,7 +566,8 @@ theorem arrive_time_wait_due_rst
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast

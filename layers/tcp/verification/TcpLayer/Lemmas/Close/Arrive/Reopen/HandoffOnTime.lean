@@ -39,7 +39,7 @@ theorem handoff_onTime
     (openedProto : opened.proto = [.received rx])
     (boundBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ rx.t)
     (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let calls := handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
     let lf := l ++ calls
     let retired := extendMany priorDonor [closeEv rx.t .handOff, (reportTag rx.t .closedNormally).ev]
@@ -54,7 +54,8 @@ theorem handoff_onTime
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
     RowsInv mem laws config key cookieKey final after lf →
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l calls rx.t rx.t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   intro frame donorAfter listenerAfter recipient afterClock boundAfter afterQueue afterReads afterRows recovery
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recovery beforeClock reads rows

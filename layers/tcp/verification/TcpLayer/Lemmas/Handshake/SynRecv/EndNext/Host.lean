@@ -168,11 +168,12 @@ theorem endNext_hostReads (H : EndNextStep mem laws config key cookieKey s s' cs
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m]))
       (endCs cs (slotRecordId at_ row) init inc x m d) (tcpCookieTags cookieKey) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId at_ row
   let entry : Entry Msg := .received x m
   have named := H.match0.in_names
@@ -305,10 +306,11 @@ private theorem nonDecreasing_snoc {l0 : List (CallsEv Msg)} {ev : CallsEv Msg} 
 
 theorem endNext_clock (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
     (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ClockInv mem laws config.receive_bytes key cookieKey s'
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   set r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   set t := r.clock l now
   have ht_val : t = max (callTime now) s.clock.val := by

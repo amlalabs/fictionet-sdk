@@ -500,7 +500,7 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
     (rel : TcpTopRel mem laws config key cookieKey s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
     (P : List (CallsEv Msg))
     (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)])
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s (L ++ P) h ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) P ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L P
@@ -508,7 +508,8 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ P) n =
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hst : TcpLayerStepClock.stepped s n = s :=
     TcpLayerStepClock.stepped_of_le s n (by rw [hc]; exact TcpLayerStepClock.callTime_le n)
   cases ce
@@ -556,12 +557,13 @@ theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.s
     (atA : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At τ2 es')
     (onA : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) ((L0 ++ E1) ++ P) es' τ2 τ2)
     (h1 : τ1 = t) (h2 : τ2 = t)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey after (L0 ++ es) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L0 es t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst h1 h2
   refine ⟨i', A, E1 ++ (P ++ es'), htake,
     tcpTopRel_of_obsEq obs (by simpa only [List.append_assoc] using relA), ?_, ?_⟩

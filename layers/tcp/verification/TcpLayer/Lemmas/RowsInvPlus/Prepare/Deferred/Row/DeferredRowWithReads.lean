@@ -76,7 +76,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (preparedClock : (effNow s now).val ≤ row.now.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let ev : CallsEv Msg := .deferred (effNow s now).val (slotRecordId at_ row)
     ∃ s'' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
@@ -99,7 +99,8 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   have hci := hRel.clock_inv
   have hq := hRel.host_queue

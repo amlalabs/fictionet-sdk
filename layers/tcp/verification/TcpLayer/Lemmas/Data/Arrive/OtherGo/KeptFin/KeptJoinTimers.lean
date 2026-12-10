@@ -630,7 +630,7 @@ theorem kept_join_recv
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinText laws c arv sg)
     (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
@@ -640,7 +640,8 @@ theorem kept_join_recv
     Fld.recv_early_bytes.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.early_above_next.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' ∧
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x _ inc'
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1

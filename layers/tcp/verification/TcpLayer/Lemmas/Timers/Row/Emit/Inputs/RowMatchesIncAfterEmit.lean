@@ -500,7 +500,7 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hmem : inc ∈ cs nm)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let m := rowSendMore row inc.pair
     let tr := entries inc.log
     m.ttl = ttlNow tcpEndpointConfig tr ∧
@@ -509,7 +509,8 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     | none =>
       openedPassively tr = true → returnRoutes tr ≠ [] →
         ∃ r ∈ returnRoutes tr, m.sourceRoute = some r := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (emit_ipFields_of_routeFree hrm
     (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem))
 

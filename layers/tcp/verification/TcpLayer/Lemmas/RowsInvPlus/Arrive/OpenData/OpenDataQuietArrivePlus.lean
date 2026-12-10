@@ -204,9 +204,10 @@ theorem openData_quiet_arrive_plus
     (quietGo : DataQuietGoPlusStep)
     (peerFinGo : PeerFinGoPlusStep)
     (goRecords : OpenGoRowRecords)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have hrecObl : ArriveOblRecords mem laws config key none s cs l h now b := by
     refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records

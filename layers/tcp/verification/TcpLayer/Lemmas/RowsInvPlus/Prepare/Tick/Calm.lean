@@ -310,11 +310,12 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hcalm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have H := TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records hRel reads rows.1
     notBefore due hnow hslot hdue hcalm htick
   obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 s.rows at_

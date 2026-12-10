@@ -438,14 +438,15 @@ theorem tcpTopRel_clock_step_offered
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
     TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (tcpTopRel_clock_step_core now [.offered b] (by simp [tookBelow]) (by simp [tookAbove])
     (by simp [ups, Calls.Ev.asUp]) (by simp [downs, Calls.Ev.asDown]) hrel)
 

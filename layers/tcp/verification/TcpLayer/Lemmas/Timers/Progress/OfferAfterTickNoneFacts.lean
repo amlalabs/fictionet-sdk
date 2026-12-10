@@ -199,7 +199,7 @@ theorem offer_tail_not_owed_records
     (slot : SlotSome mem s at_ row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
     (quiet : row.owes = false)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let after := { s with rows := back (some row) }
     offerTail mem s at_ (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
     TcpLayerTopTimersTickFrame.SlotUpdate mem s after at_ row ∧
@@ -211,7 +211,8 @@ theorem offer_tail_not_owed_records
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l []
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   have update := offer_slot_update mem (laws := laws) (row := row) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=

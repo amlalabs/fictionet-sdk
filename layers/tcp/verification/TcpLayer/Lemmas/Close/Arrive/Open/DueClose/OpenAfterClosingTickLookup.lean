@@ -336,7 +336,7 @@ theorem open_after_closing_tick_lookup
     (frame : TickFrame mem (stepped s now) after i)
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
@@ -365,7 +365,8 @@ theorem open_after_closing_tick_lookup
         (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
           ((seg.flags &&& arrive.RST) != 0#u8) = false →
           Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now

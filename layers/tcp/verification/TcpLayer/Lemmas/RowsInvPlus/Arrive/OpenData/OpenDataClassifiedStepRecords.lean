@@ -237,7 +237,7 @@ theorem openData_classified_step_records
     (quietGo : DataQuietGoPlusStep)
     (peerFinGo : PeerFinGoPlusStep)
     (goRecords : OpenGoRowRecords)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with
@@ -253,7 +253,8 @@ theorem openData_classified_step_records
       r.At now1.val es ∧
       OnTime r l es now1.val now1.val ∧
       RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   have h4t0 : HasFourTuple row0.state := open_data_has_four_tuple hopen
   have hne0 := open_data_state_ne hopen

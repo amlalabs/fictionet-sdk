@@ -86,7 +86,7 @@ theorem synRecv_due_tick_plus
     (hsent : row.send.iss.val < row.send.max.val)
     (hwake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
     (hinputs : TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row eff)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ closed after current events cs',
       Tcp.tick_row_for_take mem s0 slot eff = ok (closed, after) ∧
       TickFrame mem s0 after slot ∧
@@ -100,7 +100,8 @@ theorem synRecv_due_tick_plus
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynRecvDueTickOutcome row eff closed current := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, _⟩ :=
     synRecv_due_tick_plus_branch hRel hR hRowsPlus hNB hDue hclk hslot hsr hsent hwake hinputs
   exact ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11⟩

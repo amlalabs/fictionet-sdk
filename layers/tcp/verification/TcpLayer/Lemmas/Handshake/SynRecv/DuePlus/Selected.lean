@@ -134,11 +134,12 @@ theorem arrive_synRecv_due_selected_plus
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (condition : conn.Conn Bf Rn → Prop)
     (tickSelected : SelectedSynRecvDueTick mem laws config key cookieKey s l h now condition)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => condition row ∧
         row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨conditionRow, hwake_le, hwake_lt⟩
   have rel : TcpTopRel mem laws config key none s l h := H.toRel
@@ -504,11 +505,12 @@ theorem arrive_synRecv_due_sent_plus
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine arrive_synRecv_due_selected_plus H prepare inputs.prepareAfter
     (fun row => row.send.iss.val < row.send.max.val) ?_
   intro s0 cs l0 slot row reads rowsPlus selected rel steppedReads steppedRows nb due clock
@@ -535,10 +537,11 @@ theorem synRecv_due_arrive_plus
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)))
     (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr hwake
   by_cases hsent : row.send.iss.val < row.send.max.val

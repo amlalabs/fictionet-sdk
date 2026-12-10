@@ -40,9 +40,10 @@ theorem connectionPortsOk_snoc_rx {rb : Usize} {key : Std.Array U8 32#usize}
     (hnm : nm ∈ names (toHostLog l)) (hmem : inc ∈ cs nm)
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
       x.seg.header.srcPort = inc.pair.remoteSocket.port)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ConnectionPortsOk (inc.proto ++ [.received x]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hp_mem := TcpLayerTopRecoverable.hostReads_entries_ports_localAddr hR hnm inc hmem
   obtain ⟨net', -, -, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
   unfold ConnectionPortsOk; dsimp only

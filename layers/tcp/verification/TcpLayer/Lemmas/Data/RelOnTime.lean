@@ -115,12 +115,13 @@ theorem closed_inc_ended_timed_of_rowsInv
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
     (hend : ended inc.proto = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := by
     rw [← hclock.clock_eq]
@@ -178,9 +179,10 @@ theorem recoverable_of_tcpTopInv_step
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
     (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   classical
   have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
       ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
@@ -280,11 +282,12 @@ theorem onTime_snoc_entry_step
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
     (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t hrec
   let cs' : Nat → List (Inc Msg) := fun n =>
     if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
@@ -381,11 +384,12 @@ theorem onTime_snoc_dataUser_step
     (hrows' : RowsInv mem laws config key cookieKey s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
     show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
     rw [← List.append_assoc, entries_snoc_entry]

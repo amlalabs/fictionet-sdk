@@ -56,9 +56,10 @@ private theorem arrive_phase_three_unicast
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
     (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b)
     (unicast : DestinationUnicast b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨i, row, hasFin, target, kind⟩ := phase
   have four : HasFourTuple row.state := by
     rcases kind with closing | ⟨openRow, _⟩
@@ -94,9 +95,10 @@ theorem arrive_phase_three
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
     (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs))
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
@@ -106,10 +108,11 @@ theorem phase_three_close
     (receive : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     Phase3Close mem laws config key cookieKey where
   arrive_close_fin := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
   call_close := TcpLayerTopCloseCall.call_close
   call_release := TcpLayerTopCloseCall.call_release

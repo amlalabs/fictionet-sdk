@@ -157,7 +157,7 @@ theorem open_data_due_tick_plus
     (hslot : SlotSome mem s at_ row)
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -172,7 +172,8 @@ theorem open_data_due_tick_plus
           TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ tickEvents)) h) ∨
         (closed = false ∧ current.state = row.state ∧
           TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ tickEvents)) h)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   set eff := effNow s now
   set clocked := stepped s now

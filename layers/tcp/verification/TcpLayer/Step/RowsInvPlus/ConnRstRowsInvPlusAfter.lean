@@ -126,9 +126,10 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInvPlus mem laws config key cookieKey s' cs' (l ++ evs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
     recordsInv_after H hRows.2 hnew arming retry⟩)
 
@@ -180,9 +181,10 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]))
     (hnew : RowRecords (runsLaw laws) { row with owes := ow } inc2)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     RowsInvPlus mem laws config key cookieKey s' cs' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
     recordsInv_one_slot (row := row) hRows.2 H.count H.other H.at_row rfl
       (by rw [H.cs'_nm]; simp) H.cs'_other hnew

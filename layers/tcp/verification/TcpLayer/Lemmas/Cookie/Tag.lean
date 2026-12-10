@@ -260,3 +260,11 @@ keeps its seed). -/
 
 @[simp] theorem tcpCookieTags_none : tcpCookieTags none = none := rfl
 @[simp] theorem tcpCodecs_none : tcpCodecs none = none := rfl
+
+/-- The relation's cookie key is none: what a step still reads of a host
+without a cookie key (the take hooks with no cookie outcome, the logs with no
+rebuilt entry) carries this premise until it is proved for a key too. -/
+class NoCookieKey (cookieKey : Option TcpCookieKey) : Prop where
+  eq : cookieKey = none
+
+instance : NoCookieKey none := ⟨rfl⟩

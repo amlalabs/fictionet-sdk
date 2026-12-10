@@ -311,7 +311,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
     (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -329,7 +329,8 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
       clocked.reports_owed = start.reports_owed ∧ clocked.advice_owed = start.advice_owed ∧
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce eff eff decoded sg
         slot clocked stepped back ends false present echo := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨wire, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have raw : Received (netOf net) (tcpOcts bytes.val) (.accept wire) := by
@@ -608,10 +609,11 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (cold : ColdMaskSound listener)
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot row)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -797,9 +799,10 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
     (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey next log events := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

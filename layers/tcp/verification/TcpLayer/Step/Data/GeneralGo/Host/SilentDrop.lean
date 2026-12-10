@@ -166,14 +166,15 @@ theorem take_general_silent_drop_step_rel
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
       ⟨some inc.pair, none, .entry (.received x m)⟩)
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpTopRel mem laws config key cookieKey sf (l ++ [ev]) (h ++ [.below b]) ∧
       r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r ev
   obtain ⟨sf, run, obs⟩ := source
   let rows := sf.rows

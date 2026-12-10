@@ -419,7 +419,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     -- the receive's RTT reaction is the run's own (`rttOf` at the lifted ACK)
     (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
@@ -430,7 +430,8 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' none) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x es rest inc' l'
   obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> trivial
@@ -742,11 +743,12 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)).t
           optRtt none optCong emitCwndRed ++ rr))))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ ceHon q samp rest inc' urg,
       ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   -- The decision's RTT sample is the run's; its timestamp witness is `open_rtt_inputs`
   -- (RFC 7323 section 4.1: the echoed timestamp, at an ACK of new data).
   have hseg : SegRel sg arv.segment :=

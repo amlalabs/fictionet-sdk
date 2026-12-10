@@ -351,10 +351,11 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by
@@ -504,10 +505,11 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
     (hseg : arrive.seg_of d len = ok sg)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

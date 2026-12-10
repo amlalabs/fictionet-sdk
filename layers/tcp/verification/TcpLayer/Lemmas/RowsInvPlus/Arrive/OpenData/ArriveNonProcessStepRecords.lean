@@ -193,7 +193,7 @@ theorem arrive_nonProcess_step_records
       | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -202,7 +202,8 @@ theorem arrive_nonProcess_step_records
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev
   let row' : conn.Conn Bf Rn := owing row ak ow ch ece cm invAt
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -667,7 +668,7 @@ theorem arrive_reset_step_records
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -677,7 +678,8 @@ theorem arrive_reset_step_records
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev1 ev2
   have hft : HasFourTuple row.state := hopen.four
   have hne_st := hopen.ne_all

@@ -339,9 +339,10 @@ theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
     (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hnow : row.now = now) (howes : row.owes = true) (hk : IdleKept row row' now)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SlotInv laws config key cookieKey cs l clk ro ao i row' := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact h
   rcases deadlines with ⟨ka, ut, it, wt⟩

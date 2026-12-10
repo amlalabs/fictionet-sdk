@@ -113,14 +113,15 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))]))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := openingHardIcmpEntries t ie false reported
     let cE := extendMany inc (es.map Ev.entry)
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm)) (csEnd cs nm init cE []) (tcpCookieTags cookieKey) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro nm reported es cE
   obtain ⟨_, _, _, matched⟩ := active
   have phaseOpen : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .synReceived := by
@@ -310,7 +311,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))]))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := passiveHardIcmpEntries t ie reported (passiveHardIcmpAbandon row)
@@ -320,7 +321,8 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
         (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) (tcpCookieTags cookieKey) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro nm reported es cE
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
@@ -707,7 +709,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       ∀ cs', (after.state = .Listen → (cs' (slotRecordId slot row)).getLast? = some d) →
         TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
           s'.clock s'.reports_owed s'.advice_owed slot after)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
@@ -715,7 +717,8 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc

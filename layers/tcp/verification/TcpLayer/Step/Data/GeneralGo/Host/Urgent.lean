@@ -158,7 +158,7 @@ theorem take_general_go_slice_urgent
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ rows' c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -183,7 +183,8 @@ theorem take_general_go_slice_urgent
       TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow

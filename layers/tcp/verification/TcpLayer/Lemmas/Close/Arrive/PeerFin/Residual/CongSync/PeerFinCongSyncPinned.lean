@@ -178,7 +178,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     (htkW : c'.has_rx_ack_window = c2.has_rx_ack_window)
     (htkL : c'.last_rx_ack_window = c2.last_rx_ack_window)
     (hft' : HasFourTuple c'.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process ceHon q samp
     (¬ advEntered c c2 ack →
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
@@ -189,7 +189,8 @@ theorem peerFin_est_bare_adv_cong_sync_any
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: (burstEs t optRtt optUrg (exitCong c2) false ++
           entryReaction c' t reduced)))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -614,12 +615,13 @@ theorem peerFin_adv_cong_sync_pinned
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
     (hft' : HasFourTuple c'.state) (optUrg : Option Nat)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process ceHon [] samp
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg (pinCong c c2 c' ack)
         (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   have hany := peerFin_est_bare_adv_cong_sync_any (l' := l') (nm' := nm') (m := m)
     (t := c.now.val) (optRtt := optRtt) (reduced := pinEntryRed c c2 sg) (bts := bts)
@@ -672,12 +674,13 @@ theorem peerFin_cong_sync_pinned
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (htk : TcpLayerTopCloseArrivePeerFinInputs.FinTailKeep c2 c')
     (hft' : HasFourTuple c'.state) (optUrg : Option Nat)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let x := openRx c c.now.val bts arv .process ceHon [] (sampOf c sg.stamps ack tv)
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_adv_cong_sync_pinned (l' := l') (nm' := nm') (m := m) (bts := bts)

@@ -99,9 +99,10 @@ theorem listen_tick_plus
     (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads0, rows0, nb0, due0, records0⟩ := hPlus_after.witness_records
   exact ArriveOblOver.mono (fun _ _ _ related => TcpTopInvPlus.of_step related.1 related.2 records0)
     (listen_tick_records hprepare haddr hnet hbytes hdec hseg hsy hign hign_seg hunicast hcontrol

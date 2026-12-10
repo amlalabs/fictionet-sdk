@@ -229,10 +229,11 @@ theorem tick_row_due_records_plus {s s' : Tcp M Bf Rn Rw Ow}
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsPlus laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have inputs := TcpLayerTopTimersTickRecordInputs.tickRecordInputsCs_of_rowsInvPlus
     (clk := s.clock) rel reads rows present
   have calmOut (calm : TcpLayerTopTimersTickCalm.TickCalm
@@ -422,7 +423,7 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
     (ready : (r.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∃ ticked planned back,
       Tcp.offer_after_tick mem s i (TcpLayerStepClock.clockAt now) s.clock =
         TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned back ∧
@@ -430,7 +431,8 @@ theorem offer_after_tick_records_plus {s : Tcp M Bf Rn Rw Ow} {now : U64}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecordsPlus laws config key cookieKey ticked cs l h (slotRecordId i r) s.clock := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present
   have wakeCases := TcpLayerTopTimersProgress.offerWakeDue_cases wake.1 wake.2
@@ -464,7 +466,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (ready : (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let eff := effNow s now
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -476,7 +478,8 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
       TickRowRecordsPlus laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
@@ -567,9 +570,10 @@ def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Close `DueOfferReceiptPlus` from `TickDeferredReceiptPlus`. -/
 theorem dueOfferPlus_of_plus_inputs
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     DueOfferReceiptPlus mem laws config key cookieKey := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s cs l h i row back now rel reads rows notBefore due slot mutable hDue hDef
   obtain ⟨ticked, planned, planBack, hCall, hSlot, hMut, hFrame, hRecords, hAtClk, hOnClk⟩ :=
     offer_due_records_plus now rel reads rows notBefore due slot mutable hDue hDef

@@ -101,7 +101,7 @@ theorem slotInv_tick_calm
     (hnow : now = clk)
     (hcalm : TickCalm row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     SlotInv laws config key cookieKey cs l clk ro ao i row1 ∧
     row1.state = row.state ∧ row1.generation = row.generation ∧ row1.ends = row.ends ∧
     row1.bound = row.bound ∧ row1.reset = row.reset ∧ row1.reports = row.reports ∧
@@ -110,7 +110,8 @@ theorem slotInv_tick_calm
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,

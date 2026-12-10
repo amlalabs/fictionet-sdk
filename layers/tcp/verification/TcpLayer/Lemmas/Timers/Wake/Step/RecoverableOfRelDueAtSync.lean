@@ -742,9 +742,10 @@ theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
       ((row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen → row.incarnation.state ≠ .SynSent →
           ¬ (row.incarnation.ack_owed = true ∧ row.owes = true)) ∧
        (row.incarnation.timers.ack ≠ seq.FAR → t ≤ row.incarnation.timers.ack.val)))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=

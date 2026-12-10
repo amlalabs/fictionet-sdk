@@ -109,10 +109,11 @@ theorem rowRecords_open_ecn_release
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let extended := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
     RowRecords (runsLaw laws) row1 extended ∧ OrphanDeadlineStep row row1 inc extended := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := open_four openRow
   have huna : row.send.una = row.send.max := by
     have := (hinv.slot_wf.connected hft)

@@ -128,7 +128,7 @@ theorem lastAck_fin_acked_due
           TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog L2) cs (slotRecordId i row1) inc)
         (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt))
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -136,7 +136,8 @@ theorem lastAck_fin_acked_due
         TcpLayerTopCloseArriveClosingLastAck.FinAckedRun mem row1 decoded sg bytes (dgCeBit dg)
           row1.now) →
       ArriveObl mem laws config key cookieKey s l h now b := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro row1 hrun1 acked0
   have state : row.state = .Closing ∨ row.state = .LastAck := .inr hlaR
   have hphase3 : IsPhase3Arrival mem s b :=

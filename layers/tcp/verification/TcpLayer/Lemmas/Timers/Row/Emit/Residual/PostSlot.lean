@@ -133,7 +133,7 @@ theorem post_slot_after_emit
           TcpProtoSpec.acksRx inc.agreed (inc.proto.take idx) rx t = false) →
         le32 q.next (UInt32.ofNat row.incarnation.recv.next.val) = true)
     (gate : TcpLayerTopStreamResendGate.ResendGate row s'.clock s'.built.plan)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
@@ -142,7 +142,8 @@ theorem post_slot_after_emit
     ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',

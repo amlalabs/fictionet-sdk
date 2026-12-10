@@ -149,9 +149,10 @@ theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')
     (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩ := rec
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed,
     fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
@@ -171,10 +172,11 @@ theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
     (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')
     (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (⟨out, keep_of_gone hslot out rec gone⟩)
 
 /-- The slot's row after a slot update is the written row. -/

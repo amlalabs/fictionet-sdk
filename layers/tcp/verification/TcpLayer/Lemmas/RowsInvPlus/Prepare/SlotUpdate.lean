@@ -259,9 +259,10 @@ theorem rel_of_slot_update_in_cs_plus
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hall : ∀ j r, SlotSome mem s' j r →
       TcpLayerTopTimersTickSlot.SlotInv laws config key none cs l s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
@@ -457,9 +458,10 @@ theorem rel_row_now_bump_plus
     (hro : s.reports_owed = true → s'.reports_owed = true)
     (hao : s.advice_owed = true → s'.advice_owed = true)
     (hNowLe : row.now.val ≤ eff.val) (hEffEq : eff = s.clock)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopInvPlus mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨rel', rows', nb', due'⟩ :=
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hRel hR hRows.1 hNB hDue hslot hup
       hro hao rfl rfl rfl rfl rfl rfl rfl rfl

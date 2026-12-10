@@ -127,14 +127,15 @@ theorem changedRows_after_emit
       row.send.fin ≠ conn.Fin.Queued)
     (htext_acked : 0 < s'.built.plan.text.val →
       row.incarnation.send.iss.val < row.incarnation.send.una.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     let nm := slotRecordId at_ row
     let evs := emitCallsEvs nm inc.pair s'.clock.val tx more emitAuxNil
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
     ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro nm evs sfx inc2 cs'
   have hft : HasFourTuple row.state := ready.live
   have hft' : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr hft

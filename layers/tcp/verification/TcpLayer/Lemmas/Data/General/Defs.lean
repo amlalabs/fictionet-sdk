@@ -104,10 +104,11 @@ theorem tcpTopRel_of_obsEq_with_records
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hRows : RowsInv mem laws config key cookieKey b cs l)
     (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey a l h ∧ RowsInv mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨heq, hcnt, hrow⟩ := hobs
   generalize hRw : b.rows = R at heq hcnt hrow
   subst heq
@@ -188,9 +189,10 @@ theorem tcpTopRel_of_obsEq
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey a l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, hR, hRows, hNB, hDue⟩ := hrel.witness
   exact (tcpTopRel_of_obsEq_with_records hobs hrel hR hRows hNB hDue).1
 

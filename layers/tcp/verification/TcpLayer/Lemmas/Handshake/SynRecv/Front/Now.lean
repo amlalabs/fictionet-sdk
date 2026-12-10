@@ -56,9 +56,10 @@ theorem rel_row_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (rel_of_slot_update hRel hslot hup (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
@@ -78,10 +79,11 @@ theorem rel_row_now_bump_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
     (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val)
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    [noCookie : NoCookieKey cookieKey] :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  subst noCookie
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup
     (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl
