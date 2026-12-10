@@ -1228,9 +1228,10 @@ theorem form_allowed_nil {cookies : Option Cookie.Tag} :
     fun _ _ _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩⟩⟩
 
 /-- The empty log is finished. -/
-theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
+theorem form_finished_nil {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Finished [] := by
   obtain ⟨cs, h⟩ := (form_allowed_nil :
-    (form Message cfgOf secret tolPpm cfg).Allowed [])
+    (form Message cfgOf secret tolPpm cfg cookies).Allowed [])
   exact ⟨cs, h, fun _ hn => by simp [names] at hn, fun _ hn => by simp [names] at hn⟩
 
 theorem foldl_own_length_eq (cs : List (Inc Message)) (init : Nat) :

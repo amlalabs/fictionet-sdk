@@ -72,6 +72,7 @@ import TcpLayer.Step.RowsInvPlus.PreparePhase4
 import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Start.KeyedStart
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +85,7 @@ open TcpLayerTopFrameHost (SlotStep ChangedPairs active_after active_before slot
 open TcpLayerTopFrameHostRows (ChangedRows rowsInv_after)
 open TcpLayerTopFrameHostDue (ChangedNotBefore ChangedDue notBefore_after due_after)
 open TcpLayerTopRowsInvPlus (RowRecords RecordsInv RowsInvPlus TcpTopInvPlus
-  ArriveOblPlus tcp_new_inv_plus)
+  ArriveOblPlus)
 open TcpLayerTopRowRecovery (RowRecovery)
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerStepClock (stepped effNow step_clock_eq effNow_val)
@@ -254,7 +255,8 @@ theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
-    (start : Tcp.new mem config arenas key = ok (some s₀)) :
+    (start : Tcp.new mem config arenas key = ok (some s₀))
+    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey) :
     -- Phase 1 (`SYN-SENT` & `SYN-RECEIVED` leaves; `prepareTotal`, `rowReads`, `savedTwRecords`,
     -- `synSentUnsent`, `synSentFirstNoFast`, `icmpArrive`, `handshakeTransport`, `facts`,
     -- `crossingExtra`, `react`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
@@ -269,7 +271,7 @@ theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
     -- `SendOk` from `TcpLayerTopEmitSendOk.sendOk_of_ctx` and `retrans_sync` from
     -- `TcpLayerTopEmitRetransSync.retrans_sync_of_ctx`):
     ∃ Rel,
-      Rel s₀ [] [] ∧
+      Rel s₁ [] [] ∧
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -339,7 +341,8 @@ theorem tcp_meets_rfc_discharged [noCookie : NoCookieKey cookieKey]
     obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
     exact ⟨o, s', run⟩
   refine ⟨TcpTopInvPlus mem laws config key none,
-    tcp_new_inv_plus hBuf hRuns hRows hOwed config arenas key s₀ start, ?_,
+    TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
+      none installed, ?_,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩
   exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed

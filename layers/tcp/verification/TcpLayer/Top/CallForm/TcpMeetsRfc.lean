@@ -419,8 +419,9 @@ private theorem hostNoConnOk_take {hl : List (TcpProtoSpec.HostForm.HostEv Msg)}
 private theorem unmatchedIcmp_of_noConn {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+    {cookies : Option TcpProtoSpec.Cookie.Tag}
     (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
-    TcpProtoSpec.HostCalls.UnmatchedIcmpOk cfgOf secret tolPpm cfg l := by
+    TcpProtoSpec.HostCalls.UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
   intro i _ _ _ _ pair _ cs _
   have closedPrefix : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog (l.take i)) := by
     intro event member
@@ -432,8 +433,9 @@ private theorem unmatchedIcmp_of_noConn {Secret : Type}
 private theorem hostThrottle_of_noConn {Secret : Type}
     {cfgOf : Secret → TcpProtoSpec.LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : TcpProtoSpec.EndpointConfig} {l : List (TcpProtoSpec.HostCalls.CallsEv Msg)}
+    {cookies : Option TcpProtoSpec.Cookie.Tag}
     (closed : HostNoConnOk (TcpProtoSpec.HostCalls.toHostLog l)) :
-    TcpProtoSpec.HostCalls.HostChallengeThrottleOk cfgOf secret tolPpm cfg l := by
+    TcpProtoSpec.HostCalls.HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies := by
   apply TcpProtoSpec.HostCalls.hostChallengeThrottleOk_of_none
   intro _ nm event _ _ member _
   exact (closed (.conn nm event) (List.mem_of_getElem? member)).1.elim
