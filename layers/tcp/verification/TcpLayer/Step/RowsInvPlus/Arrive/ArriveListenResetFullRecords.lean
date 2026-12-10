@@ -71,7 +71,7 @@ theorem arrive_probe_due_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     arrive_probe_due_records now p pn H.toRel reads rows notBefore due
 
 /-- Closed-port untaken arrival (`s.owed_len = cap`) at a named witness `cs`. -/
-theorem arrive_closed_port_untaken_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -104,6 +104,7 @@ theorem arrive_closed_port_untaken_records [noCookie : NoCookieKey cookieKey] {s
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes)
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
@@ -112,7 +113,7 @@ theorem arrive_closed_port_untaken_records [noCookie : NoCookieKey cookieKey] {s
   arriveOblRecords_of_rowsSame
     (arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg
       hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
-      hreads hrows hnb hdue)
+      hreads hrows hnb hdue hans)
 
 theorem arrive_listen_reset_full_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}

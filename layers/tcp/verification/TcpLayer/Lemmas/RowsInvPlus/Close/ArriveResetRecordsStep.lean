@@ -600,7 +600,7 @@ theorem arrive_time_wait_due_records [noCookie : NoCookieKey cookieKey]
           TcpLayerTopRowsInvPlusArrive.arrive_transport_closed_with (TcpLayerStepClock.effNow start now) proto dg src dst net
             bytes sy ce segIn decoded wireSeg kept network decode syns keep noMatch roomAfter wire
             header inputBytes inputLocal unicastIn broadcast sourceValid pairNet below
-            reads' rows' nb' due'
+            (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _) reads' rows' nb' due'
         have toCe : ∀ c : Bool,
             (if c then Tcp.take_with_ce mem after net bytes sy true (TcpLayerStepClock.effNow start now)
              else Tcp.take mem after net bytes sy (TcpLayerStepClock.effNow start now)) = ok (.Closed, next) →

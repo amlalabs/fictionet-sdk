@@ -198,8 +198,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes :=
-      by exact TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _) :
+    (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes) :
     let b : Bl := .Upward (.Transport proto dg)
     let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ next events,
@@ -1118,8 +1117,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes :=
-      by exact TcpLayerCookieCongr.overflowUntaken_of_none (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)) :
+    (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
