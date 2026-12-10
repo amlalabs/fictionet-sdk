@@ -53,7 +53,8 @@ theorem cookieKey_of_codec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorag
   | none => cases sync
   | some k =>
     simp only [tcpCodecs, Option.some.injEq] at sync
-    rw [← sync]
+    subst sync
+    rfl
 
 /-- **A held confirmation, over the relation**, from the second lookup that
 found nothing on the host `B` clocked to `eff`. -/
@@ -114,13 +115,14 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     form.At t [.host (.cookieHeld t arr)] ∧
     OnTime form L [.host (.cookieHeld t arr)] t t := by
   intro arr form t
-  obtain ⟨same, codec, at_, ends, mss, keyed, slot, hends, notSyn, cookie⟩ := overflow_dropped hover
+  obtain ⟨same, codec, at_, ends, mss, keyed, slot, hends, notSyn, cookieRun⟩ := overflow_dropped hover
   -- The facts of the clocked host, read on `B`.
   have keyedB : B.cookies = some codec := keyed
   have slotB : Tcp.persistent_listener_slot mem B net decoded.fields.destination_port = ok (some at_) :=
-    TcpLayerCookieCongr.persistent_listener_slot_congr rfl (fun _ => rfl) slot
+    TcpLayerCookieCongr.persistent_listener_slot_congr (s1 := { B with clock := eff }) (s2 := B)
+      rfl (fun _ => rfl) slot
   have cookieB : cookie.Tcp.cookie_of mem B ends sg eff = ok (some mss) :=
-    TcpLayerCookieCongr.cookie_of_congr rfl rfl cookie
+    TcpLayerCookieCongr.cookie_of_congr (s1 := { B with clock := eff }) (s2 := B) rfl rfl cookieRun
   have keyIs : cookieKey = some codec.key := cookieKey_of_codec hRel.clock_inv keyedB
   -- The call's time is `eff`.
   have hteff : t = eff.val := by
@@ -167,6 +169,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hen]; cases net <;> rfl
   have hnet : HostForm.network arr.pair = some (TcpSegmentRfc.netOf ends.network) := by
     rw [hnetEnds, hpair_eq]; exact hnet_pair _ _
+  have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have hacc : arr.Accepted := ⟨netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩
   obtain ⟨syns', hsyns', hign_rfc⟩ :=
     TcpLayerHost.syn_ignored_rfc dg net sg.flags seg (by rw [hseg_hdr, gfl])
@@ -187,9 +190,9 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
       cases net <;> exact (TcpLayerScoreboard.ok_inj hign_rfc).symm
     rw [netOf_source_of_network hnet_of] at h1
     simpa [discardsSyn, HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
-  have hdisc : Lookup.discardsIngress arr.arrival = false := by
-    have group : Lookup.discardsBroadcast arr.arrival = false := hnot_broadcast
-    simp [Lookup.discardsIngress, group, hdisc_syn]
+  have hdisc : TcpProtoSpec.Lookup.discardsIngress arr.arrival = false := by
+    have group : TcpProtoSpec.Lookup.discardsBroadcast arr.arrival = false := hnot_broadcast
+    simp [TcpProtoSpec.Lookup.discardsIngress, group, hdisc_syn]
   -- No TCB and no record in LISTEN takes the pair, at the relation's reading.
   have hno_match : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog L) cs
