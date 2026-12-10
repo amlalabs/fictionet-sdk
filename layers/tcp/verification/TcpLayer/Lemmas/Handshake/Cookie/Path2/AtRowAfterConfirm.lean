@@ -71,10 +71,10 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
           ok (some (TcpEffect.cookieSynAckSent seatedRow sent)) := by
       have := ((rows.2.1 _ _ _ _ slotMut (TcpEffect.cookieSynAckSent seatedRow sent)).2 at_)
       simpa using this
-    obtain ⟨synRecv, -⟩ := TcpLayerCookieSeated.seated_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    obtain ⟨synRecv, -⟩ := TcpLayerCookieSeated.seated_row_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst buf state acceptSyn seatIss synAckEnd
-    have noReset := TcpLayerCookieSeatedAck.seated_no_owed_reset_with buf state acceptSyn seatIss
+    have noReset := TcpLayerCookieSeatedAck.seated_no_owed_reset_with_mtu buf state acceptSyn seatIss
       synAckEnd bits (s := { s with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })
       read
     have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem
