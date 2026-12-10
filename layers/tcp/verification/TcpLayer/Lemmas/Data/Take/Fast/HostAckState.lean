@@ -239,7 +239,8 @@ theorem take_general_ack_state_run
       rw [run]
       unfold TcpLayerRowWouldOweReset.synReceivedAcceptable
       have : ¬ (ack ≤ c1.incarnation.send.una) := by
-        intro h; have := (uscalar_le_iff _ _).mp h; have := (uscalar_lt_iff _ _).mp hlt; omega
+        intro h; change ack ≤ row.incarnation.send.una at h
+        have := (uscalar_le_iff _ _).mp h; have := (uscalar_lt_iff _ _).mp hlt; omega
       simp [this]
     · exact TcpLayerRowWouldOweReset.synchronized_eq mem (s := s2) hread2at hcl hli hss hsr
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
