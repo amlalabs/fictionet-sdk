@@ -5997,7 +5997,7 @@ def CwndBoundOk (a : Agreed) (tr : List (Entry Message)) : Prop :=
         ∀ i < x.seg.data.length, CwndOctetOk a pe.1 x.seg c i
     | _ => True
 
-/- Clause 2 uses the Souvik-approved floor `max (e.segments / 2) 1`: when
+/- Clause 2 uses the floor `max (e.segments / 2) 1`: when
 `e.segments = 1`, `length * 2 ≤ 1` would forbid even the single retransmission
 needed to repair the lost segment (`k = i` already gives `length ≥ 1`), whereas
 RFC 5681 §3.1 equation (4) (`ssthresh = max (FlightSize / 2, 2*SMSS)`) shows
