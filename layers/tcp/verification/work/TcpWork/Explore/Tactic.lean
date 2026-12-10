@@ -386,11 +386,8 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
       let some last := ms.back? | return none
       let lt ← inferType last
       let ht ← inferType (mkFVar h)
-      let some (t1, _, _) ← runEq? lt | return none
-      let some (t2, _, _) ← runEq? ht | return none
-      unless t1.getAppFn == t2.getAppFn do return none
-      unless ← isDefEq lt ht do
-        throwError "explore: {d.userName} does not read{indentExpr ht}\nits premise{indentExpr lt}"
+      let some _ ← runEq? lt | return none
+      unless ← withReducible (isDefEq lt ht) do return none
       last.mvarId!.assign (mkFVar h)
       for m in ms do
         if ← m.mvarId!.isAssigned then continue
@@ -411,24 +408,6 @@ def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
     TacticM (MVarId × KVec) := do
   let δ ← g.withContext (deltaOf n t.getAppArgs)
   let mut g ← localRules g h
-  if (toString n).endsWith "_loop" then
-    let dbg ← g.withContext do
-      let mut out : Array MessageData := #[]
-      for d in (← getLCtx).decls.toList.filterMap id do
-        if d.isImplementationDetail then continue
-        let ty ← instantiateMVars d.type
-        unless ty.isForall do continue
-        let (ms, _, _) ← forallMetaTelescope ty
-        let some last := ms.back? | continue
-        let lt ← inferType last
-        let r1 ← runEq? lt
-        let r2 ← runEq? (← inferType (mkFVar h))
-        out := out.push m!"{d.userName}: last {lt}; runEq {r1.isSome} {r2.isSome}"
-      let ds := (← getLCtx).decls.toList.filterMap id
-      for d in ds.drop (ds.length - 3) do
-        out := out.push m!"last decl {d.userName} : {d.type}"
-      return out
-    throwError "explore: DEBUG call {n}: {dbg}"
   if (← getEnv).contains (n ++ `keeps) then
     g ← g.withContext do
       let c ← mkConstWithFreshMVarLevels (n ++ `keeps)
