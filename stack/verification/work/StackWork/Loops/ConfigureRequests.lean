@@ -118,10 +118,14 @@ theorem Stack.configure_loop3_work
       bound_ite
       · apply Bounded.bind_lift
         intro nxt hnxt
-        have dec : link.nd.own_len.val - nxt.val < link.nd.own_len.val - at_.val := by scalar_tac
-        apply (ih _ dec link nxt rfl).mono
+        obtain ⟨expected, addRun, nextVal⟩ := Loop.loopIndex_next at_ link.nd.own_len hp
+        rw [addRun] at hnxt
+        have e := Result.ok_injective hnxt
+        subst nxt
+        have dec : link.nd.own_len.val - expected.val < link.nd.own_len.val - at_.val := by omega
+        apply (ih _ dec link expected rfl).mono
         have le := Nat.mul_le_mul_right (3 + limit.val + requestWork)
-          (show link.nd.own_len.val - nxt.val ≤ link.nd.own_len.val - at_.val - 1 by omega)
+          (show link.nd.own_len.val - expected.val ≤ link.nd.own_len.val - at_.val - 1 by omega)
         omega
       · apply Bounded.bind_dep (withdrawCost link own.address)
         intro next c run
