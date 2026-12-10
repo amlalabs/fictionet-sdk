@@ -16,8 +16,9 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
   `deferred`) and at most `tcpTicks` (`nhSilent_le_ticks`): per row its
   deferral, its timers due at `now`, its probe and reset bits, and while it
   sends, its cursor `SND.UNA + FLIGHT - SND.NXT`, a retransmission timeout
-  due (one more flight), its resend cursor and its control bits; per owed
-  reply its refusal and the head's deferral. The deferral marks count only
+  due (`SND.NXT - SND.UNA`, what the timeout moves the cursor back by), its
+  resend cursor, the path repair it still owes (`repairPart`) and its
+  control bits; per owed reply its refusal and the head's deferral. The deferral marks count only
   when set at the time the moves run (`effAt now s`), since `prepare` clears
   older ones.
 
@@ -25,14 +26,15 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 checks that every move lowers `nhWork` and every silent move lowers
 `nhSilent`, which stays within `tcpTicks`.
 
-Open: `nhSilent` does not count a row's path repair (`flight.retry_at` to
-`retry_end`, after a smaller path MTU): a refused repair segment moves none
-of the cursors it reads. The native runs never repair a path (the check
-counts `has_retry` states: none), and the flight's retry fields are private
-to `flight.rs`, so the native measure cannot read them either. Counting it
-next to the resend cursor and a timeout's flight goes past one row's
-`2 ^ 32 + 64` unless the measure uses that path repair and a SACK resend
-never run together (`plan_open`). -/
+A path repair (`flight.retry_at` to `retry_end`, after a smaller path MTU)
+is counted apart from the resend cursor (`repairPart`): a repair segment
+moves `retry_at` past the repair cursor, and it ends within `SND.UNA` plus
+the send window, below `SND.UNA + FLIGHT`. Counting a due timeout at
+`SND.NXT - SND.UNA` rather than a whole flight leaves room for it within
+one row's `2 ^ 32 + 64`: the cursor and the timeout together are at most
+one flight. `no_hangs.rs` gives its rows flight arenas, answers segments on
+the wire with ICMP "fragmentation needed", and checks a path repair refused
+and deferred segment by segment (`no_hangs_path_repair_refused`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -197,35 +199,60 @@ def finUnsentBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 theorem finUnsentBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : finUnsentBit row ≤ 1 := by
   unfold finUnsentBit; split <;> (try split) <;> omega
 
+/-- The path repair a row still owes: the octets from its repair cursor
+(`retry_at`, at least SND.UNA) to `retry_end` (at most a flight past
+SND.UNA), and the FIN when it is repaired apart. -/
+def repairPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  if row.flight.retry_end.val = 0 then 0
+  else
+    (min row.flight.retry_end.val (row.incarnation.send.una.val + FLIGHT) -
+      max row.flight.retry_at.val row.incarnation.send.una.val) +
+    (if row.flight.retry_fin then 1 else 0)
+
+theorem repairPart_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : repairPart row ≤ FLIGHT + 1 := by
+  unfold repairPart
+  split
+  · omega
+  · have : (if row.flight.retry_fin then 1 else 0) ≤ 1 := by split <;> omega
+    omega
+
+/-- The cursor with a due timeout's move back: at most one flight. -/
+theorem cursor_rto_le (una next : Nat) (r : Nat) (hr : r ≤ 1) :
+    min (una + FLIGHT - next) FLIGHT + r * min (next - una) FLIGHT ≤ FLIGHT := by
+  rcases Nat.le_one_iff_eq_zero_or_eq_one.mp hr with rfl | rfl <;> omega
+
 /-- What a row that sends can still refuse at one time: its cursor up to a
-flight past SND.UNA, one more flight while a retransmission timeout is due,
-its resend cursor, and its control bits. -/
+flight past SND.UNA, while a retransmission timeout is due what it moves the
+cursor back by, its resend cursor, its path repair, and its control bits. -/
 def flightPart {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   match row.incarnation.state with
   | .Closed | .Listen => 0
   | _ =>
     min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
-    (if cold then 0 else reachedAt row.incarnation.timers.retransmit e * FLIGHT) +
+    (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
+      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) +
     (match row.incarnation.resend with
       | .No => 0
       | .First => 1
       | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT) +
+    repairPart row +
     2 * (if row.incarnation.ack_owed then 1 else 0) +
     2 * (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
-    flightPart e cold row ≤ 3 * FLIGHT + 8 := by
+    flightPart e cold row ≤ 3 * FLIGHT + 9 := by
   unfold flightPart
   split
   · omega
   · omega
   · have h1 := reachedAt_le row.incarnation.timers.retransmit e
-    have h2 : (if cold then 0 else reachedAt row.incarnation.timers.retransmit e * FLIGHT) ≤
-        FLIGHT := by
+    have h2 : min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
+        (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
+          min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) ≤ FLIGHT := by
       split
       · omega
-      · have := Nat.mul_le_mul_right FLIGHT h1; omega
+      · exact cursor_rto_le _ _ _ h1
     have h3 : (match row.incarnation.resend with
         | .No => 0
         | .First => 1
@@ -237,6 +264,7 @@ theorem flightPart_le {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf
     have h6 : (if row.incarnation.ack_owed then 1 else 0) ≤ 1 := by split <;> omega
     have h7 : (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) ≤ 1 := by
       cases row.incarnation.keep_alive_owed <;> simp
+    have h8 := repairPart_le row
     omega
 
 /-- What a row can still do silently at `e`, its mark read as `cold`. -/
