@@ -34,7 +34,7 @@ theorem v4.send.work
         40 * (host.v4_len.val + host.routes4_len.val)) := by
   have hSize := icmp.Icmp.slot_length memoryMemoryInst host.icmp
   unfold v4.send
-  bound_done_split
+  bound_done
 
 theorem v6.send.work
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -55,6 +55,6 @@ theorem v6.send.work
         40 * (host.v6_len.val + host.routes6_len.val)) := by
   have hSize := icmp.Icmp.slot_length memoryMemoryInst host.icmp
   unfold v6.send
-  bound_done_split
+  bound_done
 
 end fictionet_layer_ip.Counted
