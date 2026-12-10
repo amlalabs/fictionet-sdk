@@ -40,8 +40,8 @@ theorem discovery.Link.timers_loop0_work
       intro rows _
       apply Bounded.bind_lift
       intro own _
-      cases hs : own.state
-      · simp only [hs, Counted.c_pure_bind_value, Bool.true_and]
+      cases own.state
+      · simp only [Counted.c_pure_bind_value, Bool.true_and]
         apply Bounded.bind_dep (Bounded.ite_same (fun _ => dadCost self at_) (fun _ => Bounded.pure_le self D))
         intro out c run
         have held : out.nd.own_len.val ≤ N := by
@@ -57,7 +57,7 @@ theorem discovery.Link.timers_loop0_work
         subst index
         exact IH out held
       all_goals
-        simp only [hs, Counted.c_pure_bind_value, Bool.false_and, ↓reduceIte]
+        simp only [Counted.c_pure_bind_value, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
         apply Bounded.bind_lift
         intro index hi
         rw [hn] at hi
