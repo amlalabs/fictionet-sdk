@@ -343,7 +343,7 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htk) unicast
     | false =>
       obtain ⟨base2, obsB, foldB⟩ := TcpLayerTopDataTakeFast.take_route
-        (noKey := (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl :)) rows0 nb0 prior.host_queue
+        rows0 nb0 prior.host_queue
         net bytes sy clock decoded decode
       rw [clockAfter] at obsB foldB
       have hng : ¬ (TcpLayerStepClock.clockAt clock > clock) := fun hc => by
