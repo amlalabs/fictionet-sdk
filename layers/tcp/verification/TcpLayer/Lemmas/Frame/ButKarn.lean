@@ -83,7 +83,7 @@ theorem RowMatchesIncButKarn.no_owed_rst (h : RowMatchesIncButKarn lwB lwE l nm 
 
 theorem RowMatchesIncButKarn.no_pending_obl (h : RowMatchesIncButKarn lwB lwE l nm row inc) :
     TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened :=
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) :=
   h .no_pending_obl (by decide)
 
 theorem RowMatchesIncButKarn.sent_le_now (h : RowMatchesIncButKarn lwB lwE l nm row inc) :

@@ -12,7 +12,7 @@ obligations, at the record's flag (RULINGS_HISTORY_PART2 item 2).
 
 `SeatNoPending inc` is that clause's statement for a log `inc`, stated once
 here so the seated step takes it as one named hypothesis and the restatement
-changes it in this one place. Until then it is the clause as typed today.
+changes it in this one place. It reads the record's cookie flag, as the clause now does (PL_HISTORY_NOPENDING).
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
@@ -24,6 +24,6 @@ namespace TcpLayerCookieShape
 /-- The pending-obligation clause of `RowMatchesInc` for the record log `inc`. -/
 def SeatNoPending (inc : Inc TcpLayerTopInv.Msg) : Prop :=
   NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-    inc.start.isReopened
+    inc.start.isReopened (inc.own.any Ev.isRebuilt)
 
 end TcpLayerCookieShape
