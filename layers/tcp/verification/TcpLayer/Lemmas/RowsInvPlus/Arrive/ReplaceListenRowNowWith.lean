@@ -346,7 +346,7 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     ⟨fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mp h3⟩,
      fun ⟨h1, h2, h3⟩ => ⟨h1, h2, (hrm_iff inc).mpr h3⟩⟩
   refine TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hR hreads hrows hnb hdue hslot_b
-    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, hs'_gen, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a, hs'_ck⟩
+    ⟨h_ca.trans h_cb.symm, h_o, h_os, h_ol, h_k, hs'_gen, h_t, h_dm, h_da, h_cnta.trans h_cntb.symm, h_rne, h_rat_a, hs'_ck, hs'_am⟩
     (fun h => h_rep.trans h) (fun h => h_adv.trans h) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun inc hrm => (hrm_iff inc).mpr hrm) (fun hinv => ?_)
   rw [h_ca, h_rep, h_adv]
