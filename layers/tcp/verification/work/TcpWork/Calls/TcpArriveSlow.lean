@@ -45,6 +45,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
       unfold Tcp.arrive_slow
       bound_walk
       all_goals (try held_forward [r_clock])
+      all_goals (try (exact held_flight laws rw (by assumption)))
       all_goals (try held_close rw)
       bound_prep
       all_goals scalar_tac
@@ -53,6 +54,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
       unfold Tcp.arrive_slow
       bound_walk
       all_goals (try held_forward [r_clock])
+      all_goals (try (exact held_flight laws rw (by assumption)))
       all_goals (try held_close rw)
       bound_prep
       all_goals scalar_tac
@@ -61,6 +63,7 @@ theorem Tcp.arrive_slow.work {M Bf Rn Rw Ow : Type}
     unfold Tcp.arrive_slow
     bound_walk
     all_goals (try held_forward [r_clock])
+      all_goals (try (exact held_flight laws rw (by assumption)))
     all_goals (try held_close rw)
     bound_prep
     all_goals scalar_tac
