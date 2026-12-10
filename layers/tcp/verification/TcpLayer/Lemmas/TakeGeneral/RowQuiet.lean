@@ -67,7 +67,7 @@ theorem row_quiet {s s1 s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.s
       ok (.Row at_, if row'.reports.pending then
           { s2 with rows := back (some row'), reports_owed := true }
         else { s2 with rows := back (some row') }) := by
-  obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row'
+  obtain ⟨tos, hop, tsVal, fields⟩ := resetFields_exists mem row' .None
   exact TcpLayerTakeGeneral.take_general_row_eq mem s s1 s2 s2 network bytes syns ce now eff
     decoded sg at_ offers owed row row' back .None tos hop tsVal clock decode seg keep find tick
     (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
