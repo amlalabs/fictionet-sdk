@@ -977,7 +977,8 @@ theorem form_finished_allowed {log : List (CallsEv Message)}
   exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
 
 /-- The empty log is `Allowed`. -/
-theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
+theorem form_allowed_nil {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Allowed [] :=
   ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
