@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -155,7 +156,10 @@ theorem arriveOblPlus_of_open_tick_taken
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
+    take_general_obsEq_of_open_tick
+      (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
+        hPlus_after.clock_inv.cookies_none)
+      laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hPlus_s := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_final
@@ -236,7 +240,10 @@ theorem arriveOblPlus_of_open_tick_owed_pos
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
+    take_general_obsEq_of_open_tick
+      (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
+        hPlus_after.clock_inv.cookies_none)
+      laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) eff = eff.val := by
@@ -348,6 +355,8 @@ theorem finish_synSent_due_closed_plus
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
       · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
         have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
+          (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans
+            hPlus_after.clock_inv.cookies_none)
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
         have control := hctrl_s resetFlag
@@ -406,7 +415,7 @@ theorem finish_synSent_due_closed_plus
           | false => obtain ⟨a, heq, -⟩ := hrf_noack hrst ha; rw [heq]; simp
         obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, _, _, hs2_rep, hs2_adv, hs2_dm, hs2_da,
             hs2_st, hs2_cap, _, hs2_some⟩ :=
-          TcpLayerTopHandshakeSpecs.owe_with_ts_spec laws after
+          TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws after
             hRel_after.clock_inv.owed_cap_pos hRel_after.clock_inv.owed_cap_ok
             hRel_after.clock_inv.owed_start_lt roomAfter ends rep 0#u8 none seg.stamps.isSome 0#u32
             (TcpLayerTakeGeneral.stampEcr seg)
@@ -417,9 +426,11 @@ theorem finish_synSent_due_closed_plus
           rw [Slice.len_val] at hv; omega
         have htake_after : Tcp.take_general mem after net bytes sy ce eff = ok (.Closed, s2) :=
           TcpLayerTakeGeneral.of_run mem (.kept stepAfter hdec hseg hign_seg
-            (.closed unmatched ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+            (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
+              (TcpLayerCookie.key_after_clock mem hPlus_after.clock_inv.cookies_none stepAfter))
+              ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
         have harr_f := hpublic .Closed s2 (hrestart.trans htake_after)
-        obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_rep⟩ :=
+        obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_mss, hitem_rep⟩ :=
           hs2_some hrep_ne
         let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, inputSpec, wireSegment⟩
         have hacc : arr.Accepted :=
@@ -492,6 +503,9 @@ theorem finish_synSent_due_closed_plus
         obtain ⟨hRel2, hAt_f, hOT_f, hreads1, hrows2, hnb2, hdue2⟩ := step_host_reply_owe_with
           (s' := s2) (xs := [.below (.Upward (.Transport proto dg))])
           (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation howe :))
+          (hs'_ck := by
+            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe
+            rw [h])
           eff eff ev he arr r_seg bs item hRel_after (by rw [hafter_clk]; clock_max)
           rfl (fun _ _ hc => by simp [he] at hc) rfl rfl (fun _ => rfl) (fun _ => rfl)
           (fun _ _ hc => by simp [ev] at hc)
