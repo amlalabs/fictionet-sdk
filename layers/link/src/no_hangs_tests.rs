@@ -241,6 +241,75 @@ fn deferred_at_clock(l: &Link<Arrays>, now: u64) -> bool {
     matches!(a.deferred, When::At(t) if t == a.now)
 }
 
+/// What the helpers of `LinkNoHangs.rank_wake` read of a link before a
+/// rest.
+struct RestFacts {
+    now: u64,
+    owed_len: usize,
+    owed_up_len: usize,
+    arp_due: u64,
+    due: u64,
+    next_arp: u64,
+    deferred_now: bool,
+    arps: usize,
+}
+
+impl RestFacts {
+    fn of(l: &Link<Arrays>) -> Self {
+        RestFacts {
+            now: l.now,
+            owed_len: l.owed_len,
+            owed_up_len: l.owed_up_len,
+            arp_due: l.arp_due,
+            due: l.due,
+            next_arp: l.next_arp(),
+            deferred_now: matches!(l.deferred, When::At(t) if t == l.now),
+            arps: owed_arps(l),
+        }
+    }
+}
+
+/// The ARP replies in the ring of frames owed (`owedArps`).
+fn owed_arps(l: &Link<Arrays>) -> usize {
+    let size = l.owed.len();
+    (0..l.owed_len)
+        .filter(|&k| {
+            matches!(
+                l.owed[crate::ring_at(l.owed_start, k, size)],
+                crate::Owed::Arp(_)
+            )
+        })
+        .count()
+}
+
+/// The helper statements of `LinkNoHangs.rank_wake`, at a rest from a due
+/// link (`pre`) at `now`: nothing was owed up; the wake came for a frame
+/// owed, the ARP deadline or the ND deadline by `now`; a deferral at the
+/// clock means the clock was before `now`; the rest keeps the ARP replies
+/// owed and leaves no frame owed; an ARP deadline by `now` was stale
+/// (`arp_due < min(next_arp, u64::MAX - 1)`).
+fn rank_wake_helpers(pre: &RestFacts, l: &Link<Arrays>, now: u64, seen: &mut Seen, checked: bool) {
+    let checked = checked && now < u64::MAX / 2;
+    if pre.owed_up_len != 0 {
+        note(seen, checked, String::from("rank_wake: a due rest started owing up"));
+    }
+    if !(pre.owed_len > 0 || pre.arp_due <= now || pre.due <= now) {
+        note(seen, checked, String::from("rank_wake: a due link with no reason"));
+    }
+    if pre.deferred_now && pre.now >= now {
+        note(seen, checked, String::from("rank_wake: a deferral at a clock not before now"));
+    }
+    if owed_arps(l) != pre.arps {
+        note(seen, checked, String::from("rank_wake: a rest changed the ARP replies owed"));
+    }
+    if l.owed_len != 0 {
+        note(seen, checked, String::from("rank_wake: a rest left a frame owed"));
+    }
+    if pre.arp_due <= now && pre.arp_due >= pre.next_arp.min(u64::MAX - 1) {
+        note(seen, checked, String::from("rank_wake: an ARP deadline by now not stale"));
+    }
+}
+
 #[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum Move {
     Emitted,
@@ -324,6 +393,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         let (burst_before, deferred_before, proof_rank_before) =
             (burst(l), deferred_at_clock(l, now), proof_rank(l));
         let measure_before = silent_measure(l, now);
+        let pre = RestFacts::of(l);
         let m = if let Some(h) = l.prepare(now) {
             match if takes_all { 2 } else { rng.below(4) } {
                 0 => {
@@ -359,6 +429,9 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
             }
             if due_here && rank(l) > rank_before {
                 note(seen, checked, String::from("a due rest raised the rank"));
+            }
+            if due_here {
+                rank_wake_helpers(&pre, l, now, seen, checked);
             }
             if due_here && proof_rank(l) > proof_rank_before {
                 note(
