@@ -1421,9 +1421,10 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
       let path : StartPath := { used := #[h], states := #[s] }
       let paths ← startPaths ctx xs hyps c s (related.getD s) path hyps.size
       answers := answers + paths.size
-      if answer.isNone && !paths.isEmpty then
-        answer := some candidate
-        acceptedPath := paths[0]!
+      if answer.isNone then
+        if let some path := paths[0]? then
+          answer := some candidate
+          acceptedPath := path
     if answers > 1 then
       found := found.refuse
         s!"B1 (hypotheses): {answers} hypotheses are constructor answers; the start state is built by one"
