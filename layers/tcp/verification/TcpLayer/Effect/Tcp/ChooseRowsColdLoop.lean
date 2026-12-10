@@ -28,7 +28,9 @@ theorem Tcp.choose_rows_cold_loop_eq
         | some len =>
           match self1.prepared with
           | Prepared.Nothing => ok (none, self1)
-          | Prepared.Reset => ok (none, self1)
+          | Prepared.Reset =>
+            Tcp.choose_rows_cold_loop memoryMemoryInst
+              { self1 with prepared := Prepared.Nothing } now count «at» seen
           | Prepared.Row row => ok (some (row, len), self1)
       else ok (none, self)
       ) : Result ((Option (Std.Usize × Std.Usize)) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := fictionet_layer_tcp.Tcp.choose_rows_cold_loop.eq_def memoryMemoryInst self now count «at» seen
