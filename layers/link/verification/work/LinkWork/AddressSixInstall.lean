@@ -33,7 +33,8 @@ theorem discovery.Link.install_configured_work (self : ArrayLink) (now : U64)
     intro prev
     apply Bounded.bind (K₁ := 1)
     · bound_ite
-      · apply Bounded.bind_storage
+      · change Bounded _ (1 + 0)
+        apply Bounded.bind_storage
         intro rows _
         bound_done_split
       · exact Bounded.pure_le _ _
