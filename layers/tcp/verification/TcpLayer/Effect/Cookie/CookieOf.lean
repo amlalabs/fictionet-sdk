@@ -1,12 +1,11 @@
 import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 import TcpLayer.Effect.Cookie.Constants
 import TcpLayer.Effect.Arrive.Constants
-import TcpLayer.Effect.Cookie.SentAt
 
 /-! # `Tcp::cookie_of`, the one place proofs read it
 
 `cookie_of` answers the peer MSS a segment confirms when it is the `<ACK>`
-of a cookie `<SYN,ACK>`: only after a cookie has been sent (`cookieSentAt`),
+of a cookie `<SYN,ACK>`: only after a cookie has been sent (`cookie_sent_at`),
 only for a segment whose SYN, ACK and RST bits are ACK alone (`ackOnly`), only
 while the last cookie is under 120 s old, and only with a key. Then it asks
 `validate` whether SEG.ACK-1 is the token of the pair and SEG.SEQ-1 (the
@@ -35,24 +34,24 @@ def cookieAge (now sentAt : U64) : U64 := core.num.U64.saturating_sub now sentAt
 inductive CookieOfRun (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arrive.Seg) (now : U64) :
     Option U16 → Prop
   /-- No cookie has been sent under this key. -/
-  | noCookieSent (never : s.cookieSentAt = none) :
+  | noCookieSent (never : s.cookie_sent_at = none) :
       CookieOfRun s ends seg now none
   /-- The segment is not a bare ACK (SYN or RST set, or ACK clear). -/
-  | wrongFlags {sentAt : U64} (sent : s.cookieSentAt = some sentAt)
+  | wrongFlags {sentAt : U64} (sent : s.cookie_sent_at = some sentAt)
       (flags : ackOnly seg ≠ arrive.ACK) :
       CookieOfRun s ends seg now none
   /-- The last cookie was sent 120 s or more ago. -/
-  | tooOld {sentAt : U64} (sent : s.cookieSentAt = some sentAt)
+  | tooOld {sentAt : U64} (sent : s.cookie_sent_at = some sentAt)
       (flags : ackOnly seg = arrive.ACK) (old : 120000#u64 ≤ cookieAge now sentAt) :
       CookieOfRun s ends seg now none
   /-- No key is installed. -/
-  | noKey {sentAt : U64} (sent : s.cookieSentAt = some sentAt)
+  | noKey {sentAt : U64} (sent : s.cookie_sent_at = some sentAt)
       (flags : ackOnly seg = arrive.ACK) (fresh : cookieAge now sentAt < 120000#u64)
       (noCodec : s.cookies = none) :
       CookieOfRun s ends seg now none
   /-- What `validate` answers for SEG.SEQ-1 and SEG.ACK-1. -/
   | validated {sentAt : U64} {codec : cookie.CookieCodec} {r : Option U16}
-      (sent : s.cookieSentAt = some sentAt)
+      (sent : s.cookie_sent_at = some sentAt)
       (flags : ackOnly seg = arrive.ACK) (fresh : cookieAge now sentAt < 120000#u64)
       (keyed : s.cookies = some codec)
       (validate : cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)
@@ -70,26 +69,24 @@ theorem cookie_of_effect (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arriv
   unfold cookie.Tcp.cookie_of
   constructor
   · intro run
-    cases hs : s.cookie_sent with
-    | Never =>
-      simp only [hs, bind_ok, ↓reduceIte] at run
+    cases sent : s.cookie_sent_at with
+    | none =>
+      simp only [sent] at run
       cases Library.ok_inj run
-      exact .noCookieSent ((Tcp.cookieSentAt_none_iff s).mpr hs)
-    | Sent =>
-      have sent : s.cookieSentAt = some s.cookie_sent_at :=
-        (Tcp.cookieSentAt_some_iff s _).mpr ⟨hs, rfl⟩
-      simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, lift] at run
+      exact .noCookieSent sent
+    | some sentAt =>
+      simp only [sent, lift, bind_ok] at run
       by_cases flags : ackOnly seg = arrive.ACK
       · simp only [show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) != arrive.ACK) = false
           from bne_false flags, Bool.false_eq_true, ↓reduceIte, life_eq, bind_ok] at run
-        by_cases old : 120000#u64 ≤ cookieAge now s.cookie_sent_at
-        · simp only [show core.num.U64.saturating_sub now s.cookie_sent_at ≥ 120000#u64 from old,
+        by_cases old : 120000#u64 ≤ cookieAge now sentAt
+        · simp only [show core.num.U64.saturating_sub now sentAt ≥ 120000#u64 from old,
             ↓reduceIte] at run
           cases Library.ok_inj run
           exact .tooOld sent flags old
-        · simp only [show ¬ (core.num.U64.saturating_sub now s.cookie_sent_at ≥ 120000#u64) from old,
+        · simp only [show ¬ (core.num.U64.saturating_sub now sentAt ≥ 120000#u64) from old,
             ↓reduceIte] at run
-          have fresh : cookieAge now s.cookie_sent_at < 120000#u64 := by
+          have fresh : cookieAge now sentAt < 120000#u64 := by
             unfold cookieAge at old ⊢; scalar_tac
           cases keyed : s.cookies with
           | none =>
@@ -105,32 +102,27 @@ theorem cookie_of_effect (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arriv
         exact .wrongFlags sent flags
   · intro run
     cases run with
-    | noCookieSent never =>
-      simp only [(Tcp.cookieSentAt_none_iff s).mp never, bind_ok, ↓reduceIte]
+    | noCookieSent never => simp only [never]
     | wrongFlags sent flags =>
-      obtain ⟨hs, rfl⟩ := (Tcp.cookieSentAt_some_iff s _).mp sent
-      simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, lift,
+      simp only [sent, lift, bind_ok,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) != arrive.ACK) = true
-          from bne_true flags]
-    | tooOld sent flags old =>
-      obtain ⟨hs, rfl⟩ := (Tcp.cookieSentAt_some_iff s _).mp sent
-      simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, lift,
+          from bne_true flags, ↓reduceIte]
+    | @tooOld sentAt sent flags old =>
+      simp only [sent, lift, bind_ok,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) != arrive.ACK) = false
-          from bne_false flags, life_eq,
-        show core.num.U64.saturating_sub now s.cookie_sent_at ≥ 120000#u64 from old]
-    | noKey sent flags fresh noCodec =>
-      obtain ⟨hs, rfl⟩ := (Tcp.cookieSentAt_some_iff s _).mp sent
-      simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, lift,
+          from bne_false flags, Bool.false_eq_true, ↓reduceIte, life_eq,
+        show core.num.U64.saturating_sub now sentAt ≥ 120000#u64 from old]
+    | @noKey sentAt sent flags fresh noCodec =>
+      simp only [sent, lift, bind_ok,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) != arrive.ACK) = false
-          from bne_false flags, life_eq,
-        show ¬ (core.num.U64.saturating_sub now s.cookie_sent_at ≥ 120000#u64) from by
+          from bne_false flags, Bool.false_eq_true, ↓reduceIte, life_eq,
+        show ¬ (core.num.U64.saturating_sub now sentAt ≥ 120000#u64) from by
           unfold cookieAge at fresh; scalar_tac, noCodec]
-    | validated sent flags fresh keyed validate =>
-      obtain ⟨hs, rfl⟩ := (Tcp.cookieSentAt_some_iff s _).mp sent
-      simp only [hs, bind_ok, Bool.false_eq_true, ↓reduceIte, lift,
+    | @validated sentAt codec r sent flags fresh keyed validate =>
+      simp only [sent, lift, bind_ok,
         show (seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) != arrive.ACK) = false
-          from bne_false flags, life_eq,
-        show ¬ (core.num.U64.saturating_sub now s.cookie_sent_at ≥ 120000#u64) from by
+          from bne_false flags, Bool.false_eq_true, ↓reduceIte, life_eq,
+        show ¬ (core.num.U64.saturating_sub now sentAt ≥ 120000#u64) from by
           unfold cookieAge at fresh; scalar_tac, keyed, validate]
 
 end TcpEffect.Cookie

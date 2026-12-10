@@ -22,7 +22,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The host with the codec of `key` and no cookie sent. -/
 def keyed (s : Tcp M Bf Rn Rw Ow) (key : fictionet_core.entropy.CookieKey) : Tcp M Bf Rn Rw Ow :=
-  { s with cookies := some (Cookie.codecOf key), cookie_sent := .Never }
+  { s with cookies := some (Cookie.codecOf key), cookie_sent_at := none }
 
 /-- The effect lemma of `Tcp::set_cookie_key`. -/
 theorem set_cookie_key_eq (s : Tcp M Bf Rn Rw Ow) (key : fictionet_core.entropy.CookieKey) :

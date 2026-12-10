@@ -19,7 +19,12 @@ namespace TcpEffect
 
 /-- `Tcp::new` as the translation writes it. -/
 theorem Tcp.new_eq
-    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (config : memory.Config) (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (key : Array Std.U8 32#usize) :
+  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
+  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+  (config : memory.Config)
+  (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
+  Clause0_Owed) (key : Array Std.U8 32#usize) :
     fictionet_layer_tcp.Tcp.new memoryMemoryInst config arenas key =
       ((do
       let i ← memory.MAX_HALF
@@ -58,6 +63,8 @@ theorem Tcp.new_eq
                   memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
                   memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst
                   arenas.rows
+              let a := Array.repeat 4#usize FLOW_NONE
+              let a1 := Array.repeat 256#usize a
               ok (some
                 {
                   rows := t,
@@ -66,8 +73,7 @@ theorem Tcp.new_eq
                   owed_len := 0#usize,
                   key,
                   cookies := none,
-                  cookie_sent := CookieSent.Never,
-                  cookie_sent_at := 0#u64,
+                  cookie_sent_at := none,
                   cookie_ack_mtu := 0#u32,
                   generation := 0#u64,
                   turn := 0#usize,
@@ -78,8 +84,8 @@ theorem Tcp.new_eq
                   too_big := none,
                   deferred_mask := 0#u8,
                   deferred_at := seq.FAR,
-                  clock := 0#u64
-                  flows := Array.repeat 256#usize (Array.repeat 4#usize FLOW_NONE)
+                  clock := 0#u64,
+                  flows := a1
                 })
             else ok none
       ) : Result (Option (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl

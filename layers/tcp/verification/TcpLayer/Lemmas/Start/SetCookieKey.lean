@@ -47,7 +47,7 @@ theorem tcp_set_cookie_key_inv
   refine ⟨TcpEffect.set_cookie_key_eq mem s₀ ck, ?_⟩
   have same : TcpEffect.keyed s₀ ck = { s₀ with cookies := tcpCodecs (some ck.seed) } := by
     unfold TcpEffect.keyed
-    rw [← (Tcp.cookieSentAt_none_iff s₀).mp noSent]
+    rw [← noSent]
     rfl
   rw [same]
   exact host

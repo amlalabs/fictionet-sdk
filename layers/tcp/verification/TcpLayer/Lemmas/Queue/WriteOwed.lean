@@ -12,7 +12,7 @@ import TcpLayer.Lemmas.Queue.OwedOptions
 `wireLen o` octets: its ports, sequence and acknowledgment numbers and flags,
 window and urgent pointer 0, the options `owedOptions o` (Timestamps, or the
 MSS option of a cookie `<SYN,ACK>`, or none) and no text. Writing a cookie
-`<SYN,ACK>` (`syn_mss` not zero) records the clock in `cookie_sent_at` (`cookie_sent` set to `Sent`)
+`<SYN,ACK>` (`syn_mss` not zero) records the clock in `cookie_sent_at`
 (`owedWritten`). `write_reset_of_take_owed` states this for every item, reset
 or cookie, with no premise on the item.
 -/
@@ -30,9 +30,9 @@ local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The host `write_reset` leaves after taking `o` and leaving `s1`: writing a
-cookie `<SYN,ACK>` records the clock in `cookie_sent_at` (`cookie_sent` set to `Sent`). -/
+cookie `<SYN,ACK>` records the clock in `cookie_sent_at`. -/
 def owedWritten (o : Owed) (s1 : Tcp M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow :=
-  if o.syn_mss != 0#u16 then { s1 with cookie_sent := .Sent, cookie_sent_at := s1.clock } else s1
+  if o.syn_mss != 0#u16 then { s1 with cookie_sent_at := some s1.clock } else s1
 
 /-- A reset leaves the host `take_owed` left. -/
 theorem owedWritten_reset {o : Owed} {s1 : Tcp M Bf Rn Rw Ow} (reset : o.syn_mss = 0#u16) :
