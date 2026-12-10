@@ -30,7 +30,14 @@ theorem Ip.end_slot_table_sizes
       s'.host.routes4_len = self.host.routes4_len ∧ s'.host.routes6_len = self.host.routes6_len ∧
       s'.host.groups4_len = self.host.groups4_len ∧ s'.host.groups6_len = self.host.groups6_len := by
   unfold Ip.end_slot at h
-  run_walk h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  dsimp only at h
+  split at h <;> simp only [Counted.c_pure_bind_value] at h
+  all_goals simp only [Counted.c_bind_ite] at h
+  all_goals split at h
+  all_goals run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
   all_goals
     first
