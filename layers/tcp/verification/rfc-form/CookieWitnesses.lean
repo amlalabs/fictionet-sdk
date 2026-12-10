@@ -315,7 +315,7 @@ theorem routed_open_rejected : ¬ CookieOpensOk (some tag) routedOpenLog (cs oth
       some (.conn 1 ⟨some pair, none, .entry (.received CookieTrace.ackTaken peerRecvMore)⟩)
       from rfl] at hack
   cases hack
-  have route := congrArg Arrival.returnRoute harr
+  have route := congrArg (fun a => a.returnRoute) harr
   revert route
   decide +kernel
 
