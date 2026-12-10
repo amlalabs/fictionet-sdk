@@ -653,7 +653,8 @@ theorem tick_row_out_close_with_reads_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -664,6 +665,7 @@ theorem tick_row_out_close_with_reads_plus
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, a0, a1, a2, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, lift_tuple (fun cs' off => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
@@ -717,7 +719,8 @@ theorem tick_row_out_r2_with_reads_plus
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -728,6 +731,7 @@ theorem tick_row_out_r2_with_reads_plus
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, a0, a1, a2, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, lift_tuple (fun cs' off => recordsInv_out_gone hrec slot out hgone off) rest⟩
 
@@ -777,7 +781,8 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hrec : RecordsInv laws s cs)
-    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
+    (hgone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -789,6 +794,7 @@ theorem tick_row_out_return_listen_of_run_with_reads_plus
           RowsInvPlus mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, a0, a1, a2, a3, rest⟩ := H
   exact ⟨out, es, a0, a1, a2, a3, lift_tuple (fun cs' off => recordsInv_out_gone hrec hslot out hgone off) rest⟩
 

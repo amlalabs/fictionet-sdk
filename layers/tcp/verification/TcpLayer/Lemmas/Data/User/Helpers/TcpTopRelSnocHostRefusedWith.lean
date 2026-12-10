@@ -75,7 +75,8 @@ theorem tcpTopRel_snoc_hostRefused_with
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i0 =
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
@@ -85,6 +86,7 @@ theorem tcpTopRel_snoc_hostRefused_with
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
+  subst noCookie
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
@@ -124,7 +126,7 @@ theorem tcpTopRel_snoc_hostRefused_with
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
-  have hclock'_clean : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclock'_clean : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
     refine hrel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -268,9 +270,9 @@ theorem tcpTopRel_snoc_hostRefused_with
               simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags none) := by
     rw [hto_eq]; exact hreads
-  have hrows' : RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key none s' cs (l ++ [ev]) := by
     refine hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hnm => by
       rw [hto_eq] at hnm
       exact hnm)

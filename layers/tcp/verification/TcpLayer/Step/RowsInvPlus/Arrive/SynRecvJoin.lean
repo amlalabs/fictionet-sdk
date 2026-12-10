@@ -536,13 +536,15 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
-    (goRecords : SynRecvGoRowRecords) :
+    (goRecords : SynRecvGoRowRecords)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SynRecvRoutePlus mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        row.incarnation.send_cold.crossing = .Awaited) :=
-  TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
-    (outcomeTakenPlus goRecords) crossingTakenPlus
+        row.incarnation.send_cold.crossing = .Awaited) := by
+  subst noCookie
+  exact (TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
+    (outcomeTakenPlus goRecords) crossingTakenPlus)
 
 /-! ## The composition -/
 

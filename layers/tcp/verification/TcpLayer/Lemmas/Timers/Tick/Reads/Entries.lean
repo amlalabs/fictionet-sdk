@@ -63,8 +63,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickReads
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 variable {Message : Type}
@@ -167,8 +165,6 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
 /-! ## The step -/
 
 section Step
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {cookieKey : Option TcpCookieKey}
 
@@ -286,7 +282,7 @@ keeps the host reading with `c` extended by `E`, given that the final log
 meets the connection's rules (`hok`, `hre`) and, if it ends, starts the
 record afresh (`hnext`). -/
 theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -382,8 +378,6 @@ end Step
 
 section Step
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
@@ -475,7 +469,7 @@ the host reading before the step; it asks that no entry return the
 connection to LISTEN on a timeout (`hEl`). -/
 theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc TcpLayerTopInv.Msg)} {c : Inc TcpLayerTopInv.Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry TcpLayerTopInv.Msg))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -526,7 +520,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
 host incarnation. The endpoint projection stays unchanged. -/
 theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
-    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs)
     (named : nm ∈ names L) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)

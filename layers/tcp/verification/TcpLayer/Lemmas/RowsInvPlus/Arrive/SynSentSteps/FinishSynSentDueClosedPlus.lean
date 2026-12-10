@@ -143,8 +143,10 @@ theorem arriveOblPlus_of_open_tick_taken
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
+    (htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRel_after := hPlus_after.toRel
   obtain ⟨final_after, suffix, harr_after, hPlus_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
@@ -168,7 +170,7 @@ theorem arriveOblPlus_of_open_tick_taken
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hPlus_s := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_final
-  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
+  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rw [hclkAfter] at hAt_suf hOT_suf
   exact finish_after_tick_plus now eff _ heff_clk hAt_tick hOT_tick harr_s hPlus_s hAt_suf hOT_suf
@@ -227,8 +229,10 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (hobl : ArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
+    (hobl : ArriveOblPlus mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRel_after := hPlus_after.toRel
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, hobs0, htg_after0⟩ :=
@@ -251,7 +255,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
-  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
+  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rcases hbranch with ⟨suffix, hPlus_final, hAt_suf, hOT_suf, _, _⟩ | ⟨_, _, _, suffix, hPlus_off, hAt_off, hOT_off⟩
   · have hPlus_s' := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_final

@@ -208,11 +208,13 @@ theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
-      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
-  ⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
-   witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩
+      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l := by
+  subst noCookie
+  exact (⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
+   witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩)
 
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)
 when appending a non-`.conn` host event `ev` (`toHostLog [ev] = [he]`) and advancing the host
@@ -319,9 +321,11 @@ theorem replace_listen_row_now_with {s s_a s_b : Tcp M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s_b cs l')
     (hnb : NotBeforeInv mem laws s_b cs l') (hdue : DueInv mem laws s_b cs l')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
-    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' ∧ RowsInv mem laws config key cookieKey s_a cs l' ∧
       NotBeforeInv mem laws s_a cs l' ∧ DueInv mem laws s_a cs l' := by
+  subst noCookie
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have noPair : ¬ HasFourTuple row2.state := by change ¬ HasFourTuple row.state; rw [hlis]; exact id
   have hrm_iff : ∀ inc,

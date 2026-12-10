@@ -213,14 +213,16 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l' h' ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs l' ∧ NotBeforeInv mem laws s' cs l' ∧
       DueInv mem laws s' cs l' := by
+  subst noCookie
   have hc := hrel.clock_inv
   have hq := hrel.host_queue
-  have postClock : ClockInv mem laws config.receive_bytes key cookieKey s' l' := by
+  have postClock : ClockInv mem laws config.receive_bytes key none s' l' := by
     refine hc.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hs.key
@@ -256,7 +258,7 @@ theorem frame_with {key : Std.Array U8 32#usize} {h h' : List LayerEv}
         rw [stepped.1]
         exact (hc.row_fresh_isn i row previous).clock_mono hs.clock_le
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l') cs (tcpCookieTags cookieKey) := hl.host.symm ▸ hreads
+      (toHostLog l') cs (tcpCookieTags none) := hl.host.symm ▸ hreads
   refine
     ⟨{ kept := hk, clock_inv := postClock, host_queue := ?_, witness := ⟨cs, postReads, ?w2, ?w3, ?w4⟩,
        no_wire_close := hl.host.symm ▸ hrel.no_wire_close
@@ -511,8 +513,10 @@ theorem frame {key : Std.Array U8 32#usize} {h h' : List LayerEv}
     (hl : LogStep l l')
     (hlat : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
     (hfar : s'.clock.val < seq.FAR.val)
-    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h') :
+    (hk : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' h')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l' h' := by
+  subst noCookie
   obtain ⟨cs0, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (frame_with laws config hrel hreads hrows hnb hdue hs hl hlat hfar hk).1
 

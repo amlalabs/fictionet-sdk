@@ -530,7 +530,8 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (hwr : output.Conn.write mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out')) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built out = ok (true, out'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (seg : TcpProtoSpec.Segment),
       TcpProtoSpec.Encodes (rowNet row.ends.network) seg (tcpOcts out'.val) ∧
       TcpProtoSpec.decode (rowNet row.ends.network) (tcpOcts out'.val) = .ok seg ∧
@@ -544,6 +545,7 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
           (.segment (tcpOcts out'.val)
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
+  subst noCookie
   obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   have ⟨_, _, _, hr0⟩ := hslot0

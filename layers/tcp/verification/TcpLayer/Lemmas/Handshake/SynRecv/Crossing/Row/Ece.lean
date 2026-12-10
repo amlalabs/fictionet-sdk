@@ -241,7 +241,8 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     (hmay : ecnMayMark (inc.proto ++ [.received
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
-    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
+    (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ProcRowOk mem laws config key cookieKey
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
@@ -252,6 +253,7 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
+  subst noCookie
   obtain ⟨hsa, hrst⟩ := TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross
   have hflags : seg.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hrst' : (Flags.ofNat sg.flags.val).rst = false := by

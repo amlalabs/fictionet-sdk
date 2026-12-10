@@ -111,8 +111,10 @@ theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv laws s' cs') :
+      RecordsInv laws s' cs')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SelectedTickPlusReceipt laws config key cookieKey guard := by
+  subst noCookie
   intro s s' cs l h i r closed rel reads rowsPlus nb due present hg htick
   obtain ⟨out, es, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
     plain s s' cs l h i r closed rel reads rowsPlus.1 nb due present hg htick
@@ -158,10 +160,13 @@ theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
-      RecordsInv laws s' cs') :
+      RecordsInv laws s' cs')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickDeferredPlusReceipt laws config key cookieKey where
-  unheld := selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
-  heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry
+  unheld := by
+  subst noCookie
+  exact (selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
+  heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry)
 
 end UnifiedDueTick
 

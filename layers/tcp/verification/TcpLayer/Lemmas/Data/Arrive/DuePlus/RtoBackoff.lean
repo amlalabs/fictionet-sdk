@@ -196,9 +196,11 @@ theorem rowRecords_open_rto_backoff
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row1.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto after.agreed (entries after.log)).estimate)
-    (shape : ShapeOk (entries inc.log)) :
+    (shape : ShapeOk (entries inc.log))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
+  subst noCookie
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)

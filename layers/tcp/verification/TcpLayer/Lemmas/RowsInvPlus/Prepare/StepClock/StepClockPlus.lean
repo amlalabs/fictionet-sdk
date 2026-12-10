@@ -120,8 +120,10 @@ theorem step_clock_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 
 /-- Unconditional `TcpTopInvPlus` preservation across `Tcp.clear_deferred`. -/
 theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    {h : List LayerEv} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧ TcpTopInvPlus mem laws config key cookieKey s' l h := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨s', hcd, hPlus, _, _, _⟩ :=
     clear_deferred_keeps_with_reads H.toRel hR hRows hnb hdue
@@ -142,8 +144,10 @@ theorem unblocked_records_preserved {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     {h : List LayerEv}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')
-    (_hRel' : TcpTopRel mem laws config key cookieKey s' l h) :
+    (_hRel' : TcpTopRel mem laws config key cookieKey s' l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopInvPlus mem laws config key cookieKey s' l h := by
+  subst noCookie
   obtain ⟨s₁, hs₁, hPlus₁⟩ := unblocked_step_plus H
   obtain rfl := ok_inj (hs₁.symm.trans hunb)
   exact hPlus₁

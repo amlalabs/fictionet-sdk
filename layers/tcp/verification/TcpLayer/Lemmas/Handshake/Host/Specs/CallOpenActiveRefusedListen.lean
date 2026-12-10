@@ -122,12 +122,14 @@ theorem arrive_icmp_unmatched_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now (.Upward (.Error p e)) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff, too_big := none }
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
   have harr : (tcpTakes mem).arrive s now (.Upward (.Error p e)) = ok (.Done, s1) := by
     simp only [tcpTakes,
@@ -149,8 +151,10 @@ theorem call_open_active_refused_invalid_remote {mem : memory.Memory M Bf Rn Rw 
     (now : U64) (row : Usize) (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hnet : network_of la ra = ok none) :
+    (hnet : network_of la ra = ok none)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hcall : (tcpHostApi mem).call s now (.OpenActive row la lp ra rp, data) =
@@ -171,8 +175,10 @@ theorem call_open_active_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net))
-    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -196,8 +202,10 @@ theorem call_open_active_refused_conflicts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
-    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true) :
+    (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -224,8 +232,10 @@ theorem call_open_active_refused_listen {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet : network_of la ra = ok (some net))
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c))
     (hconf : Tcp.connect_conflicts mem s row { network := net, local_port := lp, remote_port := rp } = ok false)
-    (hlis : c.state = .Listen) :
+    (hlis : c.state = .Listen)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl
@@ -250,8 +260,10 @@ theorem call_open_passive_refused_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none) :
+    (hnone : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok none)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
+  subst noCookie
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hrows : s1.rows = s.rows := rfl

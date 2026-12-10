@@ -279,7 +279,8 @@ theorem TickBackoffOut.other_timer_resent_range
     {r row : conn.Conn Bf Rn} {inc : Inc Msg}
     (tick : TickBackoffOut laws config key cookieKey s s' cs l h i r row inc)
     (before : ∀ j later, i < j → SlotSome mem s j later → ∀ init next,
-      cs (slotRecordId j later) = init ++ [next] → TimerResentRange later next) :
+      cs (slotRecordId j later) = init ++ [next] → TimerResentRange later next)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let suffix := (rtoEntries inc r row.congestion s.clock).map (closeEv (slotRecordId i r) inc.pair)
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -288,6 +289,7 @@ theorem TickBackoffOut.other_timer_resent_range
       NotBeforeInv mem laws s' cs' (l ++ suffix) ∧ DueInv mem laws s' cs' (l ++ suffix) ∧
       ∀ j later, i < j → SlotSome mem s' j later → ∀ init next,
         cs' (slotRecordId j later) = init ++ [next] → TimerResentRange later next := by
+  subst noCookie
   obtain ⟨_, _, _, _, _, _, _, frame, _, cs', reads, rows, notBefore, due, records⟩ := tick
   refine ⟨cs', reads, rows, notBefore, due, ?_⟩
   intro j later laterIndex present init next latest

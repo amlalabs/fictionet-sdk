@@ -11,8 +11,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataOnTime
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 /-! # Universal `OnTime` / `Recoverable` constructor (`TcpLayerTopDataOnTime`)
@@ -214,7 +212,7 @@ theorem host_finish_live_records {Secret : Type}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {st : OwedState} {prs : List (Nat × Report)} {t : Nat}
     (todo : List Nat) (hnodup : todo.Nodup)
-    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hst : owedState l = some st)
     (hprs : pendingReports l = some prs)
@@ -320,7 +318,7 @@ theorem host_finish_live_records {Secret : Type}
         simp [c', extendOwn, ← List.append_assoc, entries_append, entries_map_entry]
       rw [hpro_eq, hlast']
       cases cause <;> first | rfl | exact absurd rfl hcause_ne | exact absurd rfl (causeNotIcmp _)
-    have hR' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ step)) cs' cookies := by
+    have hR' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ step)) cs' := by
       rw [hto_step]
       refine hostReads_append_finish hR hnm_mem hcs_nm hvf noHardIcmp hrst_only hhost_le hnext_c'
         complete ordinary (HandoffIssChange.of_eq ?_) hok_c' hre_c'

@@ -93,7 +93,8 @@ theorem open_data_due_tick
     (now1 : U64) (hclk : s1.clock = now1)
     (due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val)
     (tickRel : ∀ closed s', Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s') →
-      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s') :
+      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧
@@ -110,6 +111,7 @@ theorem open_data_due_tick
       SlotSome mem s2 i row1 ∧
       (closed = true ↔ row1.state = .Closed) ∧
       (row1.state = row.state ∨ row1.state = .Closed) := by
+  subst noCookie
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s1.rows i
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows i =
       ok (some row, back) := by

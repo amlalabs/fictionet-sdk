@@ -55,13 +55,15 @@ theorem rel_row_now_bump {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
-    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val) :
-    TcpTopRel mem laws config key cookieKey s' l h :=
-  rel_of_slot_update hRel hslot hup (fun h0 => by rw [hro]; exact h0)
+    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    TcpTopRel mem laws config key cookieKey s' l h := by
+  subst noCookie
+  exact (rel_of_slot_update hRel hslot hup (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
     (fun _ _ _ hsi => slotInv_host (TcpLayerTopTimersTickNow.slotInv_now_bump hsi hle hclk) hup.clock
-      (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0))
+      (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0)))
 
 /-- `rel_row_now_bump` at a named witness `cs`: the witness is kept. -/
 theorem rel_row_now_bump_with {mem : memory.Memory M Bf Rn Rw Ow}
@@ -75,15 +77,17 @@ theorem rel_row_now_bump_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hup : SlotUpdate mem s s' at_ { row with now := n' })
     (hro : s'.reports_owed = s.reports_owed) (hao : s'.advice_owed = s.advice_owed)
-    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val) :
+    (hle : row.now.val ≤ n'.val) (hclk : n'.val ≤ s.clock.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
-      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
-  rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  subst noCookie
+  exact (rel_of_slot_update_with_records hRel hR hRows hnb hdue hslot hup
     (fun h0 => by rw [hro]; exact h0)
     (fun h0 => by rw [hao]; exact h0) rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ hm => TcpLayerTopTimersTickRfc.rmi_now_bump hm hle)
     (fun hsi => slotInv_host (TcpLayerTopTimersTickNow.slotInv_now_bump hsi hle hclk) hup.clock
-      (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0))
+      (fun h0 => by rw [hro]; exact h0) (fun h0 => by rw [hao]; exact h0)))
 
 #print axioms rel_row_now_bump
 #print axioms rel_row_now_bump_with

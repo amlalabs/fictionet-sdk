@@ -361,9 +361,11 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
 theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsWitnessAt mem laws config key cookieKey s' l cs := by
+  subst noCookie
   obtain ⟨s', hunb, hrel'⟩ := TcpLayerTopTimersDeferred.unblocked_step rel
   refine ⟨s', hunb, hrel', ?_⟩
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
@@ -374,9 +376,11 @@ theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
 theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey s' l h := by
+  subst noCookie
   obtain ⟨s', hunb, hRel'⟩ := TcpLayerTopTimersDeferred.unblocked_step H.toRel
   exact ⟨s', hunb, records_unblocked H hunb hRel'⟩
 

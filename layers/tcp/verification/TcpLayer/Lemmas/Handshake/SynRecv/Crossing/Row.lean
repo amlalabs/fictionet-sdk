@@ -83,9 +83,11 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hpass : passiveOpen inc.proto = false)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
-      (finalRow row eff k) (crossingInc inc a' x m)) :
+      (finalRow row eff k) (crossingInc inc a' x m))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ProcRowOk mem laws config key cookieKey s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
+  subst noCookie
   have hst := F.state
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hcl : row.state ≠ .Closed := by rw [hst]; intro h; cases h

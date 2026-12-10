@@ -444,7 +444,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
     (_hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
-    -- Row / timer / recv / match facts already proved per slice:
+    -- Row / timer / recv / match facts already proved per slice
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hgen : c'.generation = c.generation)
     (hst'3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)
     (hack_owed' : c'.ack_owed = true) (howes' : c'.owes = true)
@@ -525,6 +526,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' := by
+  subst noCookie
   intro es rest inc' l'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1

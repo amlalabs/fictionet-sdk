@@ -847,7 +847,8 @@ theorem kept_urg_report_log
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ q samp,
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q samp
       (∀ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n →
@@ -870,6 +871,7 @@ theorem kept_urg_report_log
                decide (v < uOff)) = true →
           ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧
             n = uOff - (receivedStream (entries inc.log)).length) := by
+  subst noCookie
   intro q samp x
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]

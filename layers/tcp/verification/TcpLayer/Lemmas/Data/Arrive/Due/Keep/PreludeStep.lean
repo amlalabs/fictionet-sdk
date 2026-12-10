@@ -555,11 +555,13 @@ theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.s
     (onP : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (L0 ++ E1) P τ2 τ2)
     (atA : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At τ2 es')
     (onA : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) ((L0 ++ E1) ++ P) es' τ2 τ2)
-    (h1 : τ1 = t) (h2 : τ2 = t) :
+    (h1 : τ1 = t) (h2 : τ2 = t)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
       TcpTopRel mem laws config key cookieKey after (L0 ++ es) (h ++ [.below b]) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L0 es t t := by
+  subst noCookie
   subst h1 h2
   refine ⟨i', A, E1 ++ (P ++ es'), htake,
     tcpTopRel_of_obsEq obs (by simpa only [List.append_assoc] using relA), ?_, ?_⟩

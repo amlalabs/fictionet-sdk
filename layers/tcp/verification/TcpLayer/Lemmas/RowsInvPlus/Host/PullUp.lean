@@ -114,7 +114,8 @@ private theorem rowsWitnessAt_of_pull_up
     (htr : tcp_report_of rep = ok tr')
     (hsro : s.reports_owed = true)
     (tEv : Nat) (htEv : tEv = now1.val)
-    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv) :
+    (hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ tEv)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let rr : fictionet_interface_streams.tcp.TcpRowReport :=
       { «name» := { row := i, generation := r.generation }, report := tr' }
     ∃ prs prs', pendingReports l = some prs ∧ TcpLayerTopCloseReports.NoDupSlot prs ∧
@@ -125,6 +126,7 @@ private theorem rowsWitnessAt_of_pull_up
       RowsWitnessAt mem laws config key cookieKey { s with clock := now1, rows := t', reports_owed := s.reports_owed }
         (l ++ [.pullReport tEv (tcpNameId rr.name) (tcpReportOf rr.report)]) cs ∧
       PullRowsFrame mem s { s with clock := now1, rows := t', reports_owed := s.reports_owed } := by
+  subst noCookie
   let rr : fictionet_interface_streams.tcp.TcpRowReport :=
     { «name» := { row := i, generation := r.generation }, report := tr' }
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t', reports_owed := s.reports_owed }
@@ -153,13 +155,15 @@ private theorem rowsWitnessAt_of_pull_up
 
 private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ p s' es, m.pull s now = ok (p, s') ∧
       TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       RowsWitnessAt mem laws config key cookieKey s' (l ++ es) cs ∧ PullRowsFrame mem s s' := by
+  subst noCookie
   dsimp only
   have hspec := TcpLayerTopClosePull.takes_pull_spec mem s now
   cases hro : s.reports_owed
@@ -175,14 +179,14 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     have hnow1Val : now1.val = max s.clock.val (callTime now) := by
       have := TcpLayerStepClock.clockAt_val now
       dsimp only [now1]; split <;> omega
-    have hnow1Clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have hnow1Clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hnow1Val, H.clock_inv.clock_eq]
-      change max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) (callTime now) =
-        max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+      change max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) (callTime now) =
+        max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
       omega
     have hnowLe : s.clock.val ≤ now1.val := by omega
     have hfar : now1.val < seq.FAR.val := by rw [hnow1Clk]; exact H.clock_inv.call_lt_far now
-    have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ now1.val := by
+    have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ now1.val := by
       rw [← H.clock_inv.clock_eq]; exact hnowLe
     have hs1 : (if s.clock.val < (TcpLayerStepClock.clockAt now).val then { s with clock := TcpLayerStepClock.clockAt now } else s) =
         { s with clock := now1 } := by
@@ -197,7 +201,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rw [hpr] at hspec
     rcases hout with ⟨rfl, rfl, hsk⟩ |
       ⟨i, r0, rep, rs, tr, -, -, hsk, hrow, hpend, -, htake, hct, hrows', rfl, tr', htr, rfl⟩
-    · let tEv := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    · let tEv := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
       have hRel' := TcpLayerTopClosePullStep.rel_pull_nothing H.toRel hnowLe hfar hcount hsk
         tEv hnow1Clk.symm (Nat.le_max_right _ _)
       have hrowEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j =
@@ -205,10 +209,10 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         TcpLayerTopClosePullStep.skimmed_rows_eq H.toRel hsk
       have hneu : TcpLayerTopCloseLog.Neutral (.clockTick tEv) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-      have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [.clockTick tEv]) := by
+      have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [.clockTick tEv]) := by
         rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
-      have witness' : RowsWitnessAt mem laws config key cookieKey
+      have witness' : RowsWitnessAt mem laws config key none
           { s with clock := now1, rows := t', reports_owed := false }
           (l ++ [.clockTick tEv]) cs :=
         rowsWitnessAt_of_same_rows_same_hostLog witness hsk.1
@@ -226,9 +230,9 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         { «name» := { row := i, generation := r0.generation }, report := tr' }
       obtain ⟨prs, prs', hprs, hndSlot, hrem, rel', witness', frame⟩ :=
         rowsWitnessAt_of_pull_up H.toRel witness hnowLe hfar hsk hrow hpend htake hct hrows' htr hro
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) hnow1Clk.symm (Nat.le_max_right _ _)
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) hnow1Clk.symm (Nat.le_max_right _ _)
       refine ⟨.Up (.Report rr), { s with clock := now1, rows := t', reports_owed := s.reports_owed },
-        [.pullReport ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        [.pullReport ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
           (tcpNameId rr.name) (tcpReportOf rr.report)],
         ?_, plus_of_rowsWitness rel' witness', ?_, ?_, witness', frame⟩
       · simpa [hro] using hspec
@@ -237,12 +241,14 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
           (Nat.le_max_right _ _)
 
 theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ p s' es, m.pull s now = ok (p, s') ∧
       TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) (h ++ pulled p) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   obtain ⟨_, witness⟩ := H.witness
   obtain ⟨p, s', es, run, rel, atTime, onTime, _, _⟩ := pull_core_plus_at now H witness
   exact ⟨p, s', es, run, rel, atTime, onTime⟩
@@ -251,7 +257,8 @@ theorem pull_core_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
 `TcpLayerTopClosePullStep.pull_step`, including the `Takes.refused` branch. -/
 theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
-    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -263,15 +270,16 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) ∧
         RowsWitnessAt mem laws config key cookieKey s'' (l ++ es ++ es') cs ∧ s'' = s' := by
+  subst noCookie
   obtain ⟨p, s', es, hpull, hPlus', hAt, hOT, witness', frame⟩ := pull_core_plus_at now H witness
   refine ⟨p, s', es, hpull, hPlus', hAt, hOT, witness', frame, ?_⟩
   intro x hp why _
   subst hp
-  let t' := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now
-  have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
+  let t' := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now
+  have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) ≤ t' := Nat.le_max_right _ _
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
     ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
-  have hnow_le : Machines.callTime now ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) := by
+  have hnow_le : Machines.callTime now ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) := by
     have hes_ne : es ≠ [] := by
       intro hnil
       have hku := hPlus'.kept.up
@@ -298,21 +306,21 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           | _ => exact ⟨_, rfl⟩
         | _ => exact ⟨_, rfl⟩
       obtain ⟨t0, ht0⟩ := hsome
-      have ht0eq : t0 = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := hAt e0 hmem t0 ht0
+      have ht0eq : t0 = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := hAt e0 hmem t0 ht0
       have hle0 := TcpLayerTopCloseLog.time_le_latest config.receive_bytes key (l ++ es) e0
         (List.mem_append_right _ hmem) t0 ht0
       rw [ht0eq] at hle0
       rw [← hes]
       exact Nat.le_trans (Nat.le_max_left (Machines.callTime now) _) hle0
-  have ht'_eq : t' = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) := by
+  have ht'_eq : t' = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) := by
     dsimp only [t', Machines.Rfc.clock]; omega
   have hclk_eq : s'.clock.val =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [.upperRefusal t']) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [.upperRefusal t']) := by
     rw [show l ++ es ++ [.upperRefusal t'] = (l ++ es) ++ [.upperRefusal t'] from rfl,
       TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_single]
-    change s'.clock.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) t'
+    change s'.clock.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es)) t'
     rw [hPlus'.clock_inv.clock_eq, ht'_eq]; clock_max
-  have hk' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading
+  have hk' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading
       (l ++ es ++ [.upperRefusal t']) (h ++ [.up (.record x), .above (.refusal why)]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hPlus'.kept
     have hal' := TcpLayerTopCloseLog.allowed_neutral config.receive_bytes key hneu rfl hlt hal
@@ -323,20 +331,20 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       simp [tcpHostForm, HostCalls.form, CallsEv.above, tookAbove, tcpReading, pulled]
     · have hups : ups (h ++ [.up (.record x), .above (.refusal why)]) = ups (h ++ pulled (.Up x)) := by
         simp [ups, pulled, List.filterMap_append, Ev.asUp]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp (l ++ es ++ [.upperRefusal t']) =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp (l ++ es) := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp (l ++ es ++ [.upperRefusal t']) =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp (l ++ es) := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
         simp [tcpHostForm, HostCalls.form, CallsEv.up]
       rw [hups, hmade]; exact hu
     · have hdowns : downs (h ++ [.up (.record x), .above (.refusal why)]) = downs (h ++ pulled (.Up x)) := by
         simp [downs, pulled, List.filterMap_append, List.filterMap_cons, Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown (l ++ es ++ [.upperRefusal t']) =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown (l ++ es) := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown (l ++ es ++ [.upperRefusal t']) =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown (l ++ es) := by
         unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
         simp [tcpHostForm, HostCalls.form, CallsEv.down]
       rw [hdowns, hmade]; exact hd
-  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [.upperRefusal t']) := by
+  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [.upperRefusal t']) := by
     have h := TcpLayerTopCloseLog.latest_append config.receive_bytes key (l ++ es) [.upperRefusal t']
     omega
   have hhh := TcpLayerTopCloseLog.toHostLog_neutral hneu (l ++ es) []
@@ -363,7 +371,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
           by_contra hlt0
           have h0 := laws.rows.2.2.1 s'.rows n j hn (Nat.le_of_not_lt hlt0)
           rw [hr] at h0; cases ok_inj h0)⟩ }
-  have hRel'' : TcpTopRel mem laws config key cookieKey s' (l ++ es ++ [.upperRefusal t'])
+  have hRel'' : TcpTopRel mem laws config key none s' (l ++ es ++ [.upperRefusal t'])
       (h ++ [.up (.record x), .above (.refusal why)]) := by
     have hf := TcpLayerTopCloseFrame.frame laws config hPlus'.toRel hstep_refl
       ⟨hhh, hho, hhp, fun _ _ hx => List.mem_append_left _ hx, hk'.allowed.2.2.2.1⟩
@@ -378,7 +386,8 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
   · exact TcpLayerTopCloseLog.onTime_neutral config.receive_bytes key hneu rfl hlt
 
 theorem pull_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let Rel := TcpTopInvPlus mem laws config key cookieKey
@@ -388,6 +397,7 @@ theorem pull_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
         Rel s'' (l ++ es ++ es') (h ++ [.up (.record x), .above (.refusal why)]) ∧
         r.At (r.clock (l ++ es) now) es' ∧
         OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  subst noCookie
   obtain ⟨_, witness⟩ := H.witness
   obtain ⟨p, s', es, run, rel, atTime, onTime, _, _, refused⟩ := pull_step_plus_at now H witness
   refine ⟨p, s', es, run, rel, atTime, onTime, fun x up why admissible => ?_⟩

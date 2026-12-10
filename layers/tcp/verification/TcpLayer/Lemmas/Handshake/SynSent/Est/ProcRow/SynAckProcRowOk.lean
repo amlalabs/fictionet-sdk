@@ -116,7 +116,8 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       shift = ok (rep, after))
     (hbare : TcpLayerTopHandshakeSynSentEstText.Textual seg = false)
-    -- the estimator: `begin_data` (RFC 6298 section 5.7), then the ACK's sample if any
+    -- the estimator
+    (noCookie : cookieKey = none := by first | rfl | assumption) : `begin_data` (RFC 6298 section 5.7), then the ACK's sample if any
     (hdata : fictionet_core.rtt.Tcp.begin_data row.incarnation.rtt = ok dataRtt)
     (hobs : (rtt = none ∧ after.rtt = dataRtt) ∨
       ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
@@ -140,6 +141,7 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       at_ after (synAckInc inc a' x m rtt cg none) := by
+  subst noCookie
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial

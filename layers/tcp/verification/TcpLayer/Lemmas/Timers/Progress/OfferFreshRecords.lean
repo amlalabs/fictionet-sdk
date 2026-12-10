@@ -276,7 +276,8 @@ theorem offer_tail_planned_nothing_records
     (nothing : planOf mem row = ok .Nothing)
     (rto : HasFourTuple row.state → row.ecn.timer_hold = false → row.send.una.val < row.send.max.val →
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
-      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val) :
+      row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let after := { s with rows := back (some { row with owes := false }) }
     offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (none, after) ∧
     TcpTopRel mem laws config key cookieKey after l h ∧
@@ -286,6 +287,7 @@ theorem offer_tail_planned_nothing_records
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l []
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   have update := offer_slot_update mem (laws := laws) (row := { row with owes := false }) mutable
   obtain ⟨relation', rows', notBefore', due'⟩ :=

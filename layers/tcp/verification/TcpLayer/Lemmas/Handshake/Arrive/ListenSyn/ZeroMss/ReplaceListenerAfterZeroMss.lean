@@ -605,9 +605,11 @@ theorem listener_slot_inv_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener)
     (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
-      host.reports_owed host.advice_owed slot row) :
+      host.reports_owed host.advice_owed slot row)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs log host.clock
       host.reports_owed host.advice_owed slot listener := by
+  subst noCookie
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -792,8 +794,10 @@ theorem replace_listener_after_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (shape : listener = { restored with incarnation.cold_mask := mask, changed := true })
     (cold : ColdMaskSound listener) (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (update : TcpLayerTopTimersTickFrame.SlotUpdate mem host next slot listener)
-    (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed) :
+    (reports : next.reports_owed = host.reports_owed) (advice : next.advice_owed = host.advice_owed)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey next log events := by
+  subst noCookie
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst

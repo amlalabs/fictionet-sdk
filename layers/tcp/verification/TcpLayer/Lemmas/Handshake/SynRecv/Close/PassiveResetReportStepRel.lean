@@ -435,10 +435,12 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
     (hnew : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' d)
     (hretry : TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d])) :
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' ((init ++ [endInc inc x m]) ++ [d]))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s'
-      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) :=
-  have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
+      (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
+  subst noCookie
+  exact (have hR' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_hostReads H hR hRows.handOffs_complete hrel.clock_inv
   have hclk' := TcpLayerTopHandshakeSynRecvEndNextHost.endNext_clock H hrel.clock_inv
   have hreop' := TcpLayerTopHandshakeSynRecvEndNextRows.endNext_reopClean H hRows
   ⟨_, hR', TcpLayerTopHandshakeSynRecvEndNextRows.endNext_rowsInv H hR hRows (fun _ hnm0 _ hinc0 hend =>
@@ -456,7 +458,7 @@ theorem endNextStep_recordsStep {mem : memory.Memory M Bf Rn Rw Ow}
       exact TcpLayerTopRowsInvPlus.LastRecords.snoc (hnew old)
         (fun _ waiting => H.next_state.elim
           (fun state => by rw [state] at waiting; cases waiting)
-          (fun state => by rw [state] at waiting; cases waiting)) (hretry old)⟩
+          (fun state => by rw [state] at waiting; cases waiting)) (hretry old)⟩)
 
 #print axioms endNextStep_recordsStep
 end TcpLayerTopHandshakeSynRecvEndNextCases

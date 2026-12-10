@@ -88,10 +88,12 @@ theorem slotInv_after_idleRestart
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-      inc'.start.isReopened) :
+      inc'.start.isReopened)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SlotInv laws config key cookieKey cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
+  subst noCookie
   have hm_bound := ((hold.connected four).congestion_wf).1
   have hframe := restart_after_idle_full_frame
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst

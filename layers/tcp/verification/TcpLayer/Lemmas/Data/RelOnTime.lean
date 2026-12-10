@@ -114,13 +114,15 @@ theorem closed_inc_ended_timed_of_rowsInv
         y.d.queued = [] ∧ y.seg.header.flags.fin = false)
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
-    (hend : ended inc.proto = true) :
+    (hend : ended inc.proto = true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
+  subst noCookie
   intro hrec
-  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := by
+  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := by
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend

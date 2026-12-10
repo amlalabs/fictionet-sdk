@@ -194,8 +194,10 @@ theorem rowStepOk_of_clock {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {clock : U64} {t : Nat}
     (rows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
-    (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val) :
+    (hslot : SlotSome mem s i row) (later : row.now.val ≤ clock.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     RowStepOk row { row with now := clock } t := by
+  subst noCookie
   have hwf_i := rows.slot_wf i row hslot
   exact
     { preserves := settingPreserves_refl { row with now := clock }

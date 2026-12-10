@@ -113,7 +113,8 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val)
-    (hrec : RecordsInv laws s cs) :
+    (hrec : RecordsInv laws s cs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
@@ -127,6 +128,7 @@ theorem tick_return_listen_rel_with_timing_plus {s s' : Tcp M Bf Rn Rw Ow} {l : 
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
           OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
+  subst noCookie
   obtain ⟨es, rel, atNow, own, gen, ends, listen, row', slot', closedState, kept, suffix, cs',
     reads, rows, notBefore, due, off, timing⟩ := H
   have hrun' : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst

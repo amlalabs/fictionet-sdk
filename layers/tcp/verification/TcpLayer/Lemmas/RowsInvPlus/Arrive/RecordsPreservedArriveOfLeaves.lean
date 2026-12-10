@@ -1714,8 +1714,10 @@ theorem arrive_listener_zero_mss_full_records
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey host cs log)
-    (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log) :
+    (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -1811,13 +1813,15 @@ theorem arrive_listener_zero_mss_full_plus
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
-  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
+  subst noCookie
+  exact (arriveOblPlus_of_records H fun _ reads rows notBefore due =>
     arrive_listener_zero_mss_full_records now proto dg src dst net bytes decoded sy ce input slot row
       H.toRel prepare network decode synsRead admission find selected state full rejected rst ack syn fin
       timestampOffer inputBytes inputLocal unicast broadcast sourceValid pairNet below finish
-      reads rows notBefore due
+      reads rows notBefore due)
 
 /-- Taken-branch `listenSynUsable` leaf over `TcpTopInvPlus`:
 a unicast, admitted, pure-SYN segment with usable MSS matching a `LISTEN` row is accepted

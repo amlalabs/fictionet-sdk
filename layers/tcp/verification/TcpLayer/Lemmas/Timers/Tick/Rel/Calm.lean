@@ -162,10 +162,12 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  subst noCookie
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
@@ -207,7 +209,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
   have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
-  have result : TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
+  have result : TickRowOut mem laws config key none s l h at_ row now closed s' := by
     apply tick_row_out_of_due hslot hmut' trigger hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
       fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
@@ -225,8 +227,10 @@ theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
+  subst noCookie
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
 

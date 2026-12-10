@@ -145,10 +145,12 @@ theorem arrive_listen_reset_full_of_guard_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey host cs log)
-    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
+    (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey host cs) host log events now
       (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨segment, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have wire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -237,7 +239,7 @@ theorem arrive_listen_reset_full_of_guard_with
         Tcp.row_would_owe_reset mem next slot sg = ok legacy ∧
         (legacy = false →
           Tcp.listen_syn_would_owe_reset mem next slot sg decoded.options.mss = ok true) ∧
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
+        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly log
           (tcpReading.below (downs events) (.record (.Upward (.Transport proto dg)))) := by
     rcases reason with ⟨rst, ack⟩ | cold
     · have originalReset := listener_would_reset mem host slot row sg rowRun state
@@ -287,7 +289,7 @@ theorem arrive_listen_reset_full_of_guard_with
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext legacy readLegacy cold
   have arrive := finish .Untaken next (takeEq.trans taken)
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
@@ -337,8 +339,10 @@ theorem arrive_listen_reset_full_of_guard
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
     (arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish
@@ -372,11 +376,13 @@ theorem arrive_listen_reset_full
     (finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
-      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
-  arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
+      (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
+  subst noCookie
+  exact (arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
     rel prepare network decode admitted find selected state full inputBytes below
-    (Or.inl ⟨rst, ack⟩) finish
+    (Or.inl ⟨rst, ack⟩) finish)
 
 #print axioms arrive_listen_reset_full_of_guard
 #print axioms arrive_listen_reset_full

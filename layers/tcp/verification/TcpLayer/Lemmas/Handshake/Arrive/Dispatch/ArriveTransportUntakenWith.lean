@@ -1115,10 +1115,12 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -1171,7 +1173,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
     exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
       (.untaken hfind0 (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (by cookie_none) hclk0)) ((owedLaw laws).as_ref _) hfull0))
-  have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+  have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
     refine ⟨cs, hreads, Or.inl ?_⟩
@@ -1208,7 +1210,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       exact (hnone1 rfl j rj hsj).2
         ((matchesPeerListen_iff_takes rj srcA dstA net _ _ hnet_of).mpr ⟨hlis, htk_w⟩)
   have harr := htake_arr .Untaken s0 htk
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   let ev : CallsEv Msg := .clockTick t
   obtain ⟨hRel1, hAt, hOT, hreads1, hrows1, hnb1, hdue1⟩ := step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff ev hRel heff

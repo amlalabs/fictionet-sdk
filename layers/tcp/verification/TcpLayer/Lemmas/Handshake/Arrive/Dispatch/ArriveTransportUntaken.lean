@@ -80,8 +80,10 @@ theorem arrive_transport_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsSame
     (arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel

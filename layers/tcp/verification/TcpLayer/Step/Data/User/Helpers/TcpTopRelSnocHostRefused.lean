@@ -73,13 +73,15 @@ theorem tcpTopRel_snoc_hostRefused
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i0 =
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
+  subst noCookie
   intro r t ev
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   obtain ⟨rel, at_, on, -⟩ := tcpTopRel_snoc_hostRefused_with (hs'_ck := hs'_ck) hrel hreads hrows hnb hdue now now1 q err why

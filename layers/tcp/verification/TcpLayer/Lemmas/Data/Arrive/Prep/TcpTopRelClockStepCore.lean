@@ -128,7 +128,7 @@ theorem tcpTopRel_clock_step_core_with
     · rw [hup]; simp [r, tcpHostForm, HostCalls.form, CallsEv.up]
     · rw [hdown]; simp [r, tcpHostForm, HostCalls.form, CallsEv.down]
   have ht_ge : s.clock.val ≤ t := by
-    have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now
+    have := latest_le_clock (receiveBytes := config.receive_bytes) (key := key) (cookieKey := none) l now
     rw [← hclk.clock_eq] at this; exact this
   have hclk' : ClockInv mem laws config.receive_bytes key none sClk (l ++ [.clockTick t]) := by
     refine hclk.frame [.log, .clock, .cookieSentAt] ?_ ?_

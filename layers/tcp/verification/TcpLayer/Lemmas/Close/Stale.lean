@@ -168,27 +168,29 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
-    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
+    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now q := by
-  have hltT : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := Nat.le_max_right _ _
+  subst noCookie
+  have hltT : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := Nat.le_max_right _ _
   have hk := kept_refused config.receive_bytes key
-    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) q (ans, out') nm c why habove hup
+    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) q (ans, out') nm c why habove hup
     hltT hrel.kept
-  have hne := neutral_hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+  have hne := neutral_hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
     (.call nm c) why
-  have hfr : TcpTopRel mem laws config key cookieKey s'
-        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why])
+  have hfr : TcpTopRel mem laws config key none s'
+        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why])
         (h ++ [.above (.call q), .up (.answer (ans, out'))]) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why]))
-        cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs
-        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why]) ∧
+        (toHostLog (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why]))
+        cs (tcpCookieTags none) ∧
+      RowsInv mem laws config key none s' cs
+        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why]) ∧
       NotBeforeInv mem laws s' cs
-        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why]) ∧
+        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why]) ∧
       DueInv mem laws s' cs
-        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why]) := by
+        (l ++ [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why]) := by
     have hh := toHostLog_neutral hne l []
     have ho := owedState_neutral hne l []
     have hp := pendingReports_neutral hne l []
@@ -198,12 +200,12 @@ theorem callObl_refused_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
       (by rw [hclk]; exact hrel.clock_inv.max_call_lt_far now) hk
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
-    show s'.clock.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
-      (max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
+    show s'.clock.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
+      (max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l))
     rw [hclk, h1]
     omega
   refine ⟨(ans, out'), s',
-    [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (.call nm c) why],
+    [.hostRefused ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (.call nm c) why],
     hcall, hfr.1, ?_, ?_, cs, hfr.2.1, hfr.2.2.1, hfr.2.2.2.1, hfr.2.2.2.2,
     fun hrec => TcpLayerTopRowsInvPlusSteps.recordsInv_of_closeStep hrec hstep⟩
   · intro e he t' ht
@@ -248,8 +250,10 @@ theorem call_release_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (stale : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      ¬ TcpEffect.namesLiveRow nm r) :
+      ¬ TcpEffect.namesLiveRow nm r)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
+  subst noCookie
   obtain ⟨now1, clock, time, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have later : s.clock.val ≤ now1.val := by omega
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
@@ -293,8 +297,10 @@ theorem call_close_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
+      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Close nm, data) := by
+  subst noCookie
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : callTime now ≤ now1.val := by omega
@@ -360,8 +366,10 @@ theorem call_abort_stale_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hst : ∀ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) →
-      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed) :
+      TcpEffect.ownsName r nm.generation → r.state = conn.State.Closed)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
+  subst noCookie
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have hle : s.clock.val ≤ now1.val := by omega
   have hclk : callTime now ≤ now1.val := by omega
@@ -416,8 +424,10 @@ theorem callObl_refused {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (hstep : Step mem s s') (hclk : s'.clock.val = max s.clock.val (callTime now))
     (nm : Nat) (c : UserAsk) (why : CallError)
     (habove : ∀ done, tcpReading.above done (.call q) = .call nm c)
-    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why))) :
+    (hup : tcpReading.up (.answer (ans, out')) (.user nm (.refused why)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now q := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (callObl_refused_records hrel hreads hrows hnb hdue hcall hstep hclk nm c why habove
     hup).toCallObl

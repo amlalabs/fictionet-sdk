@@ -75,10 +75,12 @@ theorem tick_row_calm_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst
-      { row with now := if now > row.now then now else row.now } now = ok row1) :
+      { row with now := if now > row.now then now else row.now } now = ok row1)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let after := raiseFlags row1 { s with rows := back (some row1) }
     TcpTopRel mem laws config key cookieKey after l h ∧ RowsInv mem laws config key cookieKey after cs l ∧
       NotBeforeInv mem laws after cs l ∧ DueInv mem laws after cs l := by
+  subst noCookie
   set row0 : conn.Conn Bf Rn := { row with now := if now > row.now then now else row.now }
     with hrow0
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut

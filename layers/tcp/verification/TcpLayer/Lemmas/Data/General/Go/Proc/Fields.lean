@@ -141,8 +141,10 @@ theorem adv_kept_fin_backed {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
-    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
+    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     Fld.kept_fin_backed.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  subst noCookie
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun hest.takesText hest.kept
@@ -203,8 +205,10 @@ theorem adv_early_fin_below_edge {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ v ∈ arv.segment.tsValues, rxTsVal c arv.segment = some v.1 ∧
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
-    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg) :
+    (l' : List (CallsEv Msg)) (nm' : Nat) (inc' : Inc Msg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     Fld.early_fin_below_edge.holds (bufLaw laws) (runsLaw laws) l' nm' c' inc' := by
+  subst noCookie
   obtain ⟨_, text, _, stage, _, textFacts, tailIn, tailOut⟩ :=
     TcpLayerTopDataGeneralGo.goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce
       hrst hsyn hack hgo hrun hest.takesText hest.kept

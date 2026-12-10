@@ -126,8 +126,10 @@ theorem tcpTopRel_replace_recv_buf_free
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
     (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
-    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
+    (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' := by
+  subst noCookie
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
       (j = at_ ∧ r = row2 ∧ SlotSome mem s_b at_ row) ∨ (j ≠ at_ ∧ SlotSome mem s_b j r) := by

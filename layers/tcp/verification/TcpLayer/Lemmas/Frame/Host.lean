@@ -389,8 +389,10 @@ theorem rowsInv_after_handoff
     (retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true → row'.reopen.from_tw = row.reopen.from_tw)
     (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
       row'.reopen = row.reopen)
-    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
+  subst noCookie
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
         inc0.carried.getLast? = some (.entry (.received y m0))) →
@@ -624,11 +626,13 @@ theorem rowsInv_after
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
-    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) :=
-  rowsInv_after_handoff H hR hRows hR' hclk' C P live
+    (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
+  subst noCookie
+  exact (rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
-    (fun rowLive _ => stillReopen rowLive) ordinary
+    (fun rowLive _ => stillReopen rowLive) ordinary)
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier

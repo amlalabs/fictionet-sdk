@@ -84,7 +84,8 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
     (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (f : Nr) :
+    (f : Nr)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
       (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),
       SlotSome mem s' at_ row ∧
@@ -134,6 +135,7 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
       s''.prepared = Prepared.Nothing ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n → 0 < n.val → s''.turn.val < n.val) ∧
       s''.key = s'.key ∧ s''.generation = s'.generation ∧ s''.cookies = s'.cookies := by
+  subst noCookie
   obtain ⟨row, tos, hop, hslot, hready, htx_ip, hrq, -⟩ :=
     prepare_row_origin now hd at_ hRel hprep hsel hRel'
   obtain ⟨_, _, hRows', _, _⟩ := hRel'.witness

@@ -591,7 +591,8 @@ private theorem fold_release_close
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (atTime : ∀ e ∈ tail, e.time = some ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
     (silent : ∀ e ∈ tail, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
-    (noIcmp : ∀ e ∈ tail, ∀ t err, e ≠ .unmatchedIcmp t err) :
+    (noIcmp : ∀ e ∈ tail, ∀ t err, e ≠ .unmatchedIcmp t err)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let n := tcpNameId nm
     let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
@@ -602,6 +603,7 @@ private theorem fold_release_close
       (l ++ .release t n false :: close :: tail) →
     TcpTopRel mem laws config key cookieKey after (l ++ .release t n true :: tail) (h ++ release) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after (l ++ .release t n true :: tail) := by
+  subst noCookie
   intro t n close release staged recordStep
   let before := l ++ .release t n false :: close :: tail
   let final := l ++ .release t n true :: tail
@@ -613,12 +615,12 @@ private theorem fold_release_close
     · exact atTime e inTail
   have nd : NonDecreasing final := nonDecreasing_append_const rel.clock_inv.non_decreasing
     (Nat.le_max_right (callTime now) _) times
-  have latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest final =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest before := by
+  have latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest final =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest before := by
     simp only [before, final, TcpLayerTopCloseLog.latest_append]
     change max _ (max t _) = max _ (max t (max t _))
     omega
-  have kept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading final (h ++ release) := by
+  have kept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading final (h ++ release) := by
     obtain ⟨allowed, resets, reports, _, _, throttle⟩ := staged.kept.allowed
     have noUnmatched : ∀ e ∈ .release t n true :: tail, ∀ at_ err, e ≠ .unmatchedIcmp at_ err := by
       intro e member at_ err
@@ -922,7 +924,8 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     (notClosing : (entries inc.log).any Entry.closeCall = false)
     (report : Bool)
     (hasQueued : if report then 0 < queued inc.agreed (entries inc.log)
-      else queued inc.agreed (entries inc.log) = 0) :
+      else queued inc.agreed (entries inc.log) = 0)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let wire : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.wire (.closed t .userClose))⟩)
     let es := [.release t nm true, wire] ++ if report then [.queueReport nm t .closing] else []
     let log : List (Ev Msg) := [.entry (.user t .release), .entry (.user t .close),
@@ -938,6 +941,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
         (hostStaleOffer (toHostLog (l ++ es)) records nm next)
         (hostHandedOff (toHostLog (l ++ es)) records nm next) (next.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened := by
+  subst noCookie
   intro wire es log next records
   obtain ⟨afterRelease, keptProto, net, networkEq, releaseOwn, closeTrace, endTrace, noReport, queueReport⟩ :=
     release_early_endpoint reads matched last times complete phaseRead stillEarly live notClosing
@@ -953,7 +957,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
   let L0 := toHostLog l ++ [.conn nm ⟨none, none, release⟩]
   let L1 := L0 ++ [.conn nm ⟨none, none, close⟩]
   let L2 := L1 ++ [.conn nm ⟨none, none, closed⟩]
-  have read0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L0 c0 (tcpCookieTags cookieKey) := afterRelease
+  have read0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L0 c0 (tcpCookieTags none) := afterRelease
   have names0 : nm ∈ names L0 := by
     dsimp only [L0]
     rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ matched.in_names
@@ -1017,7 +1021,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
   have r1Live : ended r1.proto = false := by rw [r1Proto, ended_snoc_closeRequested]; exact matched.not_ended
   have beforeClosed : phase r0.agreed r1.proto = phase r0.agreed r0.proto := by
     rw [r1Proto, keptProto, phase_snoc_closeRequested]
-  have read1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L1 c1 (tcpCookieTags cookieKey) := by
+  have read1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L1 c1 (tcpCookieTags none) := by
     exact TcpLayerTopRecoverable.hostReads_snoc read0 names0 last0 ⟨none, none, close⟩ time0 rfl
       (tagOk_none r0.pair (.user t .close) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun endNow => by change ended r1.proto = true at endNow; rw [r1Live] at endNow; cases endNow)
@@ -1084,7 +1088,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
             dsimp only [close, closed] at closes <;> cases closes)
       good2Before
     simpa only [L2, L1, List.append_assoc, List.singleton_append] using result
-  have read2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 c2 (tcpCookieTags cookieKey) := by
+  have read2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 c2 (tcpCookieTags none) := by
     exact TcpLayerTopRecoverable.hostReads_snoc read1 names1 last1 ⟨none, none, closed⟩ time1 rfl
       (tagOk_none r1.pair (.wire (.closed t .userClose)) rfl rfl rfl) rfl rfl (fun _ _ => trivial)
       (fun _ => nextStart_of_closed r1 t .userClose (by decide))

@@ -44,8 +44,10 @@ theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (clean : ClosedClean row)
-    (ht : mem.fictionet_corelayerPlacesSelf_RowsConnInst.take s.rows at_ = ok (o, t)) :
+    (ht : mem.fictionet_corelayerPlacesSelf_RowsConnInst.take s.rows at_ = ok (o, t))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
+  subst noCookie
   cases o with
   | none =>
     obtain rfl := places.2.2.2 s.rows at_ t ht

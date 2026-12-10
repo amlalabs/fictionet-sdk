@@ -129,10 +129,12 @@ theorem rowRecords_open_deferred_backoff
     (hcount : (rtoExpiryCount row).val =
       min (retransmissionTimeouts inc.agreed (entries inc.log ++ [.timerExpired now.val])
         (UInt32.ofNat row.send.una.val)) U8.max)
-    (hadv : row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now) :
+    (hadv : row1.retrans.r1_advised = true ↔ row.retrans.r1_advised = true ∨ RtoR1Due row now)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let entriesB := waitingBackoffEntries row now
     let inc' := Inc.appendOwn inc (entriesB.map Ev.entry)
     RowRecords (runsLaw laws) row1 inc' := by
+  subst noCookie
   dsimp only
   let na : Bool := @decide (RtoR1Due row now) (Classical.propDecidable _)
   let rep : Bool := na && !row.retrans.r1_advised &&

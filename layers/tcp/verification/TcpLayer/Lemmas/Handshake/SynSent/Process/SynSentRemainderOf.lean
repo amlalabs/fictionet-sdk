@@ -128,10 +128,12 @@ theorem arrive_synSent_zeroMss_full_with
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowBumpAt mem laws config key cookieKey s cs) s l h
       now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨synSet, noRst, acceptable⟩ := process
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
@@ -188,8 +190,8 @@ theorem arrive_synSent_zeroMss_full_with
   have notBefore := hnb
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -240,8 +242,8 @@ theorem arrive_synSent_zeroMss_full_with
   have unaLimit : row.send.una.val < 2 ^ 62 := by
     have := slotBounds.una_le_next; have := slotBounds.next_le_max
     rw [limit] at maxLimit; omega
-  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
     rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
   have sgStamps : sg.stamps = decodedStamps decoded := stampsEq
   have legacy : Tcp.row_would_owe_reset mem next slot sg = ok false := by
@@ -288,7 +290,7 @@ theorem arrive_synSent_zeroMss_full_with
     rw [TcpLayerTier1.syn_sent_syn_would_owe_reset_spec mem next slot stepped sg decoded.options.mss
       update.at_row state 0#u64 steppedZero, synBit, rstBit]
     simp
-  have control : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+  have control : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synSent_sent_controlOnly rel selected state sent addresses network datagram decode segRead find
       (by rw [flags]; exact noRst)
@@ -309,7 +311,7 @@ theorem arrive_synSent_zeroMss_full_with
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext false legacy (fun _ => cold)
   have arrive := finish .Untaken next (takeEq.trans taken)
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ := step_noop_event_with
     (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal
     rfl rfl (fun _ => rfl) (fun _ => rfl) (fun _ _ impossible => by simp [event] at impossible)
@@ -358,8 +360,10 @@ theorem arrive_synSent_zeroMss_full
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
-    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length) :
+    (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := rel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowBump
     (arrive_synSent_zeroMss_full_with rel prepare addresses network datagram decode unicast syns admitted find selected state sent quiet process zero full

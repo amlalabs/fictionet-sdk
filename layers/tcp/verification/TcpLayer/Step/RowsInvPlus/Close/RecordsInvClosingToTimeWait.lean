@@ -203,10 +203,12 @@ theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat �
     (hslot : SlotSome mem s at_ row)
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now true s')
     (hclosed : ∀ r, SlotSome mem s' at_ r → r.state = .Closed)
-    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv laws s' cs' :=
-  recordsInv_out_gone hold hslot out
-    (fun r hr => by rw [hclosed r hr]; exact id) cs'_other
+    (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    RecordsInv laws s' cs' := by
+  subst noCookie
+  exact (recordsInv_out_gone hold hslot out
+    (fun r hr => by rw [hclosed r hr]; exact id) cs'_other)
 
 /-! ### 5c. `CLOSING -> TIME-WAIT` on the ACK of our FIN (`TwEntered` / `close_go_procOut`) -/
 

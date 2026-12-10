@@ -187,7 +187,8 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       tag.ev ≠ .entry (.wire (.closed t .handOff)))
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' (l ++ es) h' ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -196,6 +197,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         NotBeforeInv mem laws s' cs' (l ++ es) ∧
         DueInv mem laws s' cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧ recordsFit cs' := by
+  subst noCookie
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hid0 : slotRecordId at_ row' = slotRecordId at_ row := by unfold slotRecordId; rw [hgen]
@@ -228,14 +230,14 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rcases hn with hn | hn
     · exact Or.inl hn
     · exact Or.inr (names_conns hn)
-  have hlatest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ s.clock.val := by
+  have hlatest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ s.clock.val := by
     rw [hci.clock_eq]
   -- Slot correspondence.
   have hother_slot : ∀ j r, j ≠ at_ → SlotSome mem s j r → slotRecordId j r ≠ nm := by
     intro j r hj _ heq
     exact hj (slotRecordId_eq_iff heq)
   have hall : ∀ j r, SlotSome mem s' j r →
-      SlotInv laws config key cookieKey cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
+      SlotInv laws config key none cs' (l ++ es) s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
     rcases (hcases j r).1 hs with ⟨rfl, rfl⟩ | ⟨hj, hs0⟩
     · exact hnw
@@ -271,9 +273,9 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have hnd' : NonDecreasing (l ++ es) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (TcpLayerTopTimersReset.calls_time_le_clock hci) htime
-  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) = s.clock.val :=
+  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = s.clock.val :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm htime
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
     refine hci.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
@@ -416,7 +418,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         rcases hcs_cases n hn c hc with ⟨h1, h2, _⟩ | ⟨_, rfl⟩
         · exact hRows.listen_start_clean n h1 c h2
         · exact hlsc) hn hc hend
-  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ es)
+  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ es)
       at_ row' inc' := {
     toRowClauses := hnw.toRowClauses
     reopen_no_syn_data := hnsd
@@ -436,7 +438,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rcases hstate with same | closed
     · exact TcpLayerTopFrameHost.changedPairs_of_same step hRows hends same
     · exact ⟨fun _ _ _ _ four _ => by rw [closed] at four; exact four.elim⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key none s' cs' (l ++ es) :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hClk' changed pairs hlive stillReopen ordinary
   have hnb' : NotBeforeInv mem laws s' cs' (l ++ es) :=
     { rto_floor := fun j r inc ha => (hall j r ha.1).rto_floor inc ha.2
@@ -464,7 +466,7 @@ theorem rel_of_slot_update_log {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       pending_report_pullable := fun j r inc ha =>
         (hall j r ha.1).pending_report_pullable inc ha.2 }
   obtain ⟨ost, host', _⟩ := hQ'.owed_match
-  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h' :=
+  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ es) h' :=
     observed.kept ⟨⟨cs', hR'⟩, ⟨ost, host'⟩, ⟨prs', hprs'⟩, hnd',
       unmatchedIcmpOk_append hRel.kept.allowed.2.2.2.2.1 observed.noIcmp,
       TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl⟩

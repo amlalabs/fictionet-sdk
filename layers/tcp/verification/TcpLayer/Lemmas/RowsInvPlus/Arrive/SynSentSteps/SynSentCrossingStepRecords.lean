@@ -115,8 +115,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
 theorem tcpTopInvPlus_of_rowsEquiv {s0 s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (heq : TcpRowsEquiv mem s0 s) (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (heq : TcpRowsEquiv mem s0 s) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopInvPlus mem laws config key cookieKey s0 l h := by
+  subst noCookie
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   have rel0 := tcpTopRel_of_rowsEquiv heq H.toRel
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,

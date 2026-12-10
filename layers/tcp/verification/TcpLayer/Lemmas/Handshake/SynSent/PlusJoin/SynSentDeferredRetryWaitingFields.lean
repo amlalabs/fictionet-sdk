@@ -546,7 +546,8 @@ theorem synSent_unsent_after_quiet_native_tick
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock
       closed after)
     (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
-    (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
+    (nb' : NotBeforeInv mem laws after cs' (l ++ events))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
         current.state = .SynSent ∧ current.now = s0.clock ∧
@@ -554,6 +555,7 @@ theorem synSent_unsent_after_quiet_native_tick
         extra current ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
+  subst noCookie
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=

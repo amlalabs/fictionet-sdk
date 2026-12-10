@@ -125,10 +125,12 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (hnew : RowRecords (runsLaw laws) row' inc2)
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
-      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
-    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ evs) :=
-  ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
-    recordsInv_after H hRows.2 hnew arming retry⟩
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ evs) := by
+  subst noCookie
+  exact (⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
+    recordsInv_after H hRows.2 hnew arming retry⟩)
 
 /-- **One slot changed.** The rows of the other slots and the logs of their
 records are kept, and slot `at_` (same generation) now holds `row'` whose
@@ -177,9 +179,11 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]))
-    (hnew : RowRecords (runsLaw laws) { row with owes := ow } inc2) :
-    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ [ev]) :=
-  ⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
+    (hnew : RowRecords (runsLaw laws) { row with owes := ow } inc2)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ [ev]) := by
+  subst noCookie
+  exact (⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
     recordsInv_one_slot (row := row) hRows.2 H.count H.other H.at_row rfl
       (by rw [H.cs'_nm]; simp) H.cs'_other hnew
       (.of_noClosingTimer (Or.inl (by
@@ -199,7 +203,7 @@ theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → L
               exact Or.inr reset)
           (fun e member t n same => by
             simp only [List.mem_cons, List.not_mem_nil, or_false] at member
-            rcases member with rfl | rfl <;> cases same))⟩
+            rcases member with rfl | rfl <;> cases same))⟩)
 
 end
 

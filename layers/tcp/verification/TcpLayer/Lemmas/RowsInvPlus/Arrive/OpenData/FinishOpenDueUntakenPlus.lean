@@ -744,9 +744,11 @@ theorem compose_arriveOblPlus_after_events
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
     (related : TcpTopInvPlus mem laws config key cookieKey sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
     (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have relatedSf : TcpTopInvPlus mem laws config key cookieKey sf (l ++ (events ++ suffix))
+  subst noCookie
+  have relatedSf : TcpTopInvPlus mem laws config key none sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
     simpa only [List.append_assoc] using
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
@@ -778,14 +780,16 @@ theorem finish_open_due_untaken_plus
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events)
     (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have positive : 0 < s.owed_len.val := by
     have cap := rel.clock_inv.owed_cap_pos
     rw [full, Slice.len_val]
     exact cap
-  have offered : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) (h ++ [.offered b]) := by
-    have hKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ events) (h ++ [.offered b]) := by
+  have offered : TcpTopInvPlus mem laws config key none after (l ++ events) (h ++ [.offered b]) := by
+    have hKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ events) (h ++ [.offered b]) := by
       refine ⟨kept.kept.allowed, ?_, ?_, ?_, ?_⟩
       · simpa [tookBelow_append, tookBelow] using kept.kept.below
       · simpa [tookAbove_append, tookAbove] using kept.kept.above

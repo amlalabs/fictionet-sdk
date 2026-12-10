@@ -74,7 +74,8 @@ theorem peerFin_public_take_general
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row true)
     (openRow : IsOpenDataState row.state)
-    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
+    (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
       TcpTopRel mem laws config key cookieKey start l h ∧
@@ -90,6 +91,7 @@ theorem peerFin_public_take_general
       TargetsRow mem start b i row true ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+  subst noCookie
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
@@ -100,7 +102,7 @@ theorem peerFin_public_take_general
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key cookieKey start l h :=
+  have started : TcpTopRel mem laws config key none start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
       ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port

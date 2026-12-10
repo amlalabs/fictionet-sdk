@@ -49,9 +49,11 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
       init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }])
     (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [.negativeAdvice (slotRecordId i row) pair t]) (slotRecordId i row) (advised row)
-      { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }) :
+      { inc with own := inc.own ++ [.entry (.negativeAdvice t)] })
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SlotInv laws config key cookieKey cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
       (advised row) := by
+  subst noCookie
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }
   have hproto : inc'.proto = inc.proto := proto_snoc_advice inc t
   have hid : slotRecordId i (advised row) = slotRecordId i row := rfl

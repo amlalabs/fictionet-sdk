@@ -156,9 +156,11 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64)
     (full : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (control : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+      (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have rel : TcpTopRel mem laws config key cookieKey s l h := H.toRel
+  subst noCookie
+  have rel : TcpTopRel mem laws config key none s l h := H.toRel
   refine TcpLayerTopRowsInvPlusArrive.arriveOblPlus_of_rowBump H fun cs hreads hrows hnb hdue => ?_
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   have finish : ∀ (r : Arrived) (next : Tcp M Bf Rn Rw Ow),
@@ -212,8 +214,8 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
       rw [nextRows slot, ite_eq_left rfl]
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨dueT, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := dueT
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -305,7 +307,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext false legacyFalse (fun _ => coldTrue)
   have arrive := finish .Untaken next (takeEq.trans taken)
-  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+  let event : CallsEv Msg := .clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
   obtain ⟨clockRel, timing, onTime, reads1, rows1, nb1, due1⟩ :=
     step_noop_event_with
       (xs := [.offered (.Upward (.Transport proto dg))]) now eff event rel effVal

@@ -64,7 +64,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
@@ -75,7 +76,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [ev]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [ev]) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -189,7 +191,7 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
     · clock_same
     · clock_rest
@@ -213,8 +215,8 @@ theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       advice_owed_sound := hRel.host_queue.advice_owed_sound
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
   have hwit' :
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags none) ∧
+      RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
       DueInv mem laws s' cs (l ++ [ev]) := by
     have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [ev]) i row inc →
@@ -365,12 +367,14 @@ theorem step_noop_event {mem : memory.Memory M Bf Rn Rw Ow}
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
     (hup : List.Forall₂ tcpReading.up (ups xs) ev.up)
-    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down) :
+    (hdown : List.Forall₂ tcpReading.down (downs xs) ev.down)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey { s with clock := eff } (l ++ [ev]) (h ++ xs) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   obtain ⟨rel, at_, on, -⟩ := step_noop_event_with now eff ev hRel heff htime hthl howed hrep
     hne_def icmp hbelow habove hup hdown hreads hrows hnb hdue

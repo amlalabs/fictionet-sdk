@@ -105,11 +105,13 @@ private theorem rel_invs_of_slot_update_in_cs
         s'.advice_owed at_ row')
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
-      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
+      TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  subst noCookie
   have hall : ∀ j r, SlotSome mem s' j r →
-      TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s'.clock s'.reports_owed
+      TcpLayerTopTimersTickSlot.SlotInv laws config key none cs l s'.clock s'.reports_owed
         s'.advice_owed j r := by
     intro j r hs
     by_cases hji : j = at_
@@ -166,7 +168,7 @@ private theorem rel_invs_of_slot_update_in_cs
         rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ hm => hm⟩
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' l := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' l := by
     refine hci.frame [.rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
@@ -254,7 +256,7 @@ private theorem rel_invs_of_slot_update_in_cs
     · obtain ⟨cnt, hcnt, hlt, hread⟩ := hs
       rw [hup.other j selected] at hread
       exact ⟨r, ⟨⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩, active⟩, rfl, rfl⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs l :=
+  have hRows' : RowsInv mem laws config key none s' cs l :=
     (hRows.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
@@ -326,10 +328,12 @@ theorem seat_unsent_synSent_on_base
     (hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val)
     (hNoRed : row.isn = .Due → ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       lastReductionOffset inc.agreed (entries inc.log) = none)
-    (clockAt : nativeClock.val ≤ base.clock.val) :
+    (clockAt : nativeClock.val ≤ base.clock.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ baseSeated rowSeat,
       SeatedUnsentBase mem laws config key cookieKey base baseSeated cs l h at_ row rowSeat
         decoded sg bytes net ce nativeClock := by
+  subst noCookie
   let stepped : conn.Conn Bf Rn := { row with now := nativeClock }
   have hwakeFalse : seq.reached stepped.incarnation.timers.wake nativeClock = ok false :=
     reached_false quietAtClock

@@ -103,10 +103,12 @@ theorem rowRecords_synRecv_ecn_release
     (hnoHf : row.retrans.first_handoff = .None)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1) :
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row clk = ok row1)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     RowRecords (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
       row1.state = .SynReceived := by
+  subst noCookie
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] := by
