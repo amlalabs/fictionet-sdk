@@ -90,7 +90,7 @@ theorem v6.send.work
                     dsimp only
                     have hcopy := Counted.len_le_index_mut_range hCopy
                     have hcopyBack := (Counted.len_index_mut_range hCopy).2.2
-                    apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView s)
+                    apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView s)
                     · intro copied _ _
                       apply Bounded.bind_lift
                       intro k1 hk1
@@ -103,7 +103,7 @@ theorem v6.send.work
                       have hcopy2 := Counted.len_le_index_mut_range hCopy2
                       have hcopyBack2 := (Counted.len_index_mut_range hCopy2).2.2
                       rw [hcopyBack] at hcopy2
-                      apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView2 s1)
+                      apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView2 s1)
                       · intro copied2 _ _
                         apply Bounded.bind_lift
                         intro k3 hk3
@@ -114,7 +114,7 @@ theorem v6.send.work
                         have hcopy3 := Counted.len_le_index_mut_range_from hCopy3
                         have hcopyBack3 := (Counted.len_index_mut_range_from hCopy3).2
                         rw [hcopyBack2, hcopyBack] at hcopy3
-                        apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView3 s2)
+                        apply Bounded.bind_sub (Bounded.copy_from_slice_dst core.marker.CopyU8 copyView3 s2)
                         · intro copied3 _ _
                           apply Bounded.bind_lift
                           intro writePair hWrite
@@ -129,13 +129,35 @@ theorem v6.send.work
                             | Ok n =>
                               dsimp only
                               split
+                              · apply Bounded.bind_lift
+                                intro sealPair hSeal
+                                rcases sealPair with ⟨sealView, sealBack⟩
+                                dsimp only
+                                have hSealLen := Counted.len_le_index_mut_range_from hSeal
+                                rw [hwriteBack, hcopyBack3, hcopyBack2, hcopyBack] at hSealLen
+                                have hSealSize : sealView.length ≤ host.icmp.size.val := by omega
+                                apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.seal6.work _ _ sealView)
+                                · intro sealed _ _
+                                  rcases sealed with ⟨_, sealedBytes⟩
+                                  dsimp only
+                                  apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv6.write.work _ _)
+                                  · intro written _ _
+                                    rcases written with ⟨okFlag, writtenBytes⟩
+                                    dsimp only
+                                    split
+                                    · apply Bounded.bind_sub (icmp.Icmp.push.bounded _ _ _ _)
+                                      · intro final _ _
+                                        exact Bounded.pure_le _ _
+                                      · (try cost_norm); omega
+                                    · exact Bounded.pure_le _ _
+                                  · (try cost_norm); omega
+                                · (try cost_norm); omega
                               · exact Bounded.pure_le _ _
-                              · bound_done_split
                             | Err _ => exact Bounded.pure_le _ _
-                          · omega
-                        · omega
-                      · omega
-                    · omega
+                          · (try cost_norm); omega
+                        · (try cost_norm); omega
+                      · (try cost_norm); omega
+                    · (try cost_norm); omega
               · (try cost_norm); omega
           · (try cost_norm); omega
   · omega
