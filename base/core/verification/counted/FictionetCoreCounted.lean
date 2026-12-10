@@ -2,5 +2,11 @@
 module
 public import FictionetCoreCounted.addresses_Address
 public import FictionetCoreCounted.entropy_ChaCha20_Insts_Fictionet_coreEntropyGenerator_block_loop0_body
+public import FictionetCoreCounted.entropy_KEYSTREAM_BYTES
+public import FictionetCoreCounted.entropy_Stream
+public import FictionetCoreCounted.entropy_Stream_position
 public import FictionetCoreCounted.entropy_quarter_round
 public import FictionetCoreCounted.layer_call_time
+public import FictionetCoreCounted.piece_Piece
+public import FictionetCoreCounted.piece_Piece_impl_start
+public import FictionetCoreCounted.piece_Piece_is_empty
