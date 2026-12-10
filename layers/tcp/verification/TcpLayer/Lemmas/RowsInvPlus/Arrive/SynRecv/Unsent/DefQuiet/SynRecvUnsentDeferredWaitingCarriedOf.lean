@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -250,11 +251,11 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨fun h0 => ?_, fun _ => ⟨tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
     rw [hst1] at h0
     rcases h0 with h0 | h0 <;> cases h0
-  have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
+  obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw).2 hnot_full
     (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
     (fun h0 => by cases h0) howe
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
-    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
+  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+    TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s sfT now proto dg haddr hnet_of
       hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake)
       hunicast
   have h4clk : s4.clock = eff := (owe_with_ts_clock howe).trans F.clock2
@@ -343,7 +344,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
+  exact ⟨sfT, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
 
 /-! ## The dispatch -/
 

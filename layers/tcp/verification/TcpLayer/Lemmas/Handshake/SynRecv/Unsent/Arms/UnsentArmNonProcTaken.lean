@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -156,7 +157,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
       c' = owing { row with now := eff } ak ow ch ece cm invAt :=
     ⟨_, _, _, _, _, _, hrow.eq⟩
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
@@ -211,7 +212,7 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hece', Bool.or_false]
     exact (hm.ecn_sync hft).2.2.2.1
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 /-! ## A reset at RCV.NXT on an actively opened unsent row -/
 
@@ -267,7 +268,7 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
   have hwf := hRows.slot_wf at_ row hslot
-  have htk := synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
     synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft hm hloc_eq hret hbelow_eq
@@ -299,6 +300,6 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 end TcpLayerTopHandshakeSynRecvUnsentArms

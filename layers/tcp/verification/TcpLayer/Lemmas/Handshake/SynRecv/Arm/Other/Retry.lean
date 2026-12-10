@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -276,7 +277,8 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     let row' := TcpEffect.passiveSynRetryRow { row with now := eff }
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+    (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s'.flows } s') ∧
     TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
@@ -289,8 +291,8 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
   intro r x ev row' s'
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-    htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
+  obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
+  have harr := htake_arr _ _ htkT
   have step := synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret
     hbelow_eq hnet_pair env hrecvN retry unpaced hnc
   have hs' : s' = { ({ s2 with rows := back2 (some (rewoundRow row eff)) } : Tcp M Bf Rn Rw Ow) with
@@ -298,8 +300,9 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     show { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed } = _
     rw [hrow]
-  rw [hs'] at harr ⊢
-  exact ⟨harr, step⟩
+  refine ⟨⟨sfT, harr, hobsT⟩, ?_⟩
+  rw [hs']
+  exact step
 
 #print axioms synRecv_arm_retry_rewound
 #print axioms synRecv_arm_retry_step

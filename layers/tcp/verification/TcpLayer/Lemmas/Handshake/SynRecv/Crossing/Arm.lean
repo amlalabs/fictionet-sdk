@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -354,7 +355,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
   have hreply := crossing.reply_none
   subst hreply
   -- The take writes the final row back.
-  have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+  obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
   have harr := htake_arr _ _ htk
   -- The decision's host-side facts.
   obtain ⟨hxt, hb, -, -, -, -⟩ :=
@@ -401,7 +402,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
       hok
-  exact ⟨_, _, harr, hR1, hAt, hOT⟩
+  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by

@@ -2,6 +2,8 @@ import TcpLayer.Lemmas.Flow.WithFlows
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Offer.Reset.TcpTopInvPlusOfObsEq
+import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Arrive.Over
 
 /-! # The relations move to a host equal up to its flow table and row representation
 
@@ -37,5 +39,47 @@ theorem tcpTopInvPlus_of_flowsObs {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable}
     (hrel : TcpTopInvPlus mem laws config key b l h) :
     TcpTopInvPlus mem laws config key a l h :=
   tcpTopInvPlus_with_flows (TcpLayerTopRowsInvPlusPrepare.tcpTopInvPlus_of_obsEq hobs hrel) a.flows
+
+/-- The witness invariants move to a host equal up to flows and row representation. -/
+theorem rowsWith_of_flowsObs {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {cs : Nat → List (Inc Msg)}
+    (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b)
+    (hrel : TcpTopRel mem laws config key b l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key b cs l) (hNB : NotBeforeInv mem laws b cs l)
+    (hDue : DueInv mem laws b cs l) :
+    RowsInv mem laws config key a cs l ∧ NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
+  obtain ⟨-, rows, nb, due⟩ :=
+    TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq_with_records hobs hrel hR hRows hNB hDue
+  exact ⟨rows.with_flows a.flows, nb.with_flows a.flows, due.with_flows a.flows⟩
+
+/-- A records step moves to a host equal up to flows and row representation. -/
+theorem recordsStep_of_flowsObs {s a b : Tcp M Bf Rn Rw Ow} {f : FlowTable}
+    {cs : Nat → List (Inc Msg)}
+    (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b)
+    (hrel : TcpTopRel mem laws config key b l h)
+    (step : RecordsStep mem laws config key s cs b l) :
+    RecordsStep mem laws config key s cs a l := by
+  obtain ⟨cs', reads, rows, nb, due, recs⟩ := step
+  obtain ⟨rowsA, nbA, dueA⟩ := rowsWith_of_flowsObs hobs hrel reads rows nb due
+  exact ⟨cs', reads, rowsA, nbA, dueA, fun hold => recordsInv_of_rows (recs hold) hobs.2.1 hobs.2.2⟩
+
+/-- The relation, two facts about the log, and a records step, moved together. -/
+theorem relStep_of_flowsObs {s a b : Tcp M Bf Rn Rw Ow} {f : FlowTable}
+    {cs : Nat → List (Inc Msg)} {P Q : Prop}
+    (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b)
+    (H : TcpTopRel mem laws config key b l h ∧ P ∧ Q ∧ RecordsStep mem laws config key s cs b l) :
+    TcpTopRel mem laws config key a l h ∧ P ∧ Q ∧ RecordsStep mem laws config key s cs a l :=
+  ⟨tcpTopRel_of_flowsObs hobs H.1, H.2.1, H.2.2.1, recordsStep_of_flowsObs hobs H.1 H.2.2.2⟩
+
+/-- `RowBumpAt` moves to a host equal up to flows and row representation. -/
+theorem rowBumpAt_of_flowsObs {s a b : Tcp M Bf Rn Rw Ow} {f : FlowTable}
+    {cs : Nat → List (Inc Msg)}
+    (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b)
+    (H : TcpLayerTopArriveOver.RowBumpAt mem laws config key s cs b l h) :
+    TcpLayerTopArriveOver.RowBumpAt mem laws config key s cs a l h := by
+  obtain ⟨hrel, hR, hRows, hNB, hDue, hcnt, at_, row, x, hslot, hle, hother, hat⟩ := H
+  obtain ⟨rowsA, nbA, dueA⟩ := rowsWith_of_flowsObs hobs hrel hR hRows hNB hDue
+  exact ⟨tcpTopRel_of_flowsObs hobs hrel, hR, rowsA, nbA, dueA, hobs.2.1.trans hcnt, at_, row, x,
+    hslot, hle, fun j hj => (hobs.2.2 j).trans (hother j hj), (hobs.2.2 at_).trans hat⟩
 
 end TcpLayerFlow

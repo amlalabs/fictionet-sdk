@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -206,7 +207,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨ak, ow, ch, ece, cm, invAt, rfl⟩ : ∃ ak ow ch ece cm invAt,
         c' = TcpLayerTopDataGeneralClassify.owing { row with now := eff } ak ow ch ece cm invAt :=
       ⟨_, _, _, _, _, _, hrow.eq⟩
-    have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+    obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -270,7 +271,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hm.ecn_sync hft).2.2.2.1)
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
-    exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
+    exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
   | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
     subst hnone
     subst hrow
@@ -284,7 +285,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     have hne_cl : row.state ≠ .Closed := by rw [hsr]; exact conn.State.noConfusion
     have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl
     have hwf := hRows.slot_wf at_ row hslot
-    have htk := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+    obtain ⟨sfT, htk, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
     have harr := htake_arr _ _ htk
     obtain ⟨hxt, hb, hfits, hretR, hdisp, hnet⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -313,7 +314,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-    exact ⟨_, _, harr, hR1, hAt1, hOT1⟩
+    exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
   | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
@@ -365,11 +366,11 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       have hst1 : c1'.incarnation.state = .SynReceived := hsr
       refine ⟨fun h0 => ?_, fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec _ _ _ _ c1', rfl⟩⟩
       rw [hst1] at h0; rcases h0 with h0 | h0 <;> cases h0
-    have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw').2 hnot_full
+    obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks hrw').2 hnot_full
       (.Reset sg.ack) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2 s4
       (fun h0 => by cases h0) howe
-    have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s4) :=
-      TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s s4 now proto dg haddr hnet_of
+    have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sfT) :=
+      TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce mem s sfT now proto dg haddr hnet_of
         hbytes hsyns hce (by rw [TcpLayerTopHandshakeSynRecvArmRst.take_with_ce_spec]; exact htake) hunicast
     have h4clk : s4.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans F.clock2
     have h4gen : s4.generation = s.generation :=
@@ -456,7 +457,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (maskEq.trans F.deferred_mask) (atEq.trans F.deferred_at)
       (by rw [rowsEq]; exact F.back_count c1') (fun j hj => by rw [rowsEq]; exact F.back_other c1' j hj)
       (by rw [rowsEq]; exact F.back_at c1')
-    exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
+    exact ⟨sfT, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
   | process hverd hflags hact hstep _ hcross =>
     exact hprocTaken F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hceOn hgen hverd hflags hact hstep hsegrel

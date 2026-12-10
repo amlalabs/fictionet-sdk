@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -150,8 +151,8 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   -- The take leaves the segment `Untaken` with host `s2`.
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have htk := (F.take_spec hsr true present ecr hmarks (fun _ => hwould)).1 ⟨hfull, rfl⟩
-  have harr := htake_arr .Untaken s2 htk
+  obtain ⟨sfT, htk, hobsT⟩ := (F.take_spec hsr true present ecr hmarks (fun _ => hwould)).1 ⟨hfull, rfl⟩
+  have harr := htake_arr .Untaken sfT htk
   -- The host owes resets.
   have hlen_eq : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
     have hv := congrArg UScalar.val hfull
@@ -219,8 +220,12 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       deferred_at := F.deferred_at, count := F.count2, other := F.other2, at_row := F.at2 }
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)
-  exact ⟨.Done, s2, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩,
+  exact ⟨.Done, sfT, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
+    (by first
+      | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT
+          ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩
+      | exact TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
+          ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩),
     hAt, hOT⟩⟩
 
 

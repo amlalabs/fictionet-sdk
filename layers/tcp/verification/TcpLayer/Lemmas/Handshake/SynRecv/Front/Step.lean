@@ -157,7 +157,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   have heffN : TcpLayerStepClock.effNow s now = eff := by
     have h1 := TcpLayerStepClock.step_clock_eq (mem := mem) s now
     rw [hclk] at h1; exact (Prod.mk.inj (ok_inj h1)).1.symm
-  obtain ⟨-, -, hrows_r, hnb_r, -⟩ := hRel.witness
+  obtain ⟨cs_r, -, hrows_r, hnb_r, -⟩ := hRel.witness
   obtain ⟨rows', same, fold⟩ := TcpLayerTopCloseArriveUntaken.take_with_ce_route hrows_r hnb_r
     hRel.host_queue net bytes syns ce now decoded hdec
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows' }
