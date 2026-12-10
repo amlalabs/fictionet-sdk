@@ -106,7 +106,11 @@ theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
         reachedAt row'.incarnation.timers.retransmit e) + fpBody e false row' ≤
       8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
         reachedAt row.incarnation.timers.retransmit e) + fpBody e false row)
-    (hgain : fpBody e false row' ≤ fpBody e false row + 7) :
+    (hgain : fpBody e false row' ≤ fpBody e false row + 7)
+    (hT : reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e +
+        reachedAt row'.incarnation.timers.retransmit e ≤
+      reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
+        reachedAt row.incarnation.timers.retransmit e) :
     rowWeight e row' ≤ rowWeight e row := by
   have hs : sends row' = sends row := by unfold TcpLayerNoHangs.sends; rw [hstate]
   have htf : twFarBit e row' = twFarBit e row := by
@@ -115,5 +119,21 @@ theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
   unfold rowWeight
   rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, hs, htf, hl, htw]
   split <;> omega
+
+/-- A step whose retransmission timer was reached and is no longer, keeping
+the state and TIME-WAIT timer, raising no other timer, probe or reset bit and
+`fpBody` by less than 8, does not raise the weight. -/
+theorem weight_le_retx_drop {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
+    (hstate : row'.incarnation.state = row.incarnation.state)
+    (htw : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
+    (hfar : row'.incarnation.tw_at_far = row.incarnation.tw_at_far)
+    (hp : probeAnsBit row' ≤ probeAnsBit row) (hr : resetBit row' ≤ resetBit row)
+    (hi : reachedAt row'.incarnation.timers.idle e ≤ reachedAt row.incarnation.timers.idle e)
+    (ha : reachedAt row'.incarnation.timers.ack e ≤ reachedAt row.incarnation.timers.ack e)
+    (hrt : reachedAt row'.incarnation.timers.retransmit e = 0)
+    (hr1 : reachedAt row.incarnation.timers.retransmit e = 1)
+    (hfp : fpBody e false row' ≤ fpBody e false row + 7) :
+    rowWeight e row' ≤ rowWeight e row :=
+  weight_le_parts hstate htw hfar hp hr (by omega) hfp (by omega)
 
 end TcpLayerNoHangs
