@@ -85,7 +85,7 @@ theorem tick_weight {B E : Type}
     rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   have floor := rowWeight_ge now.val row
   have closedSeat : row'.incarnation.state = .Closed → SeatReady row' := fun hc =>
-    SeatReady.of_state ⟨by rw [hc]; intro h; cases h, by rw [hc]; intro h; cases h⟩
+    SeatReady.of_state ⟨(by rw [hc]; intro h; cases h), (by rw [hc]; intro h; cases h)⟩
   cases (TcpEffect.tick_effect iR iM eR eM row now row').mp h with
   | quiet => exact ⟨le_refl _, fun hs => hs.of_same rfl rfl rfl (Or.inr rfl) rfl rfl⟩
   | time_wait_close _ _ close =>

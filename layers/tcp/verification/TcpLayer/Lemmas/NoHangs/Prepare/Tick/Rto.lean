@@ -193,7 +193,8 @@ theorem backoff_idle_weight {B E : Type}
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1) = ok out) :
     rowWeight now.val out ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady out) := by
-  have pos := rto_ms_pos iR iM eR eM _ _ (rto_expiry_floor hcfg hbnd hmin expired) rtoRun
+  have floor := rto_expiry_floor hcfg hbnd hmin expired
+      have pos := rto_ms_pos iR iM eR eM _ _ floor rtoRun
   have retry := reachedAt_sat_add_pos now _ pos
   obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail
     iR iM eR eM (TcpEffect.backoffArmed (rtoBase row) now syn t rto) out now rfl finish
@@ -262,12 +263,12 @@ theorem retransmit_timeout_weight {B E : Type}
     have big : 16 + 8 * probeAnsBit row + 4 * resetBit row ≤ rowWeight now.val row := by
       unfold rowWeight; rw [tickingAt_false, liveBit_of_ne (by rw [syn]; decide)]; omega
     have hlisten : row1.incarnation.state = .Listen := by rw [hrow1]
-    refine ⟨by omega, fun _ => SeatReady.of_state ⟨by rw [hlisten]; intro h; cases h, by rw [hlisten]; intro h; cases h⟩⟩
+    refine ⟨by omega, fun _ => SeatReady.of_state ⟨(by rw [hlisten]; intro h; cases h), (by rw [hlisten]; intro h; cases h)⟩⟩
   | close clear _ _ _ _ _ _ _ _ closeRow =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
-    refine ⟨?_, fun _ => SeatReady.of_state ⟨by rw [c5]; intro h; cases h, by rw [c5]; intro h; cases h⟩⟩
+    refine ⟨?_, fun _ => SeatReady.of_state ⟨(by rw [c5]; intro h; cases h), (by rw [c5]; intro h; cases h)⟩⟩
     rw [rowWeight_closed now.val c5 c6]
     have := resetBit_le row'
     omega
@@ -276,7 +277,8 @@ theorem retransmit_timeout_weight {B E : Type}
     have run := TcpEffect.backoff_waiting_first_to_run iR iM eR eM backoff
     cases run with
     | idle_off expired rtoRun _ =>
-      have pos := rto_ms_pos iR iM eR eM _ _ (rto_expiry_floor hcfg hbnd hmin expired) rtoRun
+      have floor := rto_expiry_floor hcfg hbnd hmin expired
+      have pos := rto_ms_pos iR iM eR eM _ _ floor rtoRun
       have hretx := reachedAt_sat_add_pos now _ pos
       refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl) rfl rfl⟩
       refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) (le_refl _) (le_refl _) hretx
@@ -297,7 +299,8 @@ theorem retransmit_timeout_weight {B E : Type}
     obtain rfl := ok_inj (clear.symm.trans cleared)
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have keep {α : Type} (f : conn.Conn B E → α) := congrArg f hm_eq
-    have floor := rto_expiry_floor (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd)
+    have floor := rto_expiry_floor (config := x.incarnation.rtt_config) (est := x.incarnation.rtt)
+      (by rw [hm_eq]; exact hcfg) (by rw [hm_eq]; exact hbnd)
       (by rw [hm_eq]; exact hmin) expire
     have pos := rto_ms_pos iR iM eR eM _ _ floor rtoMs
     have retry := reachedAt_sat_add_pos now _ pos

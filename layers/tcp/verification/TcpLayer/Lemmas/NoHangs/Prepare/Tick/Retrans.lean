@@ -72,22 +72,22 @@ theorem tick_retrans_weight {B E : Type}
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hrt : reachedAt row'.incarnation.timers.retransmit now.val = 0 := by
       rw [hm_eq]; exact reachedAt_far _
-    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-      (Or.inr (by rw [hm_eq])) (by rw [hm_eq]) (by rw [hm_eq])⟩
-    refine weight_le_retx_drop (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-      (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]))
-      (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
-    exact le_trans (fpBody_le_of_retx (by rw [hm_eq]) hrt) (Nat.le_add_right _ _)
+    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
+      (Or.inr (by rw [hm_eq]; try rfl)) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)⟩
+    refine weight_le_retx_drop (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
+      (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl))
+      (le_of_eq (by rw [hm_eq]; try rfl)) hrt (reachedAt_of_reached due) ?_
+    exact le_trans (fpBody_le_of_retx (by rw [hm_eq]; try rfl) hrt) (Nat.le_add_right _ _)
   | ecn_hold_deferred_wait due _ _ _ notDue refresh =>
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hrt : reachedAt row'.incarnation.timers.retransmit now.val = 0 := by
       rw [hm_eq]; exact reachedAt_of_not_reached notDue
-    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-      (Or.inr (by rw [hm_eq])) (by rw [hm_eq]) (by rw [hm_eq])⟩
-    refine weight_le_retx_drop (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-      (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]))
-      (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
-    exact le_trans (fpBody_le_of_retx (by rw [hm_eq]) hrt) (Nat.le_add_right _ _)
+    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
+      (Or.inr (by rw [hm_eq]; try rfl)) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)⟩
+    refine weight_le_retx_drop (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
+      (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl))
+      (le_of_eq (by rw [hm_eq]; try rfl)) hrt (reachedAt_of_reached due) ?_
+    exact le_trans (fpBody_le_of_retx (by rw [hm_eq]; try rfl) hrt) (Nat.le_add_right _ _)
   | @ecn_hold_deferred_due rto dataEnd self3 _ due _ _ _ retryDue _ refresh run =>
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hr3 : reachedAt self3.incarnation.timers.retransmit now.val = 1 := by
@@ -108,13 +108,13 @@ theorem tick_retrans_weight {B E : Type}
           reachedAt row.incarnation.timers.idle now.val := by rw [hm_eq]
       have ha : reachedAt self3.incarnation.timers.ack now.val =
           reachedAt row.incarnation.timers.ack now.val := by rw [hm_eq]
-      refine weight_le_parts (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
+      refine weight_le_parts (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
         (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) ?_ (by omega)
       rw [hr3, hr1, hi, ha]
       omega
     have seat3 : SeatReady row → SeatReady self3 := fun hs =>
-      hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq]) (Or.inr (by rw [hm_eq]))
-        (by rw [hm_eq]) (by rw [hm_eq])
+      hs.of_same (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl) (Or.inr (by rw [hm_eq]; try rfl))
+        (by rw [hm_eq]; try rfl) (by rw [hm_eq]; try rfl)
     have hcfg3 : (RttProofs.config self3.incarnation.rtt_config).Valid := by rw [hm_eq]; exact hcfg
     have hbnd3 : (RttProofs.tcp self3.incarnation.rtt).Bounded := by rw [hm_eq]; exact hbnd
     have hmin3 : 1000 ≤ self3.incarnation.rtt_config.minimum.val := by rw [hm_eq]; exact hmin
