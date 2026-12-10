@@ -121,7 +121,7 @@ namespace TcpLayerTopHandshakeSynSentPlusJoin
 
 variable {cookieKey : Option TcpCookieKey}
 
-private theorem crossing_hrest_unsent {cookie : Bool}{Bf Rn Secret : Type}
+private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}

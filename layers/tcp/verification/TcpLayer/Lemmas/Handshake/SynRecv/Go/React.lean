@@ -126,7 +126,7 @@ itself is no SYN, `synLost_snoc_nonsyn`), and its SMSS within the cap
 `smssCap_snoc_received`, `smssCap_append_headEs`). `rttWitness` and
 `rttObligation` are `TcpLayerTopDataGeneralGoRttInputs.synRecv_rtt_inputs` and
 `honce_open`. -/
-theorem synRecv_adv_reaction_none {cookie : Bool}(rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {cv : CongestionVars}
@@ -221,7 +221,7 @@ run leaves: the congestion record is the processed row's congestion state `c'`, 
 answers an ECN-Echo (`ece_bit`) on a connection that may mark (`hmay`), after an arrival that
 leaves the connection open (it is processed, and the log after it is not LAST-ACK: `hla`), and
 the window is not yet reduced (`hcut`): `adv_reaction_initial_ecn_cut`. -/
-theorem first_adv_reaction {cookie : Bool}(rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
@@ -286,7 +286,7 @@ window, the same SMSS, `synRecv_first_window`, `synRecv_smss_le_cap`); a cut's
 connection may mark (`RowReads.ecn_may_mark`, our SYN,ACK having gone) and no
 FIN of ours was sent in SYN-RECEIVED (`RowMatchesInc.fin_sent_iff`), so the log
 after the arrival is not LAST-ACK. -/
-theorem synRecv_adv_reaction {cookie : Bool}(rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}

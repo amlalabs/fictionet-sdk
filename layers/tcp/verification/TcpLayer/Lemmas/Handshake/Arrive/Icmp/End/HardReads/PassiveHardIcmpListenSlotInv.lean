@@ -483,7 +483,7 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (state : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)
@@ -501,13 +501,13 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
     opening_hard_icmp_trace cfgOf secret net t ie true matched (Or.inr state) trace times hard flight mtu
   let before := entries inc.log ++ openingHardIcmpEntries t ie true reported
   obtain ⟨after0, noPend0, ended0, owed0, abort0⟩ :
-      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed before inc.start.isReopened offer handed cookie ∧
+      EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed before inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed before inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
       ended (proj before) = true ∧ owedReplies inc.agreed (proj before) = [] ∧
       pendingAbort inc.agreed (proj before) = false := by
     cases hset : row.settings.reports <;>
       · simp [before, reported, hset, openingHardIcmpEntries] at after0 noPend0 ended0 owed0 abort0 ⊢
-        exact ⟨(by exact_flag (by exact_flag after0)), noPend0, ended0, owed0, abort0⟩
+        exact ⟨after0, noPend0, ended0, owed0, abort0⟩
   by_cases pos : 0 < row.send_buffer.len.val
   · let pending := core.num.U64.saturating_add row.reports.abandoned
       (UScalar.cast .U64 row.send_buffer.len)
@@ -595,21 +595,21 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
       t pending.val ((entries inc.log).length + 1) (.hardIcmp true) (Or.inl rfl)
       hatClose hinResp (hqBefore.symm ▸ pos)
       (hqBefore.symm ▸ TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue row)
-      htimeBefore hlast after0 (by exact_flag noPend0)
+      htimeBefore hlast after0 noPend0
     have hnoPend := TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction
       (e := .report t (.abandoned pending.val)) noPend0 rfl
     have hproj : proj tr = proj before := by
       rw [htr, TcpLayerTopDataRfc.proj_append]
       simp [proj, Entry.event?]
     rw [htr]
-    exact ⟨(by exact_flag htrace), hnoPend, by rw [← htr, hproj]; exact ended0, by rw [← htr, hproj]; exact owed0,
+    exact ⟨htrace, hnoPend, by rw [← htr, hproj]; exact ended0, by rw [← htr, hproj]; exact owed0,
       by rw [← htr, hproj]; exact abort0⟩
   · have hab : passiveHardIcmpAbandon row = none := by
       simp [passiveHardIcmpAbandon, pos]
     have htr : tr = before := by
       simp [tr, before, passiveHardIcmpEntries, hab]
     rw [htr]
-    exact ⟨(by exact_flag after0), noPend0, ended0, owed0, abort0⟩
+    exact ⟨after0, noPend0, ended0, owed0, abort0⟩
 
 /-- The upward queue contains exactly the reports in the hard-error row after
 either native settlement outcome. -/

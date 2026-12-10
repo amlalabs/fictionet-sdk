@@ -166,7 +166,7 @@ theorem return_listen_trace_with_abandoned {l : List (CallsEv Msg)} {nm : Nat}
     (hst : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (htimes : ∀ e ∈ entries inc.log, e.time ≤ t)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr' : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ retAll t fresh) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed

@@ -262,7 +262,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (htimes : ∀ x ∈ entries inc.log, x.time ≤ now.val) :
@@ -292,7 +292,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   obtain ⟨pfx, hpfx, htr1, hno1, hproj1, ht1, hcond1, hab⟩ : ∃ pfx : List (Entry Msg),
       retAll now.val fresh = pfx ++ timerCloseEntries now.val .r2ToListen ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed cookie ∧
+        inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ pfx)
         inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
       proj (entries inc.log ++ pfx) = proj (entries inc.log) ∧

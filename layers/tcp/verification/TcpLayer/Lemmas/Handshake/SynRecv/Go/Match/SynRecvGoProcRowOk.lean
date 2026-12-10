@@ -2063,7 +2063,7 @@ row keeps SND.UP and clears the urgent flag exactly when SEG.ACK reaches it
 (`hurg`, `huact`: `synRecv_go_cold_urgent`); the reaction entries are no
 `SEND` calls and only `cwndReduced` protocol events. -/
 theorem synRecv_go_urgent_sync
-{cookie : Bool}    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+   {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
@@ -3075,7 +3075,7 @@ old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
 `SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the send shift in force;
 `hsmb` the old row's
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
-theorem synRecv_go_rowMatchesInc {cookie : Bool} {M Rw Ow : Type}
+theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm : Nat} {l r : List (CallsEv Msg)}
@@ -3549,7 +3549,7 @@ replies owed after the arrival are owed before it (`synRecv_go_owed_ne`), so the
 old row's `DueInv.owed_conn_replies` (`old_owed`) carries over. The old row `c`
 (the slot's row with its clock step) meets the clauses given as `old_*`, against
 the host clock `clk`, at most the new one. -/
-theorem synRecv_go_procRowOk {cookie : Bool}    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+theorem synRecv_go_procRowOk    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l rest : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}

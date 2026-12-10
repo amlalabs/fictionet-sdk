@@ -307,7 +307,7 @@ old log's no-loss fact `noLoss_before_establishment` and the ACK stage's
 new `rto_sync`; a cut answers an ECN-Echo on a connection that may mark,
 `RowReads.ecn_may_mark`, our SYN,ACK having gone). -/
 theorem synRecv_go_open_fields
-{cookie : Bool}    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
