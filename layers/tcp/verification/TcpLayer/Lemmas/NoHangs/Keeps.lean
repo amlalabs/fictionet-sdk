@@ -188,7 +188,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
         | some c =>
           try dsimp only at ht
           obtain ⟨⟨b, _⟩, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
-          try dsimp only at ht
+          simp only [Aeneas.Std.uncurry_apply_pair] at ht
           split at ht
           · obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
             obtain ⟨_, -, ht⟩ := TcpLayerScoreboard.bind_ok_inv ht
