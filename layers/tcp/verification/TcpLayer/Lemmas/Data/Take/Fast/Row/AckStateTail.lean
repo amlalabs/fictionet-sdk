@@ -225,7 +225,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
                         with
                         ts_recent := i33,
                         agreed :=
-                          { row4.incarnation.agreed with seg.stamps := s3 },
+                          { row4.incarnation.agreed with stamps := s3 },
                         recv := r2,
                         recv_cold := rc1
                     }
@@ -251,7 +251,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
             then ok true
             else ok row4.owes
           ok (r3, ka1, i33,
-            { row4.incarnation.agreed with seg.stamps := s3 },
+            { row4.incarnation.agreed with stamps := s3 },
             { row4.incarnation.send with fin := f }, r2, rc1, b10)
         else
           do
