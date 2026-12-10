@@ -6,3 +6,5 @@ import LinkWork.Loops.Finite
 import LinkWork.Loops.NeighbourLookup
 import LinkWork.Tables
 import LinkWork.IndexCalls
+import LinkWork.Loops.SearchMore
+import LinkWork.Loops.ShiftTable
