@@ -26,7 +26,8 @@ theorem ipv6.step_next_progress {R : Type} (inst : ipv6.Recognizes R)
   obtain ⟨s, hs, rel⟩ := Ipv6Walk.ok_of_spec
     (Ipv6Walk.step_spec hrep hup p bd next at' field first hE h40 hpos hend)
   rw [huv] at hs
-  cases hs
+  simp only [ok.injEq] at hs
+  subst s
   exact ⟨rel.1, rel.2.1⟩
 
 end fictionet_proto_ip.Counted
