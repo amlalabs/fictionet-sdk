@@ -35,6 +35,7 @@ import StackProofs.Effect.Stack.New
 import StackProofs.Effect.Stack.Configure
 import StackProofs.Effect.Stack.ConfigureLoops
 import StackProofs.Effect.Stack.SyncLinkDue
+import StackProofs.Lemmas.IpLimits
 
 /-! # Core bridges & parameterized stack proofs for `fictionet-net` (`NetTopCore`)
 
@@ -160,7 +161,7 @@ def stackIpLimits : fictionet_layer_ip.memory.Limits :=
     routes4 := 8#usize
     routes6 := 8#usize
     slots := 4#usize
-    data_max := 1504#usize
+    data_max := 8984#usize
     messages := 2#usize
     message_bytes := 1500#usize
     path_mtu_entries := (fictionet_layer_ip.PMTU4_SLOTS, fictionet_layer_ip.PMTU6_SLOTS) }
@@ -549,13 +550,13 @@ private theorem ip_build_of_ip_new_and_configured (mtu : Usize) (loopback : Bool
   obtain ⟨lay, hlay⟩ : ∃ lay, fictionet_layer_ip.memory.layout stackIpLimits = ok lay := by
     cases (IpEffect.ip_new_effect IpMem _ _ _ _).mp hnew with
     | created layoutCall _ _ _ _ _ _ => exact ⟨_, layoutCall⟩
-  have hdm : lay.data_max.val = 1504 := by
+  have hdm : lay.data_max.val = 8984 := by
     obtain ⟨_, run⟩ := (IpEffect.layout_effect _ _).mp hlay
     rw [run.data_max_val]
-    have hcap : (IpEffect.cappedDataMax stackIpLimits).val = 1504 := by
+    have hcap : (IpEffect.cappedDataMax stackIpLimits).val = 8984 := by
       unfold IpEffect.cappedDataMax stackIpLimits
       rw [IpEffect.reasm_DATA_MAX_eq]
-      simp only [show ¬ (1504#usize > 65472#usize) by decide +revert, ↓reduceIte]
+      simp only [show ¬ (8984#usize > 65472#usize) by decide +revert, ↓reduceIte]
       rfl
     rw [hcap]
   obtain ⟨sum_dm, hsum_dm, hsum_dmv⟩ := ok_of_spec
@@ -772,14 +773,19 @@ theorem stack_new_parts
           link_new_initial_fields larenas medium address sources (UScalar.cast .U32 mtu) link hlink_new
         unfold ip_layer at hipl
         have hlim_eq : fictionet_layer_ip.memory.Limits.new
-            fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA = ok stackIpLimits := by
+            fictionet_layer_ip.icmp.MESSAGE_MAX 8984#usize = ok stackIpLimits := by
           unfold fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.ADDRESSES
             fictionet_layer_ip.routes.ROUTES fictionet_layer_ip.reasm.SLOTS
             fictionet_layer_ip.icmp.QUEUE fictionet_layer_ip.icmp.MESSAGE_MAX
-            REASSEMBLY_DATA stackIpLimits
+            stackIpLimits
           rfl
         have hcfg_eq : fictionet_layer_ip.Config.new mtu = ok (stackIpConfig mtu false) := rfl
-        rw [hlim_eq, Std.bind_ok, hcfg_eq, Std.bind_ok] at hipl
+        rw [StackDifftest.REASSEMBLY_DATA_eq, Std.bind_ok, hlim_eq, Std.bind_ok] at hipl
+        obtain ⟨reassembles, _, hipl⟩ := bind_eq_ok_elim hipl
+        rcases reassembles with _ | _
+        · simp at hipl
+        simp only [↓reduceIte] at hipl
+        rw [hcfg_eq, Std.bind_ok] at hipl
         change fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
           ok (some ip) at hipl
         obtain ⟨hip_v4, hip_v6, hip_cfg, hip_icmp, hip_r4, hip_r6, hip_l4, hip_l4u, hip_l6, hip_l6u⟩ :=

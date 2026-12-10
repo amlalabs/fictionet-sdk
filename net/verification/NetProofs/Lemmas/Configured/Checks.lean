@@ -48,13 +48,13 @@ theorem build_checks {mtu : Usize} (loopback : Bool) (gateway4 : U32) (gateway6 
   have hlength : fictionet_layer_ip.LENGTH_MAX.val = 65535 := by
     rw [IpEffect.LENGTH_MAX_eq]
     rfl
-  have hdm : lay.data_max.val = 1504 := by
+  have hdm : lay.data_max.val = 8984 := by
     obtain ⟨_, layRun⟩ := (IpEffect.layout_effect _ _).mp hlay
     rw [layRun.data_max_val]
-    have hcap : (IpEffect.cappedDataMax NetTopCore.stackIpLimits).val = 1504 := by
+    have hcap : (IpEffect.cappedDataMax NetTopCore.stackIpLimits).val = 8984 := by
       unfold IpEffect.cappedDataMax NetTopCore.stackIpLimits
       rw [IpEffect.reasm_DATA_MAX_eq]
-      simp only [show ¬ (1504#usize > 65472#usize) by decide +revert, ↓reduceIte]
+      simp only [show ¬ (8984#usize > 65472#usize) by decide +revert, ↓reduceIte]
       rfl
     rw [hcap]
   obtain ⟨sum_dm, hsum_dm, hsum_dmv⟩ := ok_of_spec

@@ -38,6 +38,7 @@ import LinkLayer.Step.Nd.Core
 import LinkLayer.Top.Nd.Bridge
 import TcpProtoSpec
 import StackProofs.Lemmas.EffectSupport
+import StackProofs.Lemmas.IpLimits
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_stack
@@ -61,32 +62,13 @@ private theorem slice_fill_ok {α : Type} (inst : core.clone.Clone α)
     (core.slice.Slice.fill.spec inst s v (by rw [hclone v, WP.spec_ok]))
   exact ⟨s', hs', hl⟩
 
-private theorem div_ceil_1504_8 :
-    core.num.Usize.div_ceil 1504#usize 8#usize = ok 188#usize := by
-  obtain ⟨dc, hdc, hlo, hhi⟩ := ok_of_spec
-    (core.num.Usize.div_ceil.spec_bounds 1504#usize 8#usize (by scalar_tac))
-  have h1504 : (1504#usize).val = 1504 := rfl
-  have h8 : (8#usize).val = 8 := rfl
-  rw [h1504, h8] at hlo hhi
-  have hdc_eq : dc = 188#usize := by scalar_tac
-  rw [← hdc_eq]; exact hdc
-
-private theorem slot_bytes_1504 :
-    fictionet_layer_ip.reasm.slot_bytes 1504#usize = ok 1820#usize := by
-  unfold fictionet_layer_ip.reasm.slot_bytes fictionet_layer_ip.reasm.HEAD
-  have h1 : (128#usize + 1504#usize : Result Usize) = ok 1632#usize :=
-    usize_add_eq 128#usize 1504#usize 1632#usize rfl
-  have h2 : (1632#usize + 188#usize : Result Usize) = ok 1820#usize :=
-    usize_add_eq 1632#usize 188#usize 1820#usize rfl
-  rw [h1, Std.bind_ok, div_ceil_1504_8, Std.bind_ok, h2]
-
 private theorem reasm_new_loop_ok :
     ∀ (k : Nat) (at_ : Usize) (octets : Std.Array U8 40940#usize),
       4 - at_.val ≤ k →
       ∃ octets',
         fictionet_layer_ip.reasm.Reassembly.new_loop
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          4#usize 1504#usize octets at_ = ok octets' := by
+          4#usize 8984#usize octets at_ = ok octets' := by
   intro k
   induction k with
   | zero =>
@@ -97,28 +79,36 @@ private theorem reasm_new_loop_ok :
     intro at_ octets hle
     by_cases hlt : at_ < 4#usize
     · have hat : at_.val < 4 := hlt
-      obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.mul_spec (x := at_) (y := 1820#usize) (by scalar_tac))
+      obtain ⟨i3, hi3, hi3v⟩ := ok_of_spec (Usize.mul_spec (x := at_) (y := 10235#usize) (by scalar_tac))
       obtain ⟨i4, hi4, hi4v⟩ := ok_of_spec (Usize.add_spec (x := i3) (y := 128#usize) (by scalar_tac))
-      obtain ⟨blk, hblk, hblkv⟩ := ok_of_spec (Usize.add_spec (x := i4) (y := 1504#usize) (by scalar_tac))
-      obtain ⟨ed, hed, hedv⟩ := ok_of_spec (Usize.add_spec (x := blk) (y := 188#usize) (by scalar_tac))
-      have hslen : octets.to_slice.length = 7280 := by
+      obtain ⟨blk, hblk, hblkv⟩ := ok_of_spec (Usize.add_spec (x := i4) (y := 8984#usize) (by scalar_tac))
+      obtain ⟨ed, hed, hedv⟩ := ok_of_spec (Usize.add_spec (x := blk) (y := 1123#usize) (by scalar_tac))
+      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
+      have hslen : octets.to_slice.length = 40940 := by
         simp [Std.Array.to_slice, octets.property]
+      have hv10235 : (10235#usize : Usize).val = 10235 := rfl
+      have hv128 : (128#usize : Usize).val = 128 := rfl
+      have hv8984 : (8984#usize : Usize).val = 8984 := rfl
+      have hv1123 : (1123#usize : Usize).val = 1123 := rfl
+      have hle0 : blk.val ≤ ed.val := by rw [hedv, hv1123]; omega
+      have hle1 : ed.val ≤ 40940 := by
+        rw [hedv, hblkv, hi4v, hi3v, hv1123, hv8984, hv128, hv10235]; omega
       have hidx_ex : ∃ s1 iback,
           core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice U8)
             octets.to_slice { start := blk, «end» := ed } = ok (s1, iback) := by
         rw [Slice.index_mut_SliceIndexRangeUsizeSliceInst]
         obtain ⟨⟨s1, iback⟩, hok, _, _, _⟩ := ok_of_spec
           (core.slice.index.SliceIndexRangeUsizeSlice.index_mut.step_spec
-            { start := blk, «end» := ed } octets.to_slice (by scalar_tac) (by rw [hslen]; scalar_tac))
+            { start := blk, «end» := ed } octets.to_slice hle0 (by rw [hslen]; exact hle1))
         exact ⟨s1, iback, hok⟩
       obtain ⟨s1, iback, hidx⟩ := hidx_ex
       obtain ⟨s2, hfill, _⟩ := slice_fill_ok core.clone.CloneU8 (fun _ => rfl) s1 0#u8
-      obtain ⟨at1, hat1, hat1v⟩ := ok_of_spec (Usize.add_spec (x := at_) (y := 1#usize) (by scalar_tac))
-      obtain ⟨octets', hrec⟩ := ih at1 (Std.Array.from_slice octets (iback s2)) (by scalar_tac)
+      obtain ⟨octets', hrec⟩ := ih at1 (Std.Array.from_slice octets (iback s2))
+        (by rw [hat1v, show (1#usize : Usize).val = 1 from rfl]; omega)
       refine ⟨octets', ?_⟩
       conv_lhs => rw [fictionet_layer_ip.reasm.Reassembly.new_loop]
-      simp only [hlt, ↓reduceIte, slot_bytes_1504, Std.bind_ok, hi3,
-        fictionet_layer_ip.reasm.HEAD, hi4, hblk, div_ceil_1504_8, hed]
+      simp only [hlt, ↓reduceIte, slot_bytes_8984, Std.bind_ok, hi3,
+        fictionet_layer_ip.reasm.HEAD, hi4, hblk, div_ceil_8984_8, hed]
       change (do
         let (s, back) ← ok (octets.to_slice, fun s => Std.Array.from_slice octets s)
         let (s1, iback) ← core.slice.index.Slice.index_mut
@@ -127,7 +117,7 @@ private theorem reasm_new_loop_ok :
         let at1 ← at_ + 1#usize
         fictionet_layer_ip.reasm.Reassembly.new_loop
           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-          4#usize 1504#usize (back (iback s2)) at1) = ok octets'
+          4#usize 8984#usize (back (iback s2)) at1) = ok octets'
       rw [bind_pair_ok rfl, bind_pair_ok hidx, hfill, Std.bind_ok, hat1, Std.bind_ok]
       exact hrec
     · exact ⟨octets, by conv_lhs => rw [fictionet_layer_ip.reasm.Reassembly.new_loop]; simp [hlt]⟩
@@ -190,7 +180,9 @@ private theorem payload_limits_bounds (mtu : Usize)
   · rw [UScalar.cast_val_eq, hsub6]
     exact Nat.mod_eq_of_lt (by omega)
 
-/-- For every link MTU `mtu ∈ [FictionetSpec.Ip.ipv6MinMtu, 65535]`,
+/-- For every link MTU `mtu ∈ [FictionetSpec.Ip.ipv6MinMtu, 9004]` (9004 is
+    `REASSEMBLY_DATA + 20`, the largest MTU a reassembly slot holds; above it
+    `ip_layer` refuses, `ip_layer_refuses_past_reassembly`),
     `fictionet_stack.ip_layer mtu` succeeds with an `Ip` layer whose IPv6
     `payload_max.2` is the first-hop link MTU less the fixed header
     (`payload_max.2 + 40 = mtu`; RFC 8201 5.2: "Initially, the PMTU value for
@@ -199,63 +191,15 @@ private theorem payload_limits_bounds (mtu : Usize)
     `1500 ≤ mtu`, `payload_max.1` fits `conn.MSS_V4 + TcpProtoSpec.fixedHeaderLen`. -/
 theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     (hmin : FictionetSpec.Ip.ipv6MinMtu ≤ mtu.val)
-    (hmax : mtu.val ≤ 65535) :
+    (hmax : mtu.val ≤ 9004) :
     ∃ ip, fictionet_stack.ip_layer mtu = ok (some ip) ∧
       fictionet_layer_tcp.conn.MSS_V6.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.2.val ∧
       ip.host.payload_max.2.val + 40 = mtu.val ∧
       (1500 ≤ mtu.val →
         fictionet_layer_tcp.conn.MSS_V4.val + TcpProtoSpec.fixedHeaderLen ≤ ip.host.payload_max.1.val) := by
-  obtain ⟨p4, p6, hp, hp4, hp6⟩ := payload_limits_bounds mtu hmin hmax
-  have hlim : fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA =
-      ok { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-           slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) } := by
-    unfold fictionet_layer_ip.memory.Limits.new fictionet_layer_ip.ADDRESSES
-      fictionet_layer_ip.routes.ROUTES fictionet_layer_ip.reasm.SLOTS fictionet_layer_ip.icmp.QUEUE
-      fictionet_layer_ip.icmp.MESSAGE_MAX REASSEMBLY_DATA
-      fictionet_layer_ip.PMTU4_SLOTS fictionet_layer_ip.PMTU6_SLOTS
-    rfl
-  let need : fictionet_layer_ip.memory.Layout :=
-    { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-      slots := 4#usize, data_max := 1504#usize, reassembly_bytes := 40940#usize,
-      messages := 2#usize, message_bytes := 1500#usize, messages_bytes := 3000#usize, path_mtu_entries := (61#usize, 61#usize) }
-  have hlay : fictionet_layer_ip.memory.layout
-      { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-        slots := 4#usize, data_max := 1504#usize, messages := 2#usize, message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) } =
-      ok need := by
-    have hdiv : (1504#usize / 8#usize : Result Usize) = ok 188#usize := by
-      obtain ⟨q, hq, hqv⟩ := ok_of_spec (Usize.div_spec (x := 1504#usize) (y := 8#usize) (by scalar_tac))
-      rw [hq]; congr 1; scalar_tac
-    have hmul8 : (188#usize * 8#usize : Result Usize) = ok 1504#usize := by
-      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 188#usize) (y := 8#usize) (by scalar_tac))
-      rw [hm]; congr 1; scalar_tac
-    have h3 : (4#usize * 1820#usize : Result Usize) = ok 40940#usize := by
-      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1820#usize) (by scalar_tac))
-      rw [hm]; congr 1; scalar_tac
-    have h4 : (2#usize * 1500#usize : Result Usize) = ok 3000#usize := by
-      obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 2#usize) (y := 1500#usize) (by scalar_tac))
-      rw [hm]; congr 1; scalar_tac
-    have hcapped : (IpEffect.cappedDataMax
-        { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-          slots := 4#usize, data_max := 1504#usize, messages := 2#usize,
-          message_bytes := 1500#usize, path_mtu_entries := (61#usize, 61#usize) }) = 1504#usize := by
-      unfold IpEffect.cappedDataMax
-      rw [IpEffect.reasm_DATA_MAX_eq]
-      simp only [show ¬ (1504#usize > 65472#usize) by decide, ↓reduceIte]
-    rw [IpEffect.layout_effect]
-    exact ⟨{ eighths := 188#usize, slotBytes := 1820#usize },
-      { eighthsCall := by rw [hcapped]; exact hdiv
-        dataMaxCall := hmul8
-        slotBytesCall := slot_bytes_1504
-        reassemblyBytesCall := h3
-        messagesBytesCall := h4
-        addresses4Eq := rfl
-        addresses6Eq := rfl
-        routes4Eq := rfl
-        routes6Eq := rfl
-        slotsEq := rfl
-        messagesEq := rfl
-        messageBytesEq := rfl
-        pathMtuEntriesEq := rfl }⟩
+  obtain ⟨p4, p6, hp, hp4, hp6⟩ := payload_limits_bounds mtu hmin (by omega)
+  let need : fictionet_layer_ip.memory.Layout := ipLayout
+  have hlay : fictionet_layer_ip.memory.layout ipLimits = ok need := ip_layout_eq
   let arenas : fictionet_layer_ip.memory.Arenas IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
@@ -285,7 +229,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (ms := arenas.messages.to_slice) (mb := arenas.message_bytes.to_slice)
       (p4 := arenas.path_mtu4.to_slice) (p6 := arenas.path_mtu6.to_slice)
       rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_ rfl ?_
-    all_goals (simp only [arenas, need, hlen]; decide)
+    all_goals (simp only [arenas, need, ipLayout, hlen]; decide)
   obtain ⟨ms1, hfill_ms, _⟩ := slice_fill_ok fictionet_layer_ip.icmp.Message.Insts.CoreCloneClone
     (fun _ => rfl) arenas.messages.to_slice fictionet_layer_ip.icmp.NO_MESSAGE
   obtain ⟨a4_1, hfill_a4, _⟩ := slice_fill_ok fictionet_layer_ip.Cidr4.Insts.CoreCloneClone
@@ -393,7 +337,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { memory := oct1, slots := Std.Array.from_slice arenas.slots sl1, count := 4#usize,
-      data_max := 1504#usize, holding := 4#usize, earliest := core.num.U64.MAX }
+      data_max := 8984#usize, holding := 4#usize, earliest := core.num.U64.MAX }
   have hreasm_eq : fictionet_layer_ip.reasm.Reassembly.new
       IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas.reassembly arenas.slots need = ok r0 := by
@@ -403,8 +347,8 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       let s1 ← core.slice.Slice.fill fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone s fictionet_layer_ip.reasm.FREE
       let t ← fictionet_layer_ip.reasm.Reassembly.new_loop
         IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
-        4#usize 1504#usize arenas.reassembly 0#usize
-      ok { memory := t, slots := b0 s1, count := 4#usize, data_max := 1504#usize,
+        4#usize 8984#usize arenas.reassembly 0#usize
+      ok { memory := t, slots := b0 s1, count := 4#usize, data_max := 8984#usize,
            holding := 4#usize, earliest := core.num.U64.MAX }) = ok r0
     rw [bind_pair_ok rfl, hfill_sl, Std.bind_ok, hloop_re, Std.bind_ok]
   let ip0 : fictionet_layer_ip.Ip IpArena
@@ -420,7 +364,8 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       deferred_at := core.num.U64.MAX }
   refine ⟨ip0, ?_, ?_, ?_, ?_⟩
   · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new
-    simp only [hlim, Std.bind_ok]
+    simp only [REASSEMBLY_DATA_eq, ip_limits_new, ip_reassembles, decide_eq_true hmax, Std.bind_ok,
+      ↓reduceIte]
     change fictionet_layer_ip.Ip.new _ cfg _ arenas = ok (some ip0)
     rw [IpEffect.ip_new_eq, hlay, Std.bind_ok, hfit, Std.bind_ok]
     simp only [↓reduceIte]
@@ -438,5 +383,15 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     rw [hp4, fictionet_layer_tcp.conn.MSS_V4_val]
     unfold TcpProtoSpec.fixedHeaderLen
     omega
+
+/-- `fictionet_stack.ip_layer` refuses every link MTU past 9004 octets
+    (`REASSEMBLY_DATA + 20`): a reassembly slot could not hold a datagram that
+    size, so the stack does not advertise it. -/
+theorem ip_layer_refuses_past_reassembly (mtu : Usize) (hmtu : 9004 < mtu.val) :
+    fictionet_stack.ip_layer mtu = ok none := by
+  have hno : decide (mtu.val ≤ 9004) = false := decide_eq_false (by omega)
+  unfold fictionet_stack.ip_layer
+  simp only [REASSEMBLY_DATA_eq, ip_limits_new, ip_reassembles, hno, Std.bind_ok,
+    Bool.false_eq_true, ↓reduceIte]
 
 end StackDifftest
