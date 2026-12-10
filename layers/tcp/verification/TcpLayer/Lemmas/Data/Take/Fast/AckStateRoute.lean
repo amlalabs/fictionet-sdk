@@ -69,6 +69,10 @@ open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 
 variable {M Bf Rn Rw Ow : Type}
 
+/-- A bind that answered `T` answers `T` from an equal first step. -/
+theorem bind_eq_of {α β : Type} {m m' : Result α} {k : α → Result β} {T : Result β}
+    (h : Std.bind m k = T) (e : m = m') : Std.bind m' k = T := e ▸ h
+
 theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -298,22 +302,19 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     rcases hres with ⟨_, _, _, hgen'⟩ | ⟨_, hgen'⟩ <;>
       exact (Prod.mk.inj (ok_inj (hgen.symm.trans hgen'))).1
   obtain ⟨harr, rows2, hsg', hcnt2, hrow2, hother2⟩ := hpost hrep
-  have htail := TcpLayerTopDataTakeFastAckStateTail.take_fast_ack_state_tail mem
+  obtain ⟨host, htl, hhost⟩ := TcpLayerTopDataTakeFastAckStateTail.take_fast_ack_state_tail mem
     { s1 with rows := back (some row) } back2 at_ row c1 z y w X row.incarnation.state row.incarnation.idle
     row.incarnation.agreed now1 seq_wire (UScalar.cast .U16 (w3 &&& 65535#u32)) ack off st seg rfl rfl rfl
     hsegq hsegw hack_lt hopen hoff hz hy hw (by rcases hX with h | ⟨h, -⟩; exact Or.inl h; exact Or.inr h)
+  have htk' := bind_eq_of htk (m' := ok (some (Arrived.Row at_), host)) (by
+    convert htl using 30
+    all_goals (try simp only [e, bind_ok, lift]))
+  rw [bind_ok, hk_some] at htk'
   obtain ⟨n1, hn1⟩ := hcnt1
-  obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hn1
-    (if X.reports.pending then { { s1 with rows := back (some row) } with rows := back2 (some X), reports_owed := true }
-      else { { s1 with rows := back (some row) } with rows := back2 (some X) })
+  obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hn1 host
     net (UScalar.cast UScalarTy.U16 i1) (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ (Arrived.Row at_)
   refine ⟨s3, ?_, ?_⟩
-  · rw [← htk, harr]
-    refine TcpLayerTopDataTakeFastRow.bind_ok_of _ (by
-      convert htail using 30
-      all_goals first | rfl | (rw [e]; rfl)) ?_
-    rw [hk_some]
-    exact TcpLayerTopDataTakeFastRow.bind_ok_of s3 hs3 rfl
+  · rw [← htk', hs3, bind_ok, harr]
   · obtain ⟨hcA, hrA⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 X
     obtain ⟨hc1, hr1⟩ := laws.rows.2.1 s1.rows at_ row back hmut row
     have hobsX := TcpLayerTopDataTakeFast.obs_rows mem s1 at_ row X (back2 (some X)) rows2 (hcA.trans hc1)
@@ -322,9 +323,8 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
       hcnt2 hrow2 hother2
       (fun h => hq.reports_owed_sound (by rw [← hs1rep]; exact h) at_ row hslot0)
       (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row hslot0)
-    rw [TcpLayerFlow.afterFast_flows hs3, hsg']
-    cases hp : X.reports.pending <;>
-      simp only [hp, Bool.or_true, Bool.or_false, Bool.false_eq_true, ↓reduceIte] at hobsX ⊢ <;>
-      exact hobsX)
+    have hs3e := TcpLayerFlow.afterFast_flows hs3
+    rw [hs3e, hhost, hsg']
+    exact hobsX)
 
 end TcpLayerTopDataTakeFastAckState
