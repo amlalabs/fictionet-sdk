@@ -299,11 +299,9 @@ theorem prepare_records_of_offers [noCookie : NoCookieKey cookieKey]
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (prepare_records_of_offers_at_prior mem now rel count counted
-    (fun asked current prior i hAsked sound _ inside => offer asked current prior i hAsked sound inside))
+      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) :=
+  prepare_records_of_offers_at_prior mem now rel count counted
+    (fun asked current prior i hAsked sound _ inside => offer asked current prior i hAsked sound inside)
 
 #print axioms prepare_records_of_offers
 

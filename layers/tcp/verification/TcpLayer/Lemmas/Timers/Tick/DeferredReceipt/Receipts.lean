@@ -307,14 +307,14 @@ theorem tickDeferredReceipt_of_inputs [noCookie : NoCookieKey cookieKey]
     have noCookieEq := noCookie.eq
     subst noCookieEq
     exact (let r := tick_deferred_unheld_receipt rel reads rows nb due present guard
-      (inputs s cs l h rel reads rows nb due) tick
+      (inputs s cs l h rel reads rows nb due) tick;
       ⟨r.1, r.2.records⟩)
   heldFuture := heldFuture
   heldExpiry s _s' cs l h _i _r _closed rel reads rows nb due present guard tick := by
     have noCookieEq := noCookie.eq
     subst noCookieEq
     exact (let r := tick_deferred_heldExpiry_receipt rel reads rows nb due present guard
-      (inputs s cs l h rel reads rows nb due) tick
+      (inputs s cs l h rel reads rows nb due) tick;
       ⟨r.1, r.2.records⟩)
 
 end ExportedReceipts

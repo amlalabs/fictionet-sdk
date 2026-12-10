@@ -168,11 +168,9 @@ theorem peerFin_arrival_quiet_of_challengeCountFour [noCookie : NoCookieKey cook
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (hcnt : ChallengeCountFour laws config key cookieKey) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet now b rel selected openRow quiet go offers
-    (peerFin_challenge_of_challengeCountFour now openRow hcnt))
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet now b rel selected openRow quiet go offers
+    (peerFin_challenge_of_challengeCountFour now openRow hcnt)
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `RowReadsFour`. -/
@@ -189,11 +187,9 @@ theorem peerFin_arrival_quiet_of_rowReads [noCookie : NoCookieKey cookieKey]
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (reads : RowReadsFour laws) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFin_arrival_quiet_of_challengeCountFour now b rel selected openRow quiet go offers
-    (challengeCountFour_of_rowReads reads))
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  peerFin_arrival_quiet_of_challengeCountFour now b rel selected openRow quiet go offers
+    (challengeCountFour_of_rowReads reads)
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `ChallengeCountFour`. -/
@@ -211,12 +207,10 @@ theorem peerFin_arrival_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     (hcnt : ChallengeCountFour laws config key cookieKey)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b rel selected openRow go offers
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b rel selected openRow go offers
     (peerFin_challenge_of_challengeCountFour now openRow hcnt)
-    onDue)
+    onDue
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `RowReadsFour`. -/
@@ -234,11 +228,9 @@ theorem peerFin_arrival_of_rowReads [noCookie : NoCookieKey cookieKey]
     (reads : RowReadsFour laws)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFin_arrival_of_challengeCountFour now b rel selected openRow go offers
-    (challengeCountFour_of_rowReads reads) onDue)
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  peerFin_arrival_of_challengeCountFour now b rel selected openRow go offers
+    (challengeCountFour_of_rowReads reads) onDue
 
 end PeerFinDischarges
 

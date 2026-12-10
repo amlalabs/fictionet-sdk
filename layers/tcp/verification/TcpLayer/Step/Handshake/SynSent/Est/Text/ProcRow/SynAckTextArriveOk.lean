@@ -43,11 +43,9 @@ variable {cookieKey : Option TcpCookieKey}
 /-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
 theorem synAckTextArriveOk [noCookie : NoCookieKey cookieKey] (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
-    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
-    (synAckTextTakenOk facts react))
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
+  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
+    (synAckTextTakenOk facts react)
 
 #print axioms synAckTextArriveOk
 

@@ -300,13 +300,11 @@ theorem closing_due_arrive_plus [noCookie : NoCookieKey cookieKey]
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_close_transport now b relPlus.toRel
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
       (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
-        deferredControl unicast).1)
+        deferredControl unicast).1
 
 /-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
 requires **zero** `TickDeferredPlusReceipt` and **zero**
@@ -322,16 +320,14 @@ theorem lastAck_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (have hslot : SlotSome mem s i row := by
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
   closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state)
     (fun hnot => absurd hlt hnot)
-    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding))))
+    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding)))
 
 end ClosingDuePlus
 

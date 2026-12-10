@@ -149,12 +149,10 @@ theorem phase_two_data [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b) :
     Phase2Data mem laws config key cookieKey where
-  arrive_data := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive
+  arrive_data :=
+  arrive
   call_send := TcpLayerTopDataSend.call_send
-  call_receive := TcpLayerTopDataRecv.call_receive)
+  call_receive := TcpLayerTopDataRecv.call_receive
 
 /-- A quiet same-ACK receive on the native CE-marked transport route.
 The same-ACK observer premises are those of the native host step. -/

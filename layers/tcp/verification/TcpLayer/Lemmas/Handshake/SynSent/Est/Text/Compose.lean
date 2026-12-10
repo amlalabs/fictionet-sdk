@@ -175,29 +175,23 @@ def urgFinLeaf (_win : Nat) (sg : arrive.Seg) : Prop :=
 
 /-- `arrive_synSent_synAck_textOut` as the arrival of its leaf. -/
 theorem textOut_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) textOutLeaf := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) textOutLeaf :=
+  fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_textOut rel target state sent
-      quiet controls facts react synw procRow)
+      quiet controls facts react synw procRow
 
 /-- `arrive_synSent_synAck_finIn` as the arrival of its leaf. -/
 theorem finIn_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finInLeaf := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finInLeaf :=
+  fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_finIn rel target state sent
-      quiet controls facts react synw procRow)
+      quiet controls facts react synw procRow
 
 /-- `arrive_synSent_synAck_past` as the arrival of the FIN with no text on a
 zero window. -/
 theorem finZero_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finZeroLeaf := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finZeroLeaf :=
+  fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_past rel target state sent
       quiet
       (fun hb ha hn hd hdec => by
@@ -205,7 +199,7 @@ theorem finZero_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFac
         exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
           obtain ⟨u, f, t0, w0⟩ := g6 sg hsg
           exact ⟨u, Or.inr (by omega), Or.inr ⟨f, w0⟩⟩⟩)
-      facts react synw procRow)
+      facts react synw procRow
 
 /-! ## The composition -/
 

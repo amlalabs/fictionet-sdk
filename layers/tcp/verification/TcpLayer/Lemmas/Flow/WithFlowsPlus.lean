@@ -25,14 +25,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `TcpTopInvPlus` moves to the host with another flow table. -/
 theorem tcpTopInvPlus_with_flows [noCookie : NoCookieKey cookieKey] (rel : TcpTopInvPlus mem laws config key cookieKey s l h) (f : FlowTable) :
-    TcpTopInvPlus mem laws config key cookieKey { s with flows := f } l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ({ rel with
+    TcpTopInvPlus mem laws config key cookieKey { s with flows := f } l h :=
+  { rel with
     clock_inv := rel.clock_inv.with_flows f
     host_queue := rel.host_queue.with_flows f
     witness := by
       obtain ⟨cs, reads, ⟨rows, records⟩, notBefore, due⟩ := rel.witness
-      exact ⟨cs, reads, ⟨rows.with_flows f, records⟩, notBefore.with_flows f, due.with_flows f⟩ })
+      exact ⟨cs, reads, ⟨rows.with_flows f, records⟩, notBefore.with_flows f, due.with_flows f⟩ }
 
 end TcpLayerFlow

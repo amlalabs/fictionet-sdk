@@ -539,10 +539,8 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
 theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin)
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
+  peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -558,10 +556,8 @@ theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin))
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
 theorem peerFin_arrival_plus_of_steps [noCookie : NoCookieKey cookieKey]
@@ -576,10 +572,8 @@ theorem peerFin_arrival_plus_of_steps [noCookie : NoCookieKey cookieKey]
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_steps untaken keptJoin) onDue)
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_steps untaken keptJoin) onDue
 
 end LeafResidual
 

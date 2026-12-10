@@ -171,11 +171,9 @@ theorem arrive_phase3_timeWait_live_records [noCookie : NoCookieKey cookieKey]
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
-    unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords)
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
+  (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+    unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords
 
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live_records

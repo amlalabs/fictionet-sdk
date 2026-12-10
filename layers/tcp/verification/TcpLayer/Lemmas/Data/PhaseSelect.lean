@@ -213,10 +213,8 @@ theorem arrive_selected_of_general_step_unicast [noCookie : NoCookieKey cookieKe
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((arrive_selected_of_general_step_unicast_taken rel target step).toArriveObl)
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  (arrive_selected_of_general_step_unicast_taken rel target step).toArriveObl
 
 #print axioms arrive_selected_of_general_step_unicast
 

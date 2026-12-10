@@ -571,13 +571,11 @@ theorem go_slice_reads_open_compatible [noCookie : NoCookieKey cookieKey] (rb : 
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened :=
+  go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (optCong := optCong) (emitCwndRed := emitCwndRed) (rs := rs)
     hR complete hcs env.time_wait (by rw [env.phase]; intro hh; cases hh) hm hcompat hla hnet hrecv hact
-    hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep)
+    hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 
 #print axioms go_slice_reads_open_compatible
 

@@ -375,12 +375,10 @@ theorem arrive_listen_reset_full [noCookie : NoCookieKey cookieKey]
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
+    ArriveObl mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
+  arrive_listen_reset_full_of_guard now proto dg src dst net bytes sy ce input decoded slot row
     rel prepare network decode admitted find selected state full inputBytes below
-    (Or.inl ⟨rst, ack⟩) finish)
+    (Or.inl ⟨rst, ack⟩) finish
 
 #print axioms arrive_listen_reset_full_of_guard
 #print axioms arrive_listen_reset_full

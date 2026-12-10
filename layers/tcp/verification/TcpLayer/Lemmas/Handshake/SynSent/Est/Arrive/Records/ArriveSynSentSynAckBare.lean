@@ -68,13 +68,11 @@ theorem arrive_synSent_synAck_bare [noCookie : NoCookieKey cookieKey]
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_synSent_synAck_bare_of H target state sent quiet controls
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  arrive_synSent_synAck_bare_of H target state sent quiet controls
     (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
     (fun t hle hr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump t hle hr)
-    (synSentFactsAt_of_ok facts) react)
+    (synSentFactsAt_of_ok facts) react
 
 #print axioms arrive_synSent_synAck_bare
 

@@ -111,11 +111,9 @@ theorem icmp_unmatched_of_no_connection [noCookie : NoCookieKey cookieKey] {mem 
     {ends : conn.Ends}
     (noConnection : ∀ j r, SlotSome mem s j r → ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
     ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
-      endsToPair ends ∉ (held cs' (toHostLog l)).tcbs := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
-    noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩)
+      endsToPair ends ∉ (held cs' (toHostLog l)).tcbs :=
+  icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
+    noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩
 
 #print axioms icmp_unmatched_of_no_slot
 #print axioms icmp_unmatched_of_no_connection

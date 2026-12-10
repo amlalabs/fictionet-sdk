@@ -174,10 +174,8 @@ theorem keep_pair_of_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn
     (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-      TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (⟨out, keep_of_gone hslot out rec gone⟩)
+      TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now :=
+  ⟨out, keep_of_gone hslot out rec gone⟩
 
 /-- The slot's row after a slot update is the written row. -/
 theorem slot_after_update {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}

@@ -66,9 +66,7 @@ theorem tcpTopInvPlus_of_listenSynAccept [noCookie : NoCookieKey cookieKey] {s s
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es))
     (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpTopInvPlus.of_step rel (recordsStep_of_listenSynAccept rows.1 selected listens witness facts) rows.2)
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' :=
+  TcpTopInvPlus.of_step rel (recordsStep_of_listenSynAccept rows.1 selected listens witness facts) rows.2
 
 end TcpLayerTopRowsInvPlusArrive

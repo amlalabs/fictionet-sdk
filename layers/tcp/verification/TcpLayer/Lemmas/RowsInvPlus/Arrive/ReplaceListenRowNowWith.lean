@@ -94,11 +94,9 @@ theorem arriveOblPlus_of_rowsSame [noCookie : NoCookieKey cookieKey] {s : Tcp M 
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_records H fun cs reads rows notBefore due =>
-    arriveOblRecords_of_rowsSame (step cs reads rows notBefore due))
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
+  arriveOblPlus_of_records H fun cs reads rows notBefore due =>
+    arriveOblRecords_of_rowsSame (step cs reads rows notBefore due)
 
 /-- **The carried arrival over one row's clock bump.** An arrival whose `_with` form bumps
 one row's clock at every witness holds over the carried relation. -/
@@ -108,11 +106,9 @@ theorem arriveOblPlus_of_rowBump [noCookie : NoCookieKey cookieKey] {s : Tcp M B
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now b) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_records H fun cs reads rows notBefore due =>
-    arriveOblRecords_of_rowBump (step cs reads rows notBefore due))
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
+  arriveOblPlus_of_records H fun cs reads rows notBefore due =>
+    arriveOblRecords_of_rowBump (step cs reads rows notBefore due)
 
 /-- `recordsInv_gone` when `cs'` agrees with `cs` on every named record `n ∈ names (toHostLog l)`
 other than `slotRecordId at_ row`. -/
@@ -214,11 +210,9 @@ theorem tcpTopRel_of_owed_view_eq_with [noCookie : NoCookieKey cookieKey] {s0 s 
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
-      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
-   witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩)
+      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
+  ⟨tcpTopRel_of_owed_view_eq (hs'_ck := hs'_ck) hview hstart hlen hkey hturn hrep hadv hdm hda hclk hcnt hrow hRel,
+   witness_of_rows_clock_rep hrep hclk hcnt hrow hrows hnb hdue⟩
 
 /-- Witness preservation (`HostReads`, `RowsInv`, `NotBeforeInv`, `DueInv` at the same `cs`)
 when appending a non-`.conn` host event `ev` (`toHostLog [ev] = [he]`) and advancing the host

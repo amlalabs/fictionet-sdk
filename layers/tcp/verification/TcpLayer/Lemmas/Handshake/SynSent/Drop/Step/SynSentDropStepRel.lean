@@ -328,14 +328,12 @@ theorem synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
+    OnTime r l [ev] t t :=
+  synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
     (Or.inl (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro impossible; cases impossible))
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch
     hchallenge hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
-    hs'_cnt hs'_other hs'_at hnow' hnow_ge)
+    hs'_cnt hs'_other hs'_at hnow' hnow_ge
 
 #print axioms synSent_drop_step_rel_of_tcb
 

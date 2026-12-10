@@ -606,13 +606,11 @@ theorem kept_urg_ack_tail [noCookie : NoCookieKey cookieKey]
     (hslice : KeptJoinUrgSlice laws c c2 c' arv sg ack)
     (hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     FinTailKeep c2 c' ∧ c'.ecn = TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe c2 sg ce ∧
-      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (kept_join_ack_tail (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue hslot hcs_nm hmatch0
+      c'.timers.retransmit = c2.timers.retransmit ∧ c2.state = .Established :=
+  kept_join_ack_tail (s' := s') (m := m) (tv := tv) hrel hR hRows hNB hDue hslot hcs_nm hmatch0
     hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack
     hfin hact hgo hrun hlift htv (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
-    hclk)
+    hclk
 
 /-- **The reports of the row a `KeptJoinUrgSlice` receive leaves**: the
 row is CLOSE-WAIT; when `note_urgent` signalled (`urgentReport = some n`) the urgent

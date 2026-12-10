@@ -783,13 +783,11 @@ theorem closing_due_tick_plus [noCookie : NoCookieKey cookieKey]
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
       (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val :=
+  close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_closing state) (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwake))
     (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
-    deferred)
+    deferred
 
 end ClosingDuePlus
 
@@ -839,13 +837,11 @@ theorem peerFin_due_tick_plus [noCookie : NoCookieKey cookieKey]
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
       (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val :=
+  close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_open openRow) wake
     (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
-    deferred)
+    deferred
 
 end PeerFinDuePlus
 

@@ -192,10 +192,8 @@ theorem tcpTopRel_of_rowsEquiv_with [noCookie : NoCookieKey cookieKey] {mem : me
     (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l) :
     TcpTopRel mem laws config key cookieKey s0 l h ∧ RowsInv mem laws config key cookieKey s0 cs l ∧
-      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (⟨tcpTopRel_of_rowsEquiv heq hRel, witness_of_rowsEquiv heq hrows hnb hdue⟩)
+      NotBeforeInv mem laws s0 cs l ∧ DueInv mem laws s0 cs l :=
+  ⟨tcpTopRel_of_rowsEquiv heq hRel, witness_of_rowsEquiv heq hrows hnb hdue⟩
 
 /-! ## Arrival of a path probe notice -/
 

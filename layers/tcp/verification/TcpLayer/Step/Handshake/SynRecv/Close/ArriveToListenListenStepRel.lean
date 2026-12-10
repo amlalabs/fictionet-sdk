@@ -94,14 +94,12 @@ theorem arrive_toListen_listen_step_rel [noCookie : NoCookieKey cookieKey] {mem 
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_toListen_listen_step_rel_cm (hs'_ck := hs'_ck) rs hrel hR hRows hNB hDue hslot hst hop hcs_nm hm hact hxt hb
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) :=
+  arrive_toListen_listen_step_rel_cm (hs'_ck := hs'_ck) rs hrel hR hRows hNB hDue hslot hst hop hcs_nm hm hact hxt hb
     hfits hretRoute hdispatch hchallenge hrecv hclk' howed hstart hlen hkey hturn hrep hadv hdm hda hcnt hother
     n' hn hn' (listenRow { row with now := n' } rs).cold_mask (listenRow { row with now := n' } rs).changed
     (listenRow_deferred _ rs)
-    (listenRow_cold { row with now := n' } rs hrs (hRows.cold_mask_sound at_ row hslot)) hat hrs)
+    (listenRow_cold { row with now := n' } rs hrs (hRows.cold_mask_sound at_ row hslot)) hat hrs
 
 #print axioms arrive_toListen_listen_step_rel
 

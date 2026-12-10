@@ -1016,10 +1016,8 @@ theorem synSentRemainder_plus [noCookie : NoCookieKey cookieKey]
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
     (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey)) :
-    SynSentRemainder mem laws config key cookieKey s l h now := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare
+    SynSentRemainder mem laws config key cookieKey s l h now :=
+  TcpLayerTopHandshakeSynSentDuePlus.synSentRemainder_of_plus H prepare
     (fun proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
         syns admitted find selected state notSent =>
       (arrive_synSent_unsent_plus H prepare prepareAfter unheld proto dg src dst net bytes decoded
@@ -1046,7 +1044,7 @@ theorem synSentRemainder_plus [noCookie : NoCookieKey cookieKey]
       TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process H prepare pathRoom
         crossingRowOk_of_records TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
         react text addresses network datagram decode unicast syns admitted find selected state sent
-        quiet process))
+        quiet process)
 
 /-- **The connected SYN-SENT arrival over the carried relation**
 (`ConnectedHandshakeArrival ... .SynSent` unfolded), with both sent and unsent `SYN-SENT`

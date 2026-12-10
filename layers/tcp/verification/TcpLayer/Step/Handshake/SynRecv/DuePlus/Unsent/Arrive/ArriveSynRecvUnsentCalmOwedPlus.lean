@@ -368,10 +368,8 @@ theorem arrive_synRecv_unsent_calm_owed_plus [noCookie : NoCookieKey cookieKey]
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         ¬ (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
-          row.timers.retransmit.val < seq.FAR.val)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_synRecv_unsent_calm_plus H (fun _ => prepare owed) prepareTotal)
+          row.timers.retransmit.val < seq.FAR.val)) :=
+  arrive_synRecv_unsent_calm_plus H (fun _ => prepare owed) prepareTotal
 
 #print axioms arrive_synRecv_unsent_deferred_waiting_plus
 

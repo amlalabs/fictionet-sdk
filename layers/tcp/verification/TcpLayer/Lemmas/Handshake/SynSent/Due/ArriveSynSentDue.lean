@@ -1880,13 +1880,11 @@ theorem arrive_synSent_quiet_taken [noCookie : NoCookieKey cookieKey]
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey) :
-    TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (let ⟨_, hR, hRows, _, _⟩ := rel.witness
+    TakenArriveObl mem laws config key cookieKey s l h now b :=
+  let ⟨_, hR, hRows, _, _⟩ := rel.witness
   let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := target
   arrive_synSent_quiet_taken_of_stampsOff rel target state sent quiet controls
-    (stampsOff rel hR hRows hslot state sent))
+    (stampsOff rel hR hRows hslot state sent)
 
 private theorem quiet_synSent_partition
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

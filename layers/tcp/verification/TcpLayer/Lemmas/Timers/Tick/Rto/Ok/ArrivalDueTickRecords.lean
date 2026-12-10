@@ -229,11 +229,9 @@ theorem tick_row_due_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
     (deferred : TickDeferredReceipt laws config key cookieKey) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (tick_row_due_records_cs rel reads rows notBefore dueBefore present tick due
-    (inputs.toCs l rows present) arming deferred)
+    TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock :=
+  tick_row_due_records_cs rel reads rows notBefore dueBefore present tick due
+    (inputs.toCs l rows present) arming deferred
 
 /-- An arrival first steps the host clock, then runs the selected due row's
 native tick. Its returned state and log can be used for arrival redispatch:

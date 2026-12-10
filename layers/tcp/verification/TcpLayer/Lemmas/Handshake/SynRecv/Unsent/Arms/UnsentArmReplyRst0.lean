@@ -595,13 +595,11 @@ theorem unsent_arm_replyRst0 [noCookie : NoCookieKey cookieKey] {mem : memory.Me
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((@unsent_arm_replyRst0_taken _ _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  (@unsent_arm_replyRst0_taken _ _ _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc netR rs hrel F hsr
     hslot haddr hnet_of hbytes hsyns hce hunicast hbelow hloc_eq hroute hseg_ack hroom
-    hR hRows hNB hDue hcs_nm hm hnetR uenv hack0 hopen hrecv hack).toArriveObl)
+    hR hRows hNB hDue hcs_nm hm hnetR uenv hack0 hopen hrecv hack).toArriveObl
 
 /-- `owe_with_ts` on a full reset ring writes back the ring as it was. -/
 theorem owe_with_ts_full {mem : memory.Memory M Bf Rn Rw Ow}

@@ -162,11 +162,9 @@ theorem tickDeferredPlusReceipt_of_plain [noCookie : NoCookieKey cookieKey] {law
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
       RecordsInv laws s' cs') :
     TickDeferredPlusReceipt laws config key cookieKey where
-  unheld := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
-  heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry)
+  unheld :=
+  selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
+  heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry
 
 end UnifiedDueTick
 
@@ -212,12 +210,10 @@ theorem lastAck_due_tick_plus [noCookie : NoCookieKey cookieKey]
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
       (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max rel present state
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val :=
+  have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max rel present state
   closing_due_tick_plus now rel reads rowsPlus notBefore dueBefore present (.inr state) hwake
-    (fun hnot => absurd hlt hnot))
+    (fun hnot => absurd hlt hnot)
 
 end ClosingDuePlus
 

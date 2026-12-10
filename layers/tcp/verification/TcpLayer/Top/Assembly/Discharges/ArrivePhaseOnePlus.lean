@@ -172,10 +172,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
 theorem closeGoStep_of_inputs_live [noCookie : NoCookieKey cookieKey] :
     (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) →
-      (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs)
+      (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) :=
+  TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs
 
 end SharedHelpers
 
@@ -203,10 +201,8 @@ theorem connected_synSent_plus_joined [noCookie : NoCookieKey cookieKey]
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
       TcpLayerTopTimersTickRtoOk.TickDeferredDue) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
-      .SynSent := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
+      .SynSent :=
+  TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
     (fun _ _ _ hR hRowsPlus hslot _ =>
       TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now H.toRel hR hRowsPlus
         hslot)
@@ -214,7 +210,7 @@ theorem connected_synSent_plus_joined [noCookie : NoCookieKey cookieKey]
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
       TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
-      TcpLayerTopHandshakeSynSentEstReact.synAckReactOk))
+      TcpLayerTopHandshakeSynSentEstReact.synAckReactOk)
 
 /-- Records-aware `SYN-RECEIVED` Phase-1 continuation wiring
 `TcpLayerTopHandshakeSynRecvDuePlus.{synRecv_due_arrive_plus, synRecv_unsent_route_plus,
@@ -387,17 +383,15 @@ theorem arrive_phase_one_plus [noCookie : NoCookieKey cookieKey]
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase1Arrival mem s b →
-      ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun now b H phase =>
+      ArriveObl mem laws config key cookieKey s l h now b :=
+  fun now b H phase =>
     TcpLayerTopHandshakeArrivalRoute.arrive_phase_one now b H phase
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotalPlus unheld)
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
-        deferred (synRecvUnsentDue now H)))
+        deferred (synRecvUnsentDue now H))
 
 end Phase1Plus
 
@@ -483,11 +477,9 @@ theorem prepareStepPlus_of_minimal [noCookie : NoCookieKey cookieKey]
 theorem phaseFourTimersPlus_of_minimal [noCookie : NoCookieKey cookieKey]
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
-    Phase4TimersPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (phase_four_timers_plus
-    (prepareStepPlus_of_minimal tickDeferred idleRestart))
+    Phase4TimersPlus mem laws config key cookieKey :=
+  phase_four_timers_plus
+    (prepareStepPlus_of_minimal tickDeferred idleRestart)
 
 end Phase4Minimal
 

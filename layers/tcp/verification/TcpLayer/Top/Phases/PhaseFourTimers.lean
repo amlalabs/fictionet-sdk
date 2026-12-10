@@ -82,10 +82,8 @@ theorem phase_one_handshake [noCookie : NoCookieKey cookieKey]
     (openActive : OpenActive mem laws config key cookieKey)
     (openPassive : OpenPassive mem laws config key cookieKey) :
     Phase1Handshake mem laws config key cookieKey where
-  arrive_handshake := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun {_ _ _} now b rel phase => by
+  arrive_handshake :=
+  fun {_ _ _} now b rel phase => by
     cases b with
     | ProbeDue p notice => exact TcpLayerTopHandshakeRowSpecs.arrive_probe_due now p notice rel
     | Upward up =>
@@ -97,7 +95,7 @@ theorem phase_one_handshake [noCookie : NoCookieKey cookieKey]
   call_status := fun now nm data rel =>
     TcpLayerTopHandshakeStatusSet.call_status_impl now nm data rel
   call_set := fun now nm setting data rel =>
-    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel)
+    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/
@@ -126,17 +124,15 @@ theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieK
 checked producers; `progress` uses the relation half of `prepare`. -/
 theorem phase_four_timers [noCookie : NoCookieKey cookieKey] (prepare : PrepareStep mem laws config key cookieKey) :
     Phase4Timers mem laws config key cookieKey where
-  prepare_step := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (prepare
+  prepare_step :=
+  prepare
   unblocked_step := TcpLayerTopTimersDeferred.unblocked_step
   wake_step := TcpLayerTopTimersWakeStep.wake_step
   progress_step :=
     TcpLayerTopTimersProgressWrap.progress_step_of_prepare_step mem laws config key
       (fun now rel => by
         obtain ⟨o, s', es, run, kept, _⟩ := prepare now rel
-        exact ⟨o, s', es, run, kept⟩))
+        exact ⟨o, s', es, run, kept⟩)
 
 end Phases
 

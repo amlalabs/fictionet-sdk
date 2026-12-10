@@ -229,16 +229,14 @@ structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorag
 `wake_step`, and `progress_step_of_prepare_step_plus` are all unconditional! -/
 theorem phase_four_timers_plus [noCookie : NoCookieKey cookieKey] (prepare : PrepareStepPlus mem laws config key cookieKey) :
     Phase4TimersPlus mem laws config key cookieKey where
-  prepare_step := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (prepare
+  prepare_step :=
+  prepare
   unblocked_step := unblocked_step_plus
   wake_step := fun H => TcpLayerTopTimersWakeStep.wake_step H.toRel
   progress_step :=
     progress_step_of_prepare_step_plus (fun now H => by
       obtain ⟨o, s', es, run, kept, _⟩ := prepare now H
-      exact ⟨o, s', es, run, kept⟩))
+      exact ⟨o, s', es, run, kept⟩)
 
 /-- Unified `PrepareStepPlus` assembly over `TcpTopInvPlus`: wires
 `prepare_owed_reset_step_plus` (Section 2), `prepare_records_of_offers_at_prior_plus` &
@@ -321,12 +319,10 @@ theorem phaseFourTimersPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
-    Phase4TimersPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (phase_four_timers_plus
+    Phase4TimersPlus mem laws config key cookieKey :=
+  phase_four_timers_plus
     (prepareStepPlus_of_plus_inputs tickDeferred idleRestart
-      rowEmitResidual timerRowUnsent))
+      rowEmitResidual timerRowUnsent)
 
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, & `MeetsRfc`) -/
 

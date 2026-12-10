@@ -478,13 +478,11 @@ theorem connected_synSent_of_remainder [noCookie : NoCookieKey cookieKey]
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (connected_synSent_of_remainder_stamps rel prepare remainder
+      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  connected_synSent_of_remainder_stamps rel prepare remainder
     (fun _ _ hslot hst hsent =>
       let ⟨_, hR, hRows, _, _⟩ := rel.witness
-      stampsOff rel hR hRows hslot hst hsent))
+      stampsOff rel hR hRows hslot hst hsent)
 
 #print axioms arrive_synSent_full_reset
 #print axioms connected_synSent_of_remainder_stamps

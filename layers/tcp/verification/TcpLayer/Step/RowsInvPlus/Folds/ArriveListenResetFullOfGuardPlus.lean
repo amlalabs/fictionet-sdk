@@ -102,10 +102,8 @@ theorem arrive_transport_untaken_records [noCookie : NoCookieKey cookieKey] {mem
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblRecords_of_rowsSame (TcpLayerTopHandshakeArriveDispatch.arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue))
+    ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
+  arriveOblRecords_of_rowsSame (TcpLayerTopHandshakeArriveDispatch.arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue)
 
 theorem arrive_transport_untaken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -141,11 +139,9 @@ theorem arrive_transport_untaken_plus [noCookie : NoCookieKey cookieKey] {mem : 
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
-    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    arrive_transport_untaken_records now proto dg srcA dstA net bytes syns ce segIn decoded seg H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr reads rows notBefore due)
+    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    arrive_transport_untaken_records now proto dg srcA dstA net bytes syns ce segIn decoded seg H.toRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr reads rows notBefore due
 
 end
 
@@ -201,10 +197,8 @@ theorem arrive_listen_reset_full_of_guard_records [noCookie : NoCookieKey cookie
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey host cs log)
     (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
-    ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblRecords_of_rowBump (TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish hreads hrows hnb hdue))
+    ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) :=
+  arriveOblRecords_of_rowBump (TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish hreads hrows hnb hdue)
 
 theorem arrive_listen_reset_full_of_guard_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -237,11 +231,9 @@ theorem arrive_listen_reset_full_of_guard_plus [noCookie : NoCookieKey cookieKey
       (if ce then Tcp.take_with_ce mem host net bytes sy true now
         else Tcp.take mem host net bytes sy now) = ok (r, next) →
       (tcpTakes mem).arrive host now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
-    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_records H fun _ reads rows notBefore due =>
-    arrive_listen_reset_full_of_guard_records now proto dg src dst net bytes sy ce input decoded slot row H.toRel prepare network decode admitted find selected state full inputBytes below reason finish reads rows notBefore due)
+    ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) :=
+  arriveOblPlus_of_records H fun _ reads rows notBefore due =>
+    arrive_listen_reset_full_of_guard_records now proto dg src dst net bytes sy ce input decoded slot row H.toRel prepare network decode admitted find selected state full inputBytes below reason finish reads rows notBefore due
 
 end
 

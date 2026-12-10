@@ -507,11 +507,9 @@ theorem emit_ipFields_of_kept [noCookie : NoCookieKey cookieKey] {Bf Rn : Type}
     | some r => m.sourceRoute = some r
     | none =>
       openedPassively tr = true → returnRoutes tr ≠ [] →
-        ∃ r ∈ returnRoutes tr, m.sourceRoute = some r := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (emit_ipFields_of_routeFree hrm
-    (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem))
+        ∃ r ∈ returnRoutes tr, m.sourceRoute = some r :=
+  emit_ipFields_of_routeFree hrm
+    (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem)
 
 /-- Unconditional discharge of `SentEndpointObl.sendUrg_new` whenever
 `row.incarnation.send_cold.urgent_active = false` (via `emitSendLocal` +

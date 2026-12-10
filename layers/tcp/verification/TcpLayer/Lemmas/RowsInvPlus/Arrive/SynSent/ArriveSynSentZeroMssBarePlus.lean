@@ -448,11 +448,9 @@ theorem arrive_synSent_zeroMss_bare_plus [noCookie : NoCookieKey cookieKey]
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_takenArriveOblPlus
-    (arrive_synSent_zeroMss_bare_taken_plus H target state sent quiet controls))
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
+  arriveOblPlus_of_takenArriveOblPlus
+    (arrive_synSent_zeroMss_bare_taken_plus H target state sent quiet controls)
 
 theorem wire_bit_loc (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
     f.val.testBit k = ((f &&& b) != 0#u8) :=

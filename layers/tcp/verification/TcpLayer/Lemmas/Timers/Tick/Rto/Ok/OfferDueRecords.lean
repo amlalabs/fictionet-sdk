@@ -493,11 +493,9 @@ theorem offer_after_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M B
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
-      TickRowRecords laws config key cookieKey ticked cs l h (slotRecordId i r) s.clock := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (offer_after_tick_records_cs rel reads rows notBefore dueBefore present wake ready
-    (inputs.toCs l rows present) deadline deferred)
+      TickRowRecords laws config key cookieKey ticked cs l h (slotRecordId i r) s.clock :=
+  offer_after_tick_records_cs rel reads rows notBefore dueBefore present wake ready
+    (inputs.toCs l rows present) deadline deferred
 
 /-- The due branch of the public offer (`cs`-scoped `TickRecordInputsCs`) first
 writes back the observed row, then advances the clock and hands the actual tick
@@ -608,11 +606,9 @@ theorem offer_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
       TickRowRecords laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
-    (inputs.toCs l rows present) deadline deferred)
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t :=
+  offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
+    (inputs.toCs l rows present) deadline deferred
 
 #print axioms offer_after_tick_records_cs
 #print axioms offer_after_tick_records

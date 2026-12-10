@@ -140,14 +140,12 @@ theorem post_slot_after_emit [noCookie : NoCookieKey cookieKey]
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
     ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
-    ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
+    ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
+  ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
       hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
-      hno_rst hack_bit hack_val h_unacked_rx_le gate⟩)
+      hno_rst hack_bit hack_val h_unacked_rx_le gate⟩
 
 end PostSlot
 

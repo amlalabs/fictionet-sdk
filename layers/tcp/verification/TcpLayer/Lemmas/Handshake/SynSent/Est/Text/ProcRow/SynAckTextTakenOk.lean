@@ -97,11 +97,9 @@ leaf of the `<SYN,ACK>` with URG, text or FIN
 the window of our SYN (`synWindowOk`) and the two `ProcRowOk` inputs above. -/
 theorem synAckTextTakenOk [noCookie : NoCookieKey cookieKey] (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
-    (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react
-    TcpLayerTopHandshakeSynSentEstTextArrive.synWindowOk synAckTextProcRowOk synAckUrgProcRowOk)
+    (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
+  TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react
+    TcpLayerTopHandshakeSynSentEstTextArrive.synWindowOk synAckTextProcRowOk synAckUrgProcRowOk
 
 #print axioms synAckTextTakenOk
 end TcpLayerTopHandshakeSynSentEstTextProcRow

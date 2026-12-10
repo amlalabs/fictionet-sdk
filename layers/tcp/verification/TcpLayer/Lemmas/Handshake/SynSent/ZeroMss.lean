@@ -718,10 +718,8 @@ theorem arrive_synSent_zeroMss_bare [noCookie : NoCookieKey cookieKey]
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((arrive_synSent_zeroMss_bare_taken rel target state sent quiet hpath controls stampsOff).toArriveObl)
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  (arrive_synSent_zeroMss_bare_taken rel target state sent quiet hpath controls stampsOff).toArriveObl
 
 #print axioms arrive_synSent_zeroMss_bare
 

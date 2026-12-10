@@ -567,15 +567,13 @@ theorem arrive_handshake_of_continuations [noCookie : NoCookieKey cookieKey]
     ∀ {s l h} (now : U64) (b : Bl),
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase1Arrival mem s b →
-      ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun now b carried phase =>
+      ArriveObl mem laws config key cookieKey s l h now b :=
+  fun now b carried phase =>
     let rel := carried.toRel
     arrive_phase_one now b carried phase
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
         (prepareTotal now rel))
-      (listenerTimestamp rel) (synSent now rel) (synReceived now rel))
+      (listenerTimestamp rel) (synSent now rel) (synReceived now rel)
 
 #print axioms arrive_handshake_of_continuations
 

@@ -440,12 +440,10 @@ theorem rel_of_slot_update_with_records [noCookie : NoCookieKey cookieKey] {s s'
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (hreopen : row'.reopen = row.reopen := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
-      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (rel_of_slot_update_observed_with_records hRel hR hRows hnb hdue hslot hup hro hao
+      NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l :=
+  rel_of_slot_update_observed_with_records hRel hR hRows hnb hdue hslot hup hro hao
     hgen (fun _ => hends) (fun _ => congrArg conn.Ends.local_port hends) hbound hstate hreset
-    hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew hdtw hreopen)
+    hpend hpendR (fun h => by rwa [← hdef]) hrmi hnew hdtw hreopen
 
 /-- One slot changes and the host log is unchanged. -/
 theorem rel_of_slot_update [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

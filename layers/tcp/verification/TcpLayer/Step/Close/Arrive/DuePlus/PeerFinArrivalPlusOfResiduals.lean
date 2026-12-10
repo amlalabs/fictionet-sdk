@@ -676,10 +676,8 @@ theorem peerFinKeptPlus_of_inputsResidual [noCookie : NoCookieKey cookieKey]
     (res : PeerFinGoInputsResidual)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
-    PeerFinKeptPlusArm mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
+    PeerFinKeptPlusArm mem laws config key cookieKey :=
+  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin)
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
@@ -701,14 +699,12 @@ theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     (openRow : IsOpenDataState row.state)
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (peerFin_arrival_plus now b relPlus selected openRow
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>
       peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
-        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred))
+        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred)
 
 end PeerFinDuePlus
 

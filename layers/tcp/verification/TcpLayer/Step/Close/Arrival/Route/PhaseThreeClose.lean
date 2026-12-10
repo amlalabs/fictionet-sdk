@@ -94,10 +94,8 @@ theorem arrive_phase_three [noCookie : NoCookieKey cookieKey]
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
     (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs))
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
 theorem phase_three_close [noCookie : NoCookieKey cookieKey]
@@ -107,14 +105,12 @@ theorem phase_three_close [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey s l h →
       IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b) :
     Phase3Close mem laws config key cookieKey where
-  arrive_close_fin := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
+  arrive_close_fin :=
+  fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
   call_close := TcpLayerTopCloseCall.call_close
   call_release := TcpLayerTopCloseCall.call_release
   call_abort := TcpLayerTopCloseAbort.call_abort
-  pull_step := TcpLayerTopClosePullStep.pull_step)
+  pull_step := TcpLayerTopClosePullStep.pull_step
 
 #print axioms arrive_phase_three
 #print axioms phase_three_close

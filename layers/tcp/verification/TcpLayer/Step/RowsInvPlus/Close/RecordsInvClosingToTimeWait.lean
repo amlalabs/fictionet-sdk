@@ -163,16 +163,14 @@ theorem arrive_close_transport_records [noCookie : NoCookieKey cookieKey]
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
-    ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopCloseArrivalRoute.arrive_close_transport_cases now b rel phase unicast
+    ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
+  TcpLayerTopCloseArrivalRoute.arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by
       subst routed
       exact TcpLayerTopRowsInvPlusArrive.arrive_transport_group_records now eff proto dg src dst
         net bytes input seg rel effVal hostTime arrived group inputBytes inputLocal pairNet below
-        received hR hRows hNB hDue)
+        received hR hRows hNB hDue
 
 end TwLeaves
 
@@ -204,11 +202,9 @@ theorem recordsInv_closing_due_closed [noCookie : NoCookieKey cookieKey] {s s' :
     (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now true s')
     (hclosed : ∀ r, SlotSome mem s' at_ r → r.state = .Closed)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsInv laws s' cs' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (recordsInv_out_gone hold hslot out
-    (fun r hr => by rw [hclosed r hr]; exact id) cs'_other)
+    RecordsInv laws s' cs' :=
+  recordsInv_out_gone hold hslot out
+    (fun r hr => by rw [hclosed r hr]; exact id) cs'_other
 
 /-! ### 5c. `CLOSING -> TIME-WAIT` on the ACK of our FIN (`TwEntered` / `close_go_procOut`) -/
 

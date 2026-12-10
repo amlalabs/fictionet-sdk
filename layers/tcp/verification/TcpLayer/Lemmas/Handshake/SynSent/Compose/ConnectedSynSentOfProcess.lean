@@ -1285,10 +1285,8 @@ theorem synSentComposeInputs_of_process [noCookie : NoCookieKey cookieKey]
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : (CrossingRowOk cookieKey))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey)) :
     SynSentComposeInputs mem laws config key cookieKey where
-  pathRoom := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (pathRoom
+  pathRoom :=
+  pathRoom
   crossingRowOk := crossingOk
   zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ H addresses network datagram decode _ syns
       admitted find selected state sent quiet proc ackSet zero room =>
@@ -1300,7 +1298,7 @@ theorem synSentComposeInputs_of_process [noCookie : NoCookieKey cookieKey]
     arrive_synSent_synAck_taken rel facts react text addresses network datagram decode unicast
       syns admitted find selected state sent quiet proc ackSet room0 pos
   stampsOff := fun H selected state sent =>
-    TcpLayerTopHandshakeSynSentProcess.stampsOff_of_plus facts H selected state sent)
+    TcpLayerTopHandshakeSynSentProcess.stampsOff_of_plus facts H selected state sent
 
 /-- **4-arm taken `SynSentProcessGuard` dispatcher (non-full reset ring):**
 when `s.owed_len.val < cap` (in particular when `s.owed_len.val = 0`), every
@@ -1391,12 +1389,10 @@ theorem arrive_synSent_process_taken [noCookie : NoCookieKey cookieKey]
       row.timers.wake < seq.FAR))
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arrive_synSent_process_taken_of_arms H hroom
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  arrive_synSent_process_taken_of_arms H hroom
     (synSentComposeInputs_of_process pathRoom crossingOk facts react text)
-    addresses network datagram decode unicast syns admitted find selected state sent quiet proc)
+    addresses network datagram decode unicast syns admitted find selected state sent quiet proc
 
 /-- **`takenEmpty` (`SynSentDueInputs.processTakenEmptyQueue`) on a ticked host
 carrying `TcpTopInvPlus`:** after a due-timer tick that leaves `after.owed_len.val = 0`, the reset ring has

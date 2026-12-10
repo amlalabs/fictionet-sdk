@@ -275,10 +275,8 @@ theorem prepare_none_continuations_plus [noCookie : NoCookieKey cookieKey]
         (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
-          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopTimersFinished.prepare_none_continuations mem now H.toRel run kept.toRel timed)
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) :=
+  TcpLayerTopTimersFinished.prepare_none_continuations mem now H.toRel run kept.toRel timed
 
 end RowTickOfferAndPreparePlus
 

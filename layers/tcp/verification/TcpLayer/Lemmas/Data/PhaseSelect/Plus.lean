@@ -132,14 +132,12 @@ theorem arrive_selected_of_general_step_unicast_plus [noCookie : NoCookieKey coo
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast H.toRel target
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast H.toRel target
     fun proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
       syns hce hbase _ clock baseTarget =>
     step proto dg src dst net bytes sy ce base effective hb addresses network datagram unicast
-      syns hce hbase (tcpTopInvPlus_prelude H hbase) clock baseTarget)
+      syns hce hbase (tcpTopInvPlus_prelude H hbase) clock baseTarget
 
 /-- **The selected-row arrival at a named witness.**
 `TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast` with the obligation

@@ -443,11 +443,9 @@ theorem tcpTopRel_clock_step_offered [noCookie : NoCookieKey cookieKey]
     let sClk := TcpLayerStepClock.stepped s now
     TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
     r.At t [.clockTick t] ∧
-    OnTime r l [.clockTick t] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (tcpTopRel_clock_step_core now [.offered b] (by simp [tookBelow]) (by simp [tookAbove])
-    (by simp [ups, Calls.Ev.asUp]) (by simp [downs, Calls.Ev.asDown]) hrel)
+    OnTime r l [.clockTick t] t t :=
+  tcpTopRel_clock_step_core now [.offered b] (by simp [tookBelow]) (by simp [tookAbove])
+    (by simp [ups, Calls.Ev.asUp]) (by simp [downs, Calls.Ev.asDown]) hrel
 
 /-! ## `controlOnly` for `Arrived.Untaken` on an open data row -/
 

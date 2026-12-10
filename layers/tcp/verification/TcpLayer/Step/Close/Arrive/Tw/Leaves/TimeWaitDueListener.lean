@@ -241,11 +241,9 @@ theorem time_wait_due_listener [noCookie : NoCookieKey cookieKey]
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
-      TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun _ _ _ selected state due _ =>
-    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due)
+      TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b :=
+  fun _ _ _ selected state due _ =>
+    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due
 
 #print axioms time_wait_due_full
 #print axioms time_wait_due_listener

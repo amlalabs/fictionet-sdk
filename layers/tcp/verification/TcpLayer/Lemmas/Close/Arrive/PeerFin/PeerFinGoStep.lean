@@ -716,7 +716,7 @@ theorem peer_fin_acks_new {B E : Type}
 /-- The receive witnesses and processed output passed to the host step. -/
 structure PeerFinProcessed {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (t : Nat) (at_ : Usize) (c c' : conn.Conn Bf Rn) (init : List (Inc Msg))
     (inc : Inc Msg) (bts : Bytes) (arv : Arrival) (m : RecvMore) where
@@ -794,7 +794,7 @@ def PeerFinGoStep (cookieKey : Option TcpCookieKey) : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
-    Nonempty (PeerFinProcessed mem laws config key s' cs l
+    Nonempty (PeerFinProcessed mem laws config key cookieKey s' cs l
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc bts arv m)
 
 end TcpLayerTopCloseArrivePeerFin

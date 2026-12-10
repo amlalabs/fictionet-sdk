@@ -226,10 +226,8 @@ theorem timer_row_emit_of_residual [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
-      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (timer_row_emit (rowEmitInputs_of_residual res) now hd at_ rel prep selected rel' out hout)
+      OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) :=
+  timer_row_emit (rowEmitInputs_of_residual res) now hd at_ rel prep selected rel' out hout
 
 end ResidualAndAssembly
 

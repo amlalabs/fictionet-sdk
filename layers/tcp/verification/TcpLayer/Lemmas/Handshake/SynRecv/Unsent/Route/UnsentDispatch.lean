@@ -328,15 +328,13 @@ theorem unsent_of_outcome [noCookie : NoCookieKey cookieKey] {mem : memory.Memor
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((@unsent_of_outcome_selected _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  (@unsent_of_outcome_selected _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
       bytes syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c'
       F hRel hR hRows hNB hDue hslot hsr unsent hcs_nm hm haddr hnet_of hbytes hsyns hce hunicast
       hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hprep hrec_raw
       hbytes_eq hsegrel hopen hO hchallenge).elim
-      TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl (fun offered => offered.2.2.2))
+      TcpLayerTopCloseArriveCommon.TimeWaitTaken.toArriveObl (fun offered => offered.2.2.2)
 
 /-- The unsent route with no timer due and no crossing SYN,ACK awaited (see
 the module comment). -/

@@ -856,10 +856,8 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : (O
 theorem otherGoKeptJoinFw1IssNonAdv [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
-        ¬ c.send.una.val < ack.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1IssNonAdv_kept)
+        ¬ c.send.una.val < ack.val) :=
+  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1IssNonAdv_kept
 
 #print axioms otherGoKeptJoinFw1IssNonAdv
 

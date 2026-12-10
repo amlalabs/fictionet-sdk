@@ -434,7 +434,7 @@ theorem arrive_time_wait_due_records [noCookie : NoCookieKey cookieKey]
       decode find slot fin closing
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
   have startRel : TcpTopRel mem laws config key none start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
   have startRows : RowsInv mem laws config key none start cs l :=
@@ -730,11 +730,9 @@ theorem lastAck_close_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
       DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey s cs s' l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_lastAck_closed hold count other hslot at_row hclose off))
+    RecordsStep mem laws config key cookieKey s cs s' l' :=
+  recordsStep_of_tuple H (fun _ off hold =>
+    recordsInv_lastAck_closed hold count other hslot at_row hclose off)
 
 /-! ### 5b. `CLOSING` / `LAST-ACK` reset & due-tick close -> `CLOSED` -/
 
@@ -768,11 +766,9 @@ theorem arrive_reset_recordsStep [noCookie : NoCookieKey cookieKey] {s s' : Tcp 
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
       DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey s cs s' l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_arrive_reset hold count other hslot at_row hstate off))
+    RecordsStep mem laws config key cookieKey s cs s' l' :=
+  recordsStep_of_tuple H (fun _ off hold =>
+    recordsInv_arrive_reset hold count other hslot at_row hstate off)
 
 end ClosingLastAck
 

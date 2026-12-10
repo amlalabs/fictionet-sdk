@@ -104,13 +104,11 @@ theorem arrive_synSent_synAck_bare_plus_of [noCookie : NoCookieKey cookieKey]
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
     (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
-    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopHandshakeSynSentEstArriveRecords.arriveOblPlus_of_records_at H
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b :=
+  TcpLayerTopHandshakeSynSentEstArriveRecords.arriveOblPlus_of_records_at H
     fun _ reads rows notBefore due records =>
       arrive_synSent_synAck_bare_records_of H.toRel reads rows notBefore due records target state
-        sent quiet controls R Rbump facts react)
+        sent quiet controls R Rbump facts react
 
 #print axioms arrive_synSent_synAck_bare_plus_of
 

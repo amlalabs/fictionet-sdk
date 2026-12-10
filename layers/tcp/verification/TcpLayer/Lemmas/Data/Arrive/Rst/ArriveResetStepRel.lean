@@ -137,15 +137,13 @@ theorem arrive_reset_step_rel [noCookie : NoCookieKey cookieKey]
     let ev2 : CallsEv Msg := .queueReport nm t rep
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
-    OnTime r l [ev1, ev2] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((arrive_reset_step_with (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
+    OnTime r l [ev1, ev2] t t :=
+  (arrive_reset_step_with (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
     hrst hxt hb hfits hretRoute hdispatch hchallenge hrecv hs'_clk hs'_owed hs'_start hs'_len
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen howes
     hreset hadv_row hretrans_lim htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle
     hack_delay hchal hreopen_tw hcrep hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st
-    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)).1)
+    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)).1
 
 #print axioms arrive_reset_step_rel
 

@@ -646,10 +646,8 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus [noCookie : NoCookieKey cookieKey
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s i row) :
-    TickRecordInputsCs laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot)
+    TickRecordInputsCs laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) :=
+  tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus
 #print axioms ecnRelease_reads_of_rowsInvPlus

@@ -688,10 +688,8 @@ theorem arrive_synSent_zeroMss_synAck [noCookie : NoCookieKey cookieKey]
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
-    ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact ((arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath controls).toArriveObl)
+    ArriveObl mem laws config key cookieKey s l h now b :=
+  (arrive_synSent_zeroMss_synAck_taken rel target state sent quiet hpath controls).toArriveObl
 
 #print axioms arrive_synSent_zeroMss_synAck
 

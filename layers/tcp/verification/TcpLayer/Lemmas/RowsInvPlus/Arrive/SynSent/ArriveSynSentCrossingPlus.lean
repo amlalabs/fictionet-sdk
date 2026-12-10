@@ -456,11 +456,9 @@ theorem arrive_synSent_crossing_plus [noCookie : NoCookieKey cookieKey]
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (arriveOblPlus_of_takenArriveOblPlus
-    (arrive_synSent_crossing_taken_plus H target state sent quiet controls))
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
+  arriveOblPlus_of_takenArriveOblPlus
+    (arrive_synSent_crossing_taken_plus H target state sent quiet controls)
 
 end
 

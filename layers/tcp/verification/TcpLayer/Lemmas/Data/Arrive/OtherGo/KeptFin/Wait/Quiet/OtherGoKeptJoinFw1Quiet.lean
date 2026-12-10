@@ -80,10 +80,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem otherGoKeptJoinFw1NonAdv [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
-        ¬ c.send.una.val < ack.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1NonAdv_kept)
+        ¬ c.send.una.val < ack.val) :=
+  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1NonAdv_kept
 
 #print axioms otherGoKeptJoinFw1NonAdv
 

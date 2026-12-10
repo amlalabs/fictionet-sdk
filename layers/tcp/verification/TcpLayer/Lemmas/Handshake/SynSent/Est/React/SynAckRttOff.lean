@@ -148,10 +148,8 @@ theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/
-theorem synSentFactsOk_of_records [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list)
+theorem synSentFactsOk_of_records [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey) :=
+  fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list
 
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the
 spec's cap after the arrival and its RTT entry (RFC 5681 section 2). -/

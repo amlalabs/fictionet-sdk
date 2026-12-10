@@ -531,15 +531,13 @@ theorem connRst_step_rel_rstTx [noCookie : NoCookieKey cookieKey]
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
+    OnTime r l [ev] t t :=
+  connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) (tsval := tsval) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact (fun hp _ => absurd hp hph) hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
     hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn
-    hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch')
+    hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
 
 #print axioms connRst_step_rel_rstTx_of_tcb
 
@@ -731,15 +729,13 @@ theorem connRst_step_rel [noCookie : NoCookieKey cookieKey]
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
     TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
+    OnTime r l [ev] t t :=
+  connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact hack hoff hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc
     hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep
-    hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch')
+    hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
 
 #print axioms connRst_step_rel_of_tcb
 #print axioms connRst_step_rel

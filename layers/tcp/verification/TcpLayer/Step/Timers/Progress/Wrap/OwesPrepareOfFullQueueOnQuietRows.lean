@@ -230,11 +230,9 @@ theorem prepare_records_of_empty_queue_offers [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
-      ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (prepare_records_of_empty_queue_offers_at_prior mem now rel count counted empty Selected
-    (fun current prior i priorRel _ inside => offer current prior i priorRel inside))
+      ∀ hd, header = some hd → Selected hd.len after (l ++ events) :=
+  prepare_records_of_empty_queue_offers_at_prior mem now rel count counted empty Selected
+    (fun current prior i priorRel _ inside => offer current prior i priorRel inside)
 
 #print axioms prepare_records_of_empty_queue_offers
 
@@ -318,11 +316,9 @@ theorem prepare_records_of_deferred_owed_offers [noCookie : NoCookieKey cookieKe
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
-      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (prepare_records_of_deferred_owed_offers_at_prior mem now rel positive mask deferred count counted
-    (fun current prior i priorRel _ inside => offer current prior i priorRel inside))
+      r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) :=
+  prepare_records_of_deferred_owed_offers_at_prior mem now rel positive mask deferred count counted
+    (fun current prior i priorRel _ inside => offer current prior i priorRel inside)
 
 #print axioms prepare_records_of_deferred_owed_offers
 

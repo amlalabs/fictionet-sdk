@@ -94,11 +94,9 @@ theorem return_listen_keep_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf
       RowsInv mem laws config key cookieKey (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
-      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hback
-    hmax retry hr2 hno hk hrs hcold hrt hsyn_pa).1
+      ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n  :=
+  return_listen_keep_step_onTime hRel hR hRows hnb hdueBefore hnow hslot hmut hst hback
+    hmax retry hr2 hno hk hrs hcold hrt hsyn_pa.1
 
 #print axioms return_listen_keep_step
 

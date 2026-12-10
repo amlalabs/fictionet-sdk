@@ -221,12 +221,10 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 /-! ## The processed row's records -/
 
 /-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
-theorem synRecvGoRowRecords [noCookie : NoCookieKey cookieKey] : (SynRecvGoRowRecords cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
+theorem synRecvGoRowRecords [noCookie : NoCookieKey cookieKey] : (SynRecvGoRowRecords cookieKey) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
-    TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads)
+    TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads
 
 /-! ## SYN,ACK unsent (`SND.MAX <= ISS`) -/
 
@@ -331,10 +329,8 @@ theorem synRecv_unsent_r2_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M 
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry)
+          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus H prepareTotal unheld heldExpiry
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
 (`synRecv_unsent_deferred_waiting_carried_of`). -/
@@ -418,10 +414,8 @@ theorem synRecv_due_idle_close_carried [noCookie : NoCookieKey cookieKey] {s : T
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey) :
     SynRecvRoutePlus mem laws config key cookieKey s l h now
-      (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal)
+      (fun row => SentDue s now row ∧ IdleCloseDue row (effNow s now)) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueIdle.synRecv_due_idle_close_plus H prepareTotal
 
 /-- Route 10 (sent, due, branch 3): R2 passive return to LISTEN. -/
 theorem synRecv_due_r2_listen_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -431,10 +425,8 @@ theorem synRecv_due_r2_listen_carried [noCookie : NoCookieKey cookieKey] {s : Tc
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        TcpLayerReturnsToListen.returnsToListen row = true) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal)
+        TcpLayerReturnsToListen.returnsToListen row = true) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2Listen.synRecv_due_r2_listen_plus H prepareTotal
 
 /-- Route 11 (sent, due, branch 4): R2 abort of a row that does not go back to LISTEN. -/
 theorem synRecv_due_r2_abort_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
@@ -444,10 +436,8 @@ theorem synRecv_due_r2_abort_carried [noCookie : NoCookieKey cookieKey] {s : Tcp
       (fun row => SentDue s now row ∧ ¬ IdleCloseDue row (effNow s now) ∧
         RetransmitDue row (effNow s now) ∧
         TcpLayerTopTimersTickRtoShape.RtoR2Hit row (effNow s now) ∧
-        ¬ TcpLayerReturnsToListen.returnsToListen row = true) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal)
+        ¬ TcpLayerReturnsToListen.returnsToListen row = true) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvDueR2.synRecv_due_r2_abort_plus H prepareTotal
 
 /-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
 the arms of `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus`, the processed
@@ -529,11 +519,9 @@ theorem synRecv_sent_quiet_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M
     SynRecvRoutePlus mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        row.incarnation.send_cold.crossing ≠ .Awaited) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
-    goRecords)
+        row.incarnation.send_cold.crossing ≠ .Awaited) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_sent_quiet_route H prepareTotal
+    goRecords
 
 /-- Route 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
 `crossingTakenPlus`; not marked, `outcomeTakenPlus`). -/
@@ -544,11 +532,9 @@ theorem synRecv_sent_crossing_carried [noCookie : NoCookieKey cookieKey] {s : Tc
     SynRecvRoutePlus mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-        row.incarnation.send_cold.crossing = .Awaited) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
-    (outcomeTakenPlus goRecords) crossingTakenPlus)
+        row.incarnation.send_cold.crossing = .Awaited) :=
+  TcpLayerTopRowsInvPlusArriveSynRecvSentAwaited.synRecv_sent_awaited_route H prepareTotal
+    (outcomeTakenPlus goRecords) crossingTakenPlus
 
 /-! ## The composition -/
 

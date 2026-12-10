@@ -627,12 +627,10 @@ theorem rowsInv_after [noCookie : NoCookieKey cookieKey]
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  exact (rowsInv_after_handoff H hR hRows hR' hclk' C P live
+    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) :=
+  rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
-    (fun rowLive _ => stillReopen rowLive) ordinary)
+    (fun rowLive _ => stillReopen rowLive) ordinary
 
 /-- `ChangedRows` for a row that changes only its clock `now` (forward) and `owes`:
 every slot clause reads neither or holds for a later clock, the record's earlier
