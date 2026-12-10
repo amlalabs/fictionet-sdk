@@ -301,7 +301,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full
-    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv (by first | rfl | assumption)))
+    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl))
     mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff

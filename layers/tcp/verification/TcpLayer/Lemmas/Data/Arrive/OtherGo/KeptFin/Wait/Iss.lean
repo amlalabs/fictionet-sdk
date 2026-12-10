@@ -576,7 +576,7 @@ theorem fw1_iss_kept_quiet_procRowOk
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
     TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
       (by rw [hcs_nm]; simp)
-  obtain ⟨ragr, runa, rmax, rfin, -, rece, -, r4, -, -, r7, -, -, -, r11, hkeepT, -⟩ :=
+  obtain ⟨ragr, runa, rmax, rfin, -, rece, -, r4, -, -, r7, -, -, -, r11, hkeepT⟩ :=
     TcpLayerTopDataGeneralGoSameAckFields.same_ack_ecn_row_tail (x := x) (bufLaw laws)
       (runsLaw laws) env hseg hgo ht hkf1 hnoadv htk.send htk.agreed tecn hrt_k est2
   have htimer : c'.timers.retransmit = c.timers.retransmit := hkeepT hncut

@@ -68,8 +68,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeStatusSet
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)

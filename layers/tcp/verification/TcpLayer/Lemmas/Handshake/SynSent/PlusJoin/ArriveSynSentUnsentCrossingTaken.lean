@@ -654,7 +654,7 @@ theorem arrive_synSent_unsent_crossing_taken
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       _ _ _ hheard
-    obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, hsnd2, -⟩ :=
+    obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, hsnd2⟩ :=
       TcpLayerTopHandshakeConnOps.agree_spec
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst

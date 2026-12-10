@@ -591,7 +591,7 @@ theorem arriveObl_of_open_tick_taken
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv (by first | rfl | assumption)))
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -687,7 +687,7 @@ theorem arriveObl_of_open_tick_owed_pos
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv (by first | rfl | assumption)))
+    take_general_obsEq_of_open_tick (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -824,7 +824,7 @@ theorem finish_synRecv_due_closed_case_of_control
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv (by first | rfl | assumption))) mem laws
+        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl)) mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
           (fun tw => by cases listening.symm.trans tw) readEnds
@@ -888,7 +888,7 @@ theorem finish_synRecv_due_closed_case_of_control
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
     · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
       · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv (by first | rfl | assumption)))
+        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
         have control := hcontrol resetFlag
@@ -908,7 +908,7 @@ theorem finish_synRecv_due_closed_case_of_control
           hbytes hdec hsy hce hign hunicast unmatched roomAfter hafter_clk heff_clk hRel_after
           hAt hOT (fun r next run => hpublic r next (hrestart.trans run))
     · obtain ⟨owed', view, raw⟩ :=
-        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv (by first | rfl | assumption)))
+        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl))
           mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag

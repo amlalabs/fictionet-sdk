@@ -162,7 +162,7 @@ theorem go_slice_rto_range {B E : Type}
     rw [UScalarTy.Usize_numBits_eq]
     have := env.flight_le
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
-  obtain ⟨ack, step, actual, selected, lift, outside, inside, _, _, _, _, _, _, _, observations, _, -⟩ :=
+  obtain ⟨ack, step, actual, selected, lift, outside, inside, _, _, _, _, _, _, _, observations, _⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
       iR iM eR eM lwB lwE c sg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)

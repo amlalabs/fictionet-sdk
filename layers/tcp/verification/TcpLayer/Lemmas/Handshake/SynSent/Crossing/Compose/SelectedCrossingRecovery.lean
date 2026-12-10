@@ -222,7 +222,7 @@ theorem crossing_fastGate {B E : Type}
     TcpLayerTopRowRecovery.FastGate after inc' := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨-, -, oldL, -⟩ := old four
-  obtain ⟨after', selectedRun, -, -, -, -, -, -, -, -, -, -, -, maximum, -, nextAfter, -⟩ :=
+  obtain ⟨after', selectedRun, -, -, -, -, -, -, -, -, -, -, -, maximum, -, nextAfter⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift
@@ -311,7 +311,7 @@ theorem crossing_issGuard {B E : Type}
       seg bytes shift = ok (.None, after))
     (old : TcpLayerTopRowReads.RowReads row inc) :
     TcpLayerTopRowReads.IssGuard after := by
-  obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -, -⟩ :=
+  obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift

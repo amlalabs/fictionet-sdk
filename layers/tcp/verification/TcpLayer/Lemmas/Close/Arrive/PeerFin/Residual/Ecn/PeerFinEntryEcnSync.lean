@@ -473,7 +473,7 @@ theorem peerFin_entry_ecn_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hntw : c.state ≠ .TimeWait := by
     rcases hst with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> intro no <;> cases no
-  obtain ⟨hestL, hagr', -, -, -, hmax, -, sent, hece, hnocut, hcut, hhold, hmono, hfloor, hiss', -, -⟩ :=
+  obtain ⟨hestL, hagr', -, -, -, hmax, -, sent, hece, hnocut, hcut, hhold, hmono, hfloor, hiss', -⟩ :=
     peerFin_adv_ecn_steps env hm hst hseg hgo
       (fun _ => hc2tw) hagr hsend hrtt hecn' hrt' (hbefore.imp id And.left) hcex hlift hadv huna'
   have hes0 : ∀ e ∈ ((TcpLayerTopDataGeneralGoAdvCong.headEs t optRtt optUrg ++ TcpLayerTopDataProcBurst.optEntry pre (Entry.congestion t)) : List (Entry Msg)),

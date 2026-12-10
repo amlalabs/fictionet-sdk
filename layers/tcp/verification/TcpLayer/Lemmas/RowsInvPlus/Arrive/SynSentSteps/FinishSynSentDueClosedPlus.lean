@@ -165,7 +165,7 @@ theorem arriveOblPlus_of_open_tick_taken
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
     take_general_obsEq_of_open_tick
       (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv (by first | rfl | assumption)))
+        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -251,7 +251,7 @@ theorem arriveOblPlus_of_open_tick_owed_pos
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
     take_general_obsEq_of_open_tick
       (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv (by first | rfl | assumption)))
+        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -367,7 +367,7 @@ theorem finish_synSent_due_closed_plus
       · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
         have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
           (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans
-            (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv (by first | rfl | assumption)))
+            (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl))
           mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
         have control := hctrl_s resetFlag
@@ -438,7 +438,7 @@ theorem finish_synSent_due_closed_plus
         have htake_after : Tcp.take_general mem after net bytes sy ce eff = ok (.Closed, s2) :=
           TcpLayerTakeGeneral.of_run mem (.kept stepAfter hdec hseg hign_seg
             (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-              (TcpLayerCookie.key_after_clock mem (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv (by first | rfl | assumption)) stepAfter))
+              (TcpLayerCookie.key_after_clock mem (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl) stepAfter))
               ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
         have harr_f := hpublic .Closed s2 (hrestart.trans htake_after)
         obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_mss, hitem_rep⟩ :=
@@ -556,7 +556,7 @@ theorem finish_synSent_due_closed_plus
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
           (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans
-            (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv (by first | rfl | assumption))) mem laws
+            (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl)) mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw

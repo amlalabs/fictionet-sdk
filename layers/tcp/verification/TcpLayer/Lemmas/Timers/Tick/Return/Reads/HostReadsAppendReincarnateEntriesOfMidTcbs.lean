@@ -36,8 +36,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickReturnReads
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnReads`): an R2 return to LISTEN or TIME-WAIT is read
 
 A passive (or TIME-WAIT reopened) SYN-RECEIVED row whose R2 timer runs out logs, for its record,
@@ -154,8 +152,6 @@ theorem take_endTagsWith (p : Pair AddressesRoutes.Address) (E : List (Entry Msg
 
 section Step
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
@@ -167,7 +163,7 @@ follows it. The host keeps reading the log, given that the ended and the next lo
 connection's rules and the reopen rules (`hokEnd`, `hok_new`, `hre`), that the next log
 returns to LISTEN when the ended log ends toward it (`hchoice`), and that the record then holds no TCB it did not hold before (`htcb`). -/
 theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair AddressesRoutes.Address} (hp : p = c.pair)
     (E : List (Entry Msg)) (last : Entry Msg)
@@ -203,7 +199,7 @@ theorem hostReads_append_reincarnate_entries_of_mid_tcbs {L : List (HostEv Msg)}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [endIncWith c E last, c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ ((E ++ [last]).map (tickTag p)).map (HostEv.conn nm))
-      (csEnd cs nm pre (endIncWith c E last) [c_new]) cookies := by
+      (csEnd cs nm pre (endIncWith c E last) [c_new]) := by
   subst hp
   set cE := endIncWith c E last with hcE
   set Ez : List (Entry Msg) := E ++ [last] with hEz

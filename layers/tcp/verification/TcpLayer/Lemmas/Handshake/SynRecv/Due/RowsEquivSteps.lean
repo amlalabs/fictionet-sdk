@@ -186,7 +186,7 @@ theorem tick_row_for_take_quiet_of_open
     (hadv : current.retrans.negative_advice_owed = true → after.advice_owed = true) :
     ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0, -⟩ := hobs
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0, hcsa0⟩ := hobs
   obtain ⟨_, _, _, hread⟩ := hslot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 after0.rows slot
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after0.rows slot = ok (some current) :=
@@ -222,7 +222,7 @@ theorem tick_row_for_take_quiet_of_open
     cases ha : current.retrans.negative_advice_owed
     · rfl
     · rw [hadv ha]; rfl
-  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0, hck0⟩
+  refine ⟨ho, hos, hol, hk, ht, hp, hb, hrep0, hadv0, hdm, hda, hclk, hcnt.trans hcnt0, fun j => ?_, hgen0, hck0, hcsa0⟩
   change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some current)) j = _
   rw [hrow j]
   split

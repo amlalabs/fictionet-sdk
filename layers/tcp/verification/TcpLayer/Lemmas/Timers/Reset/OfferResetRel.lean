@@ -116,7 +116,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain ⟨hc1, hread1⟩ := laws.rows.2.1 s.rows at_ row back0 hmut0 r2
   rw [hn] at hc1
   let s1r : Tcp M Bf Rn Rw Ow := { s1 with rows := back0 (some r2) }
-  obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da, h2_os, h2_ck, h2_csa, h2_ol, h2_cap, h2_get, -⟩ :=
+  obtain ⟨s2, howe2, h2_rows, h2_clk, h2_turn, h2_key, h2_ro, h2_ao, h2_dm, h2_da, h2_os, h2_ck, h2_csa, h2_ol, h2_cap, h2_get⟩ :=
     owe_with_reset_exact (mem := mem) (laws := laws) s1r ends sq tos hop ts_p ts_v ts_e
       (by change ((owedLaw laws).view s1.owed).length ≤ _; rw [hs1_ow]; exact hci.owed_cap_ok)
       (by change s1.owed_start.val < ((owedLaw laws).view s1.owed).length; rw [hs1_ow, hs1_os]; exact hci.owed_start_lt)

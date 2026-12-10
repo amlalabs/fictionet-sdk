@@ -103,7 +103,7 @@ def Clause.holds (row : conn.Conn Bf Rn) (inc : Inc Msg) : Clause → Prop
   | .tw_no_handoff => row.state = .TimeWait → row.retrans.first_handoff = conn.FirstHandoff.None
   | .challenge_sync =>
     HasFourTuple row.state → row.challenge.window_ms.val ≤ row.now.val ∧
-      ∀ (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey), row.challenge.count.val ≤
+      ∀ (rb : Usize) (key : Std.Array U8 32#usize), row.challenge.count.val ≤
         TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb key) inc.agreed
           (entries inc.log) row.challenge.window_ms.val
   | .syn_sent => row.state = .SynSent → SynSentFresh row inc

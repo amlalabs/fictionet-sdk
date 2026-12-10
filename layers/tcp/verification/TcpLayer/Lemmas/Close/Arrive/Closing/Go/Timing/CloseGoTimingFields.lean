@@ -551,7 +551,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     have e : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
     rw [e, khold, d32]
   -- the ACK stage's timer: kept, or armed at now + RTO
-  obtain ⟨ack2, r, hlift2, -, -, -, -, -, -, -, -, -, -, s_rt, s_same, -, -⟩ :=
+  obtain ⟨ack2, r, hlift2, -, -, -, -, -, -, -, -, -, -, s_rt, s_same, -⟩ :=
     close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift2
   obtain rfl := TcpLayerArrive.ok_inj hlift2
@@ -742,10 +742,10 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
         (Nat.le_refl _)))
   · -- An ACK of nothing new: the data was outstanding on the old row.
     have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
-    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -, -⟩ :=
+    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -⟩ :=
       close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
         hlift hle hfin_flight
-    obtain ⟨ack1, r, hl1, -, -, r_rtt, -, -, -, -, -, -, -, -, r_same, -, -⟩ :=
+    obtain ⟨ack1, r, hl1, -, -, r_rtt, -, -, -, -, -, -, -, -, r_same, -⟩ :=
       close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
     rw [hlift] at hl1
     obtain rfl := TcpLayerArrive.ok_inj hl1
@@ -825,7 +825,7 @@ theorem close_go_rto_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawf
     rw [hxa]; exact hsyn
   have hest_old := established_of_synAcked env hm hft hsa
   have hest_after := established_snoc_rx inc.agreed inc.proto x hno_syn hest_old
-  obtain ⟨ack, r, hlift, -, -, s_rtt, -, -, -, -, -, -, -, -, s_same, s_obs, -⟩ :=
+  obtain ⟨ack, r, hlift, -, -, s_rtt, -, -, -, -, -, -, -, -, s_same, s_obs⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec iR iM eR eM c
   by_cases hadv : c.send.una.val < ack.val
@@ -1129,7 +1129,7 @@ theorem close_go_retrans_sync_stay (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack', _r, hlift', -, s_una, -, -, -, -, -, -, -, s_idle, -, -, -, -⟩ :=
+  obtain ⟨ack', _r, hlift', -, s_una, -, -, -, -, -, -, -, s_idle, -, -, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
@@ -1255,7 +1255,7 @@ theorem close_go_karn_sync_adv (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
-  obtain ⟨ack', _r, hlift', hle, s_una, -, -, -, -, -, s_agr, -, -, -, -, -, -⟩ :=
+  obtain ⟨ack', _r, hlift', hle, s_una, -, -, -, -, -, s_agr, -, -, -, -, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'
@@ -1555,7 +1555,7 @@ theorem close_go_rto_sync_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack, r, hlift, -, s_una, s_rtt, -, -, -, -, -, -, -, -, s_same, -, -⟩ :=
+  obtain ⟨ack, r, hlift, -, s_una, s_rtt, -, -, -, -, -, -, -, -, s_same, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hadv : ¬ c.send.una.val < ack.val := by
     intro hadv
@@ -1632,7 +1632,7 @@ theorem close_go_retrans_timer_syn (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPr
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
-  obtain ⟨ack, r, hlift, -, s_una, -, -, -, -, -, -, -, -, s_rt, s_same, -, -⟩ :=
+  obtain ⟨ack, r, hlift, -, s_una, -, -, -, -, -, -, -, -, s_rt, s_same, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   have hadv : ¬ c.send.una.val < ack.val := by
     intro hadv
@@ -1769,7 +1769,7 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
   have k := TcpLayerTopCloseArriveClosingGoMatch.close_go_keep_any lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst
     hsyn hack hverd hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.state with h | h | h | h <;> rw [h] <;> trivial
-  obtain ⟨ack', _r, hlift', hle, s_una, -, -, -, -, -, -, -, -, -, -, -, -⟩ :=
+  obtain ⟨ack', _r, hlift', hle, s_una, -, -, -, -, -, -, -, -, -, -, -⟩ :=
     close_go_stage lwB lwE env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hm hrfin) hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift'
   obtain rfl := TcpLayerArrive.ok_inj hlift'

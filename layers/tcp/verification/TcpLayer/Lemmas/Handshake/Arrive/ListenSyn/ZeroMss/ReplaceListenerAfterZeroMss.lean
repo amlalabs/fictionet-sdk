@@ -410,7 +410,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     have fullLen := congrArg UScalar.val full
     rw [Slice.len_val, update.owed, update.owed_len, owed, len] at fullLen
     exact (Nat.ne_of_lt room) fullLen
-  have startNoKey : start.cookies = none := equiv.cookies.trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv (by first | rfl | assumption))
+  have startNoKey : start.cookies = none := equiv.cookies.trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl)
   refine ⟨eff, start, clocked, second, sg, ends, present, echo, effVal, equiv, update,
     writeSecond, takeEq, segRead, endsRead, stamps, rfl, rfl, ?_⟩
   exact TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws start net bytes sy ce eff eff

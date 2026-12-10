@@ -459,7 +459,7 @@ theorem go_cwndFloor (k : TailKeep c2 c') (gk : TcpLayerTopOpenGoReads.GoKeeps c
       exact ⟨threshold, fun _ => window⟩
   · have unaKept : c'.send.una = c.send.una := by rw [finalUna, una, ite_eq_right advances]
     have unaLimit : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim
-    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, fastKept, floors, -⟩ :=
+    obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, fastKept, floors⟩ :=
       TcpLayerTopDataGeneralGoReactCong.same_ack_congestion
         (iR := mem.coreconvertAsRefSelf_BufferSliceU8Inst)
         (iM := mem.coreconvertAsMutSelf_BufferSliceU8Inst) (runsLaw laws) henv.sacked unaLimit

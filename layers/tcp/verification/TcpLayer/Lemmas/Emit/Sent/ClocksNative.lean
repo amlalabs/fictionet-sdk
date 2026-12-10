@@ -266,7 +266,7 @@ theorem sent_outstanding_cases (now : U64) (old sent : conn.Conn B E) (built : o
     have e : self5.incarnation.rtt = old.incarnation.rtt := by
       rw [shape5, shape4, shape3, shape2, shape1]
     rw [e]; exact hrto
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, osTup, _, -⟩ :=
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, osTup, _⟩ :=
     (sent_tup_facts_with_timer iR iM eR eM self5 built.plan end1 old.incarnation.send.max now tc1
       rto5 tuple tupleRun).1
   have osSent := (after_tuple_outstanding iR iM eR eM _ sent built.plan _ _ _ _ _ _ remainder).1

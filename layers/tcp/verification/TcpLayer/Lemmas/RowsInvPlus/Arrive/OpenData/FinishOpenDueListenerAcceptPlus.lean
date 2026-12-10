@@ -304,7 +304,7 @@ theorem finish_open_due_listener_accept_plus
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec
     (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
       (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv (by first | rfl | assumption))) mem laws
+        (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl)) mem laws
     starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
     present echo advance decode segment admitted stampMarks find tick next mutate
     (fun tw => by cases listens.symm.trans tw) readEnds
@@ -342,7 +342,7 @@ theorem finish_open_due_listener_accept_plus
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htk) unicast
     | false =>
       obtain ⟨base2, obsB, foldB⟩ := TcpLayerTopDataTakeFast.take_route
-        (noKey := (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv (by first | rfl | assumption))) rows0 nb0 prior.host_queue
+        (noKey := (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl)) rows0 nb0 prior.host_queue
         net bytes sy clock decoded decode
       rw [clockAfter] at obsB foldB
       have hng : ¬ (TcpLayerStepClock.clockAt clock > clock) := fun hc => by
@@ -428,7 +428,7 @@ theorem finish_open_due_listener_accept_plus
     exact (listener_row_reads bR bM eR eM row1 after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar (Nat.le_refl _)).trans listened
   have htakeB := TcpLayerTopHandshakeTakeRow.take_general_listen_spec
-    (noKey := (congrArg (·.cookies) obsBase2.1).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv (by first | rfl | assumption)))
+    (noKey := (congrArg (·.cookies) obsBase2.1).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl))
     mem laws base2 net bytes sy ce
     clock clock decoded seg index base2_ticked row1 back2 ends false present echo
     hstepB decode segment admitted stampMarks hfindB htickB mut2
