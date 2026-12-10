@@ -73,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` with no URG on a SYN-SENT row's
 record; the row goes to ESTABLISHED, or to CLOSE-WAIT when the segment's FIN
 is taken (RFC 9293 section 3.10.7.4, eighth check). -/
-theorem synAck_procOut [noCookie : NoCookieKey cookieKey]
+theorem synAck_procOut {cookie : Bool}[noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
@@ -98,7 +98,7 @@ theorem synAck_procOut [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := cookie))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
