@@ -1254,7 +1254,7 @@ theorem finish_synSent_due_closed_case [noCookie : NoCookieKey cookieKey]
           hbytes hdec hsy hce hign hunicast unmatched roomAfter hafter_clk heff_clk hRel_after
           hAt hOT (fun r next run => hpublic r next (hrestart.trans run))
     · obtain ⟨owed', view, raw⟩ :=
-        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))
+        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
           mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
