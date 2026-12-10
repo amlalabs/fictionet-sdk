@@ -109,7 +109,6 @@ partial def foldPicked (sel : PartSel) (base : Name) (lvls : List Name) (e : Exp
           addDecl <| .thmDecl
             { name := n ++ `eq, levelParams := lvls, type := eqType, value := eqValue }
           modify fun s => { s with parts := s.parts.push (n, value) }
-          logInfo m!"{n} : {type}"
           pure n
       let action ← foldPicked sel base lvls (e.getArg! (e.getAppNumArgs - 2))
       let args := e.getAppArgs

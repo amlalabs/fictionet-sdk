@@ -9,7 +9,9 @@ other premises `Bⱼ` with hypotheses and add `C`; repeated until nothing new is
 added (at most eight rounds). A host bound reads the state its steps leave
 this way: `RowsHeld` of each table an arrival writes, `P` of each row it
 reads. Only the rule's own metavariables are assigned. A goal that is a
-comparison is left as it is: its facts are the counts' (`bound_prep`). -/
+comparison is left as it is: its facts are the counts' (`bound_prep`).
+`bound_walk_some` walks a twin casing first on each `Option` variable a bound
+`match` reads (the row `row_mut` answered, the listener a hand-off named). -/
 
 open Lean Meta Elab Tactic
 
@@ -85,48 +87,6 @@ elab "held_forward " "[" rs:ident,* "]" : tactic => withMainContext do
     unless added do break
   replaceMainGoal [g]
 
-/-- `bound_bind_match` only for a match on an `Option` of a machine integer (a
-place, such as the listener a TIME-WAIT hand-off names): the table the step
-writes back is then known in each branch. -/
-elab "bound_bind_match_option" : tactic => withMainContext do
-  let g ← getMainGoal
-  let tgt ← instantiateMVars (← g.getType)
-  unless tgt.isAppOfArity ``Counted.Bounded 3 do throwError "not a bound"
-  let t := tgt.getArg! 1
-  if (← instantiateMVars (tgt.getArg! 2)).isMVar then throwError "an open bound"
-  let m ← if t.isAppOfArity ``Counted.C.bind 4 then pure (t.getArg! 2)
-    else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
-    else throwError "not a bind"
-  let some info := isMatcherAppCore? (← getEnv) m | throwError "not a match"
-  let d := m.getAppArgs[info.getFirstDiscrPos]!
-  unless d.isFVar do throwError "not on a variable"
-  let dty ← whnfR (← inferType d)
-  unless dty.isAppOf ``Option do throwError "not an option"
-  unless (← whnfR (dty.getArg! 0)).isAppOf ``Aeneas.Std.UScalar do throwError "not a place"
-  evalTactic (← `(tactic| bound_bind_match))
-
-/-- `bound_walk`, casing first on the `Option` variable a bound `match` reads. -/
-elab "bound_walk_option" : tactic => do
-  let mut todo ← getGoals
-  let mut stuck : Array MVarId := #[]
-  while true do
-    match todo with
-    | [] => break
-    | g :: rest =>
-      if ← g.isAssigned then
-        todo := rest
-        continue
-      setGoals [g]
-      let s ← saveState
-      try
-        evalTactic (← `(tactic| first | bound_bind_match_option | bound_step))
-        todo := (← getGoals) ++ rest
-      catch _ =>
-        s.restore
-        stuck := stuck.push g
-        todo := rest
-  setGoals stuck.toList
-
 /-- `bound_bind_match` only for a match on an `Option` variable (the row a
 step reads back, the listener a hand-off names): the rest of the twin then
 sees which it was. -/
@@ -166,61 +126,5 @@ elab "bound_walk_some" : tactic => do
         stuck := stuck.push g
         todo := rest
   setGoals stuck.toList
-
-/-- In a goal the walk left, take apart the run of a `match` on an `Option`
-variable (`(match d with …).run = ok r`): case on `d`, walk the run in each
-case, and read what the `pure` that ends it answered. -/
-elab "held_split_runs" : tactic => withMainContext do
-  let g ← getMainGoal
-  let tgt ← instantiateMVars (← g.getType)
-  if tgt.isAppOfArity ``LE.le 4 || tgt.isAppOfArity ``LT.lt 4 then throwError "a comparison"
-  let env ← getEnv
-  let some (h, d) ← g.withContext do
-      for decl in (← getLCtx) do
-        if decl.isImplementationDetail then continue
-        let ty := (← instantiateMVars decl.type).cleanupAnnotations
-        let some (_, lhs, _) := ty.eq? | continue
-        unless lhs.isAppOfArity ``Counted.C.run 2 do continue
-        let m := lhs.getArg! 1
-        let some info := isMatcherAppCore? env m | continue
-        let d := m.getAppArgs[info.getFirstDiscrPos]!
-        unless d.isFVar do continue
-        unless (← whnfR (← inferType d)).isAppOf ``Option do continue
-        return some (decl.fvarId, d.fvarId!)
-      return none
-    | throwError "held_split_runs: no run of a match on an option"
-  let g ← g.rename h `hsplit
-  let g ← g.rename d `dsplit
-  setGoals [g]
-  let ds := mkIdent `dsplit
-  evalTactic (← `(tactic| (rcases $ds:ident with _ | _ <;> (try dsimp only at *))))
-
-/-- Walk one run whose action is a `pure`, a bind or a `match` (not a step's
-own call), and read what its `pure` answered. -/
-elab "walk_one_run" : tactic => withMainContext do
-  let g ← getMainGoal
-  let tgt ← instantiateMVars (← g.getType)
-  if tgt.isAppOfArity ``LE.le 4 || tgt.isAppOfArity ``LT.lt 4 then throwError "a comparison"
-  let env ← getEnv
-  let some h ← g.withContext do
-      for decl in (← getLCtx) do
-        if decl.isImplementationDetail then continue
-        let ty := (← instantiateMVars decl.type).cleanupAnnotations
-        let some (_, lhs, _) := ty.eq? | continue
-        unless lhs.isAppOfArity ``Counted.C.run 2 do continue
-        let m := (lhs.getArg! 1).cleanupAnnotations
-        let f := m.getAppFn
-        if f.isConstOf ``Counted.C.pure || f.isConstOf ``Counted.C.bind ||
-            f.isConstOf ``Bind.bind || f.isConstOf ``Pure.pure ||
-            (isMatcherAppCore? env m).isSome || m.isAppOf ``ite then
-          return some decl.fvarId
-      return none
-    | throwError "walk_one_run: none"
-  let g ← g.rename h `hwalk
-  setGoals [g]
-  let hw := mkIdent `hwalk
-  evalTactic (← `(tactic| (run_walk $hw:ident; all_goals (first
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; clear $hw:ident; (try cases hy))
-    | clear $hw:ident))))
 
 end TcpWork
