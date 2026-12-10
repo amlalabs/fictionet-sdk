@@ -166,11 +166,14 @@ theorem seated_final_procRowOk
   -- the final record's pending obligations, as the go lemma reads them
   have hnpo : NoPendingEndpointObligations tcpEndpointConfig (seatInc inc p a r rm s sm).agreed
       (entries (seatInc inc p a r rm s sm).log ++ Entry.received y ym :: es)
-      (seatInc inc p a r rm s sm).start.isReopened := by
+      (seatInc inc p a r rm s sm).start.isReopened ((seatInc inc p a r rm s sm).own.any Ev.isRebuilt) := by
     have h := npo
     unfold SeatNoPending at h
     rw [TcpLayerCookieInv.openInc_eq_procInc, TcpLayerTopDataGeneralGoLog.procInc_entries] at h
-    exact h
+    refine h.cookie_eq ?_
+    show ((seatInc inc p a r rm s sm).own ++ (Entry.received y ym :: es).map Ev.entry).any
+      Ev.isRebuilt = _
+    rw [List.any_append, TcpLayerCookie.any_isRebuilt_map_entry, Bool.or_false]
   -- the ECN hold clause of the final row: the seated row holds no ECN timer
   have prior : EcnHoldClock (TcpEffect.cookieSynAckSent seatedRow sent) s'.clock := by
     intro _ _ hold _
