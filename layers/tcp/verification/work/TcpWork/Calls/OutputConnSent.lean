@@ -1,5 +1,6 @@
 import TcpWork.Calls.OutputConnSentFlight
 import TcpWork.RunTree
+import TcpWork.CountedParts
 import TcpWork.Calls.OutputConnResendWaits
 import TcpWork.Calls.FlightFlightRetransmitted
 import TcpWork.Calls.FlightFlightRepaired
@@ -14,12 +15,19 @@ resend checked (`resend_waits`, a walk of the scoreboard), new text recorded
 (`record` or `record_packet`, on the flight table those left, at most five
 groups larger), and the timers and state updated in a fixed number of steps.
 
-The run is taken apart up to the recording: what each part counts, and how
-the flight table it hands on has grown. -/
+The twin is too large for one declaration's budget: its rest after Karn's
+rule is named in parts (`counted_parts`), each bounded on its own. The run
+is taken apart up to that rest: what each part counts, and how the flight
+table it hands on has grown. -/
 
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+
+counted_parts fictionet_layer_tcp.Counted.output.Conn.sent 11 16 17
+counted_cost fictionet_layer_tcp.Counted.output.Conn.sent.after17
+counted_cost fictionet_layer_tcp.Counted.output.Conn.sent.after16
+counted_work fictionet_layer_tcp.Counted.output.Conn.sent.after11
 
 namespace fictionet_layer_tcp.Counted
 
@@ -31,7 +39,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
       (8000 + 30 * self.flight.len.val + 3 * self.sacked.len.val) := by
   unfold Counted.Bounded
   intro r c h
-  unfold output.Conn.sent at h
+  rw [output.Conn.sent.parts_eq] at h
   obtain ⟨_, c0, c1, h0, h_1, e1⟩ := Counted.run_bind_inv_explicit h
   clear h
   have k0 := Counted.Bounded.tick.run_le h0
