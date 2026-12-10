@@ -1443,14 +1443,29 @@ mod tests {
         );
     }
 
+    /// The largest device MTU taken is what IP reassembles (9004: 8984 data
+    /// octets and the 20-octet header); 9005 and the link's 65536 are not.
     #[test]
-    fn stack_new_accepts_65535_mtu_and_rejects_65536() {
+    fn stack_new_accepts_9004_mtu_and_rejects_9005_and_65536() {
         let mac = [2, 0, 0, 0, 0, 1];
         assert!(
             Stack::new(
                 LinkMedium::Ethernet,
                 mac,
-                65_535,
+                9_005,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([0x81; 32]),
+                },
+                0,
+            )
+            .is_none()
+        );
+        assert!(
+            Stack::new(
+                LinkMedium::Ethernet,
+                mac,
+                9_004,
                 fictionet_layer_link::Sources {
                     nd: fictionet_core::NdSource::new([1; 32]),
                     dad: fictionet_core::DadSource::new([0x81; 32]),

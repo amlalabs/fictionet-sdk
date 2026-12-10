@@ -368,9 +368,15 @@ fn carries(opts: Opts, len: usize) -> World {
     w
 }
 
+/// The octets of the TCP segment past its fixed 20-octet header, options
+/// and data, in the IP packet `ip`; 0 for another packet or a fragment.
+fn tcp_segment_len(ip: &[u8]) -> usize {
+    tcp_len(ip).saturating_sub(20)
+}
+
 /// The octets of the TCP segment, header and data, in the IP packet `ip`,
 /// or 0 for another packet or a fragment.
-fn tcp_segment_len(ip: &[u8]) -> usize {
+fn tcp_len(ip: &[u8]) -> usize {
     match ip.first().map(|b| b >> 4) {
         Some(4) => {
             let header = usize::from(ip[0] & 0x0f) * 4;

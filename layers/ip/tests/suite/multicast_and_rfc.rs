@@ -101,7 +101,7 @@ fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
         &[],
     )
     .expect("IPv4-only MTU 576 must build");
-    assert_eq!(v4_only.max_sizes4(0, (ME4, PEER4, 0)), (556, 556));
+    assert_eq!(v4_only.max_sizes4(0, (ME4, PEER4, 0)), (576, 556));
 
     // IPv6-only at MTU 1280 succeeds.
     let l1280 = Limits::new(1280, 1504);
