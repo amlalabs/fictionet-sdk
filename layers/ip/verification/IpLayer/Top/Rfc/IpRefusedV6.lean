@@ -129,7 +129,8 @@ theorem ip_refused_v4
     (hbu : RfcFormIpReading.ipBackUp why u) :
     ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 s l h now why s'' es' := by
   obtain ⟨q, hrq⟩ := hrel
-  have hrun := hrq.runs
+  have hrunC := hrq.runsInit
+  have hrun := hrq.runsInit
   have hinv := hrq.inv
   have hinv6 := hrq.v6_entries
   have hkept := hrq.kept
@@ -291,7 +292,8 @@ theorem ip_refused_v6
     (hbu : RfcFormIpReading.ipBackUp why u) :
     ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 s l h now why s'' es' := by
   obtain ⟨q, hrq⟩ := hrel
-  have hrun := hrq.runs
+  have hrunC := hrq.runsInit
+  have hrun := hrq.runsInit
   have hinv := hrq.inv
   have hinv6 := hrq.v6_entries
   have hkept := hrq.kept

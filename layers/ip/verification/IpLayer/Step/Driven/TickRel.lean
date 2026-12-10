@@ -41,7 +41,7 @@ theorem ip_tick_keeps
   · have hs : { s with host := host' } = s := by rw [same]
     rw [hs]
     refine ⟨[], ⟨⟨q, by simpa using hrq⟩, fun _ hx => by simp at hx, ?_⟩⟩
-    exact onTime_of_runs mem c e4 e6 g4 g6 s s l [] q q hrq.runs hrq.inv (by simpa using hrq.runs)
+    exact onTime_of_runs mem c e4 e6 g4 g6 s s l [] q q hrq.runsInit hrq.inv (by simpa using hrq.runsInit)
       hrq.inv _ (fun _ hx => by simp at hx)
   · let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
     have hclk : r.clock l now = host'.now.val := by
@@ -49,8 +49,9 @@ theorem ip_tick_keeps
       rw [← hrq.now_eq, hval]
       unfold Machines.callTime
       omega
-    have hrun1 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+    have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
         (l ++ [ev]) qa := .snoc hrq.runs A.step
+    have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hat : r.At (r.clock l now) [ev] := by
       intro x hx t' ht'
       simp only [List.mem_singleton] at hx
@@ -63,14 +64,14 @@ theorem ip_tick_keeps
       (by simp [Machines.Calls.ups, A.up_nil])
       (by simp [Machines.Calls.downs, A.down_nil])
     refine ⟨[ev], ⟨qa,
-      { runs := hrun1, inv := A.inv, v6_entries := ?_, kept := by simpa using hkept1, now_eq := ?_,
+      { runs := hrun1C, inv := A.inv, v6_entries := ?_, kept := by simpa using hkept1, now_eq := ?_,
         aged := A.aged_eq }⟩, hat, ?_⟩
     · rw [A.state_eq]
       exact hrq.v6_entries
     · change host'.now.val = r.latest (l ++ [ev])
       rw [latest_append, latest_singleton_some _ _ _ A.time_eq, ← hrq.now_eq, hval]
       omega
-    · exact onTime_of_runs_sound mem c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runs
+    · exact onTime_of_runs_sound mem c e4 e6 g4 g6 { s with host := host' } l [ev] q qa hrq.runsInit
         (fun k r hm _ => hrq.inv.sound k r hm) hrun1 A.inv.toIpInv0 _ hat
 
 end IpLayerDriven

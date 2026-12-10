@@ -68,7 +68,8 @@ theorem ip_progress_aux
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     obtain ⟨_, ag, ds, es, hp⟩ :=
@@ -81,7 +82,8 @@ theorem ip_progress_aux
     intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hnow_eq := hrq.now_eq
@@ -99,7 +101,8 @@ theorem ip_progress_aux
     have hnow_nil := hp.now_idle
     have hnow_cons := hp.now_moved
     have hearl1 := hp.earliest_gt
-    have hruns1 := hp.runs
+    have hruns1C := hp.runs
+    have hruns1 := hp.runsInit
     have hio1 := hp.silent
     have hs'_now_le : s'.host.now.val ≤ r.clock l now := by
       by_cases hde : ag = [] ∧ ds = [] ∧ es = []
@@ -225,7 +228,8 @@ theorem ip_progress_aux
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     obtain ⟨q1, ag, ds, es, hp⟩ :=
@@ -257,7 +261,8 @@ theorem ip_progress_aux
     intro s l h now hd s' why s'' hrel hprep hunsent
     dsimp only [m] at hprep hunsent
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     obtain ⟨q1, ag, ds, es, hp⟩ :=

@@ -95,7 +95,8 @@ theorem ip_meets_rfc_aux
   · -- `arrive`
     intro s l h now b hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
@@ -644,7 +645,8 @@ theorem ip_meets_rfc_aux
     obtain ⟨q, hrq⟩ := hrel
     cases qy' with
     | pathTooBig t =>
-      have hrun := hrq.runs
+      have hrunC := hrq.runsInit
+      have hrun := hrq.runsInit
       have hinv := hrq.inv
       have hinv6 := hrq.v6_entries
       have hkept := hrq.kept
@@ -716,7 +718,8 @@ theorem ip_meets_rfc_aux
         ⟨q', hrelP⟩, hat_ev,
         onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun' hinv' _ hat_ev⟩
     | maxSizes qy =>
-      have hrun := hrq.runs
+      have hrunC := hrq.runsInit
+      have hrun := hrq.runsInit
       have hinv := hrq.inv
       have hinv6 := hrq.v6_entries
       have hkept := hrq.kept
@@ -740,7 +743,8 @@ theorem ip_meets_rfc_aux
   · -- `pull`
     intro s l h now hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
@@ -753,7 +757,8 @@ theorem ip_meets_rfc_aux
   · -- `header`
     intro s l h rq hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
@@ -864,7 +869,8 @@ theorem ip_meets_rfc_aux
   · -- `want`
     intro s l h now rq hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
@@ -886,7 +892,8 @@ theorem ip_meets_rfc_aux
       obtain ⟨q, hrq⟩ := hrel'
       exact ⟨q, { hrq with kept := hrq.kept.deferred (fun _ => rfl) }⟩
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
     have hkept := hrq.kept
@@ -965,7 +972,8 @@ theorem ip_meets_rfc_aux
     have hq1slots : q1.pmtu6Slots = P.q'.pmtu6Slots := (congrArg (fun x : Whole.State => x.pmtu6Slots) hq1eq).trans rfl
     have haged1 : q1.aged = P.s'.host.now.val := hrelA.aged
     have hagedLe : P.q'.aged ≤ q1.aged := by rw [haged1]; exact hinvP.agedLe
-    have hrun1 := hrelA.runs
+    have hrun1C := hrelA.runs
+    have hrun1 := hrelA.runsInit
     have hinv1 := hrelA.inv
     have hkept1 := hrelA.kept
     have hnow1 := hrelA.now_eq
@@ -1097,7 +1105,8 @@ theorem ip_meets_rfc_aux
   · -- `wake`
     intro s l h hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrun := hrq.runs
+    have hrunC := hrq.runsInit
+    have hrun := hrq.runsInit
     have hinv := hrq.inv
     obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv
     have hw_ok := hwk.wake_eq
