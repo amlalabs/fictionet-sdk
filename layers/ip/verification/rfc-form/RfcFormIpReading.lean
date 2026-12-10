@@ -71,9 +71,9 @@ def ipPmtuPath6 (k : PathKey) : PathKey :=
   ⟨true, [], [UInt8.ofNat (beNat k.destination 0 16 % 61)], 0⟩
 
 /-- The `rfc/ip` `HostConfig` read from the IP layer's configuration,
-initial CIDR addresses, and multicast groups. The IPv4 size query uses
-the advertised `emtu4`; the formal state records the backing arena's
-payload capacity as `reassembly_data4`. -/
+initial CIDR addresses, and multicast groups. The formal state records
+the backing arena's payload capacity as `reassembly_data4`, and the IPv4
+size query reads EMTU_R from it (`Whole.emtu4Of`). -/
 def ipHostOf (gateway4 : U32) (gateway6 : U128) (hopLimit : U8) (mtu : Usize) (reasmMs : U64)
     (loopback : Bool) (e4 : List (U32 × U8)) (e6 : List (U128 × U8))
     (g4 : List U32) (g6 : List U128) : HostConfig where

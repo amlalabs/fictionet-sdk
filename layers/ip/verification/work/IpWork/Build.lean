@@ -36,7 +36,7 @@ theorem Ip.build_work_from_calls
   (round2 : ∀ h x, Bounded (Host.join_group4 memoryMemoryInst h x) R2)
   (round3 : ∀ h x, Bounded (Host.join_group6 memoryMemoryInst h x) R3) :
     Bounded (Ip.build memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6)
-      (2 + memory.layout.cost + addrs4.length * (2 + addrs4.length * 2) + addrs6.length +
+      (2 + memory.reassembles.cost + addrs4.length * (2 + addrs4.length * 2) + addrs6.length +
         newCost + addrs4.length * (1 + R0) + addrs6.length * (1 + R1) +
         groups4.length * (1 + R2) + groups6.length * (1 + R3) + refreshCost) := by
   apply Bounded.mono

@@ -383,17 +383,29 @@ theorem max_sizes4_spec
           ans.1.val ans.2.val) q := by
   obtain ⟨hlo, hhi⟩ := hostOf_mtu4_ge_576 hinv.cfgOk
   have hcfg := hinv.cfgEq
-  have hrecv : (hostOf c e4 e6 g4 g6).emtu4 = s.host.config.mtu.val := by
+  have hrecv : ({ hostOf c e4 e6 g4 g6 with
+        emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } : HostConfig).emtu4 =
+      min (max s.reasm.data_max.val (s.host.config.mtu.val - 20)) 65515 + 20 := by
+    have hdata := hinv.reasm.wf.dataMaxBound
+    have hmtu : (hostOf c e4 e6 g4 g6).mtu4 = s.host.config.mtu.val := by
+      rw [hcfg]
+      simp only [hostOf, RfcFormIpReading.ipHostOf]
+    simp only [hinv.reassemblyData4, Whole.emtu4Of, hmtu]
     rw [hcfg]
-    simp only [hostOf, RfcFormIpReading.ipHostOf, ipv4MinReassembly]
     omega
-  have hsend : q.paths.sendLimit (hostOf c e4 e6 g4 g6)
+  have hsend : q.paths.sendLimit { hostOf c e4 e6 g4 g6 with
+        emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 }
       ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
         s.host.config.mtu.val := by
-    rw [sendLimit_hostOf, hcfg]
-    rfl
+    have h0 : q.paths.sendLimit (hostOf c e4 e6 g4 g6)
+        ⟨false, natBytes 4 query.1.val, natBytes 4 query.2.1.val, query.2.2.val⟩ =
+          s.host.config.mtu.val := by
+      rw [sendLimit_hostOf, hcfg]
+      rfl
+    exact h0
   obtain ⟨entries, view, cache, floor, -⟩ := hinv.pmtu4
-  obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query (hostOf c e4 e6 g4 g6) q.paths
+  obtain ⟨ans, hans, hspec⟩ := IpLayerPmtu.max_sizes4_observed mem s now query
+    { hostOf c e4 e6 g4 g6 with emtu4 := Whole.emtu4Of (hostOf c e4 e6 g4 g6) q.reassembly_data4 } q.paths
     (by rw [hcfg]; exact hlo) (by rw [hcfg]; exact hhi)
     (by rw [hcfg]; exact hinv.pmax.payload4) hrecv hsend
     entries view (fun row hmem hne => (floor row hmem hne).1)
