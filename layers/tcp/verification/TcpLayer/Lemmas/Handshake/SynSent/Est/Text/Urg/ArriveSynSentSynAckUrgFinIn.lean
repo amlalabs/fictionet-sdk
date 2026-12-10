@@ -275,7 +275,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` on a SYN-SENT row's record, the
 urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
-theorem synAck_urgProcOut {cookie : Bool}[noCookie : NoCookieKey cookieKey]
+theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
@@ -300,7 +300,7 @@ theorem synAck_urgProcOut {cookie : Bool}[noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg urg) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := cookie))
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := inc.own.any Ev.isRebuilt))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
@@ -363,7 +363,7 @@ theorem synAck_urgProcOut {cookie : Bool}[noCookie : NoCookieKey cookieKey]
       cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
     reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
       htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete
-      (fun n hn => (htr n hn).withCookie _)
+      (fun n hn => by exact_flag (htr n hn))
     carried := rfl
     agreed := fun hs => absurd hs
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
