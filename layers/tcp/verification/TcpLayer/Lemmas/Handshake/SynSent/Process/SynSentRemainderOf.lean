@@ -568,7 +568,7 @@ structure SynSentAfterTickOk
 post-tick continuations (`SynSentAfterTickOk`, named) and the ticked row's
 Timestamps off (`SynSentStampsOff`, named), and the quiet split
 `arrive_synSent_process` on the carried relation. -/
-theorem synSentRemainder_of [noCookie : NoCookieKey cookieKey]
+theorem synSentRemainder_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -605,9 +605,7 @@ theorem synSentRemainder_of [noCookie : NoCookieKey cookieKey]
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey))
     (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
     SynSentRemainder mem laws config key cookieKey s l h now := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have inputs : SynSentDueInputs mem laws config key none s l h now :=
+  have inputs : SynSentDueInputs mem laws config key cookieKey s l h now :=
     { tickInputs := tickInputs
       prepareAfter := prepareAfter
       processOwedPos := afterTick.processOwedPos
@@ -623,7 +621,7 @@ theorem synSentRemainder_of [noCookie : NoCookieKey cookieKey]
   · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
       unicast syns admitted find selected state timers
   · by_cases sent : row.send.iss.val < row.send.max.val
-    · by_cases timers : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now ∧
+    · by_cases timers : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
           row.timers.wake < seq.FAR
       · exact due proto dg src dst net bytes decoded sy slot row addresses network datagram decode
           unicast syns admitted find selected state timers

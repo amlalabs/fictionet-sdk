@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A due TIME-WAIT arrival: the actual timeout, then the CLOSED port path,
 the consumed reset or the offered segment, or the listener found by the
 second lookup. -/
-theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
+theorem time_wait_due_full
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -81,8 +81,6 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -116,7 +114,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
   subst input
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
+  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
   have sameLen : after.owed_len = s.owed_len := by
     rw [frame.owed_len]
@@ -130,13 +128,13 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by
+  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
     rw [← clockBefore]
     exact atTime
-  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, different, slot, listening, found⟩ |
@@ -236,7 +234,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
         cases impossible
 
 /-- The `time_wait_due_listener` field of `CloseArrivalLeaves`. -/
-theorem time_wait_due_listener [noCookie : NoCookieKey cookieKey]
+theorem time_wait_due_listener
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

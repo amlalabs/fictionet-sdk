@@ -295,7 +295,7 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
 
 /-- A listener selected after expiry consumes an ignored segment using
 its actual writeback, with the timeout and listener observation at one time. -/
-theorem finish_time_wait_due_listener_ignored [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_time_wait_due_listener_ignored {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -330,8 +330,6 @@ theorem finish_time_wait_due_listener_ignored [noCookie : NoCookieKey cookieKey]
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine finish_time_wait_due_listener_ignored_cases now clock proto dg addresses network data syns
     decode segment admitted unicast advance find tick next slot listens ignore clockAfter prior publicRun ?_
   intro back arriving mutate pair inputLocal accepted eligible ignores below arrived

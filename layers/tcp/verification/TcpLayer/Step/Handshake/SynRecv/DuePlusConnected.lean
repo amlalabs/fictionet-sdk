@@ -77,7 +77,7 @@ variable {M Bf Rn Rw Ow : Type}
 `synRecv_due_arrive_plus`, and `synRecv_crossingOffers_of_match` — eliminating
 `rowReads`, `synRecvUnsentFresh`, `hco`, `hnc`, and `SYN-RECEIVED`
 `hchallenge` completely. -/
-theorem connected_synRecv_plus [noCookie : NoCookieKey cookieKey]
+theorem connected_synRecv_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -107,8 +107,6 @@ theorem connected_synRecv_plus [noCookie : NoCookieKey cookieKey]
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hdue := synRecv_due_arrive_plus H prepare unsentDue dueInputs
   exact TcpLayerTopChallengeWire.connected_synRecv_of_routes_of_tcpTopInvPlus H prepare
     (synRecv_unsent_route_plus H prepare hdue)

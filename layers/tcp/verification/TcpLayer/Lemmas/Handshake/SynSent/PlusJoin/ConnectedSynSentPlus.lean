@@ -988,7 +988,7 @@ theorem arrive_synSent_unsent_plus
 
 /-- **`SynSentRemainder` over the carried relation,** with the unsent slice discharged by
 `arrive_synSent_unsent_plus`. -/
-theorem synSentRemainder_plus [noCookie : NoCookieKey cookieKey]
+theorem synSentRemainder_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1040,7 +1040,7 @@ theorem synSentRemainder_plus [noCookie : NoCookieKey cookieKey]
 /-- **The connected SYN-SENT arrival over the carried relation**
 (`ConnectedHandshakeArrival ... .SynSent` unfolded), with both sent and unsent `SYN-SENT`
 slices discharged unconditionally. -/
-theorem connected_synSent_plus [noCookie : NoCookieKey cookieKey]
+theorem connected_synSent_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1075,13 +1075,11 @@ theorem connected_synSent_plus [noCookie : NoCookieKey cookieKey]
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopInvPlus mem laws config key none after l' h →
+      TcpTopInvPlus mem laws config key cookieKey after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun {after _} hPlus hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem

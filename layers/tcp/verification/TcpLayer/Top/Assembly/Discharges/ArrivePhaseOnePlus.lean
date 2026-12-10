@@ -193,7 +193,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk` with `synSentFactsOk_of_records`
 (eliminating `synSentFirstNoFast`, `facts`, `crossingExtra`, `react`, `synw`, `procRow`, and
 `urgProcRow`). -/
-theorem connected_synSent_plus_joined [noCookie : NoCookieKey cookieKey]
+theorem connected_synSent_plus_joined
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
@@ -221,7 +221,7 @@ synRecvProcArmTakenPlus_of_go}`,
 `TcpLayerTopHandshakeSynRecvDispatch.synRecv_dispatch_crossing`, eliminating `rowReads`,
 `plusRecords`, `generalKeepsAwaited`, `crossingInputs`, `synRecvUnsentFresh`,
 and due-tick `hco`/`hnc`/`hchallenge`. -/
-theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey]
+theorem connected_synRecv_crossing_plus_joined
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
@@ -239,16 +239,14 @@ theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val))) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
       .SynReceived := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotalPlus now H)
-  have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep none) :=
+  have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey) :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
-  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
+  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
     intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
@@ -276,7 +274,7 @@ theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey
     · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
         prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
         datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
-  have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
+  have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
@@ -286,7 +284,7 @@ theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
         hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
-  have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
+  have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_unsent_route_plus H hprep hdue
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
@@ -362,7 +360,7 @@ theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey
 `TcpLayerTopHandshakeArrivalRoute.arrive_phase_one` (eliminating `icmpArrive` and
 `handshakeTransport`), `listenerTimestamp_of_rowMatchesInc`, `connected_synSent_plus_joined`, and
 `connected_synRecv_crossing_plus_joined`. -/
-theorem arrive_phase_one_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_phase_one_plus
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
@@ -655,7 +653,7 @@ theorem arriveOblPlus_of_matched_leaves
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
 unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
 (`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`). -/
-theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
+theorem arriveMatchedLeaves_of_producers
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
@@ -669,8 +667,6 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
     ArriveMatchedLeaves mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   exact
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=
