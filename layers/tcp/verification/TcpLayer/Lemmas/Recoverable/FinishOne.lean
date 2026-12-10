@@ -189,16 +189,18 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
     have hproto1 : c1.proto = c.proto ++ [.closed t cause] := proto_extend c t cause
     have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
-        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)
+        (c.own.any Ev.isRebuilt) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
         t cause (hc.elim Or.inl (Or.inr ∘ Or.inl))
-        (htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hnm (by rw [hcs]; simp))) hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
+        htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
     have oldRead : c1.Ok cfgOf secret tolPpm cfg
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
-      refine ⟨net, hnet, fun ev hev => ?_, htr1.withCookie _⟩
-      simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
-      rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
+      refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
+      · simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
+        rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
+      · exact htr1.cookie_eq (by simp [c1, extendLast, closeEv, List.any_append, Ev.isRebuilt])
     have hre1 : IncReopens cfgOf secret tolPpm (pre ++ [c1]) := by
       apply incReopens_extendLast hnet hRec.2.1 hRec.2.2.1 hRec.2.2.2.1
       · rw [hproto1]; exact hval1
