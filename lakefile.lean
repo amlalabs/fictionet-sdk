@@ -383,6 +383,10 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib FictionetLayerIp where
   srcDir := "layers/ip/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetLayerIpCounted where
+  srcDir := "layers/ip/verification/counted"
+
 @[default_target] lean_lib layerIp where
   srcDir := "layers/ip/verification"
   roots := #[`IpLayer]
@@ -790,6 +794,10 @@ input_file protoHuffmanAcceptancePins where
 
 @[default_target] lean_lib FictionetProtoIp where
   srcDir := "protocols/ip/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoIpCounted where
+  srcDir := "protocols/ip/verification/counted"
 
 @[default_target] lean_lib FictionetProtoIpPz where
   srcDir := "protocols/ip/verification"

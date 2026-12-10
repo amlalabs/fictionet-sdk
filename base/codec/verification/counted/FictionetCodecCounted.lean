@@ -2,6 +2,7 @@
 module
 public import FictionetCodecCounted.checksum_Internet
 public import FictionetCodecCounted.checksum_Internet_of_total
+public import FictionetCodecCounted.checksum_Run
 public import FictionetCodecCounted.checksum_add
 public import FictionetCodecCounted.checksum_add_carry
 public import FictionetCodecCounted.checksum_add_wide
