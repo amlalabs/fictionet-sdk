@@ -1129,7 +1129,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
     have exactRecords : records = c2 := by
       funext n
       by_cases here : n = nm <;>
-        simp [records (cookieKey := none), c2, c1, c0, TcpLayerTopRecoverable.csSnoc, here, same, r2]
+        simp [records, c2, c1, c0, TcpLayerTopRecoverable.csSnoc, here, same, r2]
     refine ⟨?_, r2Proto, net, networkEq, ?_, ?_⟩
     · rw [exactRecords]
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
@@ -1197,7 +1197,7 @@ private theorem release_early_reads {l : List (CallsEv Msg)} {cs : Nat → List 
         (by change (sndState inc.agreed r3.proto).iss = (sndState inc.agreed r2.proto).iss; rw [r3Proto]) good3)
     have exactRecords : records = TcpLayerTopRecoverable.csSnoc c2 nm init r2 closing := by
       funext n
-      by_cases here : n = nm <;> simp [records (cookieKey := none), c2, c1, c0, TcpLayerTopRecoverable.csSnoc, here, same, r3]
+      by_cases here : n = nm <;> simp [records, c2, c1, c0, TcpLayerTopRecoverable.csSnoc, here, same, r3]
     refine ⟨?_, same ▸ r3Proto.trans r2Proto, net, networkEq, ?_, ?_⟩
     · rw [exactRecords]
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed, closing,
@@ -1353,8 +1353,8 @@ private theorem early_release_frame
     rfl
   have keepOther : ∀ j, j ≠ n → records j = cs j := by
     intro j other
-    simp [records (cookieKey := none), other]
-  have keepName : records n = init ++ [record] := by simp [records (cookieKey := none)]
+    simp [records, other]
+  have keepName : records n = init ++ [record] := by simp [records]
   have result := TcpLayerTopTimersTickFrameLog.rel_of_slot_update_log
     (xs := tags) (recordsFit := fun result => result = records)
     (stillReopen := fun nonclosed => (nonclosed rfl).elim)

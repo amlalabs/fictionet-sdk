@@ -286,7 +286,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       { hRel_mid.clock_inv with
         non_decreasing := hnd_after
         clock_eq := by
-          rw [hs''_clk, TcpLayerTopTimersReset.latest_append (cookieKey := none),
+          rw [hs''_clk, TcpLayerTopTimersReset.latest_append,
             TcpLayerTopTimersReset.latest_singleton _ _ tick.val (by rw [sameEvent]; rfl),
             ← hRel_mid.clock_inv.clock_eq, hs''_clk]
           dsimp only [tick]

@@ -213,7 +213,7 @@ private theorem pull_core_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
           (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [.clockTick tEv]) := by
-        rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]; exact Nat.le_max_left _ _
+        rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
       have witness' : RowsWitnessAt mem laws config key none
           { s with clock := now1, rows := t', reports_owed := false }
           (l ++ [.clockTick tEv]) cs :=

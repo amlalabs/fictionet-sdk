@@ -275,7 +275,7 @@ theorem arrive_synSent_zeroMss_full_with
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst stepped decoded.options.mss sg.stamps.isSome =
       ok 0#u64 := by
-    rw [frame (cookieKey := none), stampsSome]
+    rw [frame, stampsSome]
     exact zero
   have synBit : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = true := by
     have bit := TcpLayerArrive.ok_inj ((TcpLayerArrive.has_syn sg.flags).symm.trans

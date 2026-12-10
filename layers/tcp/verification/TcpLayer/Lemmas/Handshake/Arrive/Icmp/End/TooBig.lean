@@ -869,7 +869,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       by_cases connected : established incPath.agreed incPath.proto = true
       · obtain ⟨current, cwnd, ssthresh, smss, nextTrace, nextPending⟩ :=
           traceAfterReduction reported written connected pathTrace pathPending
-        refine ⟨some current, nextTrace, nextPending, ?_, by simp [connected (cookieKey := none)],
+        refine ⟨some current, nextTrace, nextPending, ?_, by simp [connected],
           ?_⟩
         · exact TcpLayerTopCloseArriveOpenFinRfc.congestionNow_snoc_congestion _ _ _
         · intro other eq
@@ -878,7 +878,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · have noCongestion := path_reduction_no_congestion_before_established
           (t := t) (limit := reported.val - TcpLayerTopRowPathNative.rowIpHeader row)
           (ie := tcpErroredOf e) trace connected
-        refine ⟨none, ?_, ?_, ?_, by simp [connected (cookieKey := none)], ?_⟩
+        refine ⟨none, ?_, ?_, ?_, by simp [connected], ?_⟩
         · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathTrace
         · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil] using pathPending
         · simpa only [congestionTail, Option.toList_none, List.map_nil, List.append_nil,

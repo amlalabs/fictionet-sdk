@@ -231,7 +231,7 @@ theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hrow0_eq at_]; exact hrow_at
   have hfind0 : Tcp.find_for mem s0 net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) := by
     rw [find_for_congr laws.rows (by
-      obtain ⟨_, -, rows (cookieKey := none), -, -⟩ := hRel.witness
+      obtain ⟨_, -, rows, -, -⟩ := hRel.witness
       obtain ⟨n, hn, -⟩ := rows.count_ok
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   have hwk_far : row.timers.wake = seq.FAR := (hrows_w.slot_wf at_ row hslot).listener hlis |>.1

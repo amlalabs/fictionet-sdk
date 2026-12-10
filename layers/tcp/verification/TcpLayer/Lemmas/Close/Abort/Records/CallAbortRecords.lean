@@ -809,7 +809,7 @@ theorem call_abort_records
         · exact hne_nmId j rj hji hidj
       -- Assemble `TcpTopRel s' (l ++ es) ...`
       have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = t := by
-        rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), latest_single (cookieKey := none)]
+        rw [TcpLayerTopCloseLog.latest_append, latest_single]
         change max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) t = t
         exact Nat.max_eq_right hlt
       have hhost_le' : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ now1.val := by

@@ -322,13 +322,13 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     hunsent_layer, hsent, hcore, hslot', hcursor, hrow3_eq, hclk'', hs_other, hs_cnt,
     hrow_s''.1, hrow_s''.2.1, hrow_s''.2.2.1, hrow_s''.2.2.2.1, hrow_s''.2.2.2.2.1, hrow_s''.2.2.2.2.2.1,
     hrow_s''.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.1, hrow_s''.2.2.2.2.2.2.2.2.2, hgen'', hck''⟩
-  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)] using hseq
+  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] using hseq
   · intro ha
-    simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)] at ha ⊢
+    simp only [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame] at ha ⊢
     rw [hfl_ack] at ha
     exact hack ha
-  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none), TcpProtoSpec.Flags.ofNat] using hsyn
-  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none), TcpProtoSpec.Flags.ofNat] using hfin
+  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, TcpProtoSpec.Flags.ofNat] using hsyn
+  · simpa [TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, TcpProtoSpec.Flags.ofNat] using hfin
 
 end Section4B_UnsentRel
 

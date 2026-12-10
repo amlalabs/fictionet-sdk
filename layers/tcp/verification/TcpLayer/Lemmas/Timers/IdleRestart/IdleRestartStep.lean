@@ -169,10 +169,10 @@ theorem slotInv_after_idleRestart
             refine ⟨fun h => ?_, fun h => ?_⟩
             · rw [hframe.cold_mask]; apply c1
               simpa only [coldTx, hframe.cold_mask, hframe.tos, hframe.hop_limit, hframe.state,
-                hframe.ecn, hframe.agreed, hframe.recovery (cookieKey := none), hframe.send, hframe.early,
+                hframe.ecn, hframe.agreed, hframe.recovery, hframe.send, hframe.early,
                 hframe.settings, hframe.send_cold] using h
             · rw [hframe.cold_mask]; apply c2
-              simpa only [coldRx, hframe.cold_mask, hframe.send_cold, hframe.recovery (cookieKey := none), hframe.sacked,
+              simpa only [coldRx, hframe.cold_mask, hframe.send_cold, hframe.recovery, hframe.sacked,
                 hframe.reopen, hframe.retrans, hframe.ecn, hframe.agreed, hframe.settings,
                 hframe.recv_cold] using h)
       slot_wf := by

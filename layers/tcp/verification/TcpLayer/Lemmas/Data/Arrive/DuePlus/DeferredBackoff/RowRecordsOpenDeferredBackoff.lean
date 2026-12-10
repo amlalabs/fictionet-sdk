@@ -192,7 +192,7 @@ theorem rowRecords_open_deferred_backoff
           (by rw [hentries, hwb, TcpLayerTopRowRecovery.backoff_shape]) hna
           (fun hit fresh on => by
             rw [← hna] at hit
-            simp only [rep, hit, fresh (cookieKey := none), on, Bool.not_false, Bool.and_self])
+            simp only [rep, hit, fresh, on, Bool.not_false, Bool.and_self])
       iw_count := TcpLayerTopRowIwCount.IwCount.of_same old.1.iw_count (fun f => hst1 ▸ f)
         (by rw [hiss1]) (by rw [huna1]) (by rw [hmax1]) (congrArg (·.fin) hwf.send)
         (by rw [hwf.send_buffer]) hwf.cold_iw (by rw [hwf.send_cold]) (by rw [hwf.congestion])

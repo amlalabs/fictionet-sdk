@@ -385,7 +385,7 @@ theorem finish_tw_stay
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
   have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]
+    rw [TcpLayerTopCloseLog.latest_append]
     have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = now1.val := by
       simp [es, Machines.Rfc.latest, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
         xTag, Ev.time, Entry.time, hxt]

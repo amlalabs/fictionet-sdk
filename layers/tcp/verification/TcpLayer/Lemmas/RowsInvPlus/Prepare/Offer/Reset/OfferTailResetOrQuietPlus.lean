@@ -283,7 +283,7 @@ theorem offer_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
       case non_decreasing => exact hnd
       case clock_eq =>
         change s2.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])
-        rw [h2_clk, hs1_clk, TcpLayerTopTimersReset.latest_append (cookieKey := none),
+        rw [h2_clk, hs1_clk, TcpLayerTopTimersReset.latest_append,
           TcpLayerTopTimersReset.latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
       case host_time_le =>

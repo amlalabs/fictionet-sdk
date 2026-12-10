@@ -626,13 +626,13 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj haddr)
       simp [endsToPair, hn, tcpToAddr, AddressOctets.u128_from_to]
   refine ⟨seg, hencs', hencs'.1, ?_, ?_, ?_, ?_, ?_, ?_⟩
-  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)]; exact h1
-  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)]
+  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]; exact h1
+  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
     intro ha; rw [h3] at ha; exact h2 ha
   · simp only [seg, TcpProtoSpec.WireRoundTrip.sent]; exact hdl
-  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)]
+  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
     simpa only [TcpProtoSpec.Flags.ofNat] using hsyn
-  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame (cookieKey := none)]
+  · simp only [seg, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame]
     simpa only [TcpProtoSpec.Flags.ofNat] using hfin
   · dsimp only [tcpReading]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, rfl, ?_, rfl⟩

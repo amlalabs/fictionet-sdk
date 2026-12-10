@@ -488,7 +488,7 @@ theorem deferred_return_listen_branch
       (listenAfter inc) := rmi_listenOf_ready hready hmRowI
   let records := csEnd cs nm pre endedRecord [listenAfter inc]
   let suffix := retListenEvs at_ row now fresh
-  have hlastN : (records nm).getLast? = some (listenAfter inc) := by simp [records (cookieKey := none), csEnd]
+  have hlastN : (records nm).getLast? = some (listenAfter inc) := by simp [records, csEnd]
   have framed := TcpLayerTopTimersTickFrameRe.rel_of_slot_reincarnate_with_records
     (cs' := records) (ie := endedRecord) (cn := listenAfter inc)
     (hdtw := fun _ _ hb => absurd (TcpLayerTopHandshakeSynRecvEndNextListenSlot.listenRow_deferred _ rs) hb)
@@ -501,9 +501,9 @@ theorem deferred_return_listen_branch
       apply TcpLayerTopTimersTickFrameRe.ReincarnationHistory.of_extension
         (events := (TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
           (passiveReturnAbandon row)).map Ev.entry) (rest := [listenAfter inc]) hR hnm hcs
-      · simp [records (cookieKey := none), csEnd, endedRecord, TcpLayerTopTimersTickReturnEnded.endIncListen]
+      · simp [records, csEnd, endedRecord, TcpLayerTopTimersTickReturnEnded.endIncListen]
       · intro n hn
-        simp [records (cookieKey := none), csEnd, hn]
+        simp [records, csEnd, hn]
       · have ne : TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row) ≠ [] := by
           rw [← splitEq]
           simp
@@ -521,7 +521,7 @@ theorem deferred_return_listen_branch
         fun n hn => by change (if n = nm then _ else cs n) = cs n; exact ite_eq_right hn,
         fun c hc => ?_, hfE, hfN, ?_, hclE, fun _ => hmR, fun h0 => by cases h0⟩
       · have hc' : c ∈ pre ++ [endedRecord, listenAfter inc] := by
-          simpa [records (cookieKey := none), endedRecord, csEnd, nm] using hc
+          simpa [records, endedRecord, csEnd, nm] using hc
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at hc'
         rcases hc' with hc | rfl | rfl
         · left; rw [hcs, List.dropLast_concat]; exact hc
@@ -602,7 +602,7 @@ theorem deferred_return_listen_branch
       by_cases same : n = nm
       · subst n
         have casesCurrent : current ∈ pre ++ [endedRecord, listenAfter inc] := by
-          simpa only [records (cookieKey := none), csEnd, ↓reduceIte] using member
+          simpa only [records, csEnd, ↓reduceIte] using member
         simp only [List.mem_append, List.mem_cons, List.not_mem_nil, or_false] at casesCurrent
         rcases casesCurrent with old | rfl | rfl
         · left; exact ⟨hm.in_names, by rw [hcs]; simp [old], oldNotOwned⟩

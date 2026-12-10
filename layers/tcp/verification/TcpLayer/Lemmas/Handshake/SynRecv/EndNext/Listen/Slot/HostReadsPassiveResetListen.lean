@@ -155,7 +155,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
       (next := next) oldRecord (Nat.le_of_eq index) [.received x m] report n
   have heldBefore : held final (toHostLog l) = held cs (toHostLog l) := by
     unfold held
-    simp only [records (cookieKey := none)]
+    simp only [records]
   have priorPhase : phase inc.agreed inc.proto = .synReceived := by
     rw [matched.phase_eq]
     simp [rowPhase, state]
@@ -249,7 +249,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
         rw [heldBefore, pair]
         refine ⟨.tcb inc.pair, dispatch, ?_, fun _ impossible => by cases impossible⟩
         change (recordAt final (toHostLog l) nm).tcbs = [inc.pair]
-        rw [records (cookieKey := none), holds]
+        rw [records, holds]
       | succ j =>
         cases j with
         | zero =>

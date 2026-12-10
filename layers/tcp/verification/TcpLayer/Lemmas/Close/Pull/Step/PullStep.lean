@@ -157,7 +157,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
     simp [pendingReportsFrom, reportsStep, hrem]
   have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
     show now1.val = _
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), latest_single (cookieKey := none)]
+    rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
     change now1.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) tEv
     omega
@@ -170,7 +170,7 @@ theorem rel_pull_up_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
         ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) := by
     intro hrec
     have hle' : tEv ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
-      rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), latest_single (cookieKey := none)]; exact Nat.le_max_right _ _
+      rw [TcpLayerTopCloseLog.latest_append, latest_single]; exact Nat.le_max_right _ _
     exact recoverable_drop_pullReport config.receive_bytes key hlt hle' hrec
   have hc := hrel.clock_inv
   have hq := hrel.host_queue

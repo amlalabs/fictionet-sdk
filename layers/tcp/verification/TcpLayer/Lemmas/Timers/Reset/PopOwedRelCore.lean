@@ -352,7 +352,7 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         case non_decreasing => exact hnd
         case clock_eq =>
           change (clockAt now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [.clockTick (clockAt now).val])
-          rw [latest_append (cookieKey := none), latest_singleton _ _ (clockAt now).val rfl, ← hci.clock_eq]
+          rw [latest_append, latest_singleton _ _ (clockAt now).val rfl, ← hci.clock_eq]
           omega
         case host_time_le =>
           intro e he ta hta
@@ -589,7 +589,7 @@ theorem pop_owed_rel_core
       case non_decreasing => exact hnd
       case clock_eq =>
         change s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])
-        rw [hs1_clk, latest_append (cookieKey := none), latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
+        rw [hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val hev_time, ← hci.clock_eq]
         omega
       case host_time_le =>
         intro e he ta hta

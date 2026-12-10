@@ -271,7 +271,7 @@ theorem handoff_reported_receipt
         exact donorAfter
       · rw [ite_eq_right nd]
         exact frame.other_records nd nl
-  rw [frame.log_append, records (cookieKey := none), AcceptedHandoff.listener_record_id mem run]
+  rw [frame.log_append, records, AcceptedHandoff.listener_record_id mem run]
   obtain ⟨receipt, boundary, donorRead, donorLog⟩ := handoff_pair_receipt (agreed := agreed)
     rx more bound reads donorNamed listenerNamed donorRecord listenerRecord different selection quiet listenerEntries
     passive process fresh [(reportTag rx.t .closedNormally).ev]

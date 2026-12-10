@@ -681,7 +681,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       have newRead := TcpLayerTopRecoverable.incAt_snoc_of_lt init inc' count
         (by dsimp only [inc']; simp only [List.length_append, List.length_singleton]; omega)
       change incAt (cs' nm) count = some inc' at chosen
-      rw [records (cookieKey := none), newRead] at chosen
+      rw [records, newRead] at chosen
       have lastOffset : ¬ count < TcpLayerTopRecoverable.total init := by
         intro early
         rw [ite_eq_left early] at chosen

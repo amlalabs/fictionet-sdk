@@ -428,7 +428,7 @@ theorem handoff_call_clock_inv {start : Tcp M B E R O}
     change max rx.t (max rx.t (max rx.t 0)) = rx.t
     simp
   have recent : host.clock.val = form.latest (l ++ events) := by
-    rw [atClock, TcpLayerTopCloseLog.latest_append (cookieKey := none), eventsTime, Nat.max_eq_right oldTime]
+    rw [atClock, TcpLayerTopCloseLog.latest_append, eventsTime, Nat.max_eq_right oldTime]
   have ordered : NonDecreasing (l ++ events) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list before.non_decreasing
       (fun e member t time => (TcpLayerTopCloseLog.time_le_latest _ _ l e member t time).trans oldTime)

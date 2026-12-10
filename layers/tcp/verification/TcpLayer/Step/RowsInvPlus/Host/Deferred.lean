@@ -192,7 +192,7 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
     · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       exact TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-        (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]; exact Nat.le_max_left _ _)
+        (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
     · intro hr; simpa using hr
   refine ⟨s1, es, hdef, ?_, hAt, hOn⟩
   exact tcpTopInvPlus_of_same_rows_same_hostLog (hs'_gen := TcpLayerStepClock.stepped_generation s now) H hRel1 (by rw [hs1_rows])
@@ -242,7 +242,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       exact TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
-        (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]; exact Nat.le_max_left _ _)
+        (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
     · intro hr; simpa using hr
   have hRel'' : TcpTopRel mem laws config key none s'' (l ++ es) h := by
     obtain ⟨cs1, hR1, hRows1, hnb1, hdue1⟩ := hRel1.witness

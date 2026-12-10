@@ -430,7 +430,7 @@ theorem lastAck_close_step
     rw [← hClk.clock_eq] at h0; omega
   have hnd' : NonDecreasing l' := nonDecreasing_append_at hClk.non_decreasing hl_le hes_t
   have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none),
+    rw [TcpLayerTopCloseLog.latest_append,
       latest_all_at config.receive_bytes key es (by simp [es]) hes_t, ← hClk.clock_eq]
     omega
   have hhost_le3 : ∀ e ∈ L2 ++ [HostEv.conn nmId xc], ∀ ta, e.time = some ta → ta ≤ x.t := by

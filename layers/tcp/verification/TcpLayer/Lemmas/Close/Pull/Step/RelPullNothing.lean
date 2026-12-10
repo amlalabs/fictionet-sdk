@@ -243,10 +243,10 @@ theorem rel_pull_nothing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : L
   simp only [List.append_nil] at hh ho hp
   have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
       (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]; exact Nat.le_max_left _ _
+    rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   have hlatEq : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' := by
     show now1.val = _
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), latest_single (cookieKey := none)]
+    rw [TcpLayerTopCloseLog.latest_append, latest_single]
     have h1 := hrel.clock_inv.clock_eq
     change now1.val = max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) tEv
     omega

@@ -157,7 +157,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at present
     rcases present with rfl | rfl <;> exact congrArg some stamp
   have latest : form.latest (l ++ es) = s'.clock.val := by
-    rw [Machines.Calls.latest_append (cookieKey := none), ← rel.clock_inv.clock_eq]
+    rw [Machines.Calls.latest_append, ← rel.clock_inv.clock_eq]
     change max s.clock.val (max x.t (max x.t 0)) = s'.clock.val
     rw [stamp, Nat.max_zero, Nat.max_self, Nat.max_eq_right clk]
   have reportPending : after.reports.pending = true := by rw [reports]

@@ -657,10 +657,10 @@ theorem call_close_records
             have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = t := by
               change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest
                 (([.host (.conn nmId x1)] ++ [.host (.conn nmId x2)]) ++ [.queueReport nmId t .closing]) = t
-              rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), TcpLayerTopCloseLog.latest_append (cookieKey := none),
-                latest_single (cookieKey := none), latest_single (cookieKey := none), latest_single (cookieKey := none)]
+              rw [TcpLayerTopCloseLog.latest_append, TcpLayerTopCloseLog.latest_append,
+                latest_single, latest_single, latest_single]
               change max (max t t) t = t; omega
-            rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), hlat_es]; exact Nat.max_eq_right hlt
+            rw [TcpLayerTopCloseLog.latest_append, hlat_es]; exact Nat.max_eq_right hlt
           have hhost_le' : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ now1.val := by
             rw [← ht_eq, hhost_eq]
             intro e he ta hta
@@ -1271,9 +1271,9 @@ theorem call_close_records
           have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = t := by
             have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = t := by
               change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest ([.host (.conn nmId x1)] ++ [.host (.conn nmId x2)]) = t
-              rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), latest_single (cookieKey := none), latest_single (cookieKey := none)]
+              rw [TcpLayerTopCloseLog.latest_append, latest_single, latest_single]
               change max t t = t; omega
-            rw [TcpLayerTopCloseLog.latest_append (cookieKey := none), hlat_es]; exact Nat.max_eq_right hlt
+            rw [TcpLayerTopCloseLog.latest_append, hlat_es]; exact Nat.max_eq_right hlt
           have hhost_le' : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ now1.val := by
             rw [← ht_eq, hhost_eq]
             intro e he ta hta

@@ -328,7 +328,7 @@ theorem callOblPlus_of_refused_rowsEquiv
     rw [heq.2.2.2.2.2.2.2.2.2.2.2.1]; change s.clock.val ≤ eff.val; omega
   have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
       (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev]) := by
-    rw [TcpLayerTopCloseLog.latest_append (cookieKey := none)]; exact Nat.le_max_left _ _
+    rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   have hneu : TcpLayerTopCloseLog.Neutral ev := ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
   have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev])
         ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])) →

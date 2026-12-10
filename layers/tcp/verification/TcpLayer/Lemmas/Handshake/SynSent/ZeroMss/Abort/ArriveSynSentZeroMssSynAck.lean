@@ -501,7 +501,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
       rows := backFinal (some replyRow)
       owed := after.owed
       owed_len := after.owed_len }
-  have afterRows : after.rows = rowsFinal := by rw [frame (cookieKey := none)]
+  have afterRows : after.rows = rowsFinal := by rw [frame]
   have midAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row sMid.rows at_ = ok (some replyRow) := by
     show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (backFinal (some replyRow)) at_ = _
     rw [midRows, ite_eq_left rfl]
@@ -648,7 +648,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
   have obs : TcpLayerTopDataGeneralDefs.TcpObsEq mem after
       (raiseFlags (resetRow replyRow cm) { sMid with rows := backMid (some (resetRow replyRow cm)) }) := by
     refine ⟨?_, ?_, ?_⟩
-    · rw [frame (cookieKey := none)]; rfl
+    · rw [frame]; rfl
     · show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count (backMid (some (resetRow replyRow cm)))
       rw [afterRows, finCount, midCnt, count]
     · intro j
