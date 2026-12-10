@@ -127,6 +127,46 @@ elab "bound_walk_option" : tactic => do
         todo := rest
   setGoals stuck.toList
 
+/-- `bound_bind_match` only for a match on an `Option` variable (the row a
+step reads back, the listener a hand-off names): the rest of the twin then
+sees which it was. -/
+elab "bound_bind_match_some" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  unless tgt.isAppOfArity ``Counted.Bounded 3 do throwError "not a bound"
+  let t := tgt.getArg! 1
+  if (← instantiateMVars (tgt.getArg! 2)).isMVar then throwError "an open bound"
+  let m ← if t.isAppOfArity ``Counted.C.bind 4 then pure (t.getArg! 2)
+    else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
+    else throwError "not a bind"
+  let some info := isMatcherAppCore? (← getEnv) m | throwError "not a match"
+  let d := m.getAppArgs[info.getFirstDiscrPos]!
+  unless d.isFVar do throwError "not on a variable"
+  unless (← whnfR (← inferType d)).isAppOf ``Option do throwError "not an option"
+  evalTactic (← `(tactic| bound_bind_match))
+
+/-- `bound_walk`, casing first on the `Option` variable a bound `match` reads. -/
+elab "bound_walk_some" : tactic => do
+  let mut todo ← getGoals
+  let mut stuck : Array MVarId := #[]
+  while true do
+    match todo with
+    | [] => break
+    | g :: rest =>
+      if ← g.isAssigned then
+        todo := rest
+        continue
+      setGoals [g]
+      let s ← saveState
+      try
+        evalTactic (← `(tactic| first | bound_bind_match_some | bound_step))
+        todo := (← getGoals) ++ rest
+      catch _ =>
+        s.restore
+        stuck := stuck.push g
+        todo := rest
+  setGoals stuck.toList
+
 /-- In a goal the walk left, take apart the run of a `match` on an `Option`
 variable (`(match d with …).run = ok r`): case on `d`, walk the run in each
 case, and read what the `pure` that ends it answered. -/
