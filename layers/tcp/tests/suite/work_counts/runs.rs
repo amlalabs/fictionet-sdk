@@ -79,7 +79,10 @@ fn add_shifts_and_merges_at_most_the_table() {
         assert!(runs.add(0, 5));
         assert_eq!(calls() - before, 1);
         assert_eq!(runs.len, n + 1);
-        assert_eq!((runs.rows.0[0].start, runs.rows.0[n].start), (0, 10 * n as u64));
+        assert_eq!(
+            (runs.rows.0[0].start, runs.rows.0[n].start),
+            (0, 10 * n as u64)
+        );
         // Over every run: `len` merged, the rest shifted down.
         let mut runs = table(n, n);
         assert!(runs.add(9, 10 * n as u64 + 20));
