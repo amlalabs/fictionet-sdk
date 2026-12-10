@@ -21,14 +21,13 @@ theorem icmp.Icmp.pop_len_positive
   unfold icmp.Icmp.pop at run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
   have nonzero : self.len ≠ 0#usize := by scalar_tac
-  rw [if_neg nonzero] at run
+  rw [ite_eq_right nonzero] at run
   obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨n, _, _, hn, run, -⟩ := Counted.run_bind_inv run
-  have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hn)
-  rw [(Counted.run_pure_ok run).1]
-  dsimp only
-  scalar_tac
+  split at run <;>
+    obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run <;>
+    obtain ⟨_, _, _, hn, run, -⟩ := Counted.run_bind_inv run <;>
+    have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hn) <;>
+    rw [(Counted.run_pure_ok run).1] <;> dsimp only <;> scalar_tac
 
 theorem icmp.Icmp.front_fitting_loop_rounds_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -63,7 +62,11 @@ theorem icmp.Icmp.front_fitting_loop_rounds_le
         simpa only [eqLen] using ih q.len.val (by omega) q rfl
       clear ih
       unfold roundCost at hstep ⊢ IH
-      bound_done_split
+      simp only [icmp.Icmp.first_bytes.cost, path_payload6.cost, icmp.Icmp.front.cost,
+        icmp.Icmp.pop.cost] at hstep IH
+      bound_walk_split
+      bound_prep
+      all_goals first | omega | scalar_tac
     · bound_done
 
 end fictionet_layer_ip.Counted
