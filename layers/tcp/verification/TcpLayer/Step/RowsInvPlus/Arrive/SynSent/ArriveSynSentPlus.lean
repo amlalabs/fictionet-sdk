@@ -105,7 +105,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- Full quiet `SYN-SENT` peer-`<SYN>` process dispatcher over `ArriveOblPlus`
 (covering both room and full reset ring). -/
-theorem arrive_synSent_process_plus
+theorem arrive_synSent_process_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -130,6 +130,8 @@ theorem arrive_synSent_process_plus
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
   · exact arriveOblPlus_of_takenArriveOblPlus
       (arrive_synSent_process_taken_plus H room addresses network datagram decode syns
@@ -154,13 +156,13 @@ theorem arrive_synSent_process_plus
       · obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
         obtain ⟨sg, segRun, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
         by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
-        · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk (cookieKey := cookieKey)
-            (synSentFactsOk_of_records (cookieKey := cookieKey)) (synAckReactOk (cookieKey := cookieKey)) H target state sent quiet
-            (controls (fun bs d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d bs)
+        · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk (cookieKey := none)
+            (synSentFactsOk_of_records (cookieKey := none)) (synAckReactOk (cookieKey := none)) H target state sent quiet
+            (controls (fun bs d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩))
         · exact arrive_synSent_synAck_bare_plus H target state sent quiet
-            (controls (fun bs d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d bs)
+            (controls (fun bs d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact Bool.eq_false_iff.mpr text⟩)
       · exact arrive_synSent_crossing_plus H target state sent quiet
