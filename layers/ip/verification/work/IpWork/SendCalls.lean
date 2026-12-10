@@ -10,8 +10,44 @@ import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_layer_ip.Counted.Host.header_any_ip4
-counted_work fictionet_layer_ip.Counted.Host.cache_hop4
-counted_work fictionet_layer_ip.Counted.Host.header_for
+namespace fictionet_layer_ip.Counted
+
+theorem Host.cache_hop4.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots : Type _}
+  {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (source destination : U32) (tos : U8) :
+    Bounded (Host.cache_hop4 memoryMemoryInst self source destination tos)
+      (6 + 2 * (self.v4_len.val + self.routes4_len.val)) := by
+  unfold Host.cache_hop4
+  bound_done_split
+
+theorem Host.header_for.work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots : Type _}
+  {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6 : Type _}
+  (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+    Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+    Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (self : Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+    Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+    Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
+  (send : fictionet_interface_datagrams.IpSend U32 Unit) :
+    Bounded (Host.header_for memoryMemoryInst self send)
+      (100 + 20 * (self.v4_len.val + self.v6_len.val +
+        self.routes4_len.val + self.routes6_len.val)) := by
+  cases h : send.hop_limit <;>
+    unfold Host.header_for <;> simp only [h] <;> bound_done_split
+
+end fictionet_layer_ip.Counted
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
 counted_work fictionet_layer_ip.Counted.wrap6
