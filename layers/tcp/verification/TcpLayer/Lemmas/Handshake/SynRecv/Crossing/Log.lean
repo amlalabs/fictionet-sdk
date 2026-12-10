@@ -85,7 +85,7 @@ theorem synRecvCrossing_hostReads [noCookie : NoCookieKey cookieKey] {rb : Usize
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hnab : (entries inc.log).any Entry.abortCall = false)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) a' inc.proto x)

@@ -154,13 +154,13 @@ theorem hostReads_append_idleRestart
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (live : ended inc.proto = false)
     (hstep : IdleRestartStepOk tcpEndpointConfig.rto inc.agreed (entries inc.log) t cv)
-    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened) :
+    (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt)) :
     let eIdle : Entry Msg := .idleRestart t cv
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ esIdle))
       (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) cookies ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
     inc'.proto = inc.proto := by
   dsimp only
   have hmem : inc ∈ cs nm := by rw [last]; simp

@@ -97,7 +97,7 @@ theorem slotInv_ecn_release
     (hcs' : cs' (slotRecordId i row) = pre ++ [inc'])
     (hag : inc'.agreed = inc.agreed) (hpr : inc'.proto = inc.proto)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-      inc'.start.isReopened)
+      inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
     (hrm' : ∀ mask : U8,
       r = { row with
         incarnation.cold_mask := mask,

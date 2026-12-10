@@ -252,7 +252,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
     (endpoint : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (entryTime : ∀ entry ∈ entries inc.log, entry.time ≤ tx.t)
     (noReset : tx.seg.header.flags.rst = false)
     (notEnded : ended inc.proto = false) (noAbort : (entries inc.log).any Entry.abortCall = false)

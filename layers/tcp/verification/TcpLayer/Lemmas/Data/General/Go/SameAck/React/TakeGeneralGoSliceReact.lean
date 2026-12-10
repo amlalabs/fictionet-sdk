@@ -307,7 +307,7 @@ theorem same_ack_procRowOk_react {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopInv.QueuedOutputTimer c' s'.clock)
     (h_pending_reset_tracked : c'.reset ≠ conn.Reset.None → c'.owes = true)
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened →
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
     c'.reports.pending = true ∧ s'.reports_owed = true) :
     ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' := by
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
@@ -917,7 +917,7 @@ theorem take_general_go_slice_react [noCookie : NoCookieKey cookieKey]
   simp only [hnone, TcpLayerTopDataProcBurst.optEntry, List.nil_append] at hout
   obtain ⟨-, hnp2, himp⟩ := hout
   have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-      (entries inc'.log) inc'.start.isReopened := by
+      (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) := by
     rw [hinc']; exact hnp2
   -- the old log and the log with the arrival alone are established
   have hsyn_acked : c'.send.una ≠ c'.send.iss := by

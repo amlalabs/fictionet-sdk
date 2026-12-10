@@ -910,7 +910,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records [noCookie : NoCookieKey cookieKey
       pending_report_pullable := fun j rj c0 ha hnp => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact absurd (show NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-              inc'.start.isReopened by rw [hinc'_ent]; exact hno') hnp
+              inc'.start.isReopened (inc'.own.any Ev.isRebuilt) by rw [hinc'_ent]; exact hno') hnp
         · obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 ha0 hnp
           exact ⟨hp1, hrep_owed_true hp2⟩ }
   have hRel' : TcpTopRel mem laws config key none s' (l ++ es) (h ++ xs) :=

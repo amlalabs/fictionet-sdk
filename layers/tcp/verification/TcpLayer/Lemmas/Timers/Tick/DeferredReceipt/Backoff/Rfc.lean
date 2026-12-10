@@ -125,7 +125,7 @@ theorem deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     let after := Inc.appendOwn inc (es.map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
-      after.start.isReopened ∧
+      after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, hnet, hown, htr⟩ := hok

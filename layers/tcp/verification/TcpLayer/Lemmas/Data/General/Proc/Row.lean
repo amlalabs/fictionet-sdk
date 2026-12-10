@@ -150,7 +150,7 @@ structure ProcRowOk (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopInv.QueuedOutputTimer row' s'.clock
   pending_reset_tracked : row'.reset ≠ conn.Reset.None → row'.owes = true
   pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened →
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
     row'.reports.pending = true ∧ s'.reports_owed = true
   -- RowsInv.reopen_saved_sync, at slot `at_`
   from_tw_clear : row'.reopen.from_tw = false

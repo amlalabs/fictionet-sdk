@@ -284,7 +284,7 @@ theorem crossing_hostReads [noCookie : NoCookieKey cookieKey] {rb : Usize} {key 
     (hpab : pendingAbort inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
       ((sndState inc.agreed inc.proto).nxt - (sndState inc.agreed inc.proto).una).toNat ≤ 2147483648)
     (hact : x.d.action = .process) (hact_open : x.d.activeOpen = true)

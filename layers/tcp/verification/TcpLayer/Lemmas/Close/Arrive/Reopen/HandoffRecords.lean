@@ -155,7 +155,7 @@ theorem handoff_host_reads [noCookie : NoCookieKey cookieKey]
     ∃ after, ∃ _frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report,
       after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
-      NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened := by
+      NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened (retired.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro donorId listenerId report close receive opened retired lf

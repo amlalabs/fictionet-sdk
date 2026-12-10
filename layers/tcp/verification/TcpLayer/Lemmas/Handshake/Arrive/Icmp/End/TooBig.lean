@@ -844,7 +844,7 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
           (event = .pathMtuReduced time limit ∨ event = .pathMtuConfirmed time limit) →
             fixedHeaderLen + 12 ≤ limit) ∧
         NoPendingEndpointObligations tcpEndpointConfig next.agreed
-          (entries next.log) next.start.isReopened ∧
+          (entries next.log) next.start.isReopened (next.own.any Ev.isRebuilt) ∧
         congestionNow (entries next.log) = current ∧
         (established incPath.agreed incPath.proto = true ↔ current.isSome = true) ∧
         (∀ record, current = some record →

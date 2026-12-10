@@ -440,7 +440,7 @@ theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memo
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (optUrg = none → c'.reports = c.reports ∧
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
@@ -603,7 +603,7 @@ theorem goStep_slice_urgent [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)

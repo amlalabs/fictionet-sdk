@@ -607,7 +607,7 @@ theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveByt
     (before : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
-    (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened)
+    (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened (c.own.any Ev.isRebuilt))
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
@@ -617,7 +617,7 @@ theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveByt
     Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
     HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
-    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

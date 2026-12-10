@@ -66,7 +66,7 @@ theorem record_received_rtt_sample {B E : Type} {Secret : Type}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.received x m]) inc.start.isReopened)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (process : x.d.action = .process)
     (order : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (valid : (RttProofs.config c.rtt_config).Valid)

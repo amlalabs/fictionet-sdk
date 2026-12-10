@@ -146,7 +146,7 @@ theorem goStep_slice_take [noCookie : NoCookieKey cookieKey] {mem : memory.Memor
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m [] inc' none) := by
   have noCookieEq := noCookie.eq

@@ -259,7 +259,7 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (hok : inc.Ok cfgOf secret 0 tcpEndpointConfig offer handed)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened)
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (timeOrder : ∀ ev ∈ inc.log, ∀ t, ev.time = some t → t ≤ now.val)
     (deadline : EcnPacingDeadline tcpEndpointConfig.rto inc.agreed (entries inc.log) now.val) :
     let released := extendLast inc (.entry (.ecnHoldReleased now.val))

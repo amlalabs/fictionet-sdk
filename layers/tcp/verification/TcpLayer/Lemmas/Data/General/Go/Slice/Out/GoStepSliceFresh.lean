@@ -151,7 +151,7 @@ theorem goStep_slice [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M B
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t →
         AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
           ∀ idx r, inc'.proto[idx]? = some (.received r) →
@@ -203,7 +203,7 @@ theorem goStep_slice [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M B
     (by rw [env.snd_una]; exact hnoadv) (hports _) htimeH hlocal hret
     hfits hdispatch
   have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-      (entries inc'.log) inc'.start.isReopened := by
+      (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) := by
     rw [show inc' = procInc inc [Entry.received x m] from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
     exact hnp
@@ -341,7 +341,7 @@ theorem goStep_slice_fresh [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
       let l' := l ++ [procEv (slotRecordId at_ c) inc.pair x m];
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m [] inc' none) := by
   have noCookieEq := noCookie.eq

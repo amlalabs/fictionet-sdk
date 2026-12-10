@@ -275,7 +275,7 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened (fun _ => []) false cookie)
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
     let history := entries inc.log ++ deferredBackoffEntries row now
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
@@ -322,7 +322,7 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     let after := Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
-      after.start.isReopened ∧ after.proto = inc.proto := by
+      after.start.isReopened (after.own.any Ev.isRebuilt) ∧ after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, netEq, own, trace⟩ := valid
   obtain ⟨trace', noPending, _⟩ := ecn_deferred_backoff_trace matched four notTw window position count
