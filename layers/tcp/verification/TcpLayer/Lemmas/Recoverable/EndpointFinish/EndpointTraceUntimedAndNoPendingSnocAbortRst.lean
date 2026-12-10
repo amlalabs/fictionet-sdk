@@ -1443,7 +1443,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
     (t : Nat) (ie : IcmpError Message) (passive : Bool)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))]) reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened)
+    (hno : NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie]) reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hquench : ie.sourceQuench = false) (hflight : ie.seqInFlight a (proj tr) = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
@@ -1451,10 +1451,10 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
         [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
       (tr ++ [.icmp t ie] ++ [.wire (.closed t (.hardIcmp passive))] ++
-        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
+        [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened (cookie := cookie) := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a (tr ++ [.icmp t ie])
     reopened t (.hardIcmp passive) (.icmp ie.ipv6 ie.type ie.code)
-    (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _) ?_ ?_
+    (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr hno ?_ ?_
     (Or.inr ⟨_, _, _, rfl⟩)
   · intro code same
     have fields := Report.icmp.inj same

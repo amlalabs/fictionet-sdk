@@ -418,7 +418,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     let pre : List (Entry Msg) :=
       Entry.negativeAdvice t :: (if fresh then [Entry.report t .excessiveRetransmission] else [])
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened ∧
+    NoPendingEndpointObligations cfg a (tr ++ pre ++ timerCloseEntries t kind) reopened cookie ∧
     RetransmittedOnExpiry a (tr ++ pre ++ timerCloseEntries t kind) ∧
     ActiveOpenSentOk net a (tr ++ pre ++ timerCloseEntries t kind) := by
   dsimp only

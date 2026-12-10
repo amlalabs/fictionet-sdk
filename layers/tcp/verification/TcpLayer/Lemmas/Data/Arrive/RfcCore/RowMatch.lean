@@ -148,7 +148,8 @@ theorem rowMatchesInc_snoc_nonProcess_open {Bf Rn : Type}
   case no_pending_obl =>
     dsimp only [Fld.holds, appendOwn_agreed, appendOwn_start]
     rw [hent1]
-    exact noPendingEndpointObligations_snoc_nonProcessReply _ _ _ _ _ _ hact hflt hm.no_pending_obl
+    exact (noPendingEndpointObligations_snoc_nonProcessReply _ _ _ _ _ _ hact hflt hm.no_pending_obl).cookie_eq
+      (by simp [TcpLayerTopFrame.Inc.appendOwn, List.any_append, Ev.isRebuilt])
   case listen_sync =>
     intro hs; exact absurd (hstate ▸ hs) hnot_lis
   case syn_recv_listen_carried =>
