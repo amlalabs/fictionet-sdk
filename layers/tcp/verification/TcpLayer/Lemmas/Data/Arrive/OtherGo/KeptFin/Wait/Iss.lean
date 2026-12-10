@@ -806,7 +806,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : Ot
           ∃ n, u = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) := by
     intro samp x
     exact TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
-      (x := x) hmatch0 hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+      (x := x) hmatch0.butKarn hft (by rw [hfw1]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
       hrfin hseg
       (TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized inc.agreed inc.proto x hsyn env.phase) rfl (fun ht => (hrepU.1 ht).2)
   have hsome : ∀ n, u = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n := by

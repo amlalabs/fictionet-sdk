@@ -49,11 +49,11 @@ theorem ackedStreamOffset_eq_una {Bf Rn : Type}
   · have hts : textStart row = row.send.una.val := by unfold textStart; omega
     cases hf : row.send.fin with
     | None =>
-      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)
+      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inl hf)
         hiss_una huna_max hdiff (by rw [hf] at hsmb; simpa using hsmb)
       rwa [hts] at h
     | Queued =>
-      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inr hf)
+      have h := ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inr hf)
         hiss_una huna_max hdiff (by rw [hf] at hsmb; simpa using hsmb)
       rwa [hts] at h
     | Sent at' =>

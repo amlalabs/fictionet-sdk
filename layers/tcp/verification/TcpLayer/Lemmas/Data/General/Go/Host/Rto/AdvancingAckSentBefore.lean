@@ -411,9 +411,9 @@ theorem advancing_ack_send_fields {B E : Type}
     simp only [advancing, ↓reduceIte]
     exact una
   dsimp only [Fld.holds]
-  exact ⟨written_eq_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
+  exact ⟨written_eq_go matched.butKarn four reaction syn env.iss_le_una env.una_le_max maxFar
       sendBound finPosition inFlight iss maxSeq una' length',
-    send_buf_bytes_go matched four reaction syn env.iss_le_una env.una_le_max maxFar
+    send_buf_bytes_go matched.butKarn four reaction syn env.iss_le_una env.una_le_max maxFar
       sendBound finPosition inFlight iss fin una' length' bytes'⟩
 
 #print axioms advancing_ack_send_fields

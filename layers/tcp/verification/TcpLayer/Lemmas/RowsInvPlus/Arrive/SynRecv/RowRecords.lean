@@ -249,11 +249,10 @@ variable {M B E Rw Ow : Type}
 receive tail keeps the send-side cold state either way (`open_tail_frame`). -/
 theorem synRecv_go_path_mss_any
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -370,11 +369,10 @@ theorem synRecv_go_path_mss_any
 (`hfin0`: the old row has sent no FIN, `SynRecvEnv.fin`). -/
 theorem synRecv_go_rowPathCong_any
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)

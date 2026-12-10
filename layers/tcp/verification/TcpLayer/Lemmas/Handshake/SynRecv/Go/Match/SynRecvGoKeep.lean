@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Frame.ButKarn
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -81,11 +82,10 @@ variable {B E : Type}
 receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_keep {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -405,7 +405,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {l r : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {b : Bool} (k : SynRecvGoKeep c c' sg b)
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
     (hst : c.state = .SynReceived) (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hrfin : c.recv.fin = false)
@@ -539,7 +539,7 @@ theorem synRecv_go_log_fields {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
       syn_ack_peer_sync := hoffA _ rfl, ecn_setup_syn_ack := hoffA _ rfl,
       syn_probe_unanswered := hoffA _ rfl,
       syn_sent_edge := hoff _ (by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> rfl),
-      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hm hft hnss' (by rw [k.agreed])
+      syn_ack_ts_stamps := TcpLayerTopInv.syn_ack_ts_stamps_of_live hm.syn_ack_ts_stamps hft hnss' (by rw [k.agreed])
         (by
           rw [hproto, TcpLayerTopDataGeneralGoAdvRow.ourSyns_cwnd _ _ hws, hours]),
       crossing_offers := ?_ }

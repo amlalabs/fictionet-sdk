@@ -557,8 +557,6 @@ theorem finish_open_due_listener_ignored_plus [noCookie : NoCookieKey cookieKey]
     ((rows0.slot_wf index row slot).listener listens).1
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
-    (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :))
     mem laws starting clocked after net bytes sy ce startNow clock decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   let final : Tcp M Bf Rn Rw Ow :=

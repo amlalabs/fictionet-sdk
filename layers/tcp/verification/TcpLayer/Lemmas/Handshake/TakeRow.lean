@@ -28,6 +28,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -227,7 +228,10 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
   take_row_proof_with notTimeWait opening
 
 /-- After a closing tick, the real receive selects the listener with a
-second lookup and uses the already computed arrival time. -/
+second lookup and uses the already computed arrival time. The confirm hook
+cannot seat on it (`ConfirmQuiet`: no key, a row not in LISTEN, or a segment
+that is not a confirmation); a seated confirmation is
+`TcpLayerCookieTake.take_general_seated_spec`. -/
 theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -250,7 +254,7 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
     (notTimeWait : row2.incarnation.state ≠ .TimeWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (wr : Bool) (room : s2.owed_len ≠ Slice.len ((owedLaw laws).view s2.owed))
-    (noKey : s.cookies = none := by cookie_none) :
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   have hrw (full : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed)) :
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr := (room full).elim
@@ -258,11 +262,14 @@ theorem take_general_after_tick_listen_room_spec (mem : memory.Memory M Bf Rn Rw
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false := (room full).elim
   exact takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
-      (.kept hclk hdec hseg hign (.moved hfind htick next (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow)))
+      (.kept hclk hdec hseg hign (.moved hfind htick next (TcpLayerCookieQuiet.open_cookie_listener_quiet mem
+        (selected_row_read mem laws s2 at_ row2 back hmut) (quiet.after_tick mem hclk htick)) atRow)))
     hmarks hmut notTimeWait hends hrw opening
 
 /-- A listener found after expiry checks both reset gates before mutation.
-With space available it takes the same selected listener directly. -/
+With space available it takes the same selected listener directly. As
+`take_general_after_tick_listen_room_spec`, for a confirm hook that cannot
+seat (`ConfirmQuiet`). -/
 theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -289,12 +296,13 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (hopening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok opening)
-    (noKey : s.cookies = none := by cookie_none) :
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends
       (wr || opening) present ecr := by
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := fun _ _ atRow =>
-    TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow))
+    TcpLayerTakeGeneral.of_run mem (.kept hclk hdec hseg hign (.moved hfind htick next (TcpLayerCookieQuiet.open_cookie_listener_quiet mem
+        (selected_row_read mem laws s2 at_ row2 back hmut) (quiet.after_tick mem hclk htick)) atRow))
   cases opening
   · simp only [Bool.or_false]
     exact takeOut_of_reach mem laws reach hmarks hmut notTimeWait hends hrw hopening
@@ -317,7 +325,8 @@ theorem take_general_after_tick_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
         next hmut notTimeWait hends true room).2 canTake
 
 /-- The listener reached after a closing tick consumes an ignored segment
-and writes its actual clock without queuing a reset. -/
+and writes its actual clock without queuing a reset. The segment has RST or no
+ACK, so it is no cookie confirmation, at any key. -/
 theorem take_general_after_tick_listen_ignore
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (s clocked ticked : Tcp M Bf Rn Rw Ow)
@@ -339,8 +348,7 @@ theorem take_general_after_tick_listen_ignore
     (wakeFar : row.incarnation.timers.wake = seq.FAR) (rowClock : row.now.val ≤ clock.val)
     (ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
-      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8)))
-    (noKey : s.cookies = none := by cookie_none) :
+      ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))) :
     ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows index =
         ok (some row, back) ∧
       Tcp.take_general mem s net bytes sy ce now = ok (.Row index,
@@ -397,6 +405,11 @@ theorem take_general_after_tick_listen_ignore
       · have bit := TcpLayerArrive.has_fin seg.flags
         rw [TcpLayerHas.has_eq seg.flags, bne_iff_ne.mpr hasFin] at bit
         simp only [← Result.ok_injective bit, Bool.not_true, Bool.and_false]
+  have quiet : TcpLayerCookieQuiet.ConfirmQuiet s row seg := by
+    refine Or.inr (Or.inr ?_)
+    rcases ignore with reset | ⟨_, noAck, _⟩
+    · exact TcpLayerCookieListenSplit.confirmBits_ne_of_rst reset
+    · exact TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck
   obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   obtain ⟨_, handle⟩ := take_general_after_tick_listen_spec mem laws s net bytes sy ce now clock
     decoded seg initial index clocked ticked row back ends present echo advance decode segment keep

@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -116,11 +117,10 @@ The receive tail takes the CE mark and `<CWR>` into `ece_owed`
 The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_ecn_native
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
     (hruns : RunsInv (runsLaw laws) c.early c.recv.next.val
@@ -387,11 +387,10 @@ the old row's `EcnHoldClock` at the old clock, or an RTO of at most 60 s).
 the old and the processed row's RTO bounds, `hclk` and `hnow` the clocks. -/
 theorem synRecv_go_ecn_hold_clock
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E} {clk clk' : U64}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -436,7 +435,7 @@ log is in SYN-RECEIVED (`phase_eq`), which holds no FIN of ours
 data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX, past ISS. -/
 theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {nm : Nat} {l : List (CallsEv Msg)} {c : conn.Conn B E} {inc : Inc Msg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.incarnation.state = .SynReceived)
     (hlt : c.send.iss.val < c.send.max.val) :
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
@@ -479,14 +478,13 @@ theorem synRecv_go_ecn_sync
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)

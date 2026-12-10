@@ -568,7 +568,7 @@ theorem peerFin_nonAdv_ecn_sync_gen {l l' : List (CallsEv Msg)} {nm nm' : Nat}
     refine TcpLayerTopDataGeneralGoAdvEcnRow.adv_entry_ecn_sync_row (es0 := TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report c.now.val (.urgent n)))
       (red := pinEntryRed c c2 sg) (t0 := c.now.val) (lost := UInt32.ofNat c'.send.una.val)
       (cv0 := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      hm hft hntw (Or.inl hestL) hact hsyn hxt
+      hm.butKarn hft hntw (Or.inl hestL) hact hsyn hxt
       (fun e he => by
         cases optUrg with
         | none => simp [TcpLayerTopDataProcBurst.optEntry] at he

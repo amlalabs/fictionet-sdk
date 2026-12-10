@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,6 +105,25 @@ ISS and SND.MAX <= ISS + 1 before it (`RowReads.synrecv_max`).
 
 /-! ## `owed_sync` -/
 
+/-- A SYN-RECEIVED row whose <SYN,ACK> has gone, read as `RowReads` says,
+owes an ACK while the log owes a <SYN,ACK> none of which was sent. -/
+theorem synAckOwed_of_reads {c : conn.Conn B E} {inc : Inc Msg}
+    (reads : TcpLayerTopRowReads.RowReads c inc) (hst : c.state = .SynReceived)
+    (hui : c.send.una = c.send.iss) (sentLt : c.send.iss.val < c.send.max.val) :
+    Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true := by
+  intro hr0 unsent
+  have hft : HasFourTuple c.state := by rw [hst]; trivial
+  have hmaxne : c.send.max ≠ c.send.iss := by
+    intro h
+    have := congrArg UScalar.val h
+    omega
+  have first : c.send_cold.first_syn_ack = .Owed := by
+    simp [(reads.first_syn_ack hft).1 (Or.inl hst) hui sentLt, unsent]
+  rcases (reads.synack_ack (Or.inl hst) hui).1 hr0 first with h | h
+  · exact absurd h hmaxne
+  · exact h
+
 /-- **`owed_sync` of the processed SYN-RECEIVED row.** The arrival
 enters ESTABLISHED (`synRecv_go_established`), so the replies owed after it are
 the old ones settled, and for a segment outside the window the ACK it demands,
@@ -112,17 +132,18 @@ still owed becomes the ACK of the peer's SYN at RCV.NXT), and the reaction
 entries owe nothing (`owedReplies_cwnd`). An owed ACK stays owed through the
 run (`hkeep`, `synRecv_go_ack_armed`) and RCV.NXT moves up to at most the
 kept edge (`synRecv_go_tail_rows`). The old row owes the ACK an owed <SYN,ACK>
-turns into: our SYN,ACK has gone (SND.MAX = ISS + 1 > SND.UNA = ISS), so
-`RowReads.synack_ack` gives `ack_owed`. -/
+turns into (`synAckOwed`; from the row reads, `synAckOwed_of_reads`: our
+SYN,ACK has gone, SND.MAX = ISS + 1 > SND.UNA = ISS, so `RowReads.synack_ack`
+gives `ack_owed`). The old row's match is read only away from `karn_sync`. -/
 theorem synRecv_go_owed_sync
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (reads : TcpLayerTopRowReads.RowReads c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (synAckOwed : Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -227,21 +248,6 @@ theorem synRecv_go_owed_sync
       rw [mapped] at member
       obtain ⟨r0, old, same⟩ := List.mem_map.mp member
       exact ⟨r0, old, same.symm, fun _ => rfl⟩
-  have sentLt : c.send.iss.val < c.send.max.val := by
-    have h2 := congrArg UScalar.val hui
-    have h3 := congrArg UScalar.val k.max
-    have := k.una_gt
-    have := k.una_le
-    omega
-  -- our SYN,ACK has gone: SND.MAX is past ISS
-  have hmaxne : c.send.max ≠ c.send.iss := by
-    intro h
-    have h1 := congrArg UScalar.val h
-    have h2 := congrArg UScalar.val hui
-    have h3 := congrArg UScalar.val k.max
-    have := k.una_gt
-    have := k.una_le
-    omega
   dsimp only [Fld.holds]
   intro _ r hr
   have hagrI : (procInc inc (Entry.received x m :: es)).agreed = inc.agreed := rfl
@@ -273,12 +279,7 @@ theorem synRecv_go_owed_sync
     have hiss := hsendA.2.2.2
     rw [hui] at hiss
     exact absurd hiss (Nat.lt_irrefl _)
-  · have hown : c.ack_owed = true := by
-      have first : c.send_cold.first_syn_ack = .Owed := by
-        simp [(reads.first_syn_ack hft).1 (Or.inl hst) hui sentLt, unsent rfl]
-      rcases (reads.synack_ack (Or.inl hst) hui).1 hr0 first with h | h
-      · exact absurd h hmaxne
-      · exact h
+  · have hown : c.ack_owed = true := synAckOwed hr0 (unsent rfl)
     have hw0 := TcpLayerTopInv.owedWindow_self c.recv.next.val c.recv.edge.val hwnd
     obtain ⟨h1, h2⟩ :=
       TcpLayerTopInv.owedWindow_after_receive (UInt32.ofNat c.recv.next.val) hw0 hmono hcap'
@@ -310,16 +311,23 @@ theorem synRecv_go_open_fields
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (reads : TcpLayerTopRowReads.RowReads c inc)
-    (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (synrecvMax : TcpLayerTopRowReads.SynRecvMaxLe c) (fresh0 : TcpLayerTopRowReads.SynRecvFresh c)
+    (mayMark : HasFourTuple c.state → c.state ≠ .SynSent → TcpLayerTopRowReads.EcnMayMarkReady c →
+      c.agreed.ecn = conn.Ecn.On → TcpProtoSpec.ecnMayMark inc.proto = true)
+    (synAckOwed : Reply.synAck ∈ owedReplies inc.agreed inc.proto →
+      (ourSyns inc.proto).any (·.isSynAck) = false → c.ack_owed = true)
+    (rtoRec : HasFourTuple c.state → c.send.iss.val < c.send.max.val →
+      ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (c.congestion.recover.val + 1) ∧
+        c.send.una.val ≤ c.congestion.recover.val ∧
+        c.congestion.recover.val + 1 ≤ c.send.max.val)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
@@ -376,8 +384,8 @@ theorem synRecv_go_open_fields
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hui := env.una_iss
   have hph := env.phase
-  have hmax1 := reads.synrecv_max hst
-  have fresh := reads.syn_recv_fresh hst
+  have hmax1 := synrecvMax hst
+  have fresh := fresh0 hst
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => env.fin) hverd hrfin
     hnoKept hbytes hgo hrun
   have hft' : HasFourTuple c'.state := by rcases k.live_state with h | h | h | h | h <;> rw [h] <;> trivial
@@ -466,7 +474,7 @@ theorem synRecv_go_open_fields
     have := congrArg UScalar.val hui
     omega
   have hcong := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync (l' := l') (nm' := nm')
-    (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (b := decide (eceCut c sg)) hm hrec
+    (m := m) (t := x.t) (optRtt := optRtt) (optUrg := optUrg) (b := decide (eceCut c sg)) hm rtoRec
     hft (by rw [hst]; intro h; cases h) fresh.mss_eq fresh.prev_loss_zero noLoss noCong hui
     (by have := congrArg UScalar.val hui; omega)
     hact (by rw [hxseg]; exact hack) hnew huna' k.una_gt k.una_le k.max k.agreed k.ends
@@ -481,7 +489,7 @@ theorem synRecv_go_open_fields
       cases he : c.agreed.ecn with
       | On => rfl
       | Off => simp [ecnOn, he] at hb
-    exact reads.ecn_may_mark hft (by rw [hst]; intro h; cases h) (fun _ => hiss_max) hon
+    exact mayMark hft (by rw [hst]; intro h; cases h) (fun _ => hiss_max) hon
   have hecn := synRecv_go_ecn_sync (l' := l') (nm' := nm') (m := m) (t := x.t)
     (optRtt := optRtt) (optUrg := optUrg) (cv := cv) htr state wf hm env hmax1 hlo hwnd hruns
     hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hxt hcex
@@ -493,7 +501,7 @@ theorem synRecv_go_open_fields
       rw [TcpLayerTopDataGeneralGoLog.procInc_entries] at h
       exact h)
   exact
-    { owed_sync := synRecv_go_owed_sync state wf hm reads hph hui hshift env.fin hlo hwnd hruns hroom hnot
+    { owed_sync := synRecv_go_owed_sync state wf hm synAckOwed hph hui hshift env.fin hlo hwnd hruns hroom hnot
         hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hact hacc hnxt hes hkeep
       rto_sync := hrto
       cong_sync := hcong

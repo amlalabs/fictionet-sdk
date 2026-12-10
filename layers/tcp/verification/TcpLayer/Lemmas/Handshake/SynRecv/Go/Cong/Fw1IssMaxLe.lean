@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -370,8 +371,12 @@ theorem synRecv_go_cong_sync
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {t : Nat} {optRtt optUrg : Option Nat} {b : Bool}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
-    (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
+    (hrto : HasFourTuple c.state → c.send.iss.val < c.send.max.val →
+      ∀ rp, rtoRecoveryPoint inc.agreed (entries inc.log) = some rp →
+        rp = UInt32.ofNat (c.congestion.recover.val + 1) ∧
+        c.send.una.val ≤ c.congestion.recover.val ∧
+        c.congestion.recover.val + 1 ≤ c.send.max.val)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hmss_eq : c.congestion.mss = c.agreed.send_mss)
     (hprev0 : c.send_cold.prev_loss_end = 0#u64)
@@ -518,7 +523,7 @@ theorem synRecv_go_cong_sync
       c'.congestion.recover.val + 1 ≤ c'.send.max.val := by
     intro rp h
     obtain ⟨hold, hnle⟩ := hrpOld rp h
-    obtain ⟨hrp', hle, hle2⟩ := hrec.rto_sync hft hiss_lt rp hold
+    obtain ⟨hrp', hle, hle2⟩ := hrto hft hiss_lt rp hold
     have hmx := congrArg UScalar.val hk_max
     have hlt : c'.send.una.val < c.congestion.recover.val + 1 := by
       by_contra hge
@@ -535,7 +540,7 @@ theorem synRecv_go_cong_sync
       dupAcks inc.agreed ((tr ++ Entry.received x m :: hs) ++ [Entry.congestion t cv]) :=
     TcpLayerTopDataGeneralGoAdvCong.dupAcks_append_neutral _ _ _ hwsN
   -- the old row's send MSS bound
-  have hagr_old := (rowMatchesInc_field hm .agreed_sync)
+  have hagr_old := (hm .agreed_sync (by decide))
   simp only [Fld.holds] at hagr_old
   have hsm := (hagr_old hft hnss).1
   have hmss' : c'.congestion.mss = c'.agreed.send_mss := by

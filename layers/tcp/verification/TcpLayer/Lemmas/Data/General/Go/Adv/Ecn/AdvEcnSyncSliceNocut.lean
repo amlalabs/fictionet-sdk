@@ -258,7 +258,7 @@ theorem adv_ecn_sync_slice_any (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs
       (hquiet hr hece hon)
     have h3 : cv.cwnd = c.congestion.cwnd.val := by rw [hcv, vcong, h2]
     omega
-  refine adv_ecn_sync_row hm hft (by rcases hest.1 with he | he <;> rw [he] <;> intro impossible <;> cases impossible)
+  refine adv_ecn_sync_row hm.butKarn hft (by rcases hest.1 with he | he <;> rw [he] <;> intro impossible <;> cases impossible)
     (Or.inl hestL) hact hsyn env.snd_una
     (by rw [vsend, una2']; exact huna') hxt (headEs_advQuiet t optRtt optUrg cv)
     (by rw [tagr, agr2]) (by rw [vsend, una2']; exact Nat.le_of_lt hadv)

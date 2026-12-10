@@ -133,6 +133,9 @@ import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.ConfirmQuiet
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -301,14 +304,12 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens, usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec
-    (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl :)) mem laws
-    starting net bytes sy ce startNow clock decoded seg initial index clocked after row back ends
-    present echo advance decode segment admitted stampMarks find tick next mutate
-    (fun tw => by cases listens.symm.trans tw) readEnds
-    false false (fun _ => quietReset) (fun _ => quietOpening)
+  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg clock 0#u32 = ok after :=
+    TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
+      (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
+  have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
+    (wr := false) advance decode segment admitted (.moved find tick next) quiet stampMarks mutate
+    (fun tw => by cases listens.symm.trans tw) readEnds (fun _ => quietReset) (fun _ => quietOpening)
   obtain ⟨tos, tosRun⟩ : ∃ tos : U8, conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
     rewrite [conn.Conn.tx_tos_eq]
     cases stamped.agreed.ecn <;> simp [arrive.RST_eq, arrive.SYN_eq, lift]
@@ -427,13 +428,13 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
     rw [hkeyB]
     exact (listener_row_reads bR bM eR eM row1 after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar (Nat.le_refl _)).trans listened
-  have htakeB := TcpLayerTopHandshakeTakeRow.take_general_listen_spec
-    (noKey := (congrArg (·.cookies) obsBase2.1).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.toRel.clock_inv rfl :))
-    mem laws base2 net bytes sy ce
-    clock clock decoded seg index base2_ticked row1 back2 ends false present echo
-    hstepB decode segment admitted stampMarks hfindB htickB mut2
-    (fun tw => by cases listens.symm.trans tw) readEnds
-    (fun _ => hquietR2) (fun _ => hquietO2)
+  have quietB : cookie.Tcp.open_cookie_listener mem base2_ticked index net decoded seg clock 0#u32 =
+      ok base2_ticked :=
+    TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrowT
+      (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
+  have htakeB := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
+    (wr := false) hstepB decode segment admitted (.kept hfindB htickB) quietB stampMarks mut2
+    (fun tw => by cases listens.symm.trans tw) readEnds (fun _ => hquietR2) (fun _ => hquietO2)
   have hrun2 := (htakeB.2 (fun impossible => by cases impossible.2) .None stamped tos stamped.hop_limit
     hans2 marks).1 rfl
   have hrepKeep2 : (stamped.reports.pending || base2_ticked.reports_owed) = base2_ticked.reports_owed := by

@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.Proc.Text.TakeTextNofinEarlyNonemptySpec
 import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.ButKarn
 
 /-! # TcpLayerTopDataGeneralGo: the urgent report and the slice's row -/
 
@@ -62,7 +63,7 @@ on `c` leaves `c6`'s remaining count at RCV.UP less the octets consumed
 theorem go_urgent_report_log (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c6 : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
     (hseg : SegRel sg x.seg)
@@ -111,7 +112,7 @@ connected, past SYN-SENT and before the peer's FIN. -/
 theorem go_text_urgent_open (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c c5 c6 c' : conn.Conn B E} {inc : Inc Msg}
     {sg sl : arrive.Seg} {x : Rx}
-    (hm : RowMatchesInc lwB lwE l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
     (hph : phase inc.agreed inc.proto ≠ .synSent) (hrfin : c.recv.fin = false)
     (hrecv5 : c5.recv = c.recv)
@@ -249,7 +250,7 @@ theorem go_slice_text_urgent (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
     c'.recv.irs.val + 1 ≤ c'.recv.urgent.val ∧
     (c'.recv_cold.urgent_signaled = false →
       ∀ v, rcvUpOffset inc.agreed (inc.proto ++ [.received x]) = some v → v ≤ dl) :=
-  go_text_urgent_open lwB lwE hm (by rcases hest with e | e | e <;> rw [e] <;> trivial) (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
+  go_text_urgent_open lwB lwE hm.butKarn (by rcases hest with e | e | e <;> rw [e] <;> trivial) (by rcases hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     (by rw [env.phase]; intro h; cases h) hrfin hk.1 hk.2.1 hk.2.2.2.2.2.2.2.2.1
     hk.recv_buffer (by rcases hk.2.2.2.1.takesText hest with e | e | e <;> rw [e] <;> intro h <;> cases h)
     hpost hseg rfl rfl hurgp hact hest_after hnxt

@@ -1311,6 +1311,44 @@ theorem lt_10000 : congestion.loss_threshold 10000#u64 1460#u64 = ok 5000#u64 :=
 
 /-! ## Ingress dispatch and reset egress (`TcpLayerCalls`) -/
 
+def emptyRows : fictionet_core.layer.Rows Unit (conn.Conn (Slice U8) (Slice assemble.Run)) where
+  count := fun _ => ok 0#usize
+  row := fun _ _ => ok none
+  row_mut := fun _ _ => ok (none, fun _ => ())
+
+def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) where
+  coreconvertAsRefSelf_BufferSliceU8Inst := asRef
+  coreconvertAsMutSelf_BufferSliceU8Inst := asMut
+  coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
+  coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
+  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := emptyRows
+  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun _ _ x => ok (.Err x, ())
+  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun _ _ => ok (none, ())
+  coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
+  coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
+
+def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
+  { testHost with rows := (), owed_len := 0#usize }
+
+theorem emptyRows_lawful : Machines.Storage.RowsLawful emptyRows :=
+  ⟨fun _ _ => ⟨none, fun _ => (), rfl, rfl⟩,
+   fun _ _ _ _ h => by simp [emptyRows] at h,
+   fun _ _ _ _ _ => rfl,
+   fun t _ _ _ => Subsingleton.elim _ _⟩
+
+theorem buffer_lawful : Machines.Storage.SliceLawful asRef asMut :=
+  fun x => ⟨x, fun y => y, rfl, rfl, fun _ _ => rfl⟩
+
+theorem top_take_empty_dropped :
+    Tcp.take topMem topHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, topHost) := by
+  have clock : Tcp.step_clock topMem topHost 0#u64 = ok (0#u64, topHost) :=
+    TcpLayerStepClock.step_clock_at_clock topMem rfl
+  have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
+    simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
+  have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
+
+
 theorem take_empty_dropped :
     Tcp.take testMem testHost v4 (sl []) .Taken 0#u64 = ok (.Dropped, testHost) := by
   have clock : Tcp.step_clock testMem testHost 0#u64 = ok (0#u64, testHost) :=
@@ -1336,18 +1374,19 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
     by simp [row, v4, conn.Conn.tx_max_len, conn.Conn.ends, fictionet_proto_tcp.segment.max_segment_len]⟩
 
 #rfc_acceptance TcpLayerCalls.take_dispatch_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
-    lawfulOwed, testHost, testHost, [some row], 1#usize, plainDatagram, v4, sl [], .Taken, 0#u64,
-    .Dropped, testHost_count, rfl, fun _ _ => by simp [testMem, sliceRows, testHost, sl1],
-    fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩,
-    row_cache, by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide, plain_syns_of, take_empty_dropped, rfl, trivial⟩)
+  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem,
+    lawfulOwed, emptyRows_lawful, buffer_lawful, topHost, topHost, [], 0#usize, plainDatagram, v4, sl [],
+    .Taken, 0#u64, .Dropped, rfl, rfl, fun _ h => absurd h (by simp), fun _ h => absurd h (by simp),
+    fun _ h => absurd h (by simp),
+    by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide,
+    plain_syns_of, top_take_empty_dropped, trivial⟩)
   (mutant Tcp.take := fun _ s _ _ _ _ => ok (.Closed, s))
   (refutes := fun claim => by
-    have h := claim (mem := testMem) lawfulOwed testHost testHost [some row] 1#usize
-      plainDatagram v4 (sl []) .Taken 0#u64 .Closed testHost_count rfl
-      (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
-      (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
-      row_cache (by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide) plain_syns_of rfl rfl
+    have h := claim (mem := topMem) lawfulOwed emptyRows_lawful buffer_lawful topHost topHost [] 0#usize
+      plainDatagram v4 (sl []) .Taken 0#u64 .Closed rfl rfl
+      (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp)) (fun _ h => absurd h (by simp))
+      (by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide)
+      plain_syns_of rfl
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
@@ -3766,25 +3805,6 @@ theorem owe_chal_tw_ok :
   (pin := 617779369626155845)
 
 /-! ## Whole-layer TCP top theorem (`TcpLayerTop.tcp_meets_rfc`) -/
-
-def emptyRows : fictionet_core.layer.Rows Unit (conn.Conn (Slice U8) (Slice assemble.Run)) where
-  count := fun _ => ok 0#usize
-  row := fun _ _ => ok none
-  row_mut := fun _ _ => ok (none, fun _ => ())
-
-def topMem : memory.Memory Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) where
-  coreconvertAsRefSelf_BufferSliceU8Inst := asRef
-  coreconvertAsMutSelf_BufferSliceU8Inst := asMut
-  coreconvertAsRefSelf_RunsSliceRunInst := asRefRuns
-  coreconvertAsMutSelf_RunsSliceRunInst := asMutRuns
-  fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst := emptyRows
-  fictionet_corelayerPlacesSelf_RowsConnInst.place := fun _ _ x => ok (.Err x, ())
-  fictionet_corelayerPlacesSelf_RowsConnInst.take := fun _ _ => ok (none, ())
-  coreconvertAsRefSelf_OwedSliceOwedInst := asRefOwed
-  coreconvertAsMutSelf_OwedSliceOwedInst := asMutOwed
-
-def topHost : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed) :=
-  { testHost with rows := (), owed_len := 0#usize }
 
 /-- A host with no rows keeps no port. -/
 theorem top_slot_none (h : Tcp Unit (Slice U8) (Slice assemble.Run) Unit (Slice Owed))

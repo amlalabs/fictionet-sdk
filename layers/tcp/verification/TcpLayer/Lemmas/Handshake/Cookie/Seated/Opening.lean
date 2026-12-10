@@ -1,0 +1,136 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Accepted
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Proto
+import TcpLayer.Lemmas.Handshake.Cookie.Shape
+import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendingSnocListenSyn
+import TcpLayer.Lemmas.Calls.MatchesRowOk
+
+/-!
+# The record's side of a seated cookie confirmation
+
+RFC 4987 §3.6: the record `nm` in LISTEN (its last log `inc`, matched by the
+row `row` in LISTEN) takes the confirming <ACK> `y` by logging the rebuilt
+<SYN> `r` and the rebuilt <SYN,ACK> `s` (`HostForm.CookieOpensOk`). The go
+lemmas of SYN-RECEIVED read the seated row against the record's log at that
+point:
+
+* `seatInc`: the listener's log on pair `p` with agreement `a`, then the two
+  rebuilt entries (`incB` of the plan: `openInc` before its <ACK>);
+* `seatCalls`: the calls log `l` with the two rebuilt events
+  (`rebuiltRxEv`, `rebuiltTxEv`).
+
+`Opening` collects what the step that composes the seat knows of the record,
+the confirmation and the rebuilt segments: the listener's match and clean
+LISTEN log, the confirmation's fields (`SegRel`), the rebuilt segments as
+`Cookie.rebuiltSyn` / `Cookie.rebuiltSynAck` of it at its time, what the
+record decided on the rebuilt <SYN>, and the agreement (the cookie's MSS,
+no window scale, no Timestamps).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerCookieSeatedPremises
+
+/-- The record's log once the seat has logged the rebuilt <SYN> and <SYN,ACK>. -/
+def seatInc (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx) (rm : RecvMore) (s : Tx)
+    (sm : SendMore) : Inc Msg :=
+  { inc with
+    pair := p
+    agreed := a
+    own := inc.own ++ [.rebuilt (.received r rm), .rebuilt (.sent s sm)] }
+
+/-- The calls log once the seat has logged the rebuilt <SYN> and <SYN,ACK>. -/
+def seatCalls (l : List (CallsEv Msg)) (nm : Nat) (p : Pair Address) (r : Rx) (rm : RecvMore)
+    (s : Tx) (sm : SendMore) : List (CallsEv Msg) :=
+  l ++ [TcpLayerCookieShape.rebuiltRxEv nm p r rm, TcpLayerCookieShape.rebuiltTxEv nm p s sm]
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- What the seat's composing step knows of the record `nm` in LISTEN (its
+last log `inc`, row `row`), the confirmation `y` (native `sg`, at `eff`, for
+`ends`), the rebuilt <SYN> `r` and <SYN,ACK> `s`, the pair `p` and the
+agreement `a`. -/
+structure Opening {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws mem)
+    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (l : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg)
+    (eff : U64) (sg : arrive.Seg) (ends : conn.Ends) (peerMss : U16)
+    (net : Network) (tag : Cookie.Tag) (localMss : Nat) (p : Pair Address) (a : Agreed)
+    (r : Rx) (rm : RecvMore) (s : Tx) (sm : SendMore) (y : Rx) : Prop where
+  -- The record in LISTEN.
+  matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc
+  clean : TcpLayerTopHandshakeListenSynTrace.ListenClean l nm row.bound inc
+  checked : ∃ staleOffer handedOff,
+    inc.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig staleOffer handedOff
+  start : inc.start = .fresh ∨ inc.start = .listen
+  before : ∀ e ∈ entries inc.log, e.time ≤ eff.val
+  localBound : ∀ address, boundToAddr row.bound = some address → net.localAddress = address
+  -- The confirmation and the rebuilt segments.
+  confirms : Cookie.confirms tag net y.t y.seg = some peerMss.val
+  ackSeg : TcpLayerTopDataGeneralRxBridge.SegRel sg y.seg
+  synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss.val
+  synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss
+  ackAt : y.t = eff.val
+  synAt : r.t = y.t
+  synAckAt : s.t = y.t
+  ackTaken : y.d.action = .process
+  -- What the record decided on the rebuilt <SYN>, and the <SYN,ACK>'s send record.
+  synTaken : r.d.action = .process
+  synAccepted : r.d.verdict = .accept
+  synQueued : r.d.queued = []
+  synPassive : r.d.activeOpen = false
+  synFresh : r.d.reopen = false
+  synCe : r.d.ceHonored = false
+  synAckEct : s.ect = false
+  -- The pair and the agreement.
+  pair : endsToPair ends = p
+  network : HostForm.network p = some net
+  agreedMss : a.sendMss = peerMss.val
+  agreedRcv : a.rcvShift = 0
+  agreedSnd : a.sndShift = 0
+  agreedTs : a.tsOk = false
+  agreedPaws : a.pawsEnabled = true
+
+section
+variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
+  {inc : Inc Msg} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends} {peerMss : U16} {net : Network}
+  {tag : Cookie.Tag} {localMss : Nat} {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore}
+  {s : Tx} {sm : SendMore} {y : Rx}
+
+/-- The segments' shape (P4's `Shape`). -/
+theorem Opening.shape
+    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    TcpLayerCookieTrace.Shape r s y :=
+  TcpLayerCookieTrace.shape_of op.confirms op.synSeg op.synAckSeg op.synTaken op.ackTaken
+
+/-- The <SYN,ACK> announced window 0. -/
+theorem Opening.synAckWindow
+    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    s.seg.header.window = 0 := by
+  rw [op.synAckSeg]; rfl
+
+/-- The seated log's entries: the LISTEN log, then the two rebuilt entries. -/
+theorem seatInc_entries (inc : Inc Msg) (p : Pair Address) (a : Agreed) (r : Rx) (rm : RecvMore)
+    (s : Tx) (sm : SendMore) :
+    entries (seatInc inc p a r rm s sm).log = entries inc.log ++ [.received r rm, .sent s sm] := by
+  show entries (inc.carried ++ (inc.own ++ [Ev.rebuilt (.received r rm), Ev.rebuilt (.sent s sm)])) = _
+  rw [← List.append_assoc, HostCalls.Uniq.entries_append]
+  rfl
+
+/-- The seated log's protocol events: the rebuilt <SYN> and <SYN,ACK>. -/
+theorem Opening.proto
+    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y) :
+    (seatInc inc p a r rm s sm).proto = [.received r, .sent s] := by
+  show proj (entries (seatInc inc p a r rm s sm).log) = _
+  rw [seatInc_entries, TcpLayerCookieTrace.proj_append']
+  have h0 : proj (entries inc.log) = [] := op.clean.1
+  rw [h0]
+  rfl
+
+end
+
+end TcpLayerCookieSeatedPremises

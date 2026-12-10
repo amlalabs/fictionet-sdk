@@ -695,7 +695,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
         have := congrArg UScalar.val h; omega
   case syn_ack_ts_stamps =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_stamps
-    exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
+    exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hrmi.syn_ack_ts_stamps h4t (by rw [hstay.state]; intro h; cases h) (by rw [hstay.agreed]) (by rw [hproto', ourSyns_snoc_received_tw])
   case syn_ack_ts_offer =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .syn_ack_ts_offer
     exact fun _ h _ _ _ _ => by

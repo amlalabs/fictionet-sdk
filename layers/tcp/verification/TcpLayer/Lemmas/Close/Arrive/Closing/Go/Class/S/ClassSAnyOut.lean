@@ -255,7 +255,7 @@ theorem classS_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS
       rw [hseg.window, UInt16.toNat_ofNat']
       have hb : sg.window.val < 65536 := sg.window.hBounds
       exact (Nat.mod_eq_of_lt hb).symm
-    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync H.match0 hrec.1 hft hnss
+    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync H.match0.butKarn hrec.1.rto_sync hft hnss
       hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hS
       (by have := H.env.flight_le; omega) rfl H.ackf hnew (by rw [hc'una]; exact hunaq)
       (by rw [hc'una]; exact hadv) (by rw [hc'una, hc'max]; exact hack_le) hc'max hc'agr hc'ends

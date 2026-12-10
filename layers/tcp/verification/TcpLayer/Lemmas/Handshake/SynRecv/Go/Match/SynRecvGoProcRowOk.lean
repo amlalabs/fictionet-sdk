@@ -1,4 +1,6 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Handshake.SynRecv.Go.Match.GoReads
+import TcpLayer.Lemmas.Frame.ButKarn
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -162,11 +164,10 @@ receive tail keeps the send side (`TcpLayerTopHandshakeSynRecvGoFields.synRecv_g
 comment). -/
 theorem synRecv_go_ack_send {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -305,11 +306,10 @@ segment (RFC 9293 section 3.10.7.4, SYN-RECEIVED STATE), as the row does
 theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (unaIss : c.send.una = c.send.iss)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     -- the receive premises of `open_tail_shape`
@@ -412,11 +412,10 @@ row: the old row keeps none (`hnoKept`) and the text stage of a FIN-free segment
 holds none (`arrive_text_nofin_open_bytes_with_fin_frame`). -/
 theorem synRecv_go_kept_none {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -496,11 +495,10 @@ the zero-window allowance). -/
 theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -669,11 +667,10 @@ entries leave them (`receive_obs_cwnd`). Also the decision's queue
 theorem synRecv_go_recv_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -842,11 +839,10 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
 clears the runs, and a FIN kept for later is backed by a run ending at it. -/
 theorem synRecv_go_early_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config} {nm' : Nat} {l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -1060,11 +1056,10 @@ is not sent (`hfin0`, `SynRecvEnv.fin`), so
 theorem synRecv_go_send_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
@@ -1165,11 +1160,10 @@ steps, `arrive_text` through `arrive_text_ts_at`, the final `owes`). -/
 theorem synRecv_go_ts_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : SynRecvEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -1399,11 +1393,10 @@ reports: `accept_ack` on `synAckedRow` (`accept_ack_stage_detail_spec`) keeps
 them, and without a sent FIN (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_timer {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1498,11 +1491,10 @@ from the old row's `ack_timer_unacked`); the final `owes` step keeps both. -/
 theorem synRecv_go_ack_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -1585,11 +1577,10 @@ pointer and URG bit on both segments. -/
 theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
@@ -1746,11 +1737,10 @@ segment's urgent pointer; `hest1` is `synRecv_go_established`. -/
 theorem synRecv_go_urgent_fields {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
@@ -1875,11 +1865,10 @@ and clears the urgent flag exactly when the lifted SEG.ACK reaches it
 (`hfin0`) the stage's row is its result. -/
 theorem synRecv_go_ack_urgent {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     (hgo : arrive.Conn.arrive_ack_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -1985,11 +1974,10 @@ ACK stage's (`synRecv_go_ack_urgent`), the receive tail keeping the send-side
 cold fields, with or without <FIN> (`open_tail_frame`, `tailKeep_of_tailFrame`). -/
 theorem synRecv_go_cold_urgent {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
@@ -2069,10 +2057,10 @@ theorem synRecv_go_urgent_sync
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
-    (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hui : c.send.una = c.send.iss)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
@@ -2187,11 +2175,10 @@ text (SEG.ACK <= the text start: only our SYN): the ACK stage drops nothing
 (`synRecv_go_ack_send`) and the receive tail keeps the send side. -/
 theorem synRecv_go_send_len {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -2245,11 +2232,10 @@ and moves RCV.NXT up to at most the edge with the text it takes
 for unsent octets (`tailOwes`). The receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_tail_rows {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -2748,12 +2734,11 @@ the log with the arrival, `adoptedZero_of_snd_sync` on `synRecv_go_snd_sync`). -
 theorem synRecv_go_alive_sync {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
-    (hreads : TcpLayerTopRowReads.RowReads c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hreads : TcpLayerTopRowReads.SynRecvGoReads c inc)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     -- the receive premises of `open_tail_shape`
@@ -2831,11 +2816,10 @@ the ACK stage keeps the timer, `synRecv_go_ack_timer`). -/
 theorem synRecv_go_ack_armed {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm0 : Nat} {l l0 l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {clock clock' : Nat}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
@@ -3079,14 +3063,14 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm : Nat} {l r : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
@@ -3094,7 +3078,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     (hshift : sndShiftNow inc.agreed inc.proto = c.agreed.send_shift.val)
     (hsmb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    (hreads : TcpLayerTopRowReads.RowReads c inc)
+    (hreads : TcpLayerTopRowReads.SynRecvGoReads c inc)
     -- the receive premises of `open_tail_shape`
     (hlo : 4294967296 ≤ c.recv.next.val)
     (hwnd : c.recv.edge.val - c.recv.next.val ≤ 1073741824)
@@ -3200,13 +3184,13 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     -, r_karn, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
-  have hkarn := synRecv_go_karn_sync (l' := l ++ r) (nm' := nm)
-    (inc' := procInc inc (.received x m :: es)) k hui hsynmax hm hft r_karn
+  have hkarn := synRecv_go_karn_sync (lwB := bufLaw laws) (lwE := runsLaw laws) (l' := l ++ r) (nm' := nm)
+    (inc' := procInc inc (.received x m :: es)) k hui hsynmax hkarn0 r_karn
   have halive := synRecv_go_alive_sync (l' := l ++ r) (nm' := nm) (m := m) state wf hm hreads hui
     hfin0 hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg
     hact hxt hes
   have hProbeAt : c'.retrans.probe_at = c.retrans.probe_at := k.probe_at
-  refine rowMatchesInc_step hm synRecvGoChanged
+  refine TcpLayerTopFrame.rowMatchesInc_step_butKarn hm hkarn synRecvGoChanged
     (by
       intro p hp
       cases p <;> try exact (hp (by decide)).elim
@@ -3418,11 +3402,10 @@ configuration, the buffer sizes), SND.UNA = ISS + 1 after the ACK, no FIN sent
 (`hfin0`), the timer and clock rows (`TcpLayerTopHandshakeSynRecvGoTimers.synRecv_go_timer_clauses`,
 given as `t_*`) and the row's match (`hrm`). -/
 theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config} {nm' : Nat} {l' : List (CallsEv Msg)}
     {c c2 c' : conn.Conn B E} {inc' : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hui : c.send.una = c.send.iss) (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     -- the receive premises of `open_tail_shape`
@@ -3458,6 +3441,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     (t_kaf : c'.keep_alive_from.val ≤ c'.now.val) (t_us : c'.retrans.una_since.val ≤ c'.now.val)
     (t_os : c'.outstanding_since.val ≤ c'.now.val) (t_lh : c'.last_heard.val ≤ c'.now.val)
     (t_ps : c'.retrans.probe_since = seq.FAR ∨ c'.retrans.probe_since.val ≤ c'.now.val)
+    (hgen : c.generation.val > 0)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc') :
     RowSlotWfWith laws config (RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm' c' inc' ∧ c'.generation.val > 0) c' := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
@@ -3476,7 +3460,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
   have w_four := wf.connected
   have hft : HasFourTuple c.state := by rw [show c.state = .SynReceived from state]; trivial
   obtain ⟨o_ci, -, -, -, o_ml, o_span, -, -, o_ss, o_rs, o_cirs, o_in, -, o_ew, o_es, o_el,
-    o_rv, -, -, -, -, -, -, -, -, -, -, -, -, ⟨_, _, _, o_gen⟩⟩ := w_four hft
+    o_rv, -, -, -, -, -, -, -, -, -, -, -, -, -⟩ := w_four hft
   have hncl' : c'.state ≠ .Closed := by
     rcases k.live_state with h | h | h | h | h <;> rw [h] <;> intro h' <;> cases h'
   have hnl' : c'.state ≠ .Listen := by
@@ -3524,7 +3508,7 @@ theorem synRecv_go_slot_wf {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageL
     by rw [r_irs]; exact o_cirs, by rw [r_irs]; omega, r_nedge,
     by rw [r_edge]; omega, by rw [r_edge, k.agreed]; omega, by rw [r_edge]; exact o_el,
     by rw [r_rcfg]; exact o_rv, r_rtt, t_rlo, t_rhi, t_kaf, t_us, t_os, t_lh, r_tx, r_cong,
-    hnofin, r_room, t_ps, hrm, by rw [k.generation]; exact o_gen⟩
+    hnofin, r_room, t_ps, hrm, by rw [k.generation]; exact hgen⟩
 
 #print axioms synRecv_go_slot_wf
 
@@ -3553,14 +3537,16 @@ theorem synRecv_go_procRowOk
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l rest : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
+    {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l (slotRecordId at_ c) c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
+    (hkarn0 : c.karn.active = true → c.karn.seq.val ≤ c.send.max.val)
+    (hgen : c.generation.val > 0)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hph : phase inc.agreed inc.proto = .synReceived)
@@ -3569,7 +3555,7 @@ theorem synRecv_go_procRowOk
     -- the old row's clauses
     (old_smb : c.send.max.val ≤ textStart c + c.send_buffer.len.val +
       (match c.send.fin with | .Sent at' => if c.send.una.val ≤ at'.val then 1 else 0 | _ => 0))
-    (old_reads : TcpLayerTopRowReads.RowReads c inc)
+    (old_reads : TcpLayerTopRowReads.SynRecvGoReads c inc)
     (old : RowClauses laws config key c)
     (old_cfg : 1000 ≤ c.rtt_config.minimum.val ∧
       c.rtt_config =
@@ -3666,7 +3652,7 @@ theorem synRecv_go_procRowOk
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)) := by
     rw [hid] at fields ⊢
-    exact synRecv_go_rowMatchesInc htr state wf hm env hph hui hfin0 hshift old_smb old_reads
+    exact synRecv_go_rowMatchesInc htr state wf hm hkarn0 env hph hui hfin0 hshift old_smb old_reads
       hlo hwnd hruns hroom
       hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun hxseg hdata hact hacc hnxt
       hrwnd hq htsv hinv hinw hxt hurgp hes hone hwire hnpo hawaits fields
@@ -3718,7 +3704,7 @@ theorem synRecv_go_procRowOk
     { toRowClauses := r_rows
       slot_wf := synRecv_go_slot_wf state wf hui hfin0 (old_reads.synrecv_max state) hlo hwnd hruns hroom hnot hseg hrst
         hsyn hack hverd hrfin hnoKept hbytes hgo hrun t_kam t_utm t_iff t_rlo t_rhi t_kaf t_us t_os
-        t_lh t_ps hrm
+        t_lh t_ps hgen hrm
       rto_floor := t_rto
       persist_floor := t_persist
       persist_at_una := t_wake_p

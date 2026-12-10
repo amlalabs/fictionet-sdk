@@ -283,7 +283,7 @@ theorem host_send_live_taken [noCookie : NoCookieKey cookieKey]
           have hok_tr := (hreads.1 (tcpNameId nm) hmatch0.in_names).2.2.2.2.2.2.2.2 last (by rw [hsplit_c]; simp)
           obtain ⟨net0, _, _, htr0⟩ := hok_tr
           have hack_eq := ackedStreamOffset_eq_of_noFin (bufLaw laws) (runsLaw laws)
-            (config := config) (key := key) htr0 hmatch0 hft (Or.inl hfin_none)
+            (config := config) (key := key) htr0 hmatch0.butKarn hft (Or.inl hfin_none)
             hfw.iss_le_una (Nat.le_trans hfw.una_le_next hfw.next_le_max) (span_of_room hfw.send_room) hmax_le_buf0
           have hu64_max : U64.max = 2 ^ 64 - 1 := by simp [U64.max_def, U64.numBits]
           have hmax_us : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [UScalar.max, U64.max_def, U64.numBits]
