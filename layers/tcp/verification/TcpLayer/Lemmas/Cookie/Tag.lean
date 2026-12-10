@@ -95,7 +95,7 @@ theorem encode_token (codec : cookie.CookieCodec) (ends : conn.Ends) (isn : U32)
   have tag : tcpCookieTag codec.key (TcpSegmentRfc.netOf ends.network)
       (UInt16.ofBitVec ends.local_port.bv) (UInt16.ofBitVec ends.remote_port.bv)
       (UInt32.ofBitVec isn.bv) e.val ⟨b.val, hb⟩ = UInt32.ofBitVec (UScalar.cast .U32 v).bv := by
-    unfold tcpCookieTag
+    simp only [tcpCookieTag_def]
     rw [keyWords_eq hk, nativeEnds_of, u64_of_val, u32_of_val,
       show (⟨(UInt32.ofBitVec isn.bv).toBitVec⟩ : U32) = isn from rfl, sipOf_eq hv]
   unfold Cookie.token
