@@ -285,9 +285,9 @@ private theorem noPending_snoc_nonClosed_nonSoft {cfg : EndpointConfig} {a : Agr
         by rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hltk)]; exact hr2⟩
 
-theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_nonClosed {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hnr : e.isReaction = false)
     (hne_rx : ∀ x m, e ≠ .received x m)
     (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
@@ -295,7 +295,7 @@ theorem noPending_snoc_nonClosed {cfg : EndpointConfig} {a : Agreed}
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
     (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened :=
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) :=
   noPending_snoc_nonClosed_nonSoft hnp hnr hne_rx hne_cl
     (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm hne_ld
 

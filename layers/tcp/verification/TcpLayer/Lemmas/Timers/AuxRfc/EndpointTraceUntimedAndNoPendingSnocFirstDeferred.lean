@@ -39,7 +39,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
     exact valid.2.2.2.2.1
   obtain ⟨trace, pending, _⟩ := endpointTraceUntimed_and_noPending_snoc_aux
     cfgOf secret net tolPpm cfg a tr reopened t
-    (.lowerDeferred position syn) valid done times (fun impossible => by cases impossible)
+    (.lowerDeferred position syn) valid (TcpProtoSpec.NoPendingEndpointObligations.withCookie done _) times (fun impossible => by cases impossible)
     kept ⟨noFlight, noDeferred⟩ trivial
   exact ⟨trace, pending⟩
 

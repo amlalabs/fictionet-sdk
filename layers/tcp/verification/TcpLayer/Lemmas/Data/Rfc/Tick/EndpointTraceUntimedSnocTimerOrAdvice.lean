@@ -29,14 +29,14 @@ variable {Message : Type}
 
 /-! ## `EndpointTraceUntimed` snoc preservation for `.timerExpired` and `.negativeAdvice` -/
 
-theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
+theorem endpointTraceUntimed_snoc_timerOrAdvice Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsTimerOrAdvice e)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (hEce_new : ∀ t, e.ecnHoldExpiry? = some t →
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → x.d.action = .process →
