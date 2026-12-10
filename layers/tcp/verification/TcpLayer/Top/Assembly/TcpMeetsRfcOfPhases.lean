@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Lemmas.Start.KeyedStart
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -142,7 +143,7 @@ variable {M Bf Rn Rw Ow : Type}
 `Phase4Timers`), `Tcp` constructed by `Tcp.new` meets `TcpProtoSpec.HostCalls`
 (`tcpHostForm`) in `Machines.Calls.MeetsRfc` with the exact `#stack_shape`
 Checks B1/B2/B3 & C1–C4 target statement! -/
-theorem tcp_meets_rfc_of_phases [noCookie : NoCookieKey cookieKey]
+theorem tcp_meets_rfc_of_phases
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -158,12 +159,13 @@ theorem tcp_meets_rfc_of_phases [noCookie : NoCookieKey cookieKey]
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀))
+    (s₁ : Tcp M Bf Rn Rw Ow) (installed : TcpLayerTopStart.InstallsCookieKey mem s₀ s₁ cookieKey)
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) :
     ∃ Rel,
-      Rel s₀ [] [] ∧
+      Rel s₁ [] [] ∧
       MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -195,15 +197,14 @@ theorem tcp_meets_rfc_of_phases [noCookie : NoCookieKey cookieKey]
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         Rel := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  refine ⟨TcpTopRel mem laws config key none, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
+  refine ⟨TcpTopRel mem laws config key cookieKey, (TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁
+    start cookieKey installed).toRel, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
       arrive := fun {s l h} now b hRel => by
-        have hObl : ArriveObl mem laws config key none s l h now b := by
+        have hObl : ArriveObl mem laws config key cookieKey s l h now b := by
           by_cases h2 : IsPhase2Arrival mem s b
           · exact p2.arrive_data now b hRel h2
           · by_cases h3 : IsPhase3Arrival mem s b
