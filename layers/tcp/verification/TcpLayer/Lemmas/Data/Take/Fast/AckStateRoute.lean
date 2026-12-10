@@ -1,0 +1,134 @@
+import FictionetLayerTcp
+import RfcFormTcpReading
+import RfcFormTcpHeldReadings
+import StorageLaws
+import RttProofs
+import TcpSegment
+import TcpProtoSpec.Cubic
+import TcpProtoSpec.SendStream
+import AddressOctets
+import TcpProtoSpec.NewReno
+import TcpProtoSpec.SackRecovery
+import Pool
+import CodecMeaning.Copy
+import Sockets.Spec.Core
+import TcpLayer.Effect.Tcp.TakeFastAckState
+import TcpLayer.Effect.Tcp.TakeFastAckStateDeclined
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Inv.TopInv.RowsInv
+import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Acceptable
+import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Data.General.Defs
+import TcpLayer.Lemmas.Data.General.Predicted.AckState
+import TcpLayer.Lemmas.Data.General.Predicted.AckStateSteps
+import TcpLayer.Lemmas.Data.Take.Fast.Decode
+import TcpLayer.Lemmas.Data.Take.Fast.Host
+import TcpLayer.Lemmas.Data.Take.Fast.HostAckState
+import TcpLayer.Lemmas.Data.Take.Fast.Obs
+import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
+import TcpLayer.Lemmas.Data.Take.Fast.Row.FastAckTail
+import TcpLayer.Lemmas.Handshake.DiscardedHelpers.FastPathOptionsSpec
+import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Effect.Seq.Wire
+
+/-! # `Tcp::take`'s pure-ACK branch outside ESTABLISHED answers what `take_general` answers
+
+`Tcp::take_fast` hands a row in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING
+or LAST-ACK whose guard it turned away to `Tcp::take_fast_ack_state`
+(layers/tcp/src/lib.rs). `ack_state_route`: on octets `decode_received`
+accepts, from a host meeting the invariant, there is a host `s0`
+observationally equal to the clock-stepped host such that whatever
+`take_general` answers from `s0`, the branch answers the same arrival and a
+host observationally equal to `take_general`'s (flows aside), as
+`TcpLayerTopDataTakeFast.take_route` states for `Tcp::take`. Where the branch
+declines, `s0` is the host it hands on; where it takes the ACK, `s0` is the
+clock-stepped host and the row is the one `arrive_open_general` writes
+(`TcpLayerTopDataGeneralPredictedAckState`).
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv TcpLayerTopDataGeneralDefs
+
+set_option autoImplicit false
+set_option linter.unusedSimpArgs false
+set_option linter.unusedVariables false
+
+namespace TcpLayerTopDataTakeFastAckState
+
+open TcpLayerArrive (ok_inj bind_ok_inv uscalar_lt_iff uscalar_le_iff)
+open TcpLayerAcceptable (ok_of_spec)
+open TcpLayerTopDataTakeFastHostAckState
+open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
+
+variable {M Bf Rn Rw Ow : Type}
+
+theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s s1 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hRows : RowsInv mem laws config key s cs l) (hq : HostQueueInv mem laws s l)
+    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now1 : U64)
+    (hs1rows : s1.rows = s.rows) (hs1clk : s1.clock = now1)
+    (hs1rep : s1.reports_owed = s.reports_owed) (hs1adv : s1.advice_owed = s.advice_owed)
+    (d : fictionet_proto_tcp.segment.Decoded)
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (hge20 : Slice.len bytes >= 20#usize) (hge : 20 ≤ bytes.length)
+    (w0 seq_wire ack_wire w3 w4 i1 i3 i4 : U32) (header_len : Usize)
+    (hw0 : be32 bytes 0#usize = ok w0) (hseqw : be32 bytes 4#usize = ok seq_wire)
+    (hackw : be32 bytes 8#usize = ok ack_wire) (hw3 : be32 bytes 12#usize = ok w3)
+    (hw4 : be32 bytes 16#usize = ok w4)
+    (hi1 : w0 >>> 16#i32 = ok i1) (hi3 : w3 >>> 28#i32 = ok i3) (hi4 : w3 >>> 16#i32 = ok i4)
+    (hhlen : UScalar.cast .Usize i3 * 4#usize = ok header_len)
+    (hdo_cases : UScalar.cast .Usize i3 = 5#usize ∨ UScalar.cast .Usize i3 = 8#usize)
+    (hflg : UScalar.cast UScalarTy.U8 (i4 &&& 255#u32) &&&
+        (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR |||
+          arrive.ACK) = arrive.ACK)
+    (at_ : Usize) (row : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw)
+    (hslot : SlotSome mem s1 at_ row) (hslot0 : SlotSome mem s at_ row)
+    (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows at_ = ok (some row, back))
+    (hfind : Tcp.find_for mem s1 net (UScalar.cast UScalarTy.U16 i1)
+      (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) = ok (some at_))
+    (hmatch : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+      (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)))
+    (hst : AckState row.incarnation.state)
+    {k : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)}
+    {T : Result (Arrived × Tcp M Bf Rn Rw Ow)}
+    (hk_none : ∀ s2, k (none, s2) = Tcp.take_general mem s2 net bytes sy false now1)
+    (hk_some : ∀ a s2, k (some a, s2) = (do
+      let s3 ← TcpLayerFlow.afterFast mem s1 net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) at_ a s2
+      ok (a, s3)))
+    (htk : Std.bind (Tcp.take_fast_ack_state mem { s1 with rows := back (some row) } at_ bytes now1) k = T) :
+    ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+      ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
+  have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
+  -- the host the branch runs on reads as `s1`, and so does every host it declines on
+  have hobs1 := TcpLayerTopDataTakeFast.obs_back mem laws s1 at_ row back hmut
+  have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ =
+      ok (some row) := by
+    obtain ⟨-, hread⟩ := laws.rows.2.1 s1.rows at_ row back hmut row
+    rw [hread at_]; simp
+  obtain ⟨o2, back2, hrow2, hmut2⟩ := laws.rows.1 (back (some row)) at_
+  rw [hrow1] at hrow2; obtain rfl := ok_inj hrow2
+  have hobs2 : TcpObsEq mem { { s1 with rows := back (some row) } with rows := back2 (some row) } s1 := by
+    have h := TcpLayerTopDataTakeFast.obs_back mem laws { s1 with rows := back (some row) } at_ row back2 hmut2
+    exact ⟨rfl, h.2.1.trans hobs1.2.1, fun j => (h.2.2 j).trans (hobs1.2.2 j)⟩
+  have fall : ∀ s2, TcpObsEq mem s2 s1 → Tcp.take_fast_ack_state mem { s1 with rows := back (some row) } at_
+      bytes now1 = ok (none, s2) →
+      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+        ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
+    intro s2 h2 hcall
+    refine ⟨s2, h2, fun arr sg h => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
+    rw [← htk, hcall, bind_ok, hk_none, h]
+  have htk0 := htk
+  rw [TcpEffect.Tcp.take_fast_ack_state_eq] at htk
+  have : False := htk
+  sorry
+
+end TcpLayerTopDataTakeFastAckState

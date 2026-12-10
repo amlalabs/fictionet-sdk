@@ -335,6 +335,46 @@ theorem take_general_ack_state_run
             cases hp : row1.reports.pending <;>
               simp only [hp, Bool.false_eq_true, ↓reduceIte, hs2, Bool.or_false, Bool.or_true]
 
+/-- What the pure-ACK branch and the general path read of a row in one of
+these states, all from the host invariant (`ackStateRow_of_slot`). -/
+structure AckStateRow (row : conn.Conn Bf Rn) : Prop where
+  next_lo : 4294967296 ≤ row.incarnation.recv.next.val
+  next_lim : row.incarnation.recv.next.val < seq.LIMIT.val
+  wnd : row.incarnation.recv.edge.val - row.incarnation.recv.next.val ≤ 1073741824
+  iss_una : row.incarnation.send.iss.val ≤ row.incarnation.send.una.val
+  una_max : row.incarnation.send.una.val ≤ row.incarnation.send.max.val
+  max_lim : row.incarnation.send.max.val < seq.LIMIT.val
+  send_shift : row.incarnation.agreed.send_shift.val ≤ 14
+  tx_cache : TxChecksumAndMtuOk row
+
+theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+    (hRows : RowsInv mem laws config key s cs l)
+    {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row)
+    (hst : AckState row.incarnation.state) : AckStateRow row := by
+  have hft : HasFourTuple row.state := by
+    rcases hst with e | e | e | e | e <;> (change row.incarnation.state = _ at e) <;>
+      (show HasFourTuple row.incarnation.state) <;> rw [e] <;> trivial
+  have hY := hRows.connected hslot hft
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  have h1 := hY.irs_min
+  have h2 := hY.irs_le_next
+  have h3 := hY.next_le_edge
+  have h4 := hY.edge_lt_limit
+  have h5 := hY.una_le_next
+  have h6 := hY.next_le_max
+  exact
+    { next_lo := by omega
+      next_lim := by omega
+      wnd := hY.window_limit
+      iss_una := hY.iss_le_una
+      una_max := by omega
+      max_lim := hY.max_lt_limit
+      send_shift := hY.send_shift_le
+      tx_cache := hY.tx_checksum_mtu }
+
 end TcpLayerTopDataTakeFastHostAckState
 
 #print axioms TcpLayerTopDataTakeFastHostAckState.take_general_ack_state_run
