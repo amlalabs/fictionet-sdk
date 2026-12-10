@@ -56,10 +56,12 @@ theorem Stack.drain_link_up_loop_work
         have deliver := deliveryCost ip record
         bound_done
       | Taken =>
+        change Bounded (Stack.drain_link_up_loop next ip b now true) _
         rw [Stack.drain_link_up_loop]
-        bound_done
+        exact Bounded.pure_le _ _
       | Nothing =>
+        change Bounded (Stack.drain_link_up_loop next ip b now true) _
         rw [Stack.drain_link_up_loop]
-        bound_done
+        exact Bounded.pure_le _ _
 
 end fictionet_stack.Counted
