@@ -173,10 +173,10 @@ def ReactionStep (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a :
     (reopened : Bool) (tr rs : List (Entry Msg)) : Prop :=
   ∀ {offer : Nat → List (Option Bool)} {handed cookie : Bool},
   EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a tr reopened offer handed cookie →
-  NoPendingEndpointObligations tcpEndpointConfig a tr reopened →
+  NoPendingEndpointObligations tcpEndpointConfig a tr reopened cookie →
   EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig a (tr ++ rs) reopened offer handed
     cookie ∧
-    NoPendingEndpointObligations tcpEndpointConfig a (tr ++ rs) reopened
+    NoPendingEndpointObligations tcpEndpointConfig a (tr ++ rs) reopened cookie
 
 theorem reactionStep_nil (rb : Usize) (key : Std.Array U8 32#usize) (net : Network) (a : Agreed)
     (reopened : Bool) (tr : List (Entry Msg)) : ReactionStep rb key net a reopened tr [] := by

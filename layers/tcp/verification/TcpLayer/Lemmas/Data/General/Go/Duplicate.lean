@@ -505,7 +505,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (hnewreno : ∀ e, newRenoRecoveryEnd inc.agreed (entries inc.log) = some e →
       c.send.una.val ≤ c.congestion.recover.val + 1)
     (hlimited : limitedSent inc.agreed (entries inc.log) ≤ c.send_cold.limited_sent.val)
-    {offer : Nat → List (Option Bool)} {handed : Bool}
+    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (hsmssCap : c.congestion.mss.val ≤
       smssCap (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log ++ [Entry.received x m])) :
     let tr := entries inc.log ++ Entry.received x m ::
@@ -515,8 +515,8 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     let rest := Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) →
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) →
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie →
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) →
     (∀ y ∈ tr, y.time ≤ x.t) →
     ended (proj tr) = false →
     awaitingRstClose (proj tr) = false →
@@ -524,8 +524,8 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) →
     timeWait inc.agreed (proj tr) = false →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (tr ++ rest) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+      (tr ++ rest) inc.start.isReopened offer handed cookie ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := cookie) := by
   dsimp only
   intro htr hnp htime hend hrst hab hla htw
   have hbl : before.send_cold.limited_sent = c.send_cold.limited_sent := by rw [hbefore_send]

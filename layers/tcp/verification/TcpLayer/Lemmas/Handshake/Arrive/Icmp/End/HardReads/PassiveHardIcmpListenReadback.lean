@@ -514,7 +514,9 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
       (entries cE.log) cE.start.isReopened (cE.own.any Ev.isRebuilt) := by
     rw [ent]
     change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ es) inc.start.isReopened
+      (entries inc.log ++ es) inc.start.isReopened (cE.own.any Ev.isRebuilt)
+    rw [show cE.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt by
+      simp [cE, extendMany, List.any_append]]
     obtain ⟨_, noPending, _, _, _⟩ := tailTrace
     cases setting : row.settings.reports <;>
       simpa [es, reported, setting, openingHardIcmpEntries] using noPending

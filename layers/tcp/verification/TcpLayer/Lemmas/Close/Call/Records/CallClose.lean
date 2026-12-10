@@ -858,14 +858,14 @@ private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : L
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
       (queued inc.agreed (entries inc.log) = 0 →
-        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) ∧
+        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) ∧
       (0 < queued inc.agreed (entries inc.log) →
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
           inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (closed ++ [.report t .closing]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) := by
+          (closed ++ [.report t .closing]) inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro ev released host record tr first closed

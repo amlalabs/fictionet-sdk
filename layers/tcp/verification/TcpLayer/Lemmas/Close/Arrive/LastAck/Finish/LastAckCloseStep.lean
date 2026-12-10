@@ -318,7 +318,11 @@ theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
     have hr : rsE.any Entry.abortCall = false := List.any_eq_false.mpr (fun e he => by
       rcases hrsE' e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [Entry.abortCall])
     rw [List.any_append, hrmi.no_abort_call, Bool.false_or, List.any_cons, hr]; rfl
-  obtain ⟨htrC, htrF, hnoF⟩ := lastAck_close_endpoint (t := x.t) htrR (by exact_flag hno1) hno_abortR htimesR
+  have hflagR : incR.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
+    simp [incR, inc1, e1, reactExtend, TcpLayerTopDataGeneralGoLog.procInc,
+      TcpLayerTopRecoverable.extendLast, List.any_append, Ev.isRebuilt]
+  obtain ⟨htrC, htrF, hnoF⟩ := lastAck_close_endpoint (t := x.t) htrR (by rw [hflagR]; exact hno1)
+    hno_abortR htimesR
     (by rw [hprojR]; exact hend1) (by rw [hprojR]; exact hnrst1) (by rw [hprojR]; exact hpab1)
     (by rw [hprojR]; exact hla1) (by rw [hprojR]; exact hfa1) (by rw [hprojR]; exact htw1)
   have hendF : ended incF.proto = true := by

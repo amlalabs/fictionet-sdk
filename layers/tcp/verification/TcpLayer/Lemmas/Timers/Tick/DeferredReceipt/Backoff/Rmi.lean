@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -127,7 +128,8 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     rw [hentriesB]
     exact waiting_backoff_log_kept nm l inc now.val none false na rep (by
       simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
-        hwb] using hno')
+        hwb, TcpLayerTopFrame.Inc.appendOwn, List.any_append, TcpLayerCookie.any_isRebuilt_map_entry,
+        Bool.or_false] using hno')
   have hpartsSame := waiting_parts_same hwf hle
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_

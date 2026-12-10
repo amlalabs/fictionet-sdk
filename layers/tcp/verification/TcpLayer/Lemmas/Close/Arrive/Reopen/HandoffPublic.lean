@@ -196,10 +196,17 @@ theorem handoff_final_witness [noCookie : NoCookieKey cookieKey]
   have finalRowWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
       lf (slotRecordId listener accepted) prepared := by
     simpa only [AcceptedHandoff.listener_record_id mem run, last, preparedShape] using rowWf
+  have donorFlag : (TcpLayerTopTimersTickReads.extendMany priorDonor
+      [(TcpLayerTopRecoverable.closeTag rx.t CloseCause.handOff).ev,
+        (TcpLayerTopRecoverable.reportTag rx.t Report.closedNormally).ev]).own.any Ev.isRebuilt =
+      priorDonor.own.any Ev.isRebuilt := by
+    simp [TcpLayerTopTimersTickReads.extendMany, TcpLayerTopRecoverable.closeTag,
+      TcpLayerTopRecoverable.reportTag, Ev.isRebuilt, List.any_append]
+  rw [donorFlag] at terminal
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
-      rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter (by exact_flag terminal) receipt boundary floor
+      rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
       (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
