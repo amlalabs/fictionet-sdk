@@ -84,7 +84,7 @@ private theorem ordinary_unsent_reply {rb : Usize} {key : Std.Array U8 32#usize}
       rw [TcpLayerTopDataGeneralRxAction.oowReplyActionOf_passive_retry _ _ _ _ _ retry] at action
       simp [outside, noRst, syn, listens, noSyns, reply, SyncedActionOk] at action
 
-theorem unsent_arm_nonProc_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -147,8 +147,6 @@ theorem unsent_arm_nonProc_taken [noCookie : NoCookieKey cookieKey] {mem : memor
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by

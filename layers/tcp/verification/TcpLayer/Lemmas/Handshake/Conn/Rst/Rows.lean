@@ -37,7 +37,7 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rowsInv_after [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem rowsInv_after {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
@@ -49,8 +49,6 @@ theorem rowsInv_after [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
       (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
     (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev])) :
     RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have step : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l [ev] tq at_ row
       { row with now := row.now, owes := ow } init inc inc2 :=
     { slot := H.slot, at_row := H.at_row, count := H.count, other := H.other,

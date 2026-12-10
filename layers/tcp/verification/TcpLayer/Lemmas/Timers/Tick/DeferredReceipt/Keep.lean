@@ -135,12 +135,10 @@ def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es clock.val clock.val ∧
       (RecordsInv laws s cs → RecordsInv laws s' cs')
 
-theorem TickRowRecordsKeep.records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row clock) :
     TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) clock := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
 

@@ -604,7 +604,7 @@ record's last log becoming
 `procInc inc (.received x m :: (burstEs .. ++ rs))`, given the RFC
 justifications of the receive's reactions (`hreact`) and that `rs` is
 justified after them (`hstep`). -/
-theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
@@ -660,8 +660,6 @@ theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key 
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple c.state := by rcases hest with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hest with h | h <;> rw [h] <;> intro hh <;> cases hh
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -672,7 +670,7 @@ theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key 
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rcases hest with he | he <;> rw [he] at h <;> exact h
-  exact go_slice_reads_open rb key none net lwB lwE hR complete hcs env hm
+  exact go_slice_reads_open rb key cookieKey net lwB lwE hR complete hcs env hm
     ((hm.agreed_sync hft hnss).2.2.2.2.2 hestL) (fun h => by rw [hnla] at h; cases h) hnet hrecv
     hact hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 
@@ -699,7 +697,7 @@ extended log (`hreads`), and the processed row `c'` keeps the generation, the
 ends, the clock, the deferred bit and the negative advice, is neither CLOSED
 nor LISTEN, and changes its reports only by the urgent report. Then `c'`
 meets `ProcOut` given its `ProcRowOk`. -/
-theorem procOut_of_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c' : conn.Conn Bf Rn}
@@ -750,8 +748,6 @@ theorem procOut_of_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M
       ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro es rest inc' l' hok est
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)

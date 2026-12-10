@@ -54,7 +54,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The timed part of `closed_inc_ended` after a step, for an ended
 incarnation whose record the step left alone (`cs' nm = cs nm`). It holds
 under the post log's own recoverability. -/
-theorem closed_inc_timed_of_old [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -69,13 +69,11 @@ theorem closed_inc_timed_of_old [noCookie : NoCookieKey cookieKey] {mem : memory
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
       AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l' nm inc.agreed inc.proto := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hpost
   have hhost : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := fun e he ta hta => by
+      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := fun e he ta hta => by
     rw [← hclock.clock_eq]; exact hclock.host_time_le e he ta hta
-  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' :=
+  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' :=
     fun e he => Nat.le_trans
       (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hreads hhost hnm inc hinc e he) hle
   exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable hpost hreads' hnm'

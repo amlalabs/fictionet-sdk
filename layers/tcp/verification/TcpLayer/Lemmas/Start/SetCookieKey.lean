@@ -52,4 +52,5 @@ theorem tcp_set_cookie_key_inv
   rw [same]
   exact host
 
+#print axioms tcp_set_cookie_key_inv
 end TcpLayerTopStart

@@ -399,7 +399,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Clause 4 of `progress_step` (both `r.clock l now < w.val` and rank drop / work on
 `prepare s' w`), given the post-`none` quietness characterization of `s'`. -/
-theorem progress_clause4_advance [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem progress_clause4_advance {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
@@ -417,8 +417,6 @@ theorem progress_clause4_advance [noCookie : NoCookieKey cookieKey] {s s' : Tcp 
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   obtain ⟨_, _, hRows, _, _⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok

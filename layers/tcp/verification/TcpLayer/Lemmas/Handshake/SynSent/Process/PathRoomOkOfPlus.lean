@@ -142,11 +142,9 @@ def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `PathRoomOk` from the row records: the path facts of the selected row's last
 log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
-theorem pathRoomOk_of_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
     PathRoomOk (cookieKey := cookieKey) mem laws config key := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h slot row H selected state
   obtain ⟨cs, _, rowsPlus, _, _⟩ := H.witness
   have four : HasFourTuple row.state := by rw [state]; trivial

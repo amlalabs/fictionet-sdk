@@ -127,7 +127,7 @@ theorem take_general_silent_drop_row
 
 /-- The actual silent-drop host certificate supplies the complete state
 frame for the existing receive-history and timing step. -/
-theorem take_general_silent_drop_step_rel [noCookie : NoCookieKey cookieKey]
+theorem take_general_silent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -172,8 +172,6 @@ theorem take_general_silent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpTopRel mem laws config key cookieKey sf (l ++ [ev]) (h ++ [.below b]) ∧
       r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r ev
   obtain ⟨sf, run, obs⟩ := source
   let rows := sf.rows
