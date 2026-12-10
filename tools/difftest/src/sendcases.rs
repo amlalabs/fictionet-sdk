@@ -2061,7 +2061,7 @@ const ACK_LOSS_RUN: u32 = 5;
 /// 30% of the ACKs lost, never more than [`ACK_LOSS_RUN`] in a row. Each run
 /// of lost ACKs for the last data out costs a correct sender a backed-off
 /// series of retransmissions (RFC 6298 5.5: 1, 2, 4, ... s from a 1 s RTO,
-/// 2.4), 2^(ACK_LOSS_RUN + 1) - 1 s at most before one is answered; the
+/// 2.4), `2^(ACK_LOSS_RUN + 1) - 1` s at most before one is answered; the
 /// budget covers two such series on top of 60 s for the transfer. Without
 /// the bound, seed 200000314304 lost 7 in a row: the eighth resend was due
 /// at 127 s, past the old 120 s budget (#413).
