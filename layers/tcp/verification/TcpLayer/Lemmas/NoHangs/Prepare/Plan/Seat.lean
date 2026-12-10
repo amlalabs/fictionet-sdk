@@ -73,7 +73,10 @@ theorem SeatStep.silent_le {Bf Rn : Type} {row row1 : conn.Conn Bf Rn} (s : Seat
         | First => exact le_refl _
         | Lost =>
           have := hlost hrs
+          have hmv : row.incarnation.send.max.val = row.incarnation.send.iss.val :=
+            congrArg UScalar.val hm
           simp only []
+          unfold FLIGHT at *
           omega
       have hrep1 : repairPart row1 = 0 := by unfold repairPart; rw [s.flight, hrep]; rfl
       have hrep0 : repairPart row = 0 := by unfold repairPart; rw [hrep]; rfl

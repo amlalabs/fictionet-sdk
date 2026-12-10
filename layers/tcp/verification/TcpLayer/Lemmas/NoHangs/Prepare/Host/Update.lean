@@ -24,7 +24,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem effAt_eq_effNow (now : U64) (s : Tcp M Bf Rn Rw Ow) :
     effAt now s = (TcpLayerStepClock.effNow s now).val := by
   rw [TcpLayerStepClock.effNow_val]
-  unfold effAt callTime
+  unfold effAt Machines.callTime
   have hmax : U64.max = 18446744073709551615 := U64.max_eq
   have hfar : seq.FAR.val = 18446744073709551615 := seq.FAR_val
   rw [hmax, hfar]
@@ -34,7 +34,11 @@ theorem effAt_eq_effNow (now : U64) (s : Tcp M Bf Rn Rw Ow) :
 theorem effAt_of_frame {now : U64} {s s' : Tcp M Bf Rn Rw Ow}
     (f : TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt now) s s') :
     effAt now s' = effAt now s := by
-  rw [effAt_eq_effNow, effAt_eq_effNow, TcpLayerColdWalk.effNow_of_frame f]
+  have h1 := f.clock_ge
+  have h2 := f.clock_le
+  rw [TcpLayerStepClock.clockAt_val] at h2
+  rw [effAt_eq_effNow, effAt_eq_effNow, TcpLayerStepClock.effNow_val, TcpLayerStepClock.effNow_val]
+  omega
 
 /-- The head bit of `nhSilent`. -/
 noncomputable def headBit (e : Nat) (s : Tcp M Bf Rn Rw Ow) : Nat := by

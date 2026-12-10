@@ -35,7 +35,7 @@ theorem nhSilent_at_eff {now : U64} {s : Tcp M Bf Rn Rw Ow}
     rw [effAt_eq_effNow, effAt_eq_effNow, TcpLayerStepClock.effNow_val,
       TcpLayerStepClock.effNow_val]
     rw [TcpLayerStepClock.clockAt_val] at h1
-    unfold callTime at h1 ⊢
+    unfold Machines.callTime at h1 ⊢
     have hmax : U64.max = 18446744073709551615 := U64.max_eq
     have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
     omega
