@@ -180,16 +180,38 @@ machine integers' literals and bounds). -/
 def omegaGoal (g : MVarId) : TacticM Bool := do
   let g ← g.withContext do
     let mut g := g
+    let mut keep : Array (FVarId × Expr) := #[]
     let mut drop := #[]
     for d in (← getLCtx) do
       if d.isImplementationDetail then continue
       if ← isArith d.type then
         let t ← dsimpType (← unfoldFacts (← instantiateMVars d.type))
         g ← g.replaceLocalDeclDefEq d.fvarId t
-      else if (← isProp d.type) && !(← isScalarCmp d.type) then
+        keep := keep.push (d.fvarId, t)
+      else if ← isScalarCmp d.type then
+        keep := keep.push (d.fvarId, ← instantiateMVars d.type)
+      else if ← isProp d.type then
         drop := drop.push d.fvarId
     let tgt ← dsimpType (← unfoldFacts (← instantiateMVars (← g.getType)))
     let g' ← g.replaceTargetDefEq tgt
+    -- Only the facts that share a variable with the goal, through each
+    -- other: the walk's other facts (the steps of the other calls) are many,
+    -- and `omega` would read them all.
+    let mut seen : Std.HashSet FVarId := {}
+    for f in (collectFVars {} tgt).fvarIds do seen := seen.insert f
+    let mut used : Std.HashSet FVarId := {}
+    let mut changed := true
+    while changed do
+      changed := false
+      for (f, t) in keep do
+        if used.contains f then continue
+        let fs := (collectFVars {} t).fvarIds
+        if fs.any seen.contains then
+          used := used.insert f
+          for x in fs do seen := seen.insert x
+          changed := true
+    for (f, _) in keep do
+      unless used.contains f do drop := drop.push f
     -- Only the arithmetic: the runs and the twins' texts are large, and
     -- `scalar_tac` would simplify each of them.
     g'.tryClearMany drop
