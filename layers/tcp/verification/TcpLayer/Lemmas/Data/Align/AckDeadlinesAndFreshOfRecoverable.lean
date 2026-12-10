@@ -29,7 +29,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
     (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
@@ -61,7 +61,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Coo
     intro x hx
     obtain ⟨p, htag⟩ := htags x hx
     have hmem_ext : ∀ xs : List (CallsEv Message), x ∈ subLog nm (toHostLog xs) →
-        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg).Own e) →
+        (∀ e ∈ xs, (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Own e) →
         (∀ e ∈ xs, ∀ te, e.time = some te → t ≤ te) →
         x.ev.below = [] ∧ ∀ te, x.ev.time = some te → t ≤ te := by
       intro xs
@@ -340,7 +340,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option Tc
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
     (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)

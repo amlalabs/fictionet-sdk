@@ -65,7 +65,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
     (hpr : pendingReports l = some [])
     (hnd : NonDecreasing l)
     {t : Nat}
-    (ht_l : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest l ≤ t)
+    (ht_l : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest l ≤ t)
     (ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
@@ -82,14 +82,14 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
         acksRx c.agreed (c.proto.take i) r tx = true) ∨
       t < r.t + ackDelayMs ∨ AckDeferredBelow l nm r) :
     ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
-      (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
+      (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Own e ∧ e.time = some t) ∧
       HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
         (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
       owedState (l ++ ext) = some OwedState.empty ∧
       pendingReports (l ++ ext) = some [] ∧
       NonDecreasing (l ++ ext) ∧
       (∀ e ∈ toHostLog (l ++ ext), ∀ ta, e.time = some ta → ta ≤ t) ∧
-      (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
+      (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t ∧
       (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
       AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
       IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
@@ -104,11 +104,11 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
   -- Helper: prove the common `owedState`, `pendingReports`, `NonDecreasing`, `latest`, `ht_h'`, `names`
   -- facts for `l ++ ext` once we have `HostReads` and `ext` all at time `t`!
   have hlatest_app : ∀ (ext : List (CallsEv Msg)), (∀ e ∈ ext, e.time = some t) →
-      (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t := by
+      (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t := by
     intro ext hext
     have hgo : ∀ (xs : List (CallsEv Msg)),
         (∀ e ∈ xs, ∀ ta, e.time = some ta → ta ≤ t) →
-        (HostCalls.form Msg cfgOf secret tolPpm cfg).latest xs ≤ t := by
+        (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest xs ≤ t := by
       intro xs
       induction xs with
       | nil => intro _; exact Nat.zero_le _
@@ -163,14 +163,14 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       (timeWait c.agreed c.proto = true → twAnchor c.agreed c.proto + 2 * mslMs ≤ t → cause = .timeWaitDone) →
       CloseOk c.agreed c.proto t cause →
       ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
-        (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
+        (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Own e ∧ e.time = some t) ∧
         HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
           (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
         owedState (l ++ ext) = some OwedState.empty ∧
         pendingReports (l ++ ext) = some [] ∧
         NonDecreasing (l ++ ext) ∧
         (∀ e ∈ toHostLog (l ++ ext), ∀ ta, e.time = some ta → ta ≤ t) ∧
-        (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
+        (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t ∧
         (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
         AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
         IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'

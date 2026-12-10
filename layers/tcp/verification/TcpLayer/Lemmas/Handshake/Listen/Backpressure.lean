@@ -79,7 +79,7 @@ theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)
     (localAddress : incoming.s.ip.localAddress = incoming.destination)
     (accepted : incoming.Accepted) (initial : incoming.seg.isInitialSyn = true) :
-    (HostCalls.form Message cfgOf secret tolPpm cfg).controlOnly log
+    (HostCalls.form Message cfgOf secret tolPpm cfg cookies).controlOnly log
       (.host (.segment incoming.source incoming.destination incoming.s)) := by
   have evaluation := TcpLayerTier1.listen_syn_would_owe_reset_decoded mem host slot row d incoming.seg
     sg _ selected state offer stamps options flags
