@@ -194,3 +194,38 @@ fn configured_route_and_clock_updates_do_not_access_storage() {
         assert_eq!(counted(|| ip.host.mtu6()), (1400, 0));
     }
 }
+
+#[test]
+fn configured_address_and_route_installation_at_two_sizes() {
+    let addr4 = Cidr4 {
+        address: 0xc000_0201,
+        prefix: 24,
+    };
+    let addr6 = Cidr6 {
+        address: 0x2001_0db8_0000_0000_0000_0000_0000_0001,
+        prefix: 64,
+    };
+    let route4 = Route4 {
+        prefix: 0xc633_6400,
+        prefix_len: 24,
+        gateway: 0xc000_0202,
+        expires_at: u64::MAX,
+    };
+    let route6 = Route6 {
+        prefix: 0x2001_0db8_0001_0000_0000_0000_0000_0000,
+        prefix_len: 64,
+        gateway: 0x2001_0db8_0000_0000_0000_0000_0000_0002,
+        expires_at: u64::MAX,
+    };
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.add4(addr4)), (true, 1));
+        assert_eq!(counted(|| ip.host.add6(addr6)), (true, 1));
+        assert_eq!(counted(|| ip.host.add_route4(route4)), (true, 1));
+        assert_eq!(counted(|| ip.host.add_route6(route6)), (true, 1));
+        assert_eq!(counted(|| ip.host.addresses4() == [addr4]), (true, 1));
+        assert_eq!(counted(|| ip.host.addresses6() == [addr6]), (true, 1));
+        assert_eq!(counted(|| ip.host.routes4() == [route4]), (true, 1));
+        assert_eq!(counted(|| ip.host.routes6() == [route6]), (true, 1));
+    }
+}

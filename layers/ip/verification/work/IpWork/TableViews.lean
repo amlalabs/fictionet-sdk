@@ -11,6 +11,9 @@ import FictionetLayerIpCounted.Host_set_now
 import FictionetLayerIpCounted.Host_tick
 import FictionetLayerIpCounted.Host_payload_max4
 
+import FictionetLayerIpCounted.Host_add_route4
+import FictionetLayerIpCounted.Host_add_route6
+
 /-! # Work of public configuration calls and views -/
 
 namespace fictionet_layer_ip.Counted
@@ -28,5 +31,8 @@ alias Host.set_now.work := Host.set_now.bounded
 alias Host.tick.work := Host.tick.bounded
 alias Host.payload_max4.work := Host.payload_max4.bounded
 alias Host.payload_max6.work := Host.payload_max6.bounded
+
+alias Host.add_route4.work := Host.add_route4.bounded
+alias Host.add_route6.work := Host.add_route6.bounded
 
 end fictionet_layer_ip.Counted
