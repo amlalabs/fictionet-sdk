@@ -52,7 +52,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The `unsent` route of `connected_synRecv_of_routes` (see the module
 comment). -/
-theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem unsent_route [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -70,6 +70,8 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     SynRecvRoute mem laws config key cookieKey s l h now (fun row => row.send.max.val ≤ row.send.iss.val) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state unsent
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR

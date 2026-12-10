@@ -223,7 +223,7 @@ theorem synRecv_hnc_of_rowsInvPlus
 
 /-- **`synRecv_dispatch` over `RowsInvPlus`**, discharging BOTH `hchallenge` and `hnc`
 unconditionally from `RowsInvPlus.reads` (`challenge_sync` and `crossing_taken`). -/
-theorem synRecv_dispatch_of_rowsInvPlus
+theorem synRecv_dispatch_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -279,6 +279,8 @@ theorem synRecv_dispatch_of_rowsInvPlus
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (hproc : (SynRecvProcArm cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRows := hRowsPlus.1
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -388,7 +390,7 @@ theorem synRecv_dispatch_of_rowsInvPlus
 
 /-- **`synRecv_dispatch` over `TcpTopInvPlus`**, discharging BOTH `hchallenge` and
 `hnc` unconditionally. -/
-theorem synRecv_dispatch_of_tcpTopInvPlus
+theorem synRecv_dispatch_of_tcpTopInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -439,6 +441,8 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
     (hproc : (SynRecvProcArm cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := hRelPlus.witness
   exact synRecv_dispatch_of_rowsInvPlus now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRelPlus.toRel hR hRowsPlus hNB hDue hnet_of hdec hsyns hign hfind hslot hsr
@@ -447,7 +451,7 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
 
 /-- **`connected_synRecv_of_routes` over `TcpTopInvPlus`**, discharging BOTH
 `hchallenge` and `hnc` unconditionally from `TcpTopInvPlus`. -/
-theorem connected_synRecv_of_routes_of_tcpTopInvPlus
+theorem connected_synRecv_of_routes_of_tcpTopInvPlus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -480,6 +484,8 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state
   by_cases sent : row.send.iss.val < row.send.max.val
