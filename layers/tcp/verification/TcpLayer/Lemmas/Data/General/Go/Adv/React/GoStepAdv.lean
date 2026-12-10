@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Data.General.Go.Adv.Tail
 import TcpLayer.Lemmas.Frame.BindingKept
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -252,7 +253,7 @@ theorem goStep_adv_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.
   refine ⟨hrecvx, hreads, ?_, hnone, hsome, hur, hlo, hsignal, hx.2.2.2.2.2.2.2, hframe⟩
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (by exact_flag hnp)
 
 #print axioms goStep_adv_react_reads
 

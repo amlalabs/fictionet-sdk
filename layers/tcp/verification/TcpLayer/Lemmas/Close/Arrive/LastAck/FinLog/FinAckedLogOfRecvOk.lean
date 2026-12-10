@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.Rfc.Rx.EndpointTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1686,7 +1687,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
             exact htr2
   have hnp_full : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (tr ++ Entry.received x m :: rsE) inc.start.isReopened cookie := by
-    refine noPendingEndpointObligations_snoc_process_react hact hrsE_react hm.no_pending_obl
+    refine noPendingEndpointObligations_snoc_process_react hact hrsE_react (by exact_flag hm.no_pending_obl)
       ?_ ?_ ?_
     · dsimp only
       intro _ hnone
@@ -1704,7 +1705,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
       · exact Or.inl hold
       · refine Or.inr ⟨0, x.t, r, by simp [rsE, optRtt, hr_opt], ?_⟩
         simp [rsE, optRtt, hr_opt]
-  exact ⟨rsE, hrsE_info, htrk, hnp_full⟩
+  exact ⟨rsE, hrsE_info, htrk, (by exact_flag hnp_full)⟩
 
 #print axioms witnessOptCong_ok
 #print axioms finAckedLog_of_recvOk

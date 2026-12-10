@@ -1202,7 +1202,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
       simpa only [c3, es, wire, toHostLog_append, toHostLog, L3, L2, L1, L0, release, close, closed,
         closing, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr
-    · rw [same, r3Entry, r2Entry, r1Entry]; exact pending
+    · rw [same, r3Entry, r2Entry, r1Entry]; exact (by exact_flag pending)
 
 private def earlyReleaseRow (row : conn.Conn Bf Rn) (clock : U64) (clear report : Bool) :
     conn.Conn Bf Rn :=
