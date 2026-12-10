@@ -72,7 +72,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
         synAckEnd)
   -- Between calls the stash is 0, so the hook seated at device MTU 0.
   have mtu0 : TcpEffect.confirmMtu after 0#u32 = 0#u32 := by
-    unfold TcpEffect.confirmMtu; rw [if_pos rfl]; exact F.rel.clock_inv.cookie_ack_mtu_zero
+    unfold TcpEffect.confirmMtu; rw [ite_eq_left rfl]; exact F.rel.clock_inv.cookie_ack_mtu_zero
   rw [mtu0] at route acceptSyn
   -- The listener the hook seated on is the LISTEN row.
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
