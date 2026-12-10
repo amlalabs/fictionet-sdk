@@ -169,8 +169,8 @@ is, why, and whether it is meant to go away. Kinds are as in
 - **Why:** supports jumbo Ethernet links (such as 9000-octet links) when the
   device advertises a larger MTU while agreeing with the canonical 1500-octet
   rules whenever the configured device MTU is 1500. Linux takes frames up to
-  the device MTU and its header (`is_skb_forwardable`), so a peer on the same
-  jumbo link sends segments of the MSS offered.
+  the device MTU, its header and a VLAN tag (`is_skb_forwardable`), so a
+  peer on the same jumbo link sends segments of the MSS offered.
 - **Goes away:** no.
 
 ## Device MTU ceiling
