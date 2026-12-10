@@ -24,8 +24,10 @@ macro "run_leaf " h:ident : tactic =>
   `(tactic| first
     | (obtain ⟨he, -⟩ := Counted.run_pure_value_ok $h:ident
        subst he
-       bound_sat3
-       first | rfl | (dsimp only; scalar_tac) | scalar_tac)
+       first
+       | rfl
+       | (bound_sat3
+          first | (dsimp only; scalar_tac) | scalar_tac))
     | (bound_sat3
        scalar_tac))
 
