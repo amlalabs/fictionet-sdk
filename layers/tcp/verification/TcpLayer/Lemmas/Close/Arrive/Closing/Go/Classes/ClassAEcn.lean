@@ -456,7 +456,7 @@ theorem adv_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.v
   exact h
 
 /-- `ecn_sync` of the processed row, class A (`adv_ecn`). -/
-theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
+theorem classA_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hA : ClassA c c2 sg ack)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false [])) :
