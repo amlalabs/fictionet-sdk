@@ -32,8 +32,8 @@ import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.AdvAck
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BurstLists
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CloseWaitDup.PeerFinCloseWaitDupTsAndProbes

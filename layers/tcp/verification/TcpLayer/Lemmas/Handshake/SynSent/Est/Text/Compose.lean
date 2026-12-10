@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckFinIn
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckPast
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckTextOut
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
@@ -175,23 +175,32 @@ def urgFinLeaf (_win : Nat) (sg : arrive.Seg) : Prop :=
 
 /-- `arrive_synSent_synAck_textOut` as the arrival of its leaf. -/
 theorem textOut_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) textOutLeaf :=
-  fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) textOutLeaf := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_textOut rel target state sent
-      quiet controls facts react synw procRow
+      quiet controls facts react synw procRow)
 
 /-- `arrive_synSent_synAck_finIn` as the arrival of its leaf. -/
 theorem finIn_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finInLeaf :=
-  fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) finInLeaf := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_finIn rel target state sent
-      quiet controls facts react synw procRow
+      quiet controls facts react synw procRow)
 
 /-- `arrive_synSent_synAck_past` as the arrival of the FIN with no text on a
 zero window. -/
 theorem finZero_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
-    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finZeroLeaf :=
-  fun rel target state sent quiet controls =>
+    (procRow : (SynAckTextProcRowOk cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (SynAckLeafArriveOk cookieKey) finZeroLeaf := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_past rel target state sent
       quiet
       (fun hb ha hn hd hdec => by
@@ -199,7 +208,7 @@ theorem finZero_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckRe
         exact ⟨g1, g2, g3, g4, g5, fun sg hsg => by
           obtain ⟨u, f, t0, w0⟩ := g6 sg hsg
           exact ⟨u, Or.inr (by omega), Or.inr ⟨f, w0⟩⟩⟩)
-      facts react synw procRow
+      facts react synw procRow)
 
 /-! ## The composition -/
 
@@ -231,8 +240,11 @@ and the four named ones. -/
 theorem synAckTextArriveOk_of (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (procRow : (SynAckTextProcRowOk cookieKey))
     (finZero : (SynAckLeafArriveOk cookieKey) finZeroLeaf) (urgText : (SynAckLeafArriveOk cookieKey) urgTextLeaf)
-    (urgZero : (SynAckLeafArriveOk cookieKey) urgZeroLeaf) (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf) :
+    (urgZero : (SynAckLeafArriveOk cookieKey) urgZeroLeaf) (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf)
+    [noCookie : NoCookieKey cookieKey] :
     (SynAckTextTakenOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
@@ -251,7 +263,7 @@ theorem synAckTextArriveOk_of (facts : (SynSentFactsOk cookieKey)) (react : (Syn
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes Q := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row decoded bytes Q := by
       intro Q hQ proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

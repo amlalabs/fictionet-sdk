@@ -341,9 +341,10 @@ def SynRecvCrossingArmWith
         row.incarnation.challenge.window_ms.val) →
     result mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
-abbrev SynRecvCrossingArm : Prop := SynRecvCrossingArmWith (@ArriveObl)
+abbrev SynRecvCrossingArm (cookieKey : Option TcpCookieKey) : Prop :=
+  SynRecvCrossingArmWith (@ArriveObl) cookieKey
 
-abbrev SynRecvCrossingTaken : Prop :=
-  (SynRecvCrossingArmWith cookieKey) (@TcpLayerTopCloseArriveCommon.TimeWaitTaken)
+abbrev SynRecvCrossingTaken (cookieKey : Option TcpCookieKey) : Prop :=
+  SynRecvCrossingArmWith (@TcpLayerTopCloseArriveCommon.TimeWaitTaken) cookieKey
 
 end TcpLayerTopHandshakeSynRecvDispatch

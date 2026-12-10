@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Challenge.Wire.SynRecvDueHchallengeOfChallengeCountFour
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinArrival
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Tw.Facts.TwRowFactsOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Facts.TimeWaitChallengeOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Stay

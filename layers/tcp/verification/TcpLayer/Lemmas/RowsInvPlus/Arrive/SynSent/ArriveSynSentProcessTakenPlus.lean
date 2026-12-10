@@ -67,12 +67,12 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.NoProc
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Out
 import TcpLayer.Lemmas.Handshake.SynSent.Est.PreLog
 import TcpLayer.Lemmas.Handshake.SynSent.Est.ProcRow.SynAckProcRowOk
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckRttOff
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Records.RowRecordsSynAck
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Ten
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus

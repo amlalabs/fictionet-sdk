@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.HandleEceRearmHeld
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Total
@@ -682,7 +682,10 @@ def DataQuietGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- Build `DataQuietGoStep` from `DataQuietGoInputs` via `old_ack_deadlines`,
 `go_slice_reads_open`, and `procOut_of_adv`. -/
-theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey)) : (DataQuietGoStep cookieKey) := by
+theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (DataQuietGoStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce
@@ -724,7 +727,7 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey)) : (Da
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
@@ -734,7 +737,7 @@ theorem dataQuietGoStep_of_inputs (inputs : (DataQuietGoInputs cookieKey)) : (Da
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     ⟨hingress, rfl, (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hR hRows inc.pair).mpr
       ⟨at_, c, hslot, hft, hmatch0.pair_eq hft⟩⟩
-  obtain ⟨hreads, -⟩ := go_slice_reads_open config.receive_bytes key cookieKey net
+  obtain ⟨hreads, -⟩ := go_slice_reads_open config.receive_bytes key none net
     (bufLaw laws) (runsLaw laws) (optUrg := optUrg) (rs := rs) hR hRows.handOffs_complete hcs_nm env hmatch0 hset hla
     hnet hrecvx rfl hsyn hchallenge hurg_ok hurg_new
     (connectionPortsOk_snoc_rx hR hmatch0.in_names hmem ⟨hdst, hsrc⟩) htimeH

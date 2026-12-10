@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
-import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
 import TcpLayer.Lemmas.Handshake.SynRecv.Open

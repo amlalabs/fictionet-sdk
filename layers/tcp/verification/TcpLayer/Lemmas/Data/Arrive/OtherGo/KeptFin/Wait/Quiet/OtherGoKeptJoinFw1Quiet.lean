@@ -74,11 +74,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `otherGoKeptJoinFw1NonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1NonAdv : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1NonAdv
+    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
-        ¬ c.send.una.val < ack.val) :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1NonAdv_kept
+        ¬ c.send.una.val < ack.val) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1NonAdv_kept)
 
 #print axioms otherGoKeptJoinFw1NonAdv
 
@@ -86,8 +89,11 @@ theorem otherGoKeptJoinFw1NonAdv : (OtherGoKeptStepOf cookieKey)
 SND.UNA (`otherGoKeptJoinFw1NonAdv`, the row to CLOSING) or past it
 (`TcpLayerTopDataArriveOtherGoKeptFinWaitAdv.otherGoKeptJoinFw1AdvPart`, the row to CLOSING or,
 when the ACK covers our FIN, TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Quiet_kept :
+theorem otherGoKeptJoinFw1Quiet_kept
+    [noCookie : NoCookieKey cookieKey] :
     (OtherGoKeptStepOf cookieKey) @KeptJoinFw1QuietSlice (fun _ _ => KeptFinStepOk) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
   by_cases hadv : c.send.una.val < ack.val

@@ -359,8 +359,11 @@ end Records
 /-! ## The carried arm -/
 
 /-- **The marked crossing SYN,ACK over the carried relation** (see the module comment). -/
-theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
-  unfold (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey)
+theorem crossingTakenPlus
+    [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast

@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
@@ -51,7 +51,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.SynRecvGoStepOf
 import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited.GeneralKeepsAwaited
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckRttOff
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ConnectedSynSentPlus
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
@@ -92,8 +92,8 @@ import TcpLayer.Step.Handshake.ArrivalRoute
 import TcpLayer.Step.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvProcArmTakenPlusOfGo
 import TcpLayer.Step.Handshake.SynRecv.DuePlus.Unsent.Arrive.ArriveSynRecvUnsentCalmOwedPlus
 import TcpLayer.Step.Handshake.SynRecv.ProcGo.SynRecvProcArmOfGo
-import (TcpLayer.Step.Handshake.SynSent.Est.Text.ProcRow.SynAckTextArriveOk cookieKey)
-import (TcpLayer.Step.OpenGo.RowRecords.OpenGoRowRecords cookieKey)
+import TcpLayer.Step.Handshake.SynSent.Est.Text.ProcRow.SynAckTextArriveOk
+import TcpLayer.Step.OpenGo.RowRecords.OpenGoRowRecords
 import TcpLayer.Step.RowsInvPlus.Arrive.ArriveListenResetFullRecords
 import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
 import TcpLayer.Step.RowsInvPlus.Arrive.Matched
@@ -170,10 +170,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
-theorem closeGoStep_of_inputs_live :
+theorem closeGoStep_of_inputs_live
+    [noCookie : NoCookieKey cookieKey] :
     (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) →
-      (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) :=
-  TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs
+      (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs)
 
 end SharedHelpers
 

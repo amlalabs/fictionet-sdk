@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Row.Reads.Frame.OfStates
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple

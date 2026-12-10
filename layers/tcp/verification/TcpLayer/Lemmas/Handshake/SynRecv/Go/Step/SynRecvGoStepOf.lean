@@ -131,9 +131,12 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
   ce && rxInWin c s && (match c.agreed.ecn with | .On => true | .Off => false)
 
 /-- **`SynRecvGoStep`** from its named inputs (see the module comment). -/
-theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey)) :
+theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey))
+    [noCookie : NoCookieKey cookieKey] :
     (SynRecvGoStep cookieKey) := by
-  unfold (SynRecvGoStep cookieKey)
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  unfold SynRecvGoStep
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr
@@ -331,7 +334,7 @@ theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey)) :
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ eff.val := by
       intro ev hev te hte
       have h1 := hRel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
     -- The old row's log, reads and receive premises.

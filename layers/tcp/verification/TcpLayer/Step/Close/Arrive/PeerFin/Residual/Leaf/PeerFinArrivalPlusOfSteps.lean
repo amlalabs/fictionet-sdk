@@ -35,8 +35,8 @@ import TcpLayer.Lemmas.Close.Arrive.PeerFin.InOrder.State
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinArrivalPlus
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinGoPlusStepOfInputsResidual
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CloseWaitDup.PeerFinCloseWaitDupProcRowOk
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CongSync.PeerFinCongSyncPinned
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CongSync.PeerFinReactionStepPinned
@@ -539,8 +539,11 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
 theorem peerFinGoPlusStep_of_steps
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
-  peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (PeerFinGoPlusStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin)
 
 variable {M Bf Rn Rw Ow : Type}
 

@@ -25,7 +25,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Rx
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
-import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
@@ -64,8 +64,11 @@ namespace TcpLayerTopHandshakeSynRecvDuePlus
 `TcpLayerTopHandshakeSynRecvProcGo.synRecvProcArm_of_go`, returning
 `TakenArriveObl` directly). -/
 theorem synRecvProcArmTakenPlus_of_go
-    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey)) :
+    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey))
+    [noCookie : NoCookieKey cookieKey] :
     (SynRecvProcArmTakenPlus cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq hnet_pair htake_arr

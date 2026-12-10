@@ -186,7 +186,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       TcpLayerTopHandshakeSynRecvAwaitedAgree.OurSynIss row inc.proto)
     (hkeeps : row.incarnation.send_cold.crossing = .Awaited →
       TcpLayerTopHandshakeSynRecvAwaited.GeneralKeepsAwaited)
-    (hcrossing : row.incarnation.send_cold.crossing = .Awaited → SynRecvCrossingArm)
+    (hcrossing : row.incarnation.send_cold.crossing = .Awaited → (SynRecvCrossingArm cookieKey))
     -- The row reads of a row awaiting the crossing SYN,ACK against its last log.
     (hreads : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
       (cs (slotRecordId at_ row)).getLast? = some inc →

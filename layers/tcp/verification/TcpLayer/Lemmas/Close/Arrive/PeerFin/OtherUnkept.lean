@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveTextFinBoard
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
-import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
+import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Queue.ReadyOfSynchronized
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps

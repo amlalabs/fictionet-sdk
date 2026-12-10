@@ -797,7 +797,10 @@ theorem close_go_procOut_of_parts {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **The producer of `CloseGoStep`** from the named inputs (`CloseGoInputs`), through
 `close_go_procOut_of_parts` at the ACK as the run lifts it and the run's TSval. -/
-theorem closeGoStep_of_inputs (inputs : (CloseGoInputs cookieKey)) : (CloseGoStep cookieKey) := by
+theorem closeGoStep_of_inputs (inputs : (CloseGoInputs cookieKey))
+    [noCookie : NoCookieKey cookieKey] : (CloseGoStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce

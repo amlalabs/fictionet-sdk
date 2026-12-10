@@ -16,7 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 
 open Aeneas Aeneas.Std Result
@@ -39,10 +39,13 @@ namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
 /-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
 theorem synAckTextArriveOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
-    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
-    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
-  TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
-    (synAckTextTakenOk facts react)
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
+    [noCookie : NoCookieKey cookieKey] :
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
+    (synAckTextTakenOk facts react))
 
 #print axioms synAckTextArriveOk
 

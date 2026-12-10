@@ -408,8 +408,11 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
 
 
 /-- **The loss-recovery record of the processed SYN-RECEIVED row.** -/
-theorem goRowRecovery : (GoRowRecovery cookieKey) := by
-  unfold (GoRowRecovery cookieKey)
+theorem goRowRecovery
+    [noCookie : NoCookieKey cookieKey] : (GoRowRecovery cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  unfold GoRowRecovery
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc hret hce_eq hbelow hnet_pair htake

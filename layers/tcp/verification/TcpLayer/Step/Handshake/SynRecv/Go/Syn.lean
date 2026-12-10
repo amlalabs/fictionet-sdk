@@ -49,7 +49,7 @@ namespace TcpLayerTopHandshakeSynRecvGoSyn
 
 /-- **`SynRecvGoStepSyn`** (see the module comment). -/
 theorem synRecvGoStepSyn : (TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn cookieKey) := by
-  unfold (TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn cookieKey)
+  unfold TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn
   -- the implicit binders up to `config key`, then up to `inc`, then the rest
   intro _ _ _ _ _ _ _ config key _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ inc
     _ _ _ _ _ _ _

@@ -261,7 +261,7 @@ theorem peerSyn_of_synReceived {a : Agreed} {p : List Event} (h : phase a p = .s
 loss-recovery record and the row reads. -/
 theorem goRowRecords_of (recovery : (GoRowRecovery cookieKey)) (reads : (GoRowReads cookieKey)) :
     (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords cookieKey) := by
-  unfold (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords cookieKey)
+  unfold TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc hret hce_eq hbelow hnet_pair htake

@@ -107,10 +107,13 @@ the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the 
 -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
-theorem crossingRowOk_of_records : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) :=
-  TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
+theorem crossingRowOk_of_records
+    [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
-    TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
+    TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records)
 
 /-- The retransmission records of a seated `SYN-SENT` row whose SYN has not gone
 (SND.MAX = ISS) across the peer's crossing `<SYN>` (RFC 9293 section 3.10.7.3, fourth

@@ -60,9 +60,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **`OtherGoKeptJoinStep`**: the arms of `other_go` where the in-order text
 reaches a retained FIN. -/
-theorem otherGoKeptJoinStep_kept : (OtherGoKeptStepOf cookieKey) @KeptJoinCase (fun _ _ => KeptFinStepOk) :=
-  otherGoKeptStepOf_or3 TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv_kept
-    otherGoKeptJoinQuiet_kept otherGoKeptJoinUrg_kept
+theorem otherGoKeptJoinStep_kept
+    [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinCase (fun _ _ => KeptFinStepOk) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (otherGoKeptStepOf_or3 TcpLayerTopDataArriveOtherGoKeptFin.otherGoKeptJoinAdv_kept
+    otherGoKeptJoinQuiet_kept otherGoKeptJoinUrg_kept)
 
 #print axioms otherGoKeptJoinStep_kept
 end TcpLayerTopDataArriveOtherGoKeptQuiet

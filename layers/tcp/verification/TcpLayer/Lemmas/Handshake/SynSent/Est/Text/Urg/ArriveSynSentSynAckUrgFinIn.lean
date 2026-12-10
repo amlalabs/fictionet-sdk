@@ -79,7 +79,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.PreLog
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Records.RowRecordsSynAck
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Records.SynAckEcnMayMark
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
-import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk cookieKey)
+import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Row.SynAckUnackedRxLe
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Run.SynAckFinRunRowMatchesInc

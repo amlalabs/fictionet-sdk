@@ -342,7 +342,7 @@ row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
 theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken := by
+    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
@@ -413,7 +413,7 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey))
 
 theorem synRecv_crossing_arm (stepOk : (SynRecvCrossingStepOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
+    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm

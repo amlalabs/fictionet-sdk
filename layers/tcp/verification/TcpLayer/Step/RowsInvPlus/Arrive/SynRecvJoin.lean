@@ -221,10 +221,13 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 /-! ## The processed row's records -/
 
 /-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
-theorem synRecvGoRowRecords : (SynRecvGoRowRecords cookieKey) :=
-  TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
+theorem synRecvGoRowRecords
+    [noCookie : NoCookieKey cookieKey] : (SynRecvGoRowRecords cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
-    TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads
+    TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads)
 
 /-! ## SYN,ACK unsent (`SND.MAX <= ISS`) -/
 
@@ -456,9 +459,12 @@ theorem synRecv_due_r2_abort_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
 /-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
 the arms of `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus`, the processed
 ACK through `SynRecvGoRowRecords`. -/
-theorem outcomeTakenPlus (goRecords : (SynRecvGoRowRecords cookieKey)) :
+theorem outcomeTakenPlus (goRecords : (SynRecvGoRowRecords cookieKey))
+    [noCookie : NoCookieKey cookieKey] :
     (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey) := by
-  unfold (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey)
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm haddr hnet_of hbytes hsyns hce hce_eq hunicast
