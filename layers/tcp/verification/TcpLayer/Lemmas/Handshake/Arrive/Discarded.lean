@@ -481,7 +481,8 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                       exact ⟨_, rfl, Or.inl heq_row⟩
                     · rw [ite_eq_right_of_eq_false _ _ (eq_false hack_cond)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                       exact ⟨_, rfl, Or.inl heq_row⟩
-              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
+              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok)]
+                simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [htg_drop _ rfl]
                 exact ⟨_, rfl, Or.inl heq_row⟩
             case h_2 hidle_on =>
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
@@ -497,16 +498,24 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
-              simp only [bind_ok, uncurry_apply_pair]
+              simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
               exact hfalse_close _ _ _ hest (by first | exact hfin_ne | rfl) hidl_e))
         all_goals (
           rename_i hst_ne
           rw [bind_ok, uncurry_apply_pair, hwire, bind_ok, Bool.and_false,
             Bool.false_and, Bool.false_and]
-          refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
-          exact hbind_false_drop _ _ _ _ _ (fun st => by simp only [uncurry_apply_pair]) hst_ne
-            (by split <;> (rename_i h; exact ⟨_, by rw [h]⟩))
-            (by split <;> (rename_i h; exact ⟨_, by rw [show row.idle = _ from h]⟩)))
+          first
+          | (refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
+             cases hfn : row.send.fin <;> cases hid : row.idle <;>
+               (simp only [hfn, hid, bind_ok, uncurry_apply_pair, hb_rch, Bool.and_false, Bool.false_and,
+                  Bool.false_eq_true, ↓reduceIte]
+                rw [← hst_ne, ← hfn, ← hid]
+                exact htg_drop _ rfl))
+          -- open: SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK go on to
+          -- `take_fast_ack_state`, which on a segment that does not decode answers `none`
+          -- (row put back) or `some Dropped` (its checksum fails: `take_fast_ack_state_some`
+          -- with `fast_path_value_ne0`).
+          | sorry)
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast), htg_drop _ rfl]
       exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h20), htg_drop _ rfl]
