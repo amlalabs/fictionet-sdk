@@ -28,7 +28,6 @@ theorem reasm.Reassembly.keep_headers_count
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
 
-end fictionet_layer_ip.Counted
 theorem reasm.Reassembly.place_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -49,7 +48,6 @@ theorem reasm.Reassembly.place_count
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
 
-end fictionet_layer_ip.Counted
 theorem reasm.Reassembly.mark_ecn_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -69,7 +67,6 @@ theorem reasm.Reassembly.mark_ecn_count
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
 
-end fictionet_layer_ip.Counted
 theorem reasm.Reassembly.ends_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -89,7 +86,6 @@ theorem reasm.Reassembly.ends_count
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
 
-end fictionet_layer_ip.Counted
 theorem reasm.Reassembly.place_ipv4_count
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -112,5 +108,6 @@ theorem reasm.Reassembly.place_ipv4_count
     first
     | rw [(Counted.run_pure_value_ok h).1]
     | exact reasm.Reassembly.place_count memoryMemoryInst _ _ _ _ _ _ _ h
+
 
 end fictionet_layer_ip.Counted
