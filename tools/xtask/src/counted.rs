@@ -699,6 +699,28 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
     // Rust Boolean returns must stay Bool even in nested binds where the
     // counted pure expression has no expected type during elaboration.
     let body = body.replace("pure (¬ ", "pure (Bool.not ");
+    // A simple comparison in an untyped branch must also return Bool.
+    let mut parts = body.split("pure (");
+    let mut typed = parts.next().unwrap_or_default().to_string();
+    for part in parts {
+        typed.push_str("pure (");
+        if let Some((expression, rest)) = part.split_once(')') {
+            let words: Vec<_> = expression.split_whitespace().collect();
+            if matches!(
+                words.as_slice(),
+                [_, "=" | "<" | ">" | "≤" | "≥" | "<=" | ">=", _]
+            ) && !expression.contains(['(', ',', '{', '}'])
+            {
+                typed.push_str("decide (");
+                typed.push_str(expression);
+                typed.push_str("))");
+                typed.push_str(rest);
+                continue;
+            }
+        }
+        typed.push_str(part);
+    }
+    let body = typed;
     // The names under which the body calls a twin, as written in it.
     let mut twins = BTreeSet::new();
     for (s, e) in tokens(&body) {
@@ -1243,6 +1265,15 @@ mod tests {
         .expect("a Boolean branch");
         let result = twin(&parsed, &[], &BTreeMap::new());
         assert!(result.contains("_root_.Counted.C.pure (Bool.not flag)"));
+        let parsed = parse_def(
+            "def choose (flag : Bool) (x y : U32) : Result Bool := do\n  let v ← if flag then ok (x = y) else ok false\n  ok v",
+            "fictionet_example",
+            "FictionetExample.Choose",
+            false,
+        )
+        .expect("a comparison branch");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.C.pure (decide (x = y))"));
     }
 
     #[test]

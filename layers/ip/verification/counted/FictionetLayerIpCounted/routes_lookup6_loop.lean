@@ -178,7 +178,7 @@ def Host.revalidated_owed_hop
     | some header =>
       let unspecified_mld ←
         if header.source = 0#u128
-        then _root_.Counted.C.pure (header.destination = mld.ALL_MLDV2_ROUTERS)
+        then _root_.Counted.C.pure (decide (header.destination = mld.ALL_MLDV2_ROUTERS))
         else _root_.Counted.C.pure false
       if unspecified_mld
       then Host.next_hop6_at memoryMemoryInst self header.destination now

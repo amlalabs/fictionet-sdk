@@ -26,7 +26,7 @@ def Link.ipv6_disabled
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  _root_.Counted.C.pure (self.device_mtu < nd.MIN_LINK_MTU)
+  _root_.Counted.C.pure (decide (self.device_mtu < nd.MIN_LINK_MTU))
 
 theorem Link.ipv6_disabled.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

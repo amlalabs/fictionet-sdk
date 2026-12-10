@@ -18,7 +18,7 @@ def nd.is_multicast (address : Std.U128) :
   := counted_do
   _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (address >>> 120#i32)
-  _root_.Counted.C.pure (i = 255#u128)
+  _root_.Counted.C.pure (decide (i = 255#u128))
 
 theorem nd.is_multicast.up (address : Std.U128)  :
     Up (fictionet_layer_link.nd.is_multicast address) (nd.is_multicast address) := by

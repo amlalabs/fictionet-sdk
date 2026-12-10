@@ -33,11 +33,11 @@ def Link.deferred_before
     let last ←
       match self.last_deferral with
       | When.Never => _root_.Counted.C.pure false
-      | When.At «at» => _root_.Counted.C.pure («at» = before)
+      | When.At «at» => _root_.Counted.C.pure (decide («at» = before))
     let prior ←
       match self.prior_deferral with
       | When.Never => _root_.Counted.C.pure false
-      | When.At «at» => _root_.Counted.C.pure («at» = before)
+      | When.At «at» => _root_.Counted.C.pure (decide («at» = before))
     _root_.Counted.C.pure (last || prior)
 
 theorem Link.deferred_before.up

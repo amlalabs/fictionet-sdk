@@ -28,7 +28,7 @@ def Link.fits_mtu
   := counted_do
   _root_.Counted.tick.{0}
   let i ← Link.mtu_for memoryMemoryInst self request.next_hop
-  _root_.Counted.C.pure (request.bytes <= i)
+  _root_.Counted.C.pure (decide (request.bytes <= i))
 
 theorem Link.fits_mtu.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
