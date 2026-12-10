@@ -524,7 +524,7 @@ theorem ip_meets_rfc_aux
                 { rel := (fun h => absurd rfl h),
                   at_clock := hat_ev,
                   on_time := (held_v6_onTime mem c e4 e6 g4 g6 hrun (fun k r hm _ => hinv.sound k r hm) hrun1 hhd _ hnow_t.symm hat_ev),
-                  held_then := (fun _ => heldThen_v6 mem c e4 e6 g4 g6 now hrun1 hkept' hnow1
+                  held_then := (fun _ => heldThen_v6 mem c e4 e6 g4 g6 now hrun1C hkept' hnow1
                 (by rw [hnow_t, hclk]; exact Nat.le_max_left _ _) hhd),
                   refused := (fun _ h => by cases h) }⟩
       | Failure f =>
