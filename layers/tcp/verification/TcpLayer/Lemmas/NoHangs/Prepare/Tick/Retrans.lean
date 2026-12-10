@@ -105,7 +105,7 @@ theorem tick_retrans_weight {B E : Type}
       have ha : reachedAt self3.incarnation.timers.ack now.val =
           reachedAt row.incarnation.timers.ack now.val := by rw [hm_eq]
       refine weight_le_parts (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
-        (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) ?_ (by omega) (by omega)
+        (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) ?_ (by omega)
       rw [hr3, hr1, hi, ha]
       omega
     refine le_trans (retransmit_timeout_weight iR iM eR eM now self3 row' ?_ ?_ ?_ ?_ ?_ hr3 run) mid

@@ -95,8 +95,8 @@ theorem weight_le_core {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
 
 /-- **Weights by their parts.** A step that keeps the state and the
 TIME-WAIT timer, raises neither probe nor reset bit, and lowers 8 per idle,
-ACK and retransmission timer reached plus `fpBody`, raising `fpBody` by less
-than 8, does not raise the weight. -/
+ACK and retransmission timer reached plus `fpBody`, and raising none of those timers, does not raise the
+weight. -/
 theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     (hstate : row'.incarnation.state = row.incarnation.state)
     (htw : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
@@ -106,7 +106,6 @@ theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
         reachedAt row'.incarnation.timers.retransmit e) + fpBody e false row' ≤
       8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
         reachedAt row.incarnation.timers.retransmit e) + fpBody e false row)
-    (hgain : fpBody e false row' ≤ fpBody e false row + 7)
     (hT : reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e +
         reachedAt row'.incarnation.timers.retransmit e ≤
       reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
@@ -134,6 +133,6 @@ theorem weight_le_retx_drop {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn
     (hr1 : reachedAt row.incarnation.timers.retransmit e = 1)
     (hfp : fpBody e false row' ≤ fpBody e false row + 7) :
     rowWeight e row' ≤ rowWeight e row :=
-  weight_le_parts hstate htw hfar hp hr (by omega) hfp (by omega)
+  weight_le_parts hstate htw hfar hp hr (by omega) (by omega)
 
 end TcpLayerNoHangs
