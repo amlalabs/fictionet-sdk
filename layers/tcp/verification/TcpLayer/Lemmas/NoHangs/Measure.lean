@@ -23,7 +23,16 @@ import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 
 `layers/tcp/tests/suite/no_hangs.rs` computes both natively (`measure`) and
 checks that every move lowers `nhWork` and every silent move lowers
-`nhSilent`, which stays within `tcpTicks`. -/
+`nhSilent`, which stays within `tcpTicks`.
+
+Open: `nhSilent` does not count a row's path repair (`flight.retry_at` to
+`retry_end`, after a smaller path MTU): a refused repair segment moves none
+of the cursors it reads. The native runs never repair a path (the check
+counts `has_retry` states: none), and the flight's retry fields are private
+to `flight.rs`, so the native measure cannot read them either. Counting it
+next to the resend cursor and a timeout's flight goes past one row's
+`2 ^ 32 + 64` unless the measure uses that path repair and a SACK resend
+never run together (`plan_open`). -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
