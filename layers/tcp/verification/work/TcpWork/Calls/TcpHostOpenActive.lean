@@ -10,9 +10,23 @@ The row read, one scan of the `n` rows for a connection with the same ends
 reset owed to them (`Tcp.owed_matches_ends`), and the open
 (`user.Conn.open_active_on_device`). -/
 
-open Aeneas Aeneas.Std Result
+open Aeneas Aeneas.Std Result Counted
 
-counted_work fictionet_layer_tcp.Counted.Tcp.host_open_active {n : Std.Usize} {O : Nat}
-  (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows = ok n)
-  (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
-    p.length ≤ O)
+set_option autoImplicit false
+
+namespace fictionet_layer_tcp.Counted
+
+theorem Tcp.host_open_active.work {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _}
+    {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
+    Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
+    (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (now : Std.U64)
+    (row : Std.Usize) (p p1 : fictionet_core.addresses.Address × Std.U16) (mtu : Std.U32)
+    {n : Std.Usize} {O : Nat}
+    (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows =
+      ok n)
+    (hO : ∀ p, memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed = ok p →
+      p.length ≤ O) :
+    Bounded (Tcp.host_open_active memoryMemoryInst self now row p p1 mtu) 0 := by
+  sorry
+
+end fictionet_layer_tcp.Counted
