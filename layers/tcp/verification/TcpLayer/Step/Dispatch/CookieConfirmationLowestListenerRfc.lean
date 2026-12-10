@@ -107,7 +107,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
       cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss) →
       conn.device_mss ends.network mtu = ok route → route ≠ 0#u64 →
       syn_ignored_at syns net = ok false →
-      TcpEffect.confirmStep mem s i net decoded sg syns now mtu = ok s' →
+      fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s i net decoded sg syns now mtu = ok s' →
       ∃ (back : Option (conn.Conn Bf Rn) → Rw) (accepted : conn.Conn Bf Rn) (ackOwed : Bool)
         (seatedRow : conn.Conn Bf Rn) (sent : U64),
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =

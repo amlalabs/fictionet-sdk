@@ -14,7 +14,7 @@ With no row, a port kept by SYN cookies answers first (`cookie_overflow`: a
 cookie SYN,ACK queued, a confirmation held, or the owed ring full); when that
 gives no answer the segment is `Untaken` or owed a reset. With a row, a cookie
 confirmation for a listening row is seated on it first
-(`TcpEffect.confirmStep`: `open_cookie_listener` when the host has a key and
+(`cookie.Tcp.confirm_cookie`: `open_cookie_listener` when the host has a key and
 the segment is an ACK without SYN or RST); then the call
 checks for a TIME-WAIT hand-off to a listener (`time_wait_handoff`), refuses
 the segment when the reset ring is full and the target row (or listener SYN)
@@ -221,7 +221,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
   | row {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-      (confirm : TcpEffect.confirmStep mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
+      (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at_ network bytes decoded sg ce eff r s') :
       Found s1 network bytes decoded sg syns ce eff look r s'
   | gone {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
@@ -265,7 +265,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
-      (confirm : TcpEffect.confirmStep mem s2 at2 network decoded sg syns eff 0#u32 = ok s3)
+      (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at2 network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at2 network bytes decoded sg ce eff r s') :
       Found s1 network bytes decoded sg syns ce eff look r s'
 
@@ -507,7 +507,6 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     (run : Run mem s network bytes syns ce now r s') :
     Tcp.take_general mem s network bytes syns ce now = ok (r, s') := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [TcpEffect.confirmStep_fold]
   simp only [↓reduceIte]
   cases run with
   | dropped clock decode => simp only [clock, decode, bind_ok]; rfl
@@ -761,7 +760,6 @@ theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
     Run mem s network bytes syns ce now r s' := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked at h
-  simp only [TcpEffect.confirmStep_fold] at h
   simp only [↓reduceIte] at h
   obtain ⟨⟨eff, s1⟩, clock, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -835,7 +833,6 @@ set_option hygiene false in
 /-- A run of `take_general_looked` with no device MTU, read back into `LookedRun`. -/
 local macro "looked_run_mp" found:tactic : tactic => `(tactic| (
   unfold Tcp.take_general_looked at h
-  simp only [TcpEffect.confirmStep_fold] at h
   simp only [↓reduceIte] at h
   obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
   cases dec with
@@ -915,7 +912,7 @@ theorem take_general_of_live_row {s clocked ticked confirmed final : Tcp M Bf Rn
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some at_))
     (tick : Tcp.tick_row_for_take mem clocked at_ clock = ok (false, ticked))
-    (confirm : TcpEffect.confirmStep mem ticked at_ net decoded seg syns clock 0#u32 =
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem ticked at_ net decoded seg syns clock 0#u32 =
       ok confirmed)
     (atRow : AtRow mem confirmed at_ net bytes decoded seg ce clock answer final) :
     Tcp.take_general mem s net bytes syns ce now = ok (answer, final) :=
@@ -929,7 +926,6 @@ theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp
       Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now } network bytes syns ce (TcpLayerStepClock.effNow s now) := by
   rw [← TcpLayerStepClock.stepped_eq]
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [TcpEffect.confirmStep_fold]
   simp only [↓reduceIte]
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_stepped_eff]
 
@@ -981,7 +977,6 @@ theorem take_general_after_tick_no_match_eq
     Tcp.take_general mem s net bytes syns ce now =
       Tcp.take_general mem ticked net bytes syns ce eff := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [TcpEffect.confirmStep_fold]
   simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
     Bool.false_eq_true, ↓reduceIte]
@@ -1041,7 +1036,7 @@ local macro "row_eq_tail" : tactic => `(tactic| (
 
 /-- A take without TIME-WAIT hand-off whose found row stays after its tick and
 takes the segment (no reset refused) on the host `s3` that
-`TcpEffect.confirmStep` left: the whole result, failures included, is the row
+`cookie.Tcp.confirm_cookie` left: the whole result, failures included, is the row
 written back, its report flag raised, then its reply owed. -/
 theorem take_general_row_eq
     (s s1 s2 s3 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
@@ -1057,7 +1052,7 @@ theorem take_general_row_eq
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (confirm : TcpEffect.confirmStep mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
     (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
       decoded.fields.destination_port sg decoded.options.mss 0#u32 =
         ok (twOffers, none))
@@ -1083,7 +1078,6 @@ theorem take_general_row_eq
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
   unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
-  simp only [TcpEffect.confirmStep_fold]
   simp only [↓reduceIte]
   simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg

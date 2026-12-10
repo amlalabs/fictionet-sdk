@@ -37,7 +37,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     {s s3 s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {syns : Syns} {ce : Bool} {eff : U64} {r : Arrived}
-    (confirm : TcpEffect.confirmStep mem s at_ net decoded sg syns eff 0#u32 = ok s3)
+    (confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ net decoded sg syns eff 0#u32 = ok s3)
     (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce eff r s') :
     s3 = s ∨ r = .Row at_ := by
   have run := TcpEffect.open_cookie_listener_to_run mem confirm

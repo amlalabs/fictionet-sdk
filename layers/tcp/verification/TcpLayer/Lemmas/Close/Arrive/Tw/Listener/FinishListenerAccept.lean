@@ -536,7 +536,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     have lengths := congrArg UScalar.val full
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have quiet : TcpEffect.confirmStep mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -886,7 +886,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       readRow listens]
     rw [usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have quiet : TcpEffect.confirmStep mem after index net decoded seg sy clock 0#u32 = ok after :=
+  have quiet : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)

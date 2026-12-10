@@ -5,11 +5,9 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_decode_received
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.conn_State
-public import FictionetLayerTcp.Groups.arrive_SYN
 public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.seq_reached
 public import FictionetLayerTcp.Groups.arrive_RST
-public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Reply
 public import FictionetLayerTcp.Groups.arrive_has
 public import FictionetLayerTcp.Groups.arrive_seg_of
@@ -23,6 +21,7 @@ public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 public import FictionetLayerTcp.Groups.Syns
+public import FictionetLayerTcp.Groups.syn_source_unspecified
 public import FictionetLayerTcp.Groups.syn_ignored
 public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.Match
@@ -225,25 +224,9 @@ def Tcp.take_general_looked
                 ok (Arrived.Closed, self3)
             | some reply => ok (reply, self2)
           | some at2 =>
-            let b2 := core.option.Option.is_some self1.cookies
             let self2 ←
-              if b2
-              then
-                do
-                let i1 ← lift (arrive.SYN ||| arrive.ACK)
-                let i2 ← lift (i1 ||| arrive.RST)
-                let i3 ← lift (seg.flags &&& i2)
-                if i3 = arrive.ACK
-                then
-                  let cookie_mtu ←
-                    if mtu = 0#u32
-                    then ok self1.cookie_ack_mtu
-                    else ok mtu
-                  cookie.Tcp.open_cookie_listener memoryMemoryInst self1 at2
-                    network decoded { seg with stamps := o } syns now
-                    cookie_mtu
-                else ok self1
-              else ok self1
+              cookie.Tcp.confirm_cookie memoryMemoryInst self1 at2 network
+                decoded { seg with stamps := o } syns now mtu
             let (tw_offers, handed) ←
               Tcp.time_wait_handoff memoryMemoryInst self2 at2 network
                 decoded.fields.source_port decoded.fields.destination_port
@@ -258,13 +241,13 @@ def Tcp.take_general_looked
             let i1 := Slice.len s
             if self2.owed_len = i1
             then
-              let b3 ←
+              let b2 ←
                 Tcp.row_would_owe_reset memoryMemoryInst self2 at1
                   { seg with stamps := o }
-              if b3
+              if b2
               then ok (Arrived.Untaken, self2)
               else
-                let b4 ←
+                let b3 ←
                   if mtu = 0#u32
                   then
                     Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
@@ -273,10 +256,10 @@ def Tcp.take_general_looked
                     Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
                       self2 at1 { seg with stamps := o } decoded.options.mss
                       network mtu
-                if b4
+                if b3
                 then ok (Arrived.Untaken, self2)
                 else
-                  let (t, b5, prev_max) ←
+                  let (t, b4, prev_max) ←
                     match handed with
                     | none => ok (self2.rows, self2.reports_owed, none)
                     | some _ =>
@@ -340,7 +323,7 @@ def Tcp.take_general_looked
                         | none => ok row1
                         | some prev_max1 =>
                           do
-                          let (s1, b6) ←
+                          let (s1, b5) ←
                             match row1.incarnation.state with
                             | conn.State.Closed =>
                               ok (conn.State.Closed, false)
@@ -364,7 +347,7 @@ def Tcp.take_general_looked
                               ok (conn.State.LastAck, false)
                             | conn.State.TimeWait =>
                               ok (conn.State.TimeWait, false)
-                          if b6
+                          if b5
                           then
                             conn.Conn.refresh_cold_mask
                               memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -387,13 +370,13 @@ def Tcp.take_general_looked
                                   incarnation :=
                                     { row1.incarnation with state := s1 }
                               }
-                      let b6 ←
+                      let b5 ←
                         match r with
                         | arrive.Reply.None => ok true
                         | arrive.Reply.Advise => ok false
                         | arrive.Reply.Reset _ => ok false
                         | arrive.Reply.ResetAck _ => ok false
-                      let b7 ←
+                      let b6 ←
                         match row2.incarnation.state with
                         | conn.State.Closed => ok true
                         | conn.State.Listen => ok true
@@ -407,7 +390,7 @@ def Tcp.take_general_looked
                         | conn.State.LastAck => ok false
                         | conn.State.TimeWait => ok false
                       let (t2, i2, o3, i3) ←
-                        if b6 || b7
+                        if b5 || b6
                         then
                           let t3 := row_mut_back (some row2)
                           ok (t3, 0#u8, none, 0#u32)
@@ -430,31 +413,31 @@ def Tcp.take_general_looked
                           let t3 := row_mut_back (some row2)
                           ok (t3, tos, row2.settings.hop_limit, ts_val)
                       ok (t2, r, row2.reports.pending, i2, o3, i3)
-                  let b6 ← if reported
+                  let b5 ← if reported
                              then ok true
-                             else ok b5
-                  let b7 ←
+                             else ok b4
+                  let b6 ←
                     match reply with
                     | arrive.Reply.None => ok true
                     | arrive.Reply.Advise => ok false
                     | arrive.Reply.Reset _ => ok false
                     | arrive.Reply.ResetAck _ => ok false
-                  if b7
+                  if b6
                   then
                     ok (Arrived.Row at1,
-                      { self2 with rows := t1, reports_owed := b6 })
+                      { self2 with rows := t1, reports_owed := b5 })
                   else
                     let ends ←
                       ends_of network decoded.fields.source_port
                         decoded.fields.destination_port
                     let self3 ←
                       Tcp.owe_with_ts memoryMemoryInst
-                        { self2 with rows := t1, reports_owed := b6 } ends
+                        { self2 with rows := t1, reports_owed := b5 } ends
                         reply rst_tos rst_hop seg_ts_present rst_ts_val
                         seg_ts_ecr
                     ok (Arrived.Row at1, self3)
             else
-              let (t, b3, prev_max) ←
+              let (t, b2, prev_max) ←
                 match handed with
                 | none => ok (self2.rows, self2.reports_owed, none)
                 | some _ =>
@@ -517,7 +500,7 @@ def Tcp.take_general_looked
                     | none => ok row1
                     | some prev_max1 =>
                       do
-                      let (s1, b4) ←
+                      let (s1, b3) ←
                         match row1.incarnation.state with
                         | conn.State.Closed => ok (conn.State.Closed, false)
                         | conn.State.Listen => ok (conn.State.Listen, false)
@@ -536,7 +519,7 @@ def Tcp.take_general_looked
                         | conn.State.LastAck => ok (conn.State.LastAck, false)
                         | conn.State.TimeWait =>
                           ok (conn.State.TimeWait, false)
-                      if b4
+                      if b3
                       then
                         conn.Conn.refresh_cold_mask
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -559,13 +542,13 @@ def Tcp.take_general_looked
                               incarnation :=
                                 { row1.incarnation with state := s1 }
                           }
-                  let b4 ←
+                  let b3 ←
                     match r with
                     | arrive.Reply.None => ok true
                     | arrive.Reply.Advise => ok false
                     | arrive.Reply.Reset _ => ok false
                     | arrive.Reply.ResetAck _ => ok false
-                  let b5 ←
+                  let b4 ←
                     match row2.incarnation.state with
                     | conn.State.Closed => ok true
                     | conn.State.Listen => ok true
@@ -579,7 +562,7 @@ def Tcp.take_general_looked
                     | conn.State.LastAck => ok false
                     | conn.State.TimeWait => ok false
                   let (t2, i2, o3, i3) ←
-                    if b4 || b5
+                    if b3 || b4
                     then
                       let t3 := row_mut_back (some row2)
                       ok (t3, 0#u8, none, 0#u32)
@@ -602,47 +585,32 @@ def Tcp.take_general_looked
                       let t3 := row_mut_back (some row2)
                       ok (t3, tos, row2.settings.hop_limit, ts_val)
                   ok (t2, r, row2.reports.pending, i2, o3, i3)
-              let b4 ← if reported
+              let b3 ← if reported
                          then ok true
-                         else ok b3
-              let b5 ←
+                         else ok b2
+              let b4 ←
                 match reply with
                 | arrive.Reply.None => ok true
                 | arrive.Reply.Advise => ok false
                 | arrive.Reply.Reset _ => ok false
                 | arrive.Reply.ResetAck _ => ok false
-              if b5
+              if b4
               then
                 ok (Arrived.Row at1,
-                  { self2 with rows := t1, reports_owed := b4 })
+                  { self2 with rows := t1, reports_owed := b3 })
               else
                 let ends ←
                   ends_of network decoded.fields.source_port
                     decoded.fields.destination_port
                 let self3 ←
                   Tcp.owe_with_ts memoryMemoryInst
-                    { self2 with rows := t1, reports_owed := b4 } ends reply
+                    { self2 with rows := t1, reports_owed := b3 } ends reply
                     rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
                 ok (Arrived.Row at1, self3)
         else
-          let b2 := core.option.Option.is_some self1.cookies
           let self2 ←
-            if b2
-            then
-              do
-              let i1 ← lift (arrive.SYN ||| arrive.ACK)
-              let i2 ← lift (i1 ||| arrive.RST)
-              let i3 ← lift (seg.flags &&& i2)
-              if i3 = arrive.ACK
-              then
-                let cookie_mtu ←
-                  if mtu = 0#u32
-                  then ok self1.cookie_ack_mtu
-                  else ok mtu
-                cookie.Tcp.open_cookie_listener memoryMemoryInst self1 «at»
-                  network decoded { seg with stamps := o } syns now cookie_mtu
-              else ok self1
-            else ok self1
+            cookie.Tcp.confirm_cookie memoryMemoryInst self1 «at» network
+              decoded { seg with stamps := o } syns now mtu
           let (tw_offers, handed) ←
             Tcp.time_wait_handoff memoryMemoryInst self2 «at» network
               decoded.fields.source_port decoded.fields.destination_port
@@ -657,13 +625,13 @@ def Tcp.take_general_looked
           let i1 := Slice.len s
           if self2.owed_len = i1
           then
-            let b3 ←
+            let b2 ←
               Tcp.row_would_owe_reset memoryMemoryInst self2 at1
                 { seg with stamps := o }
-            if b3
+            if b2
             then ok (Arrived.Untaken, self2)
             else
-              let b4 ←
+              let b3 ←
                 if mtu = 0#u32
                 then
                   Tcp.listen_syn_would_owe_reset memoryMemoryInst self2 at1
@@ -672,10 +640,10 @@ def Tcp.take_general_looked
                   Tcp.listen_syn_would_owe_reset_with_mtu memoryMemoryInst
                     self2 at1 { seg with stamps := o } decoded.options.mss
                     network mtu
-              if b4
+              if b3
               then ok (Arrived.Untaken, self2)
               else
-                let (t, b5, prev_max) ←
+                let (t, b4, prev_max) ←
                   match handed with
                   | none => ok (self2.rows, self2.reports_owed, none)
                   | some _ =>
@@ -739,7 +707,7 @@ def Tcp.take_general_looked
                       | none => ok row1
                       | some prev_max1 =>
                         do
-                        let (s1, b6) ←
+                        let (s1, b5) ←
                           match row1.incarnation.state with
                           | conn.State.Closed => ok (conn.State.Closed, false)
                           | conn.State.Listen => ok (conn.State.Listen, false)
@@ -761,7 +729,7 @@ def Tcp.take_general_looked
                             ok (conn.State.LastAck, false)
                           | conn.State.TimeWait =>
                             ok (conn.State.TimeWait, false)
-                        if b6
+                        if b5
                         then
                           conn.Conn.refresh_cold_mask
                             memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -784,13 +752,13 @@ def Tcp.take_general_looked
                                 incarnation :=
                                   { row1.incarnation with state := s1 }
                             }
-                    let b6 ←
+                    let b5 ←
                       match r with
                       | arrive.Reply.None => ok true
                       | arrive.Reply.Advise => ok false
                       | arrive.Reply.Reset _ => ok false
                       | arrive.Reply.ResetAck _ => ok false
-                    let b7 ←
+                    let b6 ←
                       match row2.incarnation.state with
                       | conn.State.Closed => ok true
                       | conn.State.Listen => ok true
@@ -804,7 +772,7 @@ def Tcp.take_general_looked
                       | conn.State.LastAck => ok false
                       | conn.State.TimeWait => ok false
                     let (t2, i2, o2, i3) ←
-                      if b6 || b7
+                      if b5 || b6
                       then
                         let t3 := row_mut_back (some row2)
                         ok (t3, 0#u8, none, 0#u32)
@@ -827,30 +795,30 @@ def Tcp.take_general_looked
                         let t3 := row_mut_back (some row2)
                         ok (t3, tos, row2.settings.hop_limit, ts_val)
                     ok (t2, r, row2.reports.pending, i2, o2, i3)
-                let b6 ← if reported
+                let b5 ← if reported
                            then ok true
-                           else ok b5
-                let b7 ←
+                           else ok b4
+                let b6 ←
                   match reply with
                   | arrive.Reply.None => ok true
                   | arrive.Reply.Advise => ok false
                   | arrive.Reply.Reset _ => ok false
                   | arrive.Reply.ResetAck _ => ok false
-                if b7
+                if b6
                 then
                   ok (Arrived.Row at1,
-                    { self2 with rows := t1, reports_owed := b6 })
+                    { self2 with rows := t1, reports_owed := b5 })
                 else
                   let ends ←
                     ends_of network decoded.fields.source_port
                       decoded.fields.destination_port
                   let self3 ←
                     Tcp.owe_with_ts memoryMemoryInst
-                      { self2 with rows := t1, reports_owed := b6 } ends reply
+                      { self2 with rows := t1, reports_owed := b5 } ends reply
                       rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
                   ok (Arrived.Row at1, self3)
           else
-            let (t, b3, prev_max) ←
+            let (t, b2, prev_max) ←
               match handed with
               | none => ok (self2.rows, self2.reports_owed, none)
               | some _ =>
@@ -913,7 +881,7 @@ def Tcp.take_general_looked
                   | none => ok row1
                   | some prev_max1 =>
                     do
-                    let (s1, b4) ←
+                    let (s1, b3) ←
                       match row1.incarnation.state with
                       | conn.State.Closed => ok (conn.State.Closed, false)
                       | conn.State.Listen => ok (conn.State.Listen, false)
@@ -929,7 +897,7 @@ def Tcp.take_general_looked
                       | conn.State.Closing => ok (conn.State.Closing, false)
                       | conn.State.LastAck => ok (conn.State.LastAck, false)
                       | conn.State.TimeWait => ok (conn.State.TimeWait, false)
-                    if b4
+                    if b3
                     then
                       conn.Conn.refresh_cold_mask
                         memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -952,13 +920,13 @@ def Tcp.take_general_looked
                             incarnation :=
                               { row1.incarnation with state := s1 }
                         }
-                let b4 ←
+                let b3 ←
                   match r with
                   | arrive.Reply.None => ok true
                   | arrive.Reply.Advise => ok false
                   | arrive.Reply.Reset _ => ok false
                   | arrive.Reply.ResetAck _ => ok false
-                let b5 ←
+                let b4 ←
                   match row2.incarnation.state with
                   | conn.State.Closed => ok true
                   | conn.State.Listen => ok true
@@ -972,7 +940,7 @@ def Tcp.take_general_looked
                   | conn.State.LastAck => ok false
                   | conn.State.TimeWait => ok false
                 let (t2, i2, o2, i3) ←
-                  if b4 || b5
+                  if b3 || b4
                   then
                     let t3 := row_mut_back (some row2)
                     ok (t3, 0#u8, none, 0#u32)
@@ -995,26 +963,26 @@ def Tcp.take_general_looked
                     let t3 := row_mut_back (some row2)
                     ok (t3, tos, row2.settings.hop_limit, ts_val)
                 ok (t2, r, row2.reports.pending, i2, o2, i3)
-            let b4 ← if reported
+            let b3 ← if reported
                        then ok true
-                       else ok b3
-            let b5 ←
+                       else ok b2
+            let b4 ←
               match reply with
               | arrive.Reply.None => ok true
               | arrive.Reply.Advise => ok false
               | arrive.Reply.Reset _ => ok false
               | arrive.Reply.ResetAck _ => ok false
-            if b5
+            if b4
             then
               ok (Arrived.Row at1,
-                { self2 with rows := t1, reports_owed := b4 })
+                { self2 with rows := t1, reports_owed := b3 })
             else
               let ends ←
                 ends_of network decoded.fields.source_port
                   decoded.fields.destination_port
               let self3 ←
                 Tcp.owe_with_ts memoryMemoryInst
-                  { self2 with rows := t1, reports_owed := b4 } ends reply
+                  { self2 with rows := t1, reports_owed := b3 } ends reply
                   rst_tos rst_hop seg_ts_present rst_ts_val seg_ts_ecr
               ok (Arrived.Row at1, self3)
   | core.result.Result.Err _ => ok (Arrived.Dropped, self)

@@ -65,7 +65,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
     slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
     synAckEnd⟩ := S
   -- The hook's run.
-  have confirm : TcpEffect.confirmStep mem after at_ net0 decoded sg syns clock 0#u32 =
+  have confirm : fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem after at_ net0 decoded sg syns clock 0#u32 =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :=
     TcpEffect.open_cookie_listener_of_run mem
       (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss

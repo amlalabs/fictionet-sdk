@@ -89,7 +89,7 @@ host whenever the host's storage is lawful. -/
 theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (syns : Syns) (now : U64) :
-    ∃ s3, TcpEffect.confirmStep mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
+    ∃ s3, fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
   cases key : s.cookies with
   | none => exact ⟨s, open_cookie_listener_of_run mem (.noKey key)⟩
   | some codec =>

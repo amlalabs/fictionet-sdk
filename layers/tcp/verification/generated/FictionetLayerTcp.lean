@@ -408,11 +408,11 @@ public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
+public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
 public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.syn_source_unspecified
-public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.flight_PacketRun_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.flight_PacketRun_single

@@ -27,7 +27,7 @@ theorem confirm_cases {mem : memory.Memory M Bf Rn Rw Ow} (laws : TcpStorageLaws
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {eff : U64}
     {row : conn.Conn Bf Rn}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row)) :
-    TcpEffect.confirmStep mem s at_ net decoded sg syns eff 0#u32 = ok s ∨
+    fictionet_layer_tcp.cookie.Tcp.confirm_cookie mem s at_ net decoded sg syns eff 0#u32 = ok s ∨
       SeatedRun mem s at_ net decoded sg syns eff := by
   obtain ⟨s3, confirm⟩ :=
     TcpLayerCookieConfirmTotal.open_cookie_listener_total mem laws s at_ net decoded sg syns eff
