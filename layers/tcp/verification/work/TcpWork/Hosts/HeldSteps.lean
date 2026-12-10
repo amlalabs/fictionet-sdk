@@ -99,9 +99,10 @@ theorem Tcp.tick_row_for_take_held
     refine held_write laws slot hh ?_
     have hp := held_row laws slot hh
     unfold TcpLayerTickRowForTake.TickRun at run
+    dsimp only at run
     split at run
     · exact rw.tick_keeps _ _ _ (rw.parts' hp rfl rfl rfl rfl rfl) run
-    · rw [run]
+    · subst run
       exact rw.parts' hp rfl rfl rfl rfl rfl
 
 theorem cookie.Tcp.open_cookie_listener_held
@@ -122,7 +123,9 @@ theorem cookie.Tcp.open_cookie_listener_held
     refine held_write laws slotMut hh ?_
     have hl := held_row laws slotMut hh
     have ha := rw.accept_keeps _ _ _ _ _ _ _ _ _ hl acceptSyn
-    have hs := rw.seat_keeps _ _ _ (rw.parts' ha rfl rfl rfl rfl rfl) seatIss
+    have hs := rw.seat_keeps _ _ _ ?_ seatIss
+    rotate_left
+    · exact rw.parts' ha rfl rfl rfl rfl rfl
     exact rw.parts' hs rfl rfl rfl rfl rfl
   | _ => exact hh
 
