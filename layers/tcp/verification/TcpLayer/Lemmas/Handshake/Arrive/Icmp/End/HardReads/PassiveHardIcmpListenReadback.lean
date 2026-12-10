@@ -621,7 +621,7 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     entryTime hard flight mtu
   have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
       (entries cE.log) cE.start.isReopened (cE.own.any Ev.isRebuilt) := by
-    rw [ent]; exact noPend
+    rw [ent]; exact (by exact_flag noPend)
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by

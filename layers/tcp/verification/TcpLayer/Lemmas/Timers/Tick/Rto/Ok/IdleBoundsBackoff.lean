@@ -146,7 +146,7 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     rw [openCall_backoff, hproj, phase_cw, ended_cw]
     exact id
   case owed => exact owedReplies_cw _ _ _ _
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact congrFun (bytesSent_cw _ _ _)
   case phase => exact phase_cw _ _ _ _
   case calls =>
