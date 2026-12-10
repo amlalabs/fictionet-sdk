@@ -14,21 +14,14 @@ loss, timeout or retransmission after it in the log was sent while Karn's
 marker is on. The record's log after a seated confirmation (`openInc ..`) has
 one send: the rebuilt <SYN,ACK> `s`, which the <ACK> `y` acknowledges.
 
-The clause reads the record's pending RTT obligation: whether the
-acknowledged <SYN,ACK> got its sample. That is `PendingRttSamplesOkWith` of
-the record's pending obligations, here the one named hypothesis `npo`
-(`TcpLayerCookieShape.SeatNoPending`): it gives an RTT sample in the
-<ACK>'s burst, so the <SYN,ACK> is no unsampled send (`KarnEv`), and the
-clause holds for every row.
-
-`npo` is the clause as typed today, without the cookie exemption of
-`PendingRttSamplesOkWith` (RFC 4987 section 3.6, rfc/tcp/DEVIATIONS.md entry
-5: the cookie <SYN,ACK> owes no sample). Natively the <ACK> takes no sample
-(`TcpLayerCookieFinal.seated_rtt_none`) and the final row's marker is off
-(probe/opus-pl-p5e3: Karn off on all 210,698 seated confirmations); with the
-exemption `npo` gives no sample, and `KarnUnsampled` of the final row against
-a log without one is false. The restatement of `SeatNoPending` at the
-record's cookie flag has to restate this clause at the same flag.
+The clause as typed is false for every cookie open
+(`seated_final_not_karnUnsampled`, KarnFalse.lean): the rebuilt <SYN,ACK> is a
+once-sent segment with no RTT sample after it (native: Karn off and no RTT
+estimate on all 210,698 seated rows, probe/opus-pl-p5e3). It is restated with
+the cookie exemption of `PendingRttSamplesOkWith` (RULINGS_NOPENDING_AND_KARN
+item 2, PL_HISTORY_KARN); until then `seated_final_records` takes the final
+row's `KarnUnsampled` as its named hypothesis `karn`. This file keeps the
+index facts about the opened log.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -116,103 +109,9 @@ variable {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config
   {peerMss : U16} {nm : Nat} {inc : Inc Msg} {net : Network} {tag : Cookie.Tag} {localMss : Nat}
   {p : Pair Address} {a : Agreed} {r : Rx} {rm : RecvMore} {s : Tx} {sm : SendMore} {y : Rx}
 
-/-- **Karn's marker of the final row** against the opened log, from the
-record's pending obligations `npo` (see the module comment). -/
-theorem seated_final_karnUnsampled {c' : conn.Conn Bf Rn}
-    (op : Opening laws config key l nm row inc eff sg ends peerMss net tag localMss p a r rm s sm y)
-    {ym : RecvMore} {es : List (Entry Msg)} (hes : ∀ e ∈ es, ReactEntry e)
-    (npo : SeatNoPending (openInc inc p a r rm s sm y ym es)) :
-    TcpLayerTopRowRecovery.KarnUnsampled c' (openInc inc p a r rm s sm y ym es) := by
-  intro _ _ i z n hi _ _ _ hnot
-  exfalso
-  apply hnot
-  have clean := op.listenClean
-  have sh := op.shape
-  set tr0 := entries inc.log with htr0
-  have hT : entries (openInc inc p a r rm s sm y ym es).log =
-      (tr0 ++ [.received r rm, .sent s sm, .received y ym]) ++ es := by
-    rw [openInc_entries, ← htr0]; simp
-  set T := entries (openInc inc p a r rm s sm y ym es).log with hTdef
-  rw [hT] at hi
-  obtain ⟨hi1, hz, hn⟩ := sent_index clean hes hi
-  rw [hz, hn] at hi
-  subst hi1
-  -- the record's pending RTT obligation
-  obtain ⟨-, -, -, -, -, -, -, -, -, hrtt, -⟩ := npo
-  have hlen : T.length = tr0.length + 3 + es.length := by rw [hT]; simp; omega
-  have hTj : T[tr0.length + 2]? = some (.received y ym) := by
-    rw [hT, List.getElem?_append_left (by simp)]
-    exact TcpLayerCookieTrace.get3_c _ _ _ _
-  have hTi : T[tr0.length + 1]? = some (.sent s sm) := by rw [hT]; exact hi
-  have takeI : T.take (tr0.length + 1) = tr0 ++ [.received r rm] := by
-    rw [hT, List.take_append_of_le_length (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)]
-    exact TcpLayerCookieTrace.take3_b _ _ _ _
-  have takeJ : T.take (tr0.length + 2) = tr0 ++ [.received r rm, .sent s sm] := by
-    rw [hT, List.take_append_of_le_length (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)]
-    exact TcpLayerCookieTrace.take3_c _ _ _ _
-  have takeJ1 : T.take (tr0.length + 2 + 1) = tr0 ++ [.received r rm, .sent s sm, .received y ym] := by
-    rw [hT, List.take_append_of_le_length (by simp only [List.length_append, List.length_cons, List.length_nil]; omega)]
-    exact TcpLayerCookieTrace.take3_all _ _ _ _ (by omega)
-  have projI : proj (T.take (tr0.length + 1)) = [.received r] := by
-    rw [takeI, TcpLayerCookieTrace.proj_listen_append clean]; rfl
-  have projJ : proj (T.take (tr0.length + 2)) = [.received r, .sent s] := by
-    rw [takeJ, TcpLayerCookieTrace.proj_listen_append clean]; rfl
-  have projJ1 : proj (T.take (tr0.length + 2 + 1)) = [.received r, .sent s, .received y] := by
-    rw [takeJ1, TcpLayerCookieTrace.proj_listen_append clean]; rfl
-  have hagr : (openInc inc p a r rm s sm y ym es).agreed = a := rfl
-  obtain ⟨hissRS, hunaRS, hnxtRS, -⟩ := TcpLayerCookieTrace.sndState_rs a sh
-  have hunaRSY := sndState_rsy_una a sh
-  set q := s.seg.header.seq with hq
-  have hlen1 : s.seg.segLen = 1 := by
-    simp [Segment.segLen, sh.s_data, sh.s_flags, Cookie.synAckOnly]
-  have hocc : occupies s.seg q = true := by
-    rw [SendStream.occupies_toNat, hlen1, hq, UInt32.sub_self]; rfl
-  have hocc_eq : ∀ y', occupies s.seg y' = true → y' = q := by
-    intro y' hy
-    rw [SendStream.occupies_toNat, hlen1] at hy
-    have hz : (y' - q).toNat = 0 := by simpa using hy
-    have h0 : y' - q = 0 := UInt32.toNat.inj (by rw [hz]; rfl)
-    rw [← UInt32.sub_add_cancel y' q, h0]
-    simp
-  have hlt : lt32 q (q + 1) = true := by
-    have h := TcpLayerCookieTrace.lt32_pred (q + 1)
-    rwa [show q + 1 - 1 = q by simp] at h
-  have hout : outstanding (sndState a [.received r, .sent s]) q = true := by
-    unfold outstanding
-    rw [hissRS, hunaRS, hnxtRS, SendStream.inRange32_toNat, UInt32.sub_self,
-      UInt32.add_comm q 1, UInt32.add_sub_cancel]
-    simp
-  have hstream : streamSend a (proj (T.take (tr0.length + 1))) s.seg = true := by
-    rw [projI]
-    simp [streamSend, TcpLayerCookieTrace.sndState_r, TcpLayerCookieTrace.s_rst sh, TcpLayerCookieTrace.keepAliveForm_init]
-  have once : sentOnce a (T.take (tr0.length + 2)) (tr0.length + 1) s := by
-    intro j' _ hne z' m' hz'
-    rw [takeJ] at hz'
-    exact absurd (sent_index_rs clean hz') hne
-  have hts : tsOkNow a (proj (T.take (tr0.length + 2 + 1))) = false := by
-    rw [projJ1]; simp [tsOkNow, op.agreedTs]
-  have possible : RttSamplingPossible a T (tr0.length + 1) (tr0.length + 2) := by
-    refine ⟨fun _ => ⟨fun i' s' n' hi' hs' _ _ => ?_, fun k e hk1 hk2 _ => by omega,
-      fun s0 n0 hs0 y' hy' => ?_⟩, fun h => by rw [hts] at h; cases h⟩
-    · rw [hT] at hs'
-      obtain ⟨rfl, rfl, rfl⟩ := sent_index clean hes hs'
-      exact once
-    · rw [takeJ] at hs0
-      have hs0' : (tr0 ++ [Entry.received r rm, .sent s sm])[tr0.length + 1]? =
-          some (.sent s sm) := by simp
-      rw [hs0'] at hs0
-      cases hs0
-      rw [hocc_eq y' hy', projJ1, hunaRSY]
-      exact hlt
-  obtain ⟨k, hik, hkend, t, rt, hk⟩ := hrtt (tr0.length + 1) (tr0.length + 2) s sm y ym (by omega)
-    hTi hTj (Or.inl rfl) hstream once
-    ⟨q, hocc, by rw [projJ]; exact hout, by rw [projJ1, hagr, hunaRSY]; exact hlt⟩ possible
-  exact Or.inl ⟨k, t, rt, hik, Nat.lt_of_lt_of_le hkend (reactionEnd_le T (by omega)), hk⟩
-
 #print axioms sent_index
 #print axioms reactionEnd_le
 #print axioms sndState_rsy_una
-#print axioms seated_final_karnUnsampled
 
 end
 

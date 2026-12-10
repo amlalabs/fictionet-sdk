@@ -25,8 +25,8 @@ Named hypotheses, as the parts give them: the seat and the opening (`run`,
 `hbytes`, `hrun`, part (d)), the reaction entries (`hes`), the final row's
 `ProcRowOk` (`hok`, part (e1)), the go step's named fields (`named`, as
 `seated_final_procRowOk` takes them), and the record's pending obligations
-(`npo`, `SeatNoPending`), read only by Karn's clause
-(`seated_final_karnUnsampled`).
+Karn's clause (`karn`), the final row's `KarnUnsampled`, taken as a
+hypothesis until PL_HISTORY_KARN restates it with the cookie exemption.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -71,12 +71,12 @@ theorem seated_final_records
     (named : TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields (bufLaw laws) (runsLaw laws)
       l2 nm2 c' (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
         (.received y ym :: es)))
-    (npo : SeatNoPending (openInc inc p a r rm s sm y ym es))
+    (karn : TcpLayerTopRowRecovery.KarnUnsampled c' (openInc inc p a r rm s sm y ym es))
     (init : List (Inc Msg)) :
     TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c' (openInc inc p a r rm s sm y ym es) ∧
       TcpLayerPathRetry.RowRetry (runsLaw laws) c' (init ++ [openInc inc p a r rm s sm y ym es]) :=
   ⟨⟨seated_final_rowRecovery_of_karn run op bits hbytes hrun hes hok named
-      (seated_final_karnUnsampled op hes npo),
+      karn,
     seated_final_rowReads run op bits hbytes hrun hes,
     seated_final_rowPathCong run op bits hbytes hrun hes,
     seated_final_rowSackCong run op bits hbytes hrun ym es⟩,

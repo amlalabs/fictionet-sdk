@@ -66,10 +66,10 @@ theorem seat_no_owed_rst (h : SEAT) :
 theorem seat_no_pending_obl (h : SEAT) :
     SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .no_pending_obl := by
   show NoPendingEndpointObligations tcpEndpointConfig a (entries (seatInc inc p a r rm s sm).log)
-    (seatInc inc p a r rm s sm).start.isReopened
+    (seatInc inc p a r rm s sm).start.isReopened ((seatInc inc p a r rm s sm).own.any Ev.isRebuilt)
   rw [seatInc_entries, h.notReopened]
-  exact TcpLayerCookieTrace.cookie_seat_noPending tcpEndpointConfig a row.bound (entries inc.log)
-    r rm s sm h.op.clean.2.2.1 h.op.synTaken
+  exact (TcpLayerCookieTrace.cookie_seat_noPending tcpEndpointConfig a row.bound (entries inc.log)
+    r rm s sm h.op.clean.2.2.1 h.op.synTaken).withCookie _
 
 theorem seat_sent_le_now (h : SEAT) :
     SeatFld laws l nm accepted ackOwed start sent inc p a r rm s sm .sent_le_now := by
