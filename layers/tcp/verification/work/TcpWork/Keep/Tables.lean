@@ -21,7 +21,7 @@ theorem assemble.Runs.clear.keep {E : Type _} {i3 : core.convert.AsRef E (Slice 
   unfold assemble.Runs.clear at h
   run_walk h
   obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok h
-  first | simp | scalar_tac
+  simp
 
 theorem flight.Flight.cancel_retry.keep {E : Type _} {self out : flight.Flight E} {c : Nat}
     (h : (flight.Flight.cancel_retry self).run = ok (out, c)) : out.len.val ≤ self.len.val := by
@@ -35,7 +35,7 @@ theorem flight.Flight.clear_groups.keep {E : Type _} {self out : flight.Flight E
   unfold flight.Flight.clear_groups at h
   run_walk h
   obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok h
-  first | simp | scalar_tac
+  simp
 
 theorem flight.Flight.clear.keep {E : Type _} {self out : flight.Flight E} {c : Nat}
     (h : (flight.Flight.clear self).run = ok (out, c)) : out.len.val ≤ self.len.val := by

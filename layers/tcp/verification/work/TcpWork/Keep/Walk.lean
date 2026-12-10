@@ -107,6 +107,16 @@ elab "keep_saturate" : tactic => do
         let some last := args.back? | continue
         unless ← isDefEq (← inferType last) d.type do continue
         last.mvarId!.assign (mkFVar d.fvarId)
+        -- Premises other than the run (a storage law): from a hypothesis.
+        for a in args.pop do
+          if ← a.mvarId!.isAssigned then continue
+          let aty ← instantiateMVars (← inferType a)
+          unless ← isProp aty do continue
+          for d' in (← getLCtx) do
+            if d'.isImplementationDetail then continue
+            if ← isDefEq d'.type aty then
+              a.mvarId!.assign (mkFVar d'.fvarId)
+              break
         let pf ← instantiateMVars (mkAppN lem args)
         if pf.hasExprMVar then continue
         let body ← instantiateMVars body
@@ -183,16 +193,18 @@ elab "keep_states" : tactic => do
     let s ← saveState
     try
       withMainContext do
-        let aStx ← Term.exprToSyntax a
-        let stStx ← Term.exprToSyntax discr
+        let goalTy ← mkEq (← mkAppM ``Prod.fst #[a]) discr
+        let mv ← mkFreshExprSyntheticOpaqueMVar goalTy
         let h := mkIdent hn
-        evalTactic (← `(tactic| have : Prod.fst $aStx = $stStx := by
-          split at $h:ident <;>
+        let rest ← Term.withoutErrToSorry <| Tactic.run mv.mvarId! do
+          evalTactic (← `(tactic| split at $h:ident <;>
             (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident
-             simp only [Prod.mk.injEq] at keep_e
-             obtain ⟨keep_e1, -⟩ := keep_e
-             subst keep_e1
              simp_all)))
+        unless rest.isEmpty do throwError "keep_states: not closed"
+        let g ← getMainGoal
+        let g' ← g.assert (Name.mkSimple s!"keep_st{n}") goalTy (← instantiateMVars mv)
+        let (_, g'') ← g'.intro1P
+        replaceMainGoal [g'']
     catch _ => s.restore
 
 end Counted

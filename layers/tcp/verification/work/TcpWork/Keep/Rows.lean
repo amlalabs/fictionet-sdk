@@ -58,11 +58,10 @@ theorem RowsWork.back {s s' : Tcp M Bf Rn Rw Ow} (hW : RowsWork mem R E F S s) {
   obtain ⟨-, hread⟩ := hRows.2.1 s.rows i row back hm row'
   rw [hrows, hread j] at hj
   by_cases hji : j = i
-  · rw [if_pos hji] at hj
-    simp only [ok.injEq, Option.some.injEq] at hj
+  · simp only [hji, ↓reduceIte, ok.injEq, Option.some.injEq] at hj
     rw [← hj]
     exact hrow'
-  · rw [if_neg hji] at hj
+  · simp only [hji, ↓reduceIte] at hj
     exact hW j r hj
 
 include hRows in
@@ -93,4 +92,115 @@ theorem count_back {t : Rw} {i : Usize} {row row' : conn.Conn Bf Rn}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t :=
   (hRows.2.1 t i row back hm row').1
 
+/-- Table `t'` has `t`'s count, and each of its rows shrinks from the row in
+the same place of `t`. -/
+def TableKeeps (mem : memory.Memory M Bf Rn Rw Ow) (t t' : Rw) : Prop :=
+  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t ∧
+    ∀ j r', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t' j = ok (some r') →
+      ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∧
+        Shrinks r r'
+
+theorem TableKeeps.refl (t : Rw) : TableKeeps mem t t :=
+  ⟨rfl, fun _ r' h => ⟨r', h, Shrinks.refl r'⟩⟩
+
+theorem TableKeeps.of_eq {t t' : Rw} (h : t' = t) : TableKeeps mem t t' := by
+  subst h
+  exact TableKeeps.refl _
+
+theorem TableKeeps.trans {a b c : Rw} (h1 : TableKeeps mem a b) (h2 : TableKeeps mem b c) :
+    TableKeeps mem a c := by
+  refine ⟨h2.1.trans h1.1, ?_⟩
+  intro j r'' hc
+  obtain ⟨r', hb, s2⟩ := h2.2 j r'' hc
+  obtain ⟨r, ha, s1⟩ := h1.2 j r' hb
+  exact ⟨r, ha, s1.trans s2⟩
+
+include hRows in
+/-- Writing back a row that shrinks from the row read keeps the table. -/
+theorem TableKeeps.back {t : Rw} {i : Usize} {row row' : conn.Conn Bf Rn}
+    {back : Option (conn.Conn Bf Rn) → Rw}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
+      ok (some row, back)) (hs : Shrinks row row') :
+    TableKeeps mem t (back (some row')) := by
+  obtain ⟨hcount, hread⟩ := hRows.2.1 t i row back hm row'
+  refine ⟨hcount, ?_⟩
+  intro j r hj
+  rw [hread j] at hj
+  by_cases hji : j = i
+  · simp only [hji, ↓reduceIte, ok.injEq, Option.some.injEq] at hj
+    subst hji
+    exact ⟨row, row_of_row_mut hRows hm, hj ▸ hs⟩
+  · simp only [hji, ↓reduceIte] at hj
+    exact ⟨r, hj, Shrinks.refl r⟩
+
+include hRows in
+/-- Writing back nothing where there was no row keeps the table. -/
+theorem TableKeeps.back_none {t : Rw} {i : Usize} {back : Option (conn.Conn Bf Rn) → Rw}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
+      ok (none, back)) : TableKeeps mem t (back none) := by
+  rw [hRows.2.2.2 t i back hm]
+  exact TableKeeps.refl _
+
+/-- A table of rows with `RowWork` keeps it in a table that keeps it. -/
+theorem RowsWork.table {s s' : Tcp M Bf Rn Rw Ow} (hW : RowsWork mem R E F S s)
+    (hk : TableKeeps mem s.rows s'.rows) : RowsWork mem R E F S s' := by
+  intro j r' hj
+  obtain ⟨r, hr, hs⟩ := hk.2 j r' hj
+  exact (hW j r hr).shrink hs
+
 end fictionet_layer_tcp.Counted
+
+open Lean Meta Elab Tactic in
+/-- Close `TableKeeps mem A B` by a chain back from `B` to `A`: a hypothesis
+`TableKeeps mem C B`, or `B` a row written back (`back (some r')` or
+`back none`) into a table `C` read by `row_mut`, then `TableKeeps mem A C`;
+`A` itself ends it. A row written back leaves `Shrinks r r'` to prove. -/
+elab "table_chain " hr:ident : tactic => do
+  let mut fuel := 24
+  while fuel > 0 do
+    fuel := fuel - 1
+    try evalTactic (← `(tactic| dsimp only)) catch _ => pure ()
+    let done ← withMainContext do
+      let g ← getMainGoal
+      let tgt ← whnfR (← instantiateMVars (← g.getType))
+      unless tgt.isAppOf ``fictionet_layer_tcp.Counted.TableKeeps do
+        throwError "table_chain: not a TableKeeps goal"
+      let args := tgt.getAppArgs
+      let a := args[args.size - 2]!
+      let b := args[args.size - 1]!
+      if ← withReducible (isDefEq a b) then
+        evalTactic (← `(tactic| exact fictionet_layer_tcp.Counted.TableKeeps.refl _))
+        return true
+      -- A hypothesis that ends at `b`.
+      for d in (← getLCtx) do
+        if d.isImplementationDetail then continue
+        let ty ← whnfR (← instantiateMVars d.type)
+        if ty.isAppOf ``fictionet_layer_tcp.Counted.TableKeeps then
+          let targs := ty.getAppArgs
+          if ← withReducible (isDefEq targs[targs.size - 1]! b) then
+            let hstx ← Term.exprToSyntax (mkFVar d.fvarId)
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_ $hstx))
+            return false
+      -- `b` a row written back.
+      let bf := b.getAppFn
+      if bf.isFVar && b.getAppNumArgs == 1 then
+        for d in (← getLCtx) do
+          if d.isImplementationDetail then continue
+          let ty := (← instantiateMVars d.type).cleanupAnnotations
+          let some (_, _, rhs) := ty.eq? | continue
+          unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do continue
+          let pr := rhs.getArg! 1
+          unless pr.isAppOfArity ``Prod.mk 4 do continue
+          unless pr.getArg! 3 == bf do continue
+          let hstx ← Term.exprToSyntax (mkFVar d.fvarId)
+          let x := b.appArg!
+          if x.isAppOfArity ``Option.none 1 then
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+              (fictionet_layer_tcp.Counted.TableKeeps.back_none $hr $hstx)))
+          else
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+              (fictionet_layer_tcp.Counted.TableKeeps.back $hr $hstx ?_)))
+          return false
+      throwError "table_chain: no step from {b}"
+    if done then break
