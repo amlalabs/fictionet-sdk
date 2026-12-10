@@ -40,13 +40,13 @@ theorem v6.packet_payload_len_loop_rounds_le (p : Slice U8) (j stop result : Usi
     rw [v6.packet_payload_len_loop]
     bound_ite
     · rename_i h
+      have IH : ∀ nxt r f, j.val < nxt.val →
+          Bounded (v6.packet_payload_len_loop p nxt stop r f) (stop.val - nxt.val) :=
+        fun nxt r f hn => ih _ (by scalar_tac) nxt r f rfl
       have hDone : ∀ r, Bounded (v6.packet_payload_len_loop p j stop r true) 0 := by
         intro r
         rw [v6.packet_payload_len_loop]
         bound_done
-      have IH : ∀ nxt r f, j.val < nxt.val →
-          Bounded (v6.packet_payload_len_loop p nxt stop r f) (stop.val - nxt.val) :=
-        fun nxt r f hn => ih _ (by scalar_tac) nxt r f rfl
       clear ih
       bound_done_split
     · bound_done

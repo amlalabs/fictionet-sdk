@@ -34,6 +34,7 @@ theorem Host.set_now_sizes
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
   obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv h
   rcases p with ⟨_, _⟩
+  dsimp only at h
   split at h <;> rw [← (Counted.run_pure_ok h).1] <;> exact ⟨rfl, rfl⟩
 
 end fictionet_layer_ip.Counted
