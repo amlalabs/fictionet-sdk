@@ -55,8 +55,7 @@ theorem v6.reassembled_capacity_work
       simp only [hf]
     simp only [v6.reassembledBound, v6.reportBound, Nat.mul_add]
     try cost_norm
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero,
-      Nat.zero_max, Nat.max_zero] at *
+    try simp only [Nat.max_zero] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted
