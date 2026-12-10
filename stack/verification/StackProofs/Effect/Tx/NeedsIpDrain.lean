@@ -60,7 +60,7 @@ namespace StackDifftest
 theorem needs_ip_drain_complete_rfc (s : Stack) :
     (∀ w,
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip = ok w →
       w.val ≤ s.last_now.val →
       tx.Stack.needs_ip_drain s = ok true) ∧
@@ -75,7 +75,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         s'.ip.host.want_wake = core.num.U64.MAX ∧
         FictionetSpec.Ip.ipv6MinMtu ≤ s'.ip.host.config.mtu.val ∧
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s'.ip = ok core.num.U64.MAX) := by
   constructor
   · intro w hwake hdue
@@ -127,7 +127,7 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
             show s.ip.host.want_wake.val ≤ s.ip.host.now.val; omega
           simp only [hgt, ↓reduceIte, Std.bind_ok, hne0, hle']
     let h0 := { s.ip.host with want_wake := core.num.U64.MAX }
-    let memInst := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    let memInst := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
     have hclk : ∃ h1, fictionet_layer_ip.Host.path_mtu_clock memInst h0 (Machines.callNow s.last_now) = ok h1 ∧
         h1 = { h0 with now := h1.now } := by
       rw [IpLayerPmtu.path_mtu_clock_eq]
@@ -203,7 +203,7 @@ theorem needs_ip_drain_eq (self : Stack) :
     tx.Stack.needs_ip_drain self = (do
   let i ←
     fictionet_layer_ip.reasm.Reassembly.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       self.ip.reasm
   ok (((self.ip.host.icmp.len > 0#usize) || (i <= self.last_now)) ||
     (self.ip.host.want_wake <= self.last_now))

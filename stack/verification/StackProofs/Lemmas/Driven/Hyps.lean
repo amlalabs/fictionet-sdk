@@ -78,7 +78,7 @@ structure PathTooBigCall {Q₂ A₂ : Type} (ipApi : Api IpState Q₂ A₂) wher
   admits : ∀ s t, ipApi.admits s (q t)
   call : ∀ s now t, ipApi.call s now (q t) =
     (do let s' ← fictionet_layer_ip.Ip.path_too_big
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s now t
         ok (x t, s'))
 
@@ -106,7 +106,7 @@ structure IpKeepsOwn : Prop where
   refused : ∀ ip T w ip', ipTakes.refused ip T w = ok ip' → IpOwnKept ip ip' T
   release : ∀ ip T k ip', ipTakes.HoldsInst.release ip T k = ok ip' → IpOwnKept ip ip' T
   path_too_big : ∀ ip T t ip', fictionet_layer_ip.Ip.path_too_big
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
     ip T t = ok ip' → IpOwnKept ip ip' T
   want : ∀ ip T rq ip', ipTakes.LayerInst.want ip T rq = ok ip' → IpOwnKept ip ip' T
   wrap : ∀ ip T rq out ip' out', ipTakes.LayerInst.wrap ip T rq out = ok (ip', out') →

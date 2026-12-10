@@ -50,7 +50,7 @@ namespace StackDifftest
 /-- The native IPv6 address walk keeps the pending ICMP FIFO and host
 clock and IPv4 routing state, including when the address table is full. -/
 private theorem configure6_loop_queue_clock
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (a : Std.Array fictionet_layer_ip.Cidr6 8#usize) (limit : Usize)
     (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays
       (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
@@ -64,7 +64,7 @@ private theorem configure6_loop_queue_clock
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (j : Usize)
     (hbound : host.v6_len.val ≤ 4)
     (run : Stack.configure6_loop a limit link host j = ok host') :
@@ -118,14 +118,14 @@ private theorem configure6_loop_queue_clock
               cases result <;> simp at hassigned
               exact ⟨_, hreport⟩
           have haddr : ∃ s6,
-              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
+              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref host.v6 = ok s6 ∧
               host.v6_len.val ≤ s6.length ∧ s6.val.take host.v6_len.val =
                 host.v6.val.take host.v6_len.val :=
             ⟨host.v6.to_slice, rfl, by
               have hf : (4#usize).val = 4 := by scalar_tac
               simpa only [Slice.length, Std.Array.val_to_slice, host.v6.property, hf] using hbound, by rw [Std.Array.val_to_slice]⟩
           obtain ⟨b, h1, hadd, fields, shape, readback⟩ :=
-            IpLayerHost.host_add6_readback_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 hlaws host _ cidr haddr
+            IpLayerHost.host_add6_readback_spec IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 hlaws host _ cidr haddr
           obtain ⟨⟨hcfg, -⟩, hv4, hv4len, last4, -, -, -, hicmp, -, -, routes6, hnow,
             -, -, -, -, -, -, -, -, redirect, hfalse, htrue⟩ := fields
           rw [hadd, Std.bind_ok] at hhost1
@@ -195,7 +195,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
       (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
       (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)) (gateway : U128),
       Stack.configure6_loop s.addrs6 s.addrs6_len s.link { s.ip.host with v6_len := 0#usize } 0#usize = ok host ∧
       (if s.gateway6 != 0#u128 then ok s.gateway6 else
@@ -214,7 +214,7 @@ abbrev Configure6QueueFrame (s s' : Stack) : Prop :=
            last6_until := core.num.U64.MAX }
        if s.ip.host.icmp.len != 0#usize then
          fictionet_layer_ip.Host.revalidate_owed6
-           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+           IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
            ready s.last_now = ok s'.ip.host
        else s'.ip.host = ready ∧ s'.ip.host.icmp = s.ip.host.icmp)
 
@@ -232,7 +232,7 @@ abbrev Configure6HostFrame (s s' : Stack) : Prop :=
 /-- The same native configuration walk preserves every host field outside
 the actual address, gateway, IPv6 cache and owed queue updates. -/
 theorem configure6_install_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
       Configure6HostFrame s s' ∧
@@ -322,7 +322,7 @@ theorem configure6_install_frame (s s' : Stack)
       exact ⟨rfl, icmp⟩
 
 theorem configure6_host_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
       Configure6HostFrame s s' ∧ s'.ip.deferred_at = s.ip.deferred_at := by
@@ -330,7 +330,7 @@ theorem configure6_host_frame (s s' : Stack)
   exact ⟨queue, reasm, clock, host, deferred⟩
 
 theorem configure6_state_frame (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
       s'.ip.deferred_at = s.ip.deferred_at := by
@@ -338,19 +338,19 @@ theorem configure6_state_frame (s s' : Stack)
   exact ⟨queue, reasm, clock, deferred⟩
 
 theorem configure6_queue_clock (s s' : Stack)
-    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') : Configure6QueueFrame s s' :=
   (configure6_state_frame s s' hlaws run).1
 
 /-- The actual configurator owes exactly the surviving queued frames under its
 new gateway and installed IPv6 addresses. -/
 theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.configure6 s = ok s') :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) ∧
       s'.ip.host.icmp.count = s.ip.host.icmp.count ∧ s'.ip.host.icmp.size = s.ip.host.icmp.size ∧
@@ -362,7 +362,7 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
       config := { host.config with gateway6 := gateway }
       last6 := (0#u128, 0#u128, none)
       last6_until := core.num.U64.MAX }
-  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+  let mem := IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
   have input : IpLayerQueue.Owes mem ready.icmp frames := by
     change IpLayerQueue.Owes mem host.icmp frames
     rw [queue]
@@ -394,12 +394,12 @@ theorem configure6_owed_geometry (s s' : Stack) (frames : List StackBoundary.Fra
     exact ⟨by simpa only [empty] using owed, rfl, rfl, rfl⟩
 
 theorem configure6_owed_queue (s s' : Stack) (frames : List StackBoundary.Frame)
-    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
-    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
+    (laws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
+    (owed : IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s.ip.host.icmp frames)
     (countBound : s.ip.host.icmp.count.val + s.ip.host.icmp.count.val ≤ Usize.max)
     (noStatic : s.ip.host.routes6_len = 0#usize)
     (run : Stack.configure6 s = ok s') :
-    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
+    IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 s'.ip.host.icmp
       (frames.filterMap (IpLayerDropTo.revalidate_frame6 s'.ip.host.config.gateway6
         (s'.ip.host.v6.val.take s'.ip.host.v6_len.val))) :=
   (configure6_owed_geometry s s' frames laws owed countBound noStatic run).1
@@ -429,7 +429,7 @@ theorem configure6_eq (self : Stack) :
       if host.icmp.len != 0#usize
       then
         fictionet_layer_ip.Host.revalidate_owed6
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           {
             host
               with

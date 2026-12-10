@@ -18,7 +18,7 @@ theorem advance_clock_eq
     let now ← Stack.clamped_now self raw_now_ms
     let h ←
       fictionet_layer_ip.Host.path_mtu_clock
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         self.ip.host now
     ok (now, { self with last_now := now, ip := { self.ip with host := h } })) := by
   rfl

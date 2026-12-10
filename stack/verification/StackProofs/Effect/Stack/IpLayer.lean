@@ -81,11 +81,11 @@ private theorem slot_bytes_1504 :
   rw [h1, Std.bind_ok, div_ceil_1504_8, Std.bind_ok, h2]
 
 private theorem reasm_new_loop_ok :
-    ∀ (k : Nat) (at_ : Usize) (octets : Std.Array U8 7280#usize),
+    ∀ (k : Nat) (at_ : Usize) (octets : Std.Array U8 40940#usize),
       4 - at_.val ≤ k →
       ∃ octets',
         fictionet_layer_ip.reasm.Reassembly.new_loop
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           4#usize 1504#usize octets at_ = ok octets' := by
   intro k
   induction k with
@@ -126,7 +126,7 @@ private theorem reasm_new_loop_ok :
         let s2 ← core.slice.Slice.fill core.clone.CloneU8 s1 0#u8
         let at1 ← at_ + 1#usize
         fictionet_layer_ip.reasm.Reassembly.new_loop
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           4#usize 1504#usize (back (iback s2)) at1) = ok octets'
       rw [bind_pair_ok rfl, bind_pair_ok hidx, hfill, Std.bind_ok, hat1, Std.bind_ok]
       exact hrec
@@ -216,7 +216,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     rfl
   let need : fictionet_layer_ip.memory.Layout :=
     { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
-      slots := 4#usize, data_max := 1504#usize, reassembly_bytes := 7280#usize,
+      slots := 4#usize, data_max := 1504#usize, reassembly_bytes := 40940#usize,
       messages := 2#usize, message_bytes := 1500#usize, messages_bytes := 3000#usize, path_mtu_entries := (61#usize, 61#usize) }
   have hlay : fictionet_layer_ip.memory.layout
       { addresses4 := 4#usize, addresses6 := 4#usize, routes4 := 8#usize, routes6 := 8#usize,
@@ -228,7 +228,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
     have hmul8 : (188#usize * 8#usize : Result Usize) = ok 1504#usize := by
       obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 188#usize) (y := 8#usize) (by scalar_tac))
       rw [hm]; congr 1; scalar_tac
-    have h3 : (4#usize * 1820#usize : Result Usize) = ok 7280#usize := by
+    have h3 : (4#usize * 1820#usize : Result Usize) = ok 40940#usize := by
       obtain ⟨m, hm, hmv⟩ := ok_of_spec (Usize.mul_spec (x := 4#usize) (y := 1820#usize) (by scalar_tac))
       rw [hm]; congr 1; scalar_tac
     have h4 : (2#usize * 1500#usize : Result Usize) = ok 3000#usize := by
@@ -259,20 +259,20 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   let arenas : fictionet_layer_ip.memory.Arenas IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { addresses4 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR4
       addresses6 := Std.Array.repeat 4#usize fictionet_layer_ip.NO_CIDR6
       routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
       routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
       slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-      reassembly := Std.Array.repeat 7280#usize 0#u8
+      reassembly := Std.Array.repeat 40940#usize 0#u8
       messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
       message_bytes := Std.Array.repeat 3000#usize 0#u8
       path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
       path_mtu6 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU6 }
   have hfit : fictionet_layer_ip.memory.Arenas.fit
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas need = ok true := by
     have hlen : ∀ {α : Type} (n : Usize) (x : α),
         Slice.len (Std.Array.repeat n x).to_slice = n := fun n x => by
@@ -308,12 +308,12 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   let owed : fictionet_layer_ip.icmp.Icmp IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { queue := Std.Array.from_slice arenas.messages ms1, bytes := arenas.message_bytes,
       count := need.messages, size := need.message_bytes, start := 0#usize, len := 0#usize }
   have howed_eq : fictionet_layer_ip.icmp.Icmp.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas.messages arenas.message_bytes need = ok owed := by
     unfold fictionet_layer_ip.icmp.Icmp.new
     change (do
@@ -329,7 +329,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   let h0 : fictionet_layer_ip.Host IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { config := cfg
       v4 := Std.Array.from_slice arenas.addresses4 a4_1, v4_len := 0#usize
@@ -356,7 +356,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
       address_limits := (core.num.Usize.MAX, core.num.Usize.MAX)
       route_limits := (core.num.Usize.MAX, core.num.Usize.MAX) }
   have hhost_eq : fictionet_layer_ip.Host.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       cfg arenas.addresses4 arenas.addresses6 arenas.routes4 arenas.routes6 owed
         (arenas.path_mtu4, arenas.path_mtu6) = ok h0 := by
     rw [IpEffect.host_new_eq]
@@ -390,19 +390,19 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   let r0 : fictionet_layer_ip.reasm.Reassembly IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { memory := oct1, slots := Std.Array.from_slice arenas.slots sl1, count := 4#usize,
       data_max := 1504#usize, holding := 4#usize, earliest := core.num.U64.MAX }
   have hreasm_eq : fictionet_layer_ip.reasm.Reassembly.new
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       arenas.reassembly arenas.slots need = ok r0 := by
     unfold fictionet_layer_ip.reasm.Reassembly.new
     change (do
       let (s, b0) ← ok (arenas.slots.to_slice, fun s => Std.Array.from_slice arenas.slots s)
       let s1 ← core.slice.Slice.fill fictionet_layer_ip.reasm.Slot.Insts.CoreCloneClone s fictionet_layer_ip.reasm.FREE
       let t ← fictionet_layer_ip.reasm.Reassembly.new_loop
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         4#usize 1504#usize arenas.reassembly 0#usize
       ok { memory := t, slots := b0 s1, count := 4#usize, data_max := 1504#usize,
            holding := 4#usize, earliest := core.num.U64.MAX }) = ok r0
@@ -410,7 +410,7 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
   let ip0 : fictionet_layer_ip.Ip IpArena
       (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
       (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+      (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
       (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize) :=
     { host := { h0 with
         path_mtu_entries := need.path_mtu_entries

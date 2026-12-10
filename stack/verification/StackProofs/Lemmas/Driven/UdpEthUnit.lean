@@ -114,7 +114,7 @@ theorem udp_eth_unit_grown
   have t₄' := stamped_grow t₄ at' on
   obtain ⟨a, ha, nowC, -, neverC⟩ := m₂.header hd.requested i₂
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       st.ip hd.requested = ok a := ha
   rw [StackEffect.Tx.prepare_udp_eth_unit_eq, ha', bind_ok] at hc
   -- the refusal of UDP's unit for good, IP's and the link's logs given
@@ -157,7 +157,7 @@ theorem udp_eth_unit_grown
     obtain ⟨ip', es₂, hw, i₂', at₂, on₂⟩ := m₂.want st.last_now hd.requested i₂
     obtain ⟨u₂, es', hdf, i₄₂, at'', on''⟩ := deferC
     have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         st.ip st.last_now hd.requested = ok ip' := hw
     have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
         umem u₁ st.last_now = ok u₂ := hdf

@@ -98,7 +98,7 @@ theorem udp_eth_unit_emit
   obtain ⟨-, szd, on, emitC, -, -⟩ := clSome hd₀ rfl
   obtain ⟨a, ha, -, -, -⟩ := m₂.header hd₀.requested i₂
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       st.ip hd₀.requested = ok a := ha
   rw [StackEffect.Tx.prepare_udp_eth_unit_eq, ha', bind_ok] at hc
   cases a with

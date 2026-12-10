@@ -22,7 +22,7 @@ theorem prepare_ip_loop_eq
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (result : Option tx.IpStep) (done1 : Bool) :
@@ -32,7 +32,7 @@ theorem prepare_ip_loop_eq
   else
     let (o, ip1) ←
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         ip now
     match o with
     | none => tx.Stack.prepare_ip_loop now link ip1 result true
@@ -70,7 +70,7 @@ theorem prepare_ip_loop_eq
       | fictionet_core.layer.Sending.Never why =>
         let ip2 ←
           fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
             ip1 now why
         tx.Stack.prepare_ip_loop now link ip2 result done1
   ) := by
@@ -89,7 +89,7 @@ abbrev PrepIp :=
   fictionet_layer_ip.Ip IpArena (Array fictionet_layer_ip.Cidr4 4#usize)
     (Array fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4 8#usize)
     (Array fictionet_layer_ip.routes.Route6 8#usize) (Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Array Std.U8 7280#usize) (Array fictionet_layer_ip.icmp.Message 2#usize)
+    (Array Std.U8 40940#usize) (Array fictionet_layer_ip.icmp.Message 2#usize)
     (Array Std.U8 3000#usize) (Array fictionet_layer_ip.PathMtu4 61#usize)
     (Array fictionet_layer_ip.Pmtu6 61#usize)
 
@@ -111,14 +111,14 @@ inductive PrepareIpRun (now : Std.U64) :
   /-- IP owes nothing. -/
   | quiet {l : PrepLink} {i i₁ : PrepIp} {res : Option tx.IpStep}
       (prepare : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (none, i₁)) :
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (none, i₁)) :
       PrepareIpRun now l i res (l, i₁, res)
   /-- IP's unit, the link's header now. -/
   | emit {l : PrepLink} {i i₁ : PrepIp} {res : Option tx.IpStep}
       {u : fictionet_core.layer.Header (fictionet_interface_packets.Frame Std.U32)}
       {hd : fictionet_core.layer.Header fictionet_interface_frames.Device} {total : Std.Usize}
       (prepare : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
       (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 l u.requested = ok (.Now hd))
       (add : hd.len + u.len = ok total) :
@@ -127,7 +127,7 @@ inductive PrepareIpRun (now : Std.U64) :
   | later {l l₁ : PrepLink} {i i₁ : PrepIp} {res : Option tx.IpStep}
       {u : fictionet_core.layer.Header (fictionet_interface_packets.Frame Std.U32)}
       (prepare : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
       (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 l u.requested = ok .Later)
       (want : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.want
@@ -138,11 +138,11 @@ inductive PrepareIpRun (now : Std.U64) :
       {u : fictionet_core.layer.Header (fictionet_interface_packets.Frame Std.U32)}
       {why : fictionet_interface_datagrams.SendRefusal} {r : PrepLink × PrepIp × Option tx.IpStep}
       (prepare : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i now = ok (some u, i₁))
       (header : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32 l u.requested = ok (.Never why))
       (unsent : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i₁ now why = ok i₂)
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 i₁ now why = ok i₂)
       (rest : PrepareIpRun now l i₂ res r) :
       PrepareIpRun now l i res r
 

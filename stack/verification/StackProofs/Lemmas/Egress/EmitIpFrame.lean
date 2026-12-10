@@ -61,11 +61,11 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
     (ipReady : ∀ body : Slice U8, body.length = head.bytes.length →
       ∃ ip packet,
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
         ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
       ∃ link frame,
@@ -77,7 +77,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
       next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
       written.val = frame.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ∧
@@ -86,7 +86,7 @@ theorem emit_ip_ready_source_with_prefix (s : Stack) (plan : tx.IpOnlyPlan)
       IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
       body.length = head.bytes.length ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (next.ip, packet) ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         LinkLayerState.Mem s.link s.last_now plan.request prefixBytes = ok (next.link, frame) ∧
@@ -143,11 +143,11 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
     (ipReady : ∀ body : Slice U8, body.length = head.bytes.length →
       ∃ ip packet,
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
         ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           ip.host.icmp rest)
     (linkReady : ∀ prefixBytes : Slice U8, prefixBytes.length = plan.total.val →
       ∃ link frame,
@@ -159,7 +159,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
       tx.Stack.emit_ip s plan out = ok (next, written) ∧
       next = { s with link := next.link, ip := next.ip, link_due := if next.link.due < next.link.arp_due then next.link.due else next.link.arp_due } ∧
       next.ip.host.now.val = max (min s.last_now.val (U64.max - 1)) s.ip.host.now.val ∧
-      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpLayerQueue.Owes IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         next.ip.host.icmp rest ∧
       written.length = plan.frame_len.val ∧ frame.length = plan.total.val ∧
       written.val = frame.val ++ List.replicate (plan.frame_len.val - plan.total.val) 0#u8 ∧
@@ -168,7 +168,7 @@ theorem emit_ip_ready_source (s : Stack) (plan : tx.IpOnlyPlan)
       IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
       body.length = head.bytes.length ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (next.ip, packet) ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         LinkLayerState.Mem s.link s.last_now plan.request prefixBytes = ok (next.link, frame) := by

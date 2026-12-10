@@ -140,7 +140,7 @@ theorem tx_ip_header_cases {st : Stack} {rq : IpReq}
 theorem tx_ip_header_returns {st : Stack} {rq : IpReq} {a}
     (ha : ipTakes.LayerInst.header st.ip rq = ok a) : ∃ r, tx.Stack.tx_ip_header st rq = ok r := by
   have ha' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       st.ip { rq with options := () } = ok a := ha
   rw [StackEffect.Tx.tx_ip_header_eq, LinkEffect.supports_family_eq fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32,
     bind_ok, ha', bind_ok]

@@ -166,7 +166,7 @@ theorem drain_link_up_unreachable_before_due
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) (n : Nat) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = n + 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
@@ -177,7 +177,7 @@ theorem drain_link_up_unreachable_before_due
       l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
@@ -201,7 +201,7 @@ theorem drain_link_up_single_unreachable
     (l : LinkLayerState.ArrayLink) (ip : StackIp) (failed : Bool) (now : U64) (hop : U128)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4} {e6 : List fictionet_layer_ip.Cidr6}
     {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q)
     (hlen : l.owed_up_len.val = 1) (hstart : l.owed_up_start.val < 32)
     (hlnow : l.now.val < l.due.val) (hnow : now.val < l.due.val)
     (harp : max now.val l.now.val < l.arp_due.val)
@@ -212,7 +212,7 @@ theorem drain_link_up_single_unreachable
       l2.now.val < l2.due.val ∧ l2.due = l.due ∧ l2.arp_due = l.arp_due ∧ l2.nd = l.nd ∧
       l2.owed_len = l.owed_len ∧ l2.owed = l.owed ∧ l2.owed_start = l.owed_start ∧
       ip2.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip2 { q with owed := q.owed.filter keep } ∧
       (∀ entry rest, q.owed = entry :: rest → keep entry = true →
         q.owed.filter keep = entry :: rest.filter keep) := by
   intro keep
@@ -235,10 +235,10 @@ private theorem deliver_queued_link_notice_filter
     (ip : StackIp) (now : U64) (item : fictionet_layer_link.OwedUp)
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} {q : Whole.State}
-    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q) :
+    (hinv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q) :
     ∃ ip', deliver_link_up_notice ip now (LinkLayerState.queuedNotice item) = ok (true, ip') ∧
       ip'.host.now = ip.host.now ∧
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
         { q with
           owed := q.owed.filter (keepQueuedNotice item)
           linkMtu6 := queuedLinkMtu c.mtu.val q.linkMtu6 item } := by
@@ -271,7 +271,7 @@ theorem drain_link_up_filter_before_due
     {c : fictionet_layer_ip.Config} {e4 : List fictionet_layer_ip.Cidr4}
     {e6 : List fictionet_layer_ip.Cidr6} {g4 : List U32} {g6 : List U128} :
     ∀ (n : Nat) (l : LinkLayerState.ArrayLink) (ip : StackIp) (q : Whole.State) (failed : Bool) (now : U64),
-      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q →
+      IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip q →
       l.owed_up_len.val = n → l.owed_up_start.val < 32 →
       l.now.val < l.due.val → now.val < l.due.val → max now.val l.now.val < l.arp_due.val →
       let notices := LinkLayerState.ringElems l.owed_up.val l.owed_up_start.val n 32
@@ -281,7 +281,7 @@ theorem drain_link_up_filter_before_due
         l'.owed_len = l.owed_len ∧ l'.owed = l.owed ∧ l'.owed_start = l.owed_start ∧
         l'.due = l.due ∧ l'.arp_due = l.arp_due ∧ l'.nd = l.nd ∧
         ip'.host.now = ip.host.now ∧
-        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
+        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 ip'
           { q with
             owed := q.owed.filter keep
             linkMtu6 := notices.foldl (queuedLinkMtu c.mtu.val) q.linkMtu6 } ∧
@@ -640,7 +640,7 @@ theorem drain_link_up_quiescent_rfc (s : Stack)
       · simp only [hle, ↓reduceIte]
         exact ⟨_, rfl, hlast_due⟩
   have hiw : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s'.ip = ok core.num.U64.MAX := by
     unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
       fictionet_layer_ip.reasm.Reassembly.wake

@@ -127,7 +127,7 @@ theorem udp_ip_returns
       obtain ⟨ip', -, hw, -⟩ := m₂.want s.stack.last_now hd.requested i₂
       obtain ⟨u₂, -, hdf, -⟩ := deferC
       have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           s.stack.ip s.stack.last_now hd.requested = ok ip' := hw
       have hdf' : fictionet_layer_udp.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred
           umem u₁ s.stack.last_now = ok u₂ := hdf

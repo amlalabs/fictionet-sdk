@@ -49,7 +49,7 @@ inductive Directed : List fictionet_layer_ip.Cidr4 → List U32 → Prop
 abbrev StackHost := fictionet_layer_ip.Host IpArena
   (Std.Array fictionet_layer_ip.Cidr4 4#usize) (Std.Array fictionet_layer_ip.Cidr6 4#usize)
   (Std.Array fictionet_layer_ip.routes.Route4 8#usize) (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-  (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+  (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
   (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize)
   (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 

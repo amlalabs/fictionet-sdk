@@ -29,7 +29,7 @@ theorem emit_ip_assemble (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
     (room : out.length = plan.frame_len.val)
     (ipReady : ∀ body : Slice U8, body.length = plan.total.val - plan.link_len.val →
       ∃ ip packet, fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (ip, packet) ∧
         packet.length = body.length)
     (linkReady : ∀ pre : Slice U8, pre.length = plan.total.val →
@@ -44,7 +44,7 @@ theorem emit_ip_assemble (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
       next.link_due.val = min next.link.due.val next.link.arp_due.val ∧
       body.length = plan.total.val - plan.link_len.val ∧
       fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (next.ip, packet) ∧
       pre.length = plan.total.val ∧ pre.val.drop plan.link_len.val = packet.val ∧
       fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
@@ -168,7 +168,7 @@ theorem emit_ip_assemble (s : Stack) (plan : tx.IpOnlyPlan) (out : Slice U8)
         (core.slice.index.SliceIndexRangeToUsizeSlice U8) afterIp
         { «end» := plan.total } = ok (pre, preBack) := preIndex
     have nativeEmit : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip s.last_now body = ok (ip, packet) := ipEmit
     have nativeWrap : fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wrap
         fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32

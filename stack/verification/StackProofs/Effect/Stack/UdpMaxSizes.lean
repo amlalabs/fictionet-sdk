@@ -21,7 +21,7 @@ theorem udp_max_sizes_eq
     let i ← lift (core.num.U32.from_be_bytes bytes)
     let (receive, send) ←
       fictionet_layer_ip.Ip.max_sizes4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         self.ip self.last_now (source, i, tos)
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)
@@ -30,7 +30,7 @@ theorem udp_max_sizes_eq
     let i ← lift (core.num.U128.from_be_bytes bytes)
     let (receive, send) ←
       fictionet_layer_ip.Ip.max_sizes6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         self.ip i
     let i1 ← lift (UScalar.cast .Usize receive)
     let i2 ← lift (UScalar.cast .Usize send)

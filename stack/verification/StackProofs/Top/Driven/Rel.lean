@@ -108,7 +108,7 @@ def linkApi : Api LinkState fictionet_interface_packets.LinkCall fictionet_inter
 /-- IP as a layer of calls (the translated `Takes`). -/
 abbrev ipTakes :=
   fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused
-    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+    IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
 /-- UDP's own API: `Udp::call`, with the buffer it writes. -/
 def udpApi {UX UM UP UR UAD : Type} (umem : fictionet_layer_udp.memory.Memory UX UM UP UR UAD) :

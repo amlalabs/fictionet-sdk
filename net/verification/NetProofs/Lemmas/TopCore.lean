@@ -112,7 +112,7 @@ abbrev ArrayLinkArenas :=
     (Std.Array fictionet_layer_link.OwedUp 32#usize)
 
 abbrev IpMem :=
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
 abbrev ArrayIp :=
   fictionet_layer_ip.Ip IpArena
@@ -121,7 +121,7 @@ abbrev ArrayIp :=
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 7280#usize)
+    (Std.Array U8 40940#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
     (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
@@ -132,7 +132,7 @@ abbrev ArrayIpArenas :=
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 7280#usize)
+    (Std.Array U8 40940#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
     (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
@@ -147,7 +147,7 @@ def stackIpArenas : ArrayIpArenas :=
     routes4 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE4
     routes6 := Std.Array.repeat 8#usize fictionet_layer_ip.routes.NO_ROUTE6
     slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
-    reassembly := Std.Array.repeat 7280#usize 0#u8
+    reassembly := Std.Array.repeat 40940#usize 0#u8
     messages := Std.Array.repeat 2#usize fictionet_layer_ip.icmp.NO_MESSAGE
     message_bytes := Std.Array.repeat 3000#usize 0#u8
     path_mtu4 := Std.Array.repeat 61#usize fictionet_layer_ip.NO_PMTU4
@@ -632,7 +632,7 @@ private abbrev ArrayIpHost :=
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
     (Std.Array fictionet_layer_ip.reasm.Slot 4#usize)
-    (Std.Array U8 7280#usize)
+    (Std.Array U8 40940#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize)
     (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 

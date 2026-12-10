@@ -40,7 +40,7 @@ abbrev ArrayIp :=
     (Std.Array fictionet_layer_ip.Cidr6 4#usize)
     (Std.Array fictionet_layer_ip.routes.Route4 8#usize)
     (Std.Array fictionet_layer_ip.routes.Route6 8#usize)
-    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 7280#usize)
+    (Std.Array fictionet_layer_ip.reasm.Slot 4#usize) (Std.Array U8 40940#usize)
     (Std.Array fictionet_layer_ip.icmp.Message 2#usize) (Std.Array U8 3000#usize) (Std.Array fictionet_layer_ip.PathMtu4 61#usize) (Std.Array fictionet_layer_ip.Pmtu6 61#usize)
 
 /-- A ChaCha20 stream state for the link's Neighbor Discovery draws, which
@@ -157,10 +157,10 @@ def baseIp : ArrayIp :=
         address_limits := (4#usize, 4#usize)
         route_limits := (8#usize, 8#usize) }
     reasm :=
-      { memory := Std.Array.repeat 7280#usize 0#u8
+      { memory := Std.Array.repeat 40940#usize 0#u8
         slots := Std.Array.repeat 4#usize fictionet_layer_ip.reasm.FREE
         count := 4#usize
-        data_max := 7280#usize
+        data_max := 40940#usize
         holding := 0#usize
         earliest := core.num.U64.MAX }
     deferred_at := core.num.U64.MAX }
@@ -446,7 +446,7 @@ def stackWithWantWake : Stack :=
 
 private theorem want_wake_ip_wake :
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       stackWithWantWake.ip = ok 1000#u64 := by
   unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
     fictionet_layer_ip.reasm.Reassembly.wake
@@ -460,7 +460,7 @@ private theorem want_wake_ip_wake :
   (mutant tx.Stack.needs_ip_drain := fun s => do
     let i ←
       fictionet_layer_ip.reasm.Reassembly.wake
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         s.ip.reasm
     ok ((s.ip.host.icmp.len > 0#usize) || (i <= s.last_now)))
   (refutes := fun claim => by

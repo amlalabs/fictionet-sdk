@@ -203,7 +203,7 @@ theorem udp_ip_emit_keeps
   obtain ⟨ip', pOut, es₂, hw, pOutLen, pOutDrop, szl, i₂', at₂, on₂⟩ :=
     wrapC s.stack.last_now pre (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s.stack.ip s.stack.last_now hd.requested pre = ok (ip', pOut) := hw
   rw [idx₂, bind_ok] at he
   simp only [Aeneas.Std.uncurry, hw', bind_ok] at he
@@ -390,7 +390,7 @@ theorem udp_ip_emit_returns
     exact szd
   obtain ⟨ip', pOut, es₂, hw, -⟩ := wrapC s.stack.last_now pre (by omega) szi
   have hw' : fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       s.stack.ip s.stack.last_now hd.requested pre = ok (ip', pOut) := hw
   rw [idx₂, bind_ok]
   simp only [Aeneas.Std.uncurry, hw', bind_ok]
