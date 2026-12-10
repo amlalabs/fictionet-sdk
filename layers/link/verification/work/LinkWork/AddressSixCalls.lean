@@ -124,17 +124,18 @@ theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
     exact projected
   have outLen : out.nd.own_len.val ≤ 4 := by rw [ndEq]; exact ownLen
   obtain ⟨idx, place⟩ := LinkLayerNdCore.own_place_spec out.nd own.address outLen
-  have indexBound : at_.val < self.nd.own.length := by
-    change at_.val < self.nd.own.val.length
-    rw [self.nd.own.property]
+  have four : (4#usize).val = 4 := rfl
+  have listBound : at_.val < self.nd.own.val.length := by
+    rw [self.nd.own.property, four]
     omega
+  have indexBound : at_.val < self.nd.own.length := listBound
   obtain ⟨actual, read, value⟩ := Library.ok_of_spec
     (Array.index_usize_spec self.nd.own at_ indexBound)
   rw [read] at held
   have same := Library.ok_inj held
   subst actual
   have row : self.nd.own.val[at_.val]? = some own := by
-    rw [List.getElem?_eq_getElem (by rw [self.nd.own.property]; omega)]
+    rw [List.getElem?_eq_getElem listBound]
     rw [← value]
   have beforeEnd : idx ≠ out.nd.own_len := by
     intro eq
