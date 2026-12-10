@@ -308,6 +308,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
             rcases hfive with e | e | e | e | e <;> simp [HasFourTuple, e]
           have hwf_ft := (hrows.slot_wf at_ row hslot).connected hft
           have huna_lt : row.incarnation.send.una.val < 2 ^ 62 := by
+            show row.send.una.val < 2 ^ 62
             have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
             have hpow : (2 : Nat) ^ 62 = 4611686018427387904 := by norm_num
             have := hwf_ft.max_lt_limit
@@ -578,7 +579,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                   Bool.false_eq_true, ↓reduceIte, eq_self_iff_true]
                 rw [← hst_ne, ← hfn, ← hid]
                 exact hfive_drop (by rw [show row.state = _ from hst_ne]; simp) _ (fun _ => rfl)
-                  (fun _ => by simp only [hafter, bind_ok]))))
+                  (fun _ => by simp only [uncurry_apply_pair, hafter, bind_ok]))))
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast), htg_drop _ rfl]
       exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h20), htg_drop _ rfl]
