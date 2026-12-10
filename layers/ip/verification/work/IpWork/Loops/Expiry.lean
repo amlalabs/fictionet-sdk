@@ -57,6 +57,8 @@ theorem Ip.expire_loop_rounds_le
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j self.reasm.count (by scalar_tac)
       have hstep := Counted.mul_step (1 + reasm.Reassembly.expired.cost + E) hnxtv
         (by scalar_tac : j.val < N)
+      change (N - j.val) * (1 + 2 + E) =
+        (N - nxt.val) * (1 + 2 + E) + (1 + 2 + E) at hstep
       have IH : ∀ st, st.reasm.count.val = N →
           Bounded (Ip.expire_loop memoryMemoryInst st now nxt)
             ((N - nxt.val) * (1 + reasm.Reassembly.expired.cost + E)) :=
