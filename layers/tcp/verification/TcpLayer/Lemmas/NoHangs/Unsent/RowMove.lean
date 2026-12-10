@@ -60,7 +60,7 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have slotC : SlotSome mem s₁ at_ c := ⟨n, hcnt, hlt, hrow⟩
   have conn0 := (rows.slot_wf at_ c slotC).connected ready.live
   -- The relation after the move.
-  obtain ⟨s'', _, hu'', rel''⟩ :=
+  obtain ⟨s'', _, hu'', rel'', _⟩ :=
     TcpLayerTopAssemblyDischarges.timer_row_unsent_plus_of_minimal now hd at_ rel hprep selected
       nextRel f
   have hs'' : s'' = s' := ok_inj (hu''.symm.trans hmove)
