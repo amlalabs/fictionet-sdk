@@ -89,10 +89,6 @@ theorem Tcp.take_cookie_ack_eq
             ok (arrived, { self1 with cookie_ack_mtu := 0#u32 })
       ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
-/-- A host with its cookie state put back as it was is the host. -/
-private theorem with_cookie_sent_self {M Bf Rn Rw Ow : Type} (s : Tcp M Bf Rn Rw Ow) :
-    { s with cookie_sent := s.cookie_sent } = s := rfl
-
 /-- At `mtu = 0`, `Tcp::take_with_mtu` is `take_with_ce`. -/
 theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -101,16 +97,19 @@ theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
       Tcp.take_with_ce mem s network bytes syns ce now := by
   rw [Tcp.take_with_mtu_eq]
   by_cases len : Slice.len bytes >= fictionet_proto_tcp.segment.FIXED_LEN
-  · obtain ⟨b13, hb13, -⟩ := TcpLayerScoreboard.ok_of_spec
-      (Slice.index_usize_spec bytes 13#usize (by
-        have : (20 : Nat) ≤ bytes.length := by
-          simp only [fictionet_proto_tcp.segment.FIXED_LEN, ge_iff_le] at len; scalar_tac
-        omega))
+  · have h20 : 20 ≤ bytes.length := by
+      simp only [fictionet_proto_tcp.segment.FIXED_LEN, ge_iff_le] at len; scalar_tac
+    obtain ⟨b13, hb13, -⟩ := TcpLayerScoreboard.ok_of_spec
+      (Slice.index_usize_spec bytes 13#usize (by simp only [Usize.ofNat_val_eq]; omega))
     simp only [len, ↓reduceIte, hb13, bind_ok, lift]
     split
     · cases hs : s.cookie_sent
-      · simp only [bind_ok, ↓reduceIte, ← hs, with_cookie_sent_self]
-      · simp only [bind_ok, Bool.false_eq_true, ↓reduceIte, ← hs, with_cookie_sent_self,
+      · have e : ({ s with cookie_sent := CookieSent.Never } : Tcp M Bf Rn Rw Ow) = s := by
+          cases s; simp_all
+        simp only [bind_ok, Aeneas.Std.uncurry_apply_pair, ↓reduceIte, e]
+      · have e : ({ s with cookie_sent := CookieSent.Sent } : Tcp M Bf Rn Rw Ow) = s := by
+          cases s; simp_all
+        simp only [bind_ok, Aeneas.Std.uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte, e,
           Tcp.take_cookie_ack_eq]
     · rfl
   · simp only [len, ↓reduceIte]

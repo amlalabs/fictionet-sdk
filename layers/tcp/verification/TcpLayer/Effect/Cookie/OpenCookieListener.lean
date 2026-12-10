@@ -277,7 +277,7 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
           | some peerMss =>
             obtain ⟨mss, readMss, h⟩ := Library.bind_ok_inv h
             cases Library.ok_inj ((device_mss_eq ends.network (confirmMtu s mtu)).symm.trans readMss)
-            by_cases route : deviceMss ends.network mtu = 0#u64
+            by_cases route : deviceMss ends.network (confirmMtu s mtu) = 0#u64
             · simp only [eq_true route, ↓reduceIte] at h
               cases Library.ok_inj h
               exact .noRoute key bits slot state readEnds cookie route
@@ -347,7 +347,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     exact Library.bind_eq_ok.mpr ⟨_, slot, rfl⟩
   | @notListen _ row key bits slot state =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only []
     revert state
@@ -357,14 +357,14 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
         | simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
   | noCookie key bits slot state readEnds cookie =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
     exact Library.bind_eq_ok.mpr ⟨_, cookie, rfl⟩
   | noRoute key bits slot state readEnds cookie route =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
@@ -372,7 +372,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [device_mss_eq, bind_ok, eq_true route, ↓reduceIte]
   | synIgnored key bits slot state readEnds cookie route ignored =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
@@ -382,7 +382,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     simp only [↓reduceIte]
   | vacant key bits slot state readEnds cookie route admitted slotMut =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩
@@ -394,7 +394,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
   | seated key bits slot state readEnds cookie route admitted slotMut acceptSyn room seatIss
       synAckEnd =>
     simp only [keyed key, ↓reduceIte, lift, bind_ok, isAck bits, hm]
-    unfold cookie.Tcp.open_cookie_listener
+    unfold fictionet_layer_tcp.cookie.Tcp.open_cookie_listener
     refine Library.bind_eq_ok.mpr ⟨_, slot, ?_⟩
     simp only [state, bind_ok, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, readEnds, ?_⟩

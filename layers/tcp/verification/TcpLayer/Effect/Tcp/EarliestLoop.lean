@@ -88,7 +88,6 @@ theorem Tcp.earliest_loop_eq
               flows := a1
             }
         else ok wake
-    partial_fixpoint
       ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_loop.eq_def memoryMemoryInst t t1 i i1 a o cs i2 i3 i4 i5 p b b1 b2 o1 i6 i7 i8 a1 count wake «at»
 
 end TcpEffect

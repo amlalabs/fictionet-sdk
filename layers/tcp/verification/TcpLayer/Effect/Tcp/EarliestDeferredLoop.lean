@@ -153,7 +153,6 @@ theorem Tcp.earliest_deferred_loop_eq
                 flows := a1
               }
           else ok wake
-    partial_fixpoint
       ) : Result Std.U64) := fictionet_layer_tcp.Tcp.earliest_deferred_loop.eq_def memoryMemoryInst i t t1 i1 i2 a o cs i3 i4 i5 i6 p b b1 b2 o1 i7 i8 i9 a1 has_deferred_rows floor ring_free count wake «at»
 
 end TcpEffect
