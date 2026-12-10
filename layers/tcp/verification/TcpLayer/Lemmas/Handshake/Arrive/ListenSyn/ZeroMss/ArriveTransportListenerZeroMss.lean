@@ -148,7 +148,7 @@ theorem arrive_transport_listener_zero_mss [noCookie : NoCookieKey cookieKey] {m
   have notGroup : discardsBroadcast incoming.arrival = false := unicast
   obtain ⟨eff, start, clocked, back, sg, ends, present, echo, effVal, equiv, tick,
     rowMut, takeEq, segRead, endsRead, _, clockedReports, clockedAdvice, take⟩ :=
-    take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room
+    take_listen_room now net bytes sy ce decoded slot row rel decode admit find selected listen room syn
   obtain ⟨sequence, acknowledgment, flags, _, _, text, _, stamps⟩ :=
     TcpLayerArrive.seg_of_facts decoded (Slice.len bytes) sg segRead
   have sequenceWire : seg.header.seq = UInt32.ofNat sg.seq.val := by rw [header, sequence]

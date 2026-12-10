@@ -164,7 +164,7 @@ open TcpLayerTopHandshakeListenBackpressure
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_listen_reset_full_of_guard_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_listen_reset_full_of_guard_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -186,7 +186,12 @@ theorem arrive_listen_reset_full_of_guard_records [noCookie : NoCookieKey cookie
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (reason :
       ((Flags.ofNat decoded.fields.flags.val).rst = false ∧
-        (Flags.ofNat decoded.fields.flags.val).ack = true) ∨
+        (Flags.ofNat decoded.fields.flags.val).ack = true ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        syns_of dg = ok sy ∧
+        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log
@@ -200,9 +205,9 @@ theorem arrive_listen_reset_full_of_guard_records [noCookie : NoCookieKey cookie
     (hrows : RowsInv mem laws config key cookieKey host cs log)
     (hnb : NotBeforeInv mem laws host cs log) (hdue : DueInv mem laws host cs log) :
     ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowBump (TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish hreads hrows hnb hdue)
+  (TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full_of_guard_with now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admitted find selected state full inputBytes below reason finish hreads hrows hnb hdue)
 
-theorem arrive_listen_reset_full_of_guard_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_listen_reset_full_of_guard_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
@@ -224,7 +229,12 @@ theorem arrive_listen_reset_full_of_guard_plus [noCookie : NoCookieKey cookieKey
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (reason :
       ((Flags.ofNat decoded.fields.flags.val).rst = false ∧
-        (Flags.ofNat decoded.fields.flags.val).ack = true) ∨
+        (Flags.ofNat decoded.fields.flags.val).ack = true ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
+        fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧
+        syns_of dg = ok sy ∧
+        (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+          (netSwap (netOf net)).localGroup) = false) ∨
       (∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg →
         Tcp.listen_syn_would_owe_reset mem host slot sg decoded.options.mss = ok true ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly log

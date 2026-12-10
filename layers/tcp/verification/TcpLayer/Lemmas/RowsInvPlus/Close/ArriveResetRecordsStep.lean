@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -503,9 +506,24 @@ theorem arrive_time_wait_due_records [noCookie : NoCookieKey cookieKey]
       intro r final took
       simpa only [input] using publicRun r final took
     rw [input]
+    -- The confirm hook on the listener the second lookup named: a confirming <ACK> it seats
+    -- (RFC 4987 §3.6), or the host as it was.
+    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+        (syns := sy) (eff := clock) (by obtain ⟨_, _, _, read⟩ := listenerSlot; exact read) with
+      quiet | seated
+    rotate_left
+    · obtain ⟨middle, reads, rows, nb, due, recs⟩ := recStep
+      obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, records⟩ :=
+        TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) TcpLayerCookieCompose.cookieSeatStep
+          addresses network data syns decode segment keepSegment broadcastFree step
+          (.moved findBefore tick foundNext) listenerSlot listening
+          (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening foundNext)
+          afterClock kept reads rows nb due seated
+      exact finish_time_wait_due_listener_records clockBefore recs atTime onTime
+        ⟨final, suffix, publicTransport r final run, related, atSuffix, onSuffix, records⟩
     refine TcpLayerTopCloseArriveTwLeaves.dispatch_listener_after_timeout (laws := laws)
       now clock sy ce step decode segment keepSegment findBefore tick foundNext listenerSlot
-      listening kept.clock_inv.owed_len_le ?_ ?_ ?_ ?_ ?_
+      listening kept.clock_inv.owed_len_le ?_ ?_ ?_ ?_ ?_ quiet
     · intro ignore
       exact finish_time_wait_due_listener_ignored_records now clock proto dg addresses network data
         syns decode segment keepSegment broadcastFree step findBefore tick foundNext listenerSlot

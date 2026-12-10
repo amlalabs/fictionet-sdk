@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -137,7 +138,9 @@ theorem due_control
 
 
 /-- Dispatch the listener found after TIME-WAIT expires using its flags, receive
-options and available reset-ring space. -/
+options and available reset-ring space, when the confirm hook left the host as
+it was (`quiet`); a confirmation it seats (RFC 4987 §3.6) is the caller's
+other case (`TcpLayerCookieListenSplit.confirm_cases`). -/
 theorem dispatch_listener_after_timeout
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {start clocked after : Tcp M Bf Rn Rw Ow} {P : Prop}
@@ -170,7 +173,8 @@ theorem dispatch_listener_after_timeout
       (seg.flags &&& arrive.SYN) ≠ 0#u8 → (seg.flags &&& arrive.FIN) = 0#u8 →
       ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable listener decoded →
       after.owed_len.val < ((owedLaw laws).view after.owed).length → P)
-    (noKey : start.cookies = none := by cookie_none) : P := by
+    (quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after) :
+    P := by
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
@@ -208,10 +212,9 @@ theorem dispatch_listener_after_timeout
       obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
       rw [readRow] at readAgain
       obtain rfl := Result.ok_injective readAgain
-      have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
-        start net bytes sy ce now clock decoded seg i index clocked after
-        listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-        mutate (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
+      have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
+        step decode segment keepSeg (.moved findStepped tick found) quiet stamps mutate
+        (by rw [show listener.incarnation.state = .Listen from listening]; exact conn.State.noConfusion)
         readEnds ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
       exact onOffered noRst offered.1 take

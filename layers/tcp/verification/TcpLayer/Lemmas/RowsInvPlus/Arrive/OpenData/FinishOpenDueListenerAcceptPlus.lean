@@ -340,8 +340,7 @@ theorem finish_open_due_listener_accept_plus
       exact takes_arrive_of_take_with_ce mem after sg clock proto dg addresses network data syns hce
         (by simpa only [TcpLayerTakeWithCe.take_with_ce_eq, ↓reduceIte] using htk) unicast
     | false =>
-      obtain ⟨base2, obsB, foldB⟩ := TcpLayerTopDataTakeFast.take_route
-        rows0 nb0 prior.host_queue
+      obtain ⟨base2, obsB, foldB⟩ := TcpLayerTopDataTakeFast.take_route rows0 nb0 prior.host_queue
         net bytes sy clock decoded decode
       rw [clockAfter] at obsB foldB
       have hng : ¬ (TcpLayerStepClock.clockAt clock > clock) := fun hc => by

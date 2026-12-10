@@ -115,7 +115,7 @@ theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       hRel hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
       hreads hrows hnb hdue hans)
 
-theorem arrive_listen_reset_full_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_listen_reset_full_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
@@ -134,6 +134,11 @@ theorem arrive_listen_reset_full_records [noCookie : NoCookieKey cookieKey] {s :
     (hfull : s.owed_len.val = ((owedLaw laws).view s.owed).length)
     (hrst : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false)
     (hack : (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true)
+    (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
+    (data : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
+    (synsRead : syns_of dg = ok syns)
+    (unicast : (dg.directed_broadcast || (match dg.link with | .Unicast => false | _ => true) ||
+      (netSwap (netOf net)).localGroup) = false)
     (hbytes_eq : segIn.bytes = tcpOcts bytes.val)
     (hbelow_eq : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr srcA) (tcpToAddr dstA) segIn))
@@ -146,10 +151,9 @@ theorem arrive_listen_reset_full_records [noCookie : NoCookieKey cookieKey] {s :
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) :=
-  arriveOblRecords_of_rowBump
-    (arrive_listen_reset_full_with now proto dg srcA dstA net bytes syns ce segIn decoded
-      at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack hbytes_eq hbelow_eq
-      htake_arr hreads hrows hnb hdue)
+  arrive_listen_reset_full_with now proto dg srcA dstA net bytes syns ce segIn decoded
+    at_ row hRel hprep hnet_of hdec hign hfind hslot hlis hfull hrst hack addresses data synsRead
+    unicast hbytes_eq hbelow_eq htake_arr hreads hrows hnb hdue
 
 end
 
