@@ -53,9 +53,8 @@ theorem Ip.new.work
       (15 + 6 * n + icmp.Limit.new.cost + payload_limits.cost) :=
     fun owed => Host.new.work memoryMemoryInst config arenas.addresses4 arenas.addresses6
       arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) h0 h1 h2 h3 h4 h5
-  have hReasm : ∀ l c, (memory.layout limits).run = ok (l, c) →
-      Bounded (reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots l)
-        (3 + n + limits.slots.val * (4 + limits.data_max.val)) := by
+  have hProduct : ∀ l c, (memory.layout limits).run = ok (l, c) →
+      l.slots.val * (4 + l.data_max.val) ≤ limits.slots.val * (4 + limits.data_max.val) := by
     intro l c h
     have native := (memory.layout.erase limits l).2 ⟨c, h⟩
     obtain ⟨_, rel⟩ := IpEffect.layout_to_run limits l native
@@ -65,10 +64,8 @@ theorem Ip.new.work
     have hdata : l.data_max.val ≤ limits.data_max.val := by
       rw [rel.data_max_val]
       exact (Nat.div_mul_le_self _ _).trans hcap
-    apply Bounded.mono
-      (reasm.Reassembly.new.work memoryMemoryInst arenas.reassembly arenas.slots l h7)
     rw [rel.slotsEq]
-    exact Nat.add_le_add_left (Nat.mul_le_mul_left _ (by omega)) _
+    exact Nat.mul_le_mul_left _ (by omega)
   unfold Ip.new
   bound_done
 
