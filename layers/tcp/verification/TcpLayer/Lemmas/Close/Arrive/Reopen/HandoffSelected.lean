@@ -192,7 +192,7 @@ theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
         (endsToPair accepted.ends).localSocket.address (rx.input more)) := by
     rw [receiverPair, donorPair]
     exact below
-  exact public_handoff_of_accepted (noKey := noKey) before publicRun clockRead decode segment keep findDonor tick run
+  exact public_handoff_of_accepted before publicRun clockRead decode segment keep findDonor tick run
     rx more prefixTime belowRead readAfter clockAfter queueAfter rowsAfter timingAfter dueAfter
     prefixAt prefixOnTime onTime (fun initialRecords => recordsAfter (prefixRecords initialRecords))
 

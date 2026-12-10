@@ -262,8 +262,7 @@ theorem take_general_go_row
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
-        ok (arrive.Reply.None, c'))
-    (noKey : s.cookies = none := by cookie_none) :
+        ok (arrive.Reply.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now
