@@ -605,7 +605,7 @@ record's last log becoming
 `procInc inc (.received x m :: (burstEs .. ++ rs))`, given the RFC
 justifications of the receive's reactions (`hreact`) and that `rs` is
 justified after them (`hstep`). -/
-theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
