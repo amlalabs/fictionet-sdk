@@ -1576,6 +1576,10 @@ mod tests {
 
     /// The IP layer `Ip::build` gives for the addresses `stack`'s IP holds,
     /// its MTU and loopback, and the gateways `gateway4` and `gateway6`.
+    #[allow(
+        clippy::large_stack_arrays,
+        reason = "the arenas of the stack's IP, as the stack makes them"
+    )]
     fn built(stack: &Stack, gateway4: u32, gateway6: u128) -> Option<Ip<IpArena>> {
         let host = &stack.ip.host;
         let mut config = IpConfig::new(host.config.mtu);
