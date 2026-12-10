@@ -39,6 +39,7 @@ theorem rows_work_of_inv {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
   have heE := hE j row slot
   have hfF := hF j row slot
   have hbS := hS j row slot
+  unfold Counted.RowWork
   refine ⟨by omega, by omega, by omega, ?_⟩
   unfold Counted.openSpan
   split

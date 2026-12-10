@@ -53,6 +53,7 @@ theorem Tcp.offer_reset.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {no
   run_walk h
   all_goals keep_pure h
   all_goals keep_saturate
+  all_goals keep_debug
   all_goals keep_states
   all_goals (try subst_vars)
   all_goals table_chain hRows

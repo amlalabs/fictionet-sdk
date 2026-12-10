@@ -42,6 +42,8 @@ theorem Tcp.offer_after_tick.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize
     mem.coreconvertAsMutSelf_RunsSliceRunInst = planRowF at hpr hk ⊢
   bound_walk
   bound_prep
+  all_goals keep_walk_all
+  all_goals keep_pairs
   all_goals keep_saturate
   all_goals first
     | scalar_tac

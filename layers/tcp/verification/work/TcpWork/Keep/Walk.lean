@@ -303,4 +303,40 @@ elab "keep_unfold" : tactic => do
     $(mkIdent `fictionet_layer_tcp.Counted.openSpan):ident]))
   catch _ => pure ()
 
+/-- Each equation of pairs by its parts, then every variable an equation
+names put in place. -/
+elab "keep_pairs" : tactic => do
+  let ds ← withMainContext do return (← getLCtx).decls.toList.filterMap id
+  let mut n := 0
+  for d in ds do
+    if d.isImplementationDetail then continue
+    let ty := (← withMainContext (instantiateMVars d.type)).cleanupAnnotations
+    let isPairEq := match ty.eq? with
+      | some (_, l, r) => l.isAppOf ``Prod.fst || l.isAppOf ``Prod.mk || r.isAppOf ``Prod.mk
+      | none => false
+    unless isPairEq do continue
+    n := n + 1
+    let hn := Name.mkSimple s!"keep_p{n}"
+    let g ← getMainGoal
+    let some g' ← (do
+        try pure (some (← g.rename d.fvarId hn)) catch _ => pure none) | continue
+    replaceMainGoal [g']
+    let h := mkIdent hn
+    let s ← saveState
+    try evalTactic (← `(tactic| simp only [Prod.mk.injEq] at $h:ident)) catch _ => s.restore
+  try evalTactic (← `(tactic| subst_vars)) catch _ => pure ()
+
+/-- Report the run hypotheses of the goal and how they are made (debugging). -/
+elab "keep_debug" : tactic => withMainContext do
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let some t ← keepRunOf? d.type | continue
+    let m ← isMatcherApp t
+    let info ← if m then do
+        let some mapp ← matchMatcherApp? t | pure m!"matcher, no app"
+        let ds ← mapp.discrs.mapM fun x => do return m!"{x} : {← inferType x}"
+        pure m!"matcher {mapp.matcherName} discrs {ds.toList}"
+      else pure m!"head {t.getAppFn}"
+    logInfo m!"{d.userName}: {info}"
+
 end Counted

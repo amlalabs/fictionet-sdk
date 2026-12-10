@@ -44,6 +44,8 @@ theorem Tcp.offer.work (self : Tcp M Bf Rn Rw Ow) («at» : Std.Usize) (now : St
   generalize Tcp.offer_after_tick mem = oatF at hoat ⊢
   bound_walk
   bound_prep
+  all_goals keep_walk_all
+  all_goals keep_pairs
   all_goals keep_saturate
   all_goals first
     | scalar_tac

@@ -76,9 +76,9 @@ macro_rules
     keep_saturate
     all_goals keep_states
     all_goals first
-      | (keep_unfold; first | omega | scalar_tac)
+      | (keep_unfold; omega)
       | (keep_walk_parts
          keep_saturate
          all_goals keep_states
          all_goals keep_unfold
-         all_goals first | omega | scalar_tac)))
+         all_goals omega)))

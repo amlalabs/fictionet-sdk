@@ -59,9 +59,10 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢
   bound_walk
   bound_prep
-  all_goals keep_walk
+  all_goals keep_walk_all
   all_goals keep_saturate
-  all_goals (try simp only [Shrinks, RowWork, openSpan] at *)
-  all_goals omega
+  all_goals keep_states
+  all_goals keep_unfold
+  all_goals first | omega | scalar_tac
 
 end fictionet_layer_tcp.Counted
