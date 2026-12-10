@@ -168,8 +168,7 @@ theorem take_general_closeWait_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.state = .CloseWait)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
