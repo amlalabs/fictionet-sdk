@@ -213,6 +213,106 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-! ## Section 4: Canonical Discharged Top Theorem (`tcp_meets_rfc_discharged`) -/
 
+/-- `tcp_meets_rfc_discharged`'s meeting of the RFC spec, on `TcpTopInvPlus`
+itself: the relation `tcp_meets_rfc_discharged` names, for statements that
+read it (`tcp_no_hangs`). -/
+theorem tcp_meets_rfc_plus_discharged
+    (mem : memory.Memory M Bf Rn Rw Ow)
+    (hBuf : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
+    (hRuns : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst)
+    (hRows : Machines.Storage.RowsLawful
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (hOwed : Machines.Storage.SliceLawful
+      mem.coreconvertAsRefSelf_OwedSliceOwedInst
+      mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (config : memory.Config) (key : Std.Array U8 32#usize) :
+      MeetsRfc
+        (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
+          mem)
+        ({ call := fun s now q =>
+             match q.1 with
+             | .SendWritten nm _ urgent => do
+               let (room, back) ← stream.Tcp.send_room mem s nm
+               let s₁ := match room with
+                 | none => back none
+                 | some (a, b) =>
+                   back (some (TcpProtoSpec.HostCalls.writtenOver a q.2.val,
+                     TcpProtoSpec.HostCalls.writtenOver b (q.2.val.drop a.val.length)))
+               let (ans, s') ← Tcp.host_call mem s₁ now (.SendWritten nm (Slice.len q.2) urgent)
+               ok ((ans, []), s')
+             | .ReceiveRead nm count => do
+               let (a, b) ← stream.Tcp.readable mem s nm
+               let (ans, s') ← Tcp.host_call mem s now (.ReceiveRead nm count)
+               ok ((ans, a.val ++ b.val), s')
+             | c => do
+               let (ans, s') ← Tcp.host_call mem s now c
+               ok ((ans, []), s')
+           admits := fun _ _ => True } :
+          Api (Tcp M Bf Rn Rw Ow)
+            (fictionet_interface_streams.tcp.TcpHostCall × Slice U8)
+            (fictionet_interface_streams.tcp.TcpHostAnswer × List U8))
+        (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey))
+        TcpProtoSpec.HostCalls.tcpReading
+        TcpProtoSpec.maxIpPayload
+        TcpProtoSpec.HostCalls.tcpBack
+        (fun _ _ => True)
+        (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
+  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
+  obtain ⟨unheld, heldExpiry⟩ :=
+    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
+      (laws := laws) (config := config) (key := key)
+      (by
+        intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
+        exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
+  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey :=
+    { unheld := unheld.toSelectedTickReceiptPlus
+      heldFuture := heldFuturePlus
+      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
+  have hp4 : Phase4TimersPlus mem laws config key cookieKey :=
+    phaseFourTimersPlus_of_minimal
+      hTickDefPlus
+      idleRestartReceiptPlus
+  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
+      ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
+    intro s l h now H
+    obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
+    exact ⟨o, s', run⟩
+  exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
+    config key
+    (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
+      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
+      (dataQuietGoPlusStep_of_arms
+        TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
+        TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
+        TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
+        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
+        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
+        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
+        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
+        TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
+        TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
+        TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
+        TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet
+        TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2
+        TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss
+        TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
+        TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
+      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
+        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
+          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
+      heldExpiry hTickDefPlus)
+    hp4
+
 /-- **Canonical discharged top theorem (`tcp_meets_rfc_discharged`):**
 proves `∃ Rel, Rel s₀ [] [] ∧ MeetsRfc ... Rel` directly over
 `TcpTopInvPlus mem laws config key`, and that `Rel` is kept by `Tcp::seat` of a
@@ -315,66 +415,17 @@ theorem tcp_meets_rfc_discharged
             OnTime (TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
               ((TcpProtoSpec.HostCalls.tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))) := by
-  let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  obtain ⟨unheld, heldExpiry⟩ :=
-    TcpLayerTopRowsInvPlusPrepare.selectedDeferredTickReceiptsPlus_of_native (cookieKey := cookieKey)
-      (laws := laws) (config := config) (key := key)
-      (by
-        intro _ _ _ _ _ reads rows _ _ _ _ selected _ last
-        exact ⟨rows.recovery selected last, TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rows selected last⟩)
-  have hTickDefPlus : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey :=
-    { unheld := unheld.toSelectedTickReceiptPlus
-      heldFuture := heldFuturePlus
-      heldExpiry := heldExpiry.toSelectedTickReceiptPlus }
-  have hp4 : Phase4TimersPlus mem laws config key cookieKey :=
-    phaseFourTimersPlus_of_minimal
-      hTickDefPlus
-      idleRestartReceiptPlus
-  have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
-      ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
-    intro s l h now H
-    obtain ⟨o, s', _, run, _⟩ := hp4.prepare_step now H
-    exact ⟨o, s', run⟩
-  refine ⟨TcpTopInvPlus mem laws config key cookieKey,
+  refine ⟨TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey,
     TcpLayerTopStart.tcp_new_inv_plus_keyed mem hBuf hRuns hRows hOwed config arenas key s₀ s₁ start
-      cookieKey installed, ?_,
+      cookieKey installed,
+    tcp_meets_rfc_plus_discharged mem hBuf hRuns hRows hOwed config key,
     fun places => ⟨fun _ _ _ _ _ _ _ H fits run => TcpLayerSeat.seat_keeps places H fits run,
       fun _ _ _ _ _ _ H run => TcpLayerSeat.unseat_keeps places H run⟩⟩
-  exact tcp_meets_rfc_plus_of_matched_arrive_leaves mem hBuf hRuns hRows hOwed
-    config key
-    (arriveMatchedLeaves_of_producers hprepTotalPlus unheld
-      (tickDeferredPlusReceipt_of_prepare hTickDefPlus)
-      (dataQuietGoPlusStep_of_arms
-        TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds
-        TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds
-        TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds
-        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds
-        TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds
-        TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds
-        TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds
-        TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds
-        TcpLayerTopDataArriveOtherGoFw1IssQuiet.otherGoFw1IssQuietStep_holds
-        TcpLayerTopDataArriveOtherGoFw1IssAdv.otherGoFw1IssAdvStep_holds
-        TcpLayerTopDataArriveOtherGoFw1FinAcked.otherGoFw1FinAckedMarkStep_holds
-        TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet
-        TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2
-        TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss
-        TcpLayerTopDataArriveOtherGoKeptGeom.estJoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw1JoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw2JoinGeomCase_holds
-        TcpLayerTopDataArriveOtherGoKeptGeom.fw1IssJoinGeomCase_holds)
-      (TcpLayerTopCloseArrivePeerFinResidual.peerFinGoPlusStep_of_steps
-        TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds
-          TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds)
-      heldExpiry hTickDefPlus)
-    hp4
 
 end CanonicalTopTheorem
 
 #print axioms closeInputs_plus_of_duePlus
+#print axioms tcp_meets_rfc_plus_discharged
 #print axioms tcp_meets_rfc_discharged
 
 end TcpLayerTopAssemblyDischarges

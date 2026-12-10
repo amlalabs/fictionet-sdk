@@ -244,7 +244,7 @@ mod measure {
                 let una = u128::from(i.send.una);
                 let next = u128::from(i.send.next);
                 let max = u128::from(i.send.max);
-                parts.push(("cursor", (una + FLIGHT).saturating_sub(next)));
+                parts.push(("cursor", (una + FLIGHT).saturating_sub(next).min(FLIGHT)));
                 parts.push((
                     "rto",
                     if !cold && reached(i.timers.retransmit, e) == 1 { FLIGHT } else { 0 },
@@ -252,7 +252,9 @@ mod measure {
                 parts.push((
                     "rxt",
                     match i.resend {
-                        Resend::Lost => max.saturating_sub(u128::from(i.send_cold.rxt)),
+                        Resend::Lost => {
+                            max.saturating_sub(u128::from(i.send_cold.rxt)).min(FLIGHT)
+                        }
                         Resend::First => 1,
                         Resend::No => 0,
                     },

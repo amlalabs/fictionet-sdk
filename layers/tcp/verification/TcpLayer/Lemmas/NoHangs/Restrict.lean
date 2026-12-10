@@ -1,0 +1,129 @@
+import LayerRfc
+
+/-! # `MeetsRfc` on a relation with a kept fact
+
+`MeetsRfc.restrict`: a layer that meets its RFC spec on `Rel`, and every
+call of which keeps a fact `Q` of its state, meets it on
+`fun s l h => Rel s l h ∧ Q s`. The calls are those `MeetsRfc` makes: the
+layer's `arrive`, `refused`, `pull`, `wrap`, `want`, `prepare`, `emit`,
+`unsent`, `deferred`, `unblocked` and `release`, and the API's calls.
+`tcp_no_hangs` keeps the row and owed arena counts this way. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_core
+
+set_option autoImplicit false
+
+namespace Machines
+namespace Calls
+
+section Restrict
+
+variable {S Bl Ab Rq Rd Rf Ur N K E B U W D Q A : Type}
+  {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A} {r : Rfc E B U W D}
+  {rd : Reading B U W D (Took Bl N) (Told Ab A N) (Asked Rq Ur Q) (Item Rd Rf)}
+  {bound : Nat} {back : Rf → Bl → Prop} {backUp : Ur → Ab → Prop}
+  {Rel : S → List E → List (Ev Bl Ab Rq Ur Rd Rf Q A N) → Prop}
+  {sized : Rq → Nat → Prop} {sizedDown : Rd → Nat → Prop}
+
+/-- Every call of `m` and of `api` keeps `P`. -/
+structure Keeps (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A) (P : S → Prop) :
+    Prop where
+  arrive : ∀ {s s' now b a}, P s → m.arrive s now b = ok (a, s') → P s'
+  refused : ∀ {s s' now why}, P s → m.refused s now why = ok s' → P s'
+  call : ∀ {s s' now q x}, P s → api.call s now q = ok (x, s') → P s'
+  pull : ∀ {s s' now p}, P s → m.pull s now = ok (p, s') → P s'
+  wrap : ∀ {s s' now rq out out'}, P s → m.LayerInst.wrap s now rq out = ok (s', out') → P s'
+  want : ∀ {s s' now rq}, P s → m.LayerInst.want s now rq = ok s' → P s'
+  prepare : ∀ {s s' now o}, P s → m.LayerInst.prepare s now = ok (o, s') → P s'
+  emit : ∀ {s s' now out out'}, P s → m.LayerInst.emit s now out = ok (s', out') → P s'
+  unsent : ∀ {s s' now f}, P s → m.LayerInst.unsent s now f = ok s' → P s'
+  deferred : ∀ {s s' now}, P s → m.LayerInst.deferred s now = ok s' → P s'
+  unblocked : ∀ {s s'}, P s → m.LayerInst.unblocked s = ok s' → P s'
+  release : ∀ {s s' now k}, P s → m.HoldsInst.release s now k = ok s' → P s'
+
+theorem HeldThen.restrict {P : S → Prop} (kp : Keeps m api P) {s : S} {l : List E}
+    {h : List (Ev Bl Ab Rq Ur Rd Rf Q A N)} {now : U64} (held : HeldThen m r backUp Rel s l h now)
+    (p : P s) : HeldThen m r backUp (fun s l h => Rel s l h ∧ P s) s l h now := by
+  obtain ⟨⟨s', es, e, rel, at_, on⟩, ⟨o, eo, x⟩⟩ := held
+  refine ⟨⟨s', es, e, ⟨rel, kp.release p e⟩, at_, on⟩, ⟨o, eo, fun y hy => ?_⟩⟩
+  obtain ⟨⟨s₁, es₁, e₁, rel₁, at₁, on₁⟩, ref⟩ := x y hy
+  refine ⟨⟨s₁, es₁, e₁, ⟨rel₁, kp.release p e₁⟩, at₁, on₁⟩, fun why bu => ?_⟩
+  obtain ⟨k, ek, s₂, es₂, e₂, rel₂, at₂, on₂⟩ := ref why bu
+  exact ⟨k, ek, s₂, es₂, e₂, ⟨rel₂, kp.release p e₂⟩, at₂, on₂⟩
+
+/-- **`MeetsRfc` on a relation with a kept fact.** -/
+theorem MeetsRfc.restrict {P : S → Prop}
+    (hm : MeetsRfc m api r rd bound back backUp Rel sized sizedDown) (kp : Keeps m api P) :
+    MeetsRfc m api r rd bound back backUp (fun s l h => Rel s l h ∧ P s) sized sizedDown where
+  kept := fun rel => hm.kept rel.1
+  arrive := by
+    intro s l h now b ⟨rel, p⟩
+    obtain ⟨a, s', e, hands, rest⟩ := hm.arrive now b rel
+    have p' := kp.arrive p e
+    refine ⟨a, s', e, hands, ?_⟩
+    rcases rest with ⟨es, relA, at_, on, held, up⟩ | ⟨done, owes, ctrl, es, relD, at_, on⟩
+    · refine Or.inl ⟨es, fun ne => ⟨relA ne, p'⟩, at_, on, fun ha => (held ha).restrict kp p', ?_⟩
+      intro x hx why bu
+      obtain ⟨s'', es', e₂, rel₂, at₂, on₂⟩ := up x hx why bu
+      exact ⟨s'', es', e₂, ⟨rel₂, kp.refused p' e₂⟩, at₂, on₂⟩
+    · exact Or.inr ⟨done, owes, ctrl, es, ⟨relD, p'⟩, at_, on⟩
+  call := by
+    intro s l h now q ad ⟨rel, p⟩
+    obtain ⟨x, s', es, e, rel', at_, on⟩ := hm.call now q ad rel
+    exact ⟨x, s', es, e, ⟨rel', kp.call p e⟩, at_, on⟩
+  pull := by
+    intro s l h now ⟨rel, p⟩
+    obtain ⟨pl, s', es, e, rel', at_, on, up⟩ := hm.pull now rel
+    have p' := kp.pull p e
+    refine ⟨pl, s', es, e, ⟨rel', p'⟩, at_, on, fun x hx why bu => ?_⟩
+    obtain ⟨s'', es', e₂, rel₂, at₂, on₂⟩ := up x hx why bu
+    exact ⟨s'', es', e₂, ⟨rel₂, kp.refused p' e₂⟩, at₂, on₂⟩
+  header := by
+    intro s l h rq ⟨rel, p⟩
+    obtain ⟨o, e, now', later, never⟩ := hm.header rq rel
+    refine ⟨o, e, fun hd ho => ?_, later, fun f hf now => ?_⟩
+    · obtain ⟨b1, b2, wraps, unsends⟩ := now' hd ho
+      refine ⟨b1, b2, fun now out le sz => ?_, fun now f => ?_⟩
+      · obtain ⟨s', out', es, ew, len, drop, szd, rel', at_, on⟩ := wraps now out le sz
+        exact ⟨s', out', es, ew, len, drop, szd, ⟨rel', kp.wrap p ew⟩, at_, on⟩
+      · obtain ⟨es, rel', at_, on⟩ := unsends now f
+        exact ⟨es, ⟨rel', p⟩, at_, on⟩
+    · obtain ⟨es, rel', at_, on⟩ := never f hf now
+      exact ⟨es, ⟨rel', p⟩, at_, on⟩
+  want := by
+    intro s l h now rq ⟨rel, p⟩
+    obtain ⟨s', es, e, rel', at_, on⟩ := hm.want now rq rel
+    exact ⟨s', es, e, ⟨rel', kp.want p e⟩, at_, on⟩
+  prepare := by
+    intro s l h now ⟨rel, p⟩
+    obtain ⟨o, s', es, e, rel', at_, some', none'⟩ := hm.prepare now rel
+    have p' := kp.prepare p e
+    refine ⟨o, s', es, e, ⟨rel', p'⟩, at_, fun hd ho => ?_, none'⟩
+    obtain ⟨b1, b2, on, emits, unsents, ⟨s'', es', ed, ⟨reld, defs⟩, atd, ond⟩⟩ := some' hd ho
+    refine ⟨b1, b2, on, fun out len => ?_, fun f => ?_,
+      ⟨s'', es', ed, ⟨⟨reld, kp.deferred p' ed⟩, defs⟩, atd, ond⟩⟩
+    · obtain ⟨s'', out', es', ee, len', rel'', at₂, on₂⟩ := emits out len
+      exact ⟨s'', out', es', ee, len', ⟨rel'', kp.emit p' ee⟩, at₂, on₂⟩
+    · obtain ⟨s'', es', eu, rel'', at₂, on₂⟩ := unsents f
+      exact ⟨s'', es', eu, ⟨rel'', kp.unsent p' eu⟩, at₂, on₂⟩
+  unblocked := by
+    intro s l h ⟨rel, p⟩
+    obtain ⟨s', e, rel'⟩ := hm.unblocked rel
+    exact ⟨s', e, ⟨rel', kp.unblocked p e⟩⟩
+  wake := fun rel => hm.wake rel.1
+  progress := by
+    obtain ⟨rank, burst, taken, nothing, none', wakes, emits, unsents⟩ := hm.progress
+    exact ⟨rank, burst, fun now s' rel e => taken now s' rel.1 e,
+      fun now s' rel e => nothing now s' rel.1 e, fun now s' rel e => none' now s' rel.1 e,
+      fun now s' s'' w rel e pl ew ne lt => wakes now s' s'' w rel.1 e pl ew ne lt,
+      fun now hd s' out s'' out' rel e len w => emits now hd s' out s'' out' rel.1 e len w,
+      fun now hd s' f s'' rel e u => unsents now hd s' f s'' rel.1 e u⟩
+
+end Restrict
+
+#print axioms HeldThen.restrict
+#print axioms MeetsRfc.restrict
+
+end Calls
+end Machines
