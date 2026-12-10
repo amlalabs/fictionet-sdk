@@ -114,15 +114,6 @@ struct World {
 }
 
 impl World {
-    fn new(medium: Medium, mtu: usize) -> Self {
-        Self::with(Opts {
-            medium,
-            mtu,
-            v6: false,
-            fragment: None,
-        })
-    }
-
     fn with(opts: Opts) -> Self {
         let mut w = Self::opening_with(opts);
         for _ in 0..4 {
