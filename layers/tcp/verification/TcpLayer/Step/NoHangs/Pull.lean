@@ -66,19 +66,19 @@ theorem up_work_lt {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
   rw [spec] at hpull
   by_cases hro : s.reports_owed = true
   swap
-  · rw [if_neg hro, ok.injEq, Prod.mk.injEq] at hpull
+  · rw [ite_cond_eq_false _ _ (eq_false hro), ok.injEq, Prod.mk.injEq] at hpull
     cases hpull.1
-  · rw [if_pos hro] at hpull
+  · rw [ite_cond_eq_true _ _ (eq_true hro)] at hpull
     by_cases hlt : s.clock.val < (TcpLayerStepClock.clockAt now).val
     · -- The clock moved on: `retryBurst` falls.
-      rw [if_pos hlt] at hpull
+      rw [ite_cond_eq_true _ _ (eq_true hlt)] at hpull
       obtain ⟨p, t, b', e, -⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows
         { s with clock := TcpLayerStepClock.clockAt now } n hcnt
       rw [e] at hpull
       simp only [ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨-, rfl⟩ := hpull
       exact nhWork_lt_of_burst mem (retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem hlt))
-    · rw [if_neg hlt] at hpull
+    · rw [ite_cond_eq_false _ _ (eq_false hlt)] at hpull
       obtain ⟨p, t, b', e, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows s n hcnt
       rw [e] at hpull
       simp only [ok.injEq, Prod.mk.injEq] at hpull
