@@ -296,8 +296,20 @@ theorem take_fast_ack_state_tail_inv (mem : memory.Memory M Bf Rn Rw Ow)
         ok y ∧
       arrive.Conn.after_ack mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst y = ok (st, w) := by
+        mem.coreconvertAsMutSelf_RunsSliceRunInst y = ok (st, w) ∧
+      ∀ X : conn.Conn Bf Rn,
+        ((st = .Go ∧ ∃ u, conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
+            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+            mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (TcpLayerTopDataGeneralPredictedSpec.tsAfter w seg.stamps) = ok u ∧
+            X = TcpLayerTopDataGeneralPredictedAckState.owedAfter
+              (TcpLayerTopDataGeneralPredictedSpec.tsAfter w seg.stamps) u) ∨
+          (st = .Drop ∧ X = { w with owes := w.incarnation.ack_owed || w.owes })) →
+        R = (some (Arrived.Row at_), if X.reports.pending then
+          { self with rows := row_mut_back (some X), reports_owed := true }
+          else { self with rows := row_mut_back (some X) }) := by
   subst hs hi15 ha hseg_q hseg_w
+  have hT0 := hT
   have hltv : row.incarnation.send.una.val < ack.val := (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt
   obtain ⟨i29, hi29, hT⟩ := Library.bind_ok_inv hT
   have hi29' : i29 = if now > row.now then now else row.now := by
@@ -336,6 +348,10 @@ theorem take_fast_ack_state_tail_inv (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨y, hy, hT⟩ := Library.bind_ok_inv hT
   obtain ⟨⟨st, w⟩, hw, -⟩ := Library.bind_ok_inv hT
   obtain rfl := ok_inj hi30
-  exact ⟨c1, off, z, y, st, w, hopen, hoff, hz, hy, hw⟩
+  refine ⟨c1, off, z, y, st, w, hopen, hoff, hz, hy, hw, fun X hX => ?_⟩
+  rw [take_fast_ack_state_tail_eq mem self row_mut_back at_ row c1 z y w X row.incarnation.state
+    row.incarnation.idle row.incarnation.agreed now seg.seq seg.window ack off st seg rfl rfl rfl rfl rfl
+    hlt hopen hoff hz hy hw hX] at hT0
+  exact (ok_inj hT0).symm
 
 end TcpLayerTopDataTakeFastAckStateTail

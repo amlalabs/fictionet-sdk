@@ -94,13 +94,7 @@ open TcpLayerTopHandshakeDiscardedHelpers (be32_mod)
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A route with both directions answers the converse under any premise. -/
-private theorem lift_rev {α : Type} {O F R : α → Prop} {C : Prop}
-    (h : ∃ s0, O s0 ∧ F s0 ∧ R s0) : ∃ s0, O s0 ∧ F s0 ∧ (C → R s0) :=
-  let ⟨s0, o, f, r⟩ := h
-  ⟨s0, o, f, fun _ => r⟩
-
-theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
@@ -109,16 +103,10 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
     (d : fictionet_proto_tcp.segment.Decoded)
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
     ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
-      (∀ arr sg, Tcp.take_general mem s0 net bytes sy false
+      ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
           (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
         ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
-          TcpObsEq mem { sf with flows := sg.flows } sg) ∧
-      ((∀ at_ row, Tcp.find_for mem s net d.fields.source_port d.fields.destination_port = ok (some at_) →
-          SlotSome mem s at_ row → row.state ≠ .Established) →
-        ∀ arr sf, Tcp.take mem s net bytes sy now = ok (arr, sf) →
-          ∃ sg, Tcp.take_general mem s0 net bytes sy false
-              (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) =
-            ok (arr, sg) ∧ TcpObsEq mem { sf with flows := sg.flows } sg) := by
+          TcpObsEq mem { sf with flows := sg.flows } sg := by
   set now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock with hnow1
   set s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s with hs1
   have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerStepClock.step_clock_eq mem s now
@@ -131,16 +119,9 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
   generalize htk : Tcp.take mem s net bytes sy now = T
   have fall : ∀ s0, TcpObsEq mem s0 s1 →
       Tcp.take_general mem s0 net bytes sy false now1 = T →
-      ∃ s0, TcpObsEq mem s0 s1 ∧
-        (∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
-          ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg) ∧
-        ((∀ at_ row, Tcp.find_for mem s net d.fields.source_port d.fields.destination_port = ok (some at_) →
-            SlotSome mem s at_ row → row.state ≠ .Established) →
-          ∀ arr sf, T = ok (arr, sf) →
-            ∃ sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) ∧
-              TcpObsEq mem { sf with flows := sg.flows } sg) :=
-    fun s0 h0 he => ⟨s0, h0, fun arr sg h => ⟨sg, by rw [← he, h], TcpObsEq.refl mem sg⟩,
-      fun _ arr sf h => ⟨sf, by rw [he, h], TcpObsEq.refl mem sf⟩⟩
+      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+        ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg :=
+    fun s0 h0 he => ⟨s0, h0, fun arr sg h => ⟨sg, by rw [← he, h], TcpObsEq.refl mem sg⟩⟩
   obtain ⟨n_rows, hn_rows, -⟩ := hRows.count_ok
   rw [TcpLayerFlow.take_by_find_for laws.rows ⟨n_rows, hn_rows⟩ net
       (TcpLayerFlow.oneConnection_of_rowsInv hRows net) bytes sy now,
@@ -202,16 +183,6 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
   rcases o with _ | at_
   · exact fall s1 (TcpObsEq.refl mem s1) htk
   obtain ⟨row, hslotr, hmatch⟩ := hsome at_ rfl
-  have hnotE : (∀ at' row', Tcp.find_for mem s net d.fields.source_port d.fields.destination_port =
-        ok (some at') → SlotSome mem s at' row' → row'.state ≠ .Established) →
-      row.state ≠ .Established := by
-    intro hne
-    obtain ⟨hsp, hdp, -, -, -, -, -⟩ :=
-      TcpLayerTopDataTakeFastDecode.fast_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
-        hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
-    refine hne at_ row ?_ (hslot1 at_ row hslotr)
-    rw [hsp, hdp, ← TcpLayerFindFor.find_for_of_rows hs1rows]
-    exact hfind
   have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) := by
     obtain ⟨-, -, -, h⟩ := hslotr; exact h
   obtain ⟨o1, back, hrow_r, hmut⟩ := laws.rows.1 s1.rows at_
@@ -246,11 +217,11 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at htk <;>
       rw [← hst, ← hfin, ← hidl] at htk <;>
-      exact lift_rev (TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
         hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
         hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
         hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
-        (fun _ => rfl) (fun _ _ => rfl) htk)
+        (fun _ => rfl) (fun _ _ => rfl) htk
   case FinWait1 =>
     have hhdr' := hhdr
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
@@ -272,11 +243,11 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at htk <;>
       rw [← hst, ← hfin, ← hidl] at htk <;>
-      exact lift_rev (TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
         hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
         hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
         hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
-        (fun _ => rfl) (fun _ _ => rfl) htk)
+        (fun _ => rfl) (fun _ _ => rfl) htk
   case CloseWait =>
     have hhdr' := hhdr
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
@@ -298,11 +269,11 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at htk <;>
       rw [← hst, ← hfin, ← hidl] at htk <;>
-      exact lift_rev (TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
         hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
         hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
         hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
-        (fun _ => rfl) (fun _ _ => rfl) htk)
+        (fun _ => rfl) (fun _ _ => rfl) htk
   case Closing =>
     have hhdr' := hhdr
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
@@ -324,11 +295,11 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at htk <;>
       rw [← hst, ← hfin, ← hidl] at htk <;>
-      exact lift_rev (TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
         hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
         hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
         hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
-        (fun _ => rfl) (fun _ _ => rfl) htk)
+        (fun _ => rfl) (fun _ _ => rfl) htk
   case LastAck =>
     have hhdr' := hhdr
     simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
@@ -350,11 +321,11 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
         Bool.false_eq_true, ↓reduceIte] at htk <;>
       rw [← hst, ← hfin, ← hidl] at htk <;>
-      exact lift_rev (TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
         hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
         hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
         hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
-        (fun _ => rfl) (fun _ _ => rfl) htk)
+        (fun _ => rfl) (fun _ _ => rfl) htk
   all_goals try
     (cases hfin : row.send.fin <;> cases hidl : row.idle <;>
         simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
@@ -510,7 +481,7 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [hsum_hdr, Slice.index_SliceIndexRangeFromUsizeSliceInst, hs2', hcopy, hv, hv0,
       bind_ok, uncurry_apply_pair, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at htk
     -- the fast path writes the row: from here `take_general` runs from `s1` itself
-    refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_, fun hne => absurd hst (hnotE hne)⟩
+    refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_⟩
     obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
       TcpLayerTopDataTakeFastDecode.fast_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
         hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
@@ -626,7 +597,7 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
     have hv0 := hvalue0 sum_hdr v hholds_all hv
     simp only [hsum_hdr, hv, hv0, bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at htk
     -- the fast path writes the row: from here `take_general` runs from `s1` itself
-    refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_, fun hne => absurd hst (hnotE hne)⟩
+    refine ⟨s1, TcpObsEq.refl mem s1, fun arr sg htg => ?_⟩
     obtain ⟨hsp, hdp, seg, text', hsg, htext', hseg_eq⟩ :=
       TcpLayerTopDataTakeFastDecode.fast_seg net bytes d hdec w0 seq_wire ack_wire w3 i1 i3 i4 header_len
         hw0 hseqw hackw hw3 hi1 hi3 hi4 hhlen
@@ -686,22 +657,6 @@ theorem take_route_both {mem : memory.Memory M Bf Rn Rw Ow}
       exact e
     convert obs using 1
     rw [TcpLayerFlow.afterFast_flows hs3, ← same]
-
-theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
-    (hq : HostQueueInv mem laws s l)
-    (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
-    (d : fictionet_proto_tcp.segment.Decoded)
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
-    ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
-      ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
-          (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
-        ∃ sf, Tcp.take mem s net bytes sy now = ok (arr, sf) ∧
-          TcpObsEq mem { sf with flows := sg.flows } sg :=
-  let ⟨s0, o, f, _⟩ := take_route_both hRows hNB hq net bytes sy now d hdec
-  ⟨s0, o, f⟩
 
 /-- `GeneralTake` for a transport datagram whose octets `decode_received`
 accepts: with CE `take_with_ce` runs `take_general`; without it, `take_route`. -/
