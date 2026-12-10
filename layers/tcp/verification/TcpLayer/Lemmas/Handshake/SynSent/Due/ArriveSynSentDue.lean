@@ -1434,7 +1434,7 @@ theorem takenArrive_selected_of_general_step_unicast
         onTime (clockOnTime recover)
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet_of_stampsOff`. -/
-theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_taken_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1453,8 +1453,6 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -1816,7 +1814,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -1867,7 +1865,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
-theorem arrive_synSent_quiet_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

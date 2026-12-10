@@ -110,7 +110,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A quiet arrival carries a taken receipt or evidence of a full reset queue. -/
-private theorem synRecv_unsent_quiet_selected [noCookie : NoCookieKey cookieKey]
+private theorem synRecv_unsent_quiet_selected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -137,8 +137,6 @@ private theorem synRecv_unsent_quiet_selected [noCookie : NoCookieKey cookieKey]
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
@@ -269,7 +267,7 @@ private theorem synRecv_unsent_quiet_selected [noCookie : NoCookieKey cookieKey]
       (synRecv_challenge_of_rowsInvPlus hRowsPlus selected state hgl hm)
 
 /-- The arrival route for an unsent SYN-RECEIVED row with no due wake. -/
-theorem synRecv_unsent_quiet_route_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_unsent_quiet_route_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -278,8 +276,6 @@ theorem synRecv_unsent_quiet_route_plus [noCookie : NoCookieKey cookieKey]
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state quiet
   exact (synRecv_unsent_quiet_selected H prepare proto dg src dst net bytes decoded sy slot row
@@ -290,7 +286,7 @@ theorem synRecv_unsent_quiet_route_plus [noCookie : NoCookieKey cookieKey]
 `TcpLayerTopHandshakeSynRecvUnsentRoute.unsent_route` to `TcpTopInvPlus`,
 discharging BOTH `hfresh` (`RowReads.unsent_wnd` + `RowReads.unsent_crossing`)
 and `hchallenge` (`RowReads.challenge_sync`) unconditionally from `TcpTopInvPlus`. -/
-theorem synRecv_unsent_route_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_unsent_route_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -300,8 +296,6 @@ theorem synRecv_unsent_route_plus [noCookie : NoCookieKey cookieKey]
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state unsent
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR

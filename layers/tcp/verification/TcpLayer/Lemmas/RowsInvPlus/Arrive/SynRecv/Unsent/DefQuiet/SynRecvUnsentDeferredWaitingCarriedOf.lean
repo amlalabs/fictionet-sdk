@@ -157,7 +157,7 @@ relation (`ArriveOblPlus`), for `TcpLayerTopRowsInvPlusArriveSynRecvJoin`:
 /-! ## The `<SEQ=0>` reset -/
 
 /-- **Carried `<SEQ=0>` reset with room in the ring** (`synRecv_connRst_step_plus`). -/
-theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -205,8 +205,6 @@ theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem 
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRows := hRowsPlus.1
   rw [← hack0] at hopen
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -294,7 +292,7 @@ theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem 
   rw [hlen3] at hlen4
   let x : Rx := openRx (offRow { row with now := eff }) eff.val segIn.bytes
     (arrOf srcA dstA segIn seg).arrival .replyRst false rs.queued none
-  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := F.clock_eq.symm
+  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
   have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
     rw [hbelow, ← hpair, show x.input segIn.ip = segIn from
@@ -321,11 +319,11 @@ theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem 
     rw [h0]
     exact (hm.ecn_sync hft).2.2.2.1
   have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
-    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl
     F.clock_eq.symm
   have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     present ecr (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
     hm hft hnetR (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
     (by
@@ -355,7 +353,7 @@ theorem unsent_arm_replyRst0_taken_plus [noCookie : NoCookieKey cookieKey] {mem 
 
 /-- A taken segment on an unsent SYN-RECEIVED row: from `classify_unsent`'s
 outcome to a taken receipt or a full reset queue and arrival obligation. -/
-theorem unsent_of_outcome_selected_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -433,8 +431,6 @@ theorem unsent_of_outcome_selected_plus [noCookie : NoCookieKey cookieKey] {mem 
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
@@ -532,7 +528,7 @@ theorem unsent_of_outcome_selected_plus [noCookie : NoCookieKey cookieKey] {mem 
           hbelow_eq htake_arr hrstF hackF hopen
 
 /-- The carried unsent arrival on a row whose wake is not due. -/
-theorem synRecv_unsent_quiet_selected_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_unsent_quiet_selected_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -559,8 +555,6 @@ theorem synRecv_unsent_quiet_selected_plus [noCookie : NoCookieKey cookieKey]
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
