@@ -46,7 +46,6 @@ theorem endpoints.endpoint_4tuple_hash.work (key : Array U8 32#usize) (domain : 
   unfold endpoints.endpoint_4tuple_hash
   bound_walk
   bound_prep
-  all_goals (try simp only [Nat.sub_zero, Slice.len_val] at *)
   all_goals scalar_tac
 
 end fictionet_core.Counted

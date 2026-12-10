@@ -7,6 +7,7 @@ the configured connections. The owed ring is read through its storage law:
 its `O` places are the slice `as_ref` gives. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
+open Machines Machines.Calls TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopRowsInvPlus
 
 set_option autoImplicit false
@@ -29,8 +30,7 @@ theorem rows_count (inv : TcpTopInvPlus mem laws config key cookieKey s l h) :
 theorem owed_places (laws : TcpStorageLaws mem) (t : Ow) (p : Slice Owed)
     (hp : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref t = ok p) :
     p.length = ((owedLaw laws).view t).length := by
-  rw [(owedLaw laws).as_ref t] at hp
-  cases hp
-  rfl
+  rw [(owedLaw laws).as_ref t, ok.injEq] at hp
+  rw [hp]
 
 end StackWork.Tcp

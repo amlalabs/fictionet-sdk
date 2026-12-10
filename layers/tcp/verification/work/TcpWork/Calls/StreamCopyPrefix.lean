@@ -23,8 +23,8 @@ theorem stream.copy_prefix.len {dst src out : Slice Std.U8} {n : Std.Usize} {c :
   unfold stream.copy_prefix at h
   run_walk h
   all_goals (obtain ⟨hy, -⟩ := Counted.run_pure_ok ‹_›; cases hy)
-  all_goals (try bound_back_len)
-  all_goals (try rfl)
-  all_goals (try simp_all)
+  all_goals first
+    | rfl
+    | exact (Counted.len_index_mut_range_to ‹_›).2.2 _
 
 end fictionet_layer_tcp.Counted

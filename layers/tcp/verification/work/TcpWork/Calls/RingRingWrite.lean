@@ -19,6 +19,6 @@ theorem ring.Ring.write.work {B : Type _}
     Bounded (ring.Ring.write coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst self data)
       (6 + ring.wrap.cost + data.length) := by
   unfold ring.Ring.write
-  bound_done_split
+  bound_done
 
 end fictionet_layer_tcp.Counted
