@@ -25,12 +25,10 @@ theorem Tcp.offer_after_tick.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize
     (h : (Tcp.offer_after_tick mem self «at» now eff).run = ok (p, c)) :
     TableKeeps mem self.rows p.2.rows := by
   unfold Tcp.offer_after_tick at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals keep_states
   all_goals keep_clear_runs
-  all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold
   all_goals omega
@@ -40,12 +38,10 @@ theorem Tcp.offer.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {now : St
     {p : Option Std.Usize × Tcp M Bf Rn Rw Ow} {c : Nat}
     (h : (Tcp.offer mem self «at» now).run = ok (p, c)) : TableKeeps mem self.rows p.2.rows := by
   unfold Tcp.offer at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals keep_states
   all_goals keep_clear_runs
-  all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold
   all_goals omega

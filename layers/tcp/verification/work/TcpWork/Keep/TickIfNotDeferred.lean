@@ -20,7 +20,7 @@ theorem tick_if_not_deferred.keep {row : conn.Conn B E} {now : Std.U64}
     {p : (Bool × Bool) × conn.Conn B E} {c : Nat}
     (h : (tick_if_not_deferred i1 i2 i3 i4 row now).run = ok (p, c)) : Shrinks row p.2 := by
   unfold tick_if_not_deferred at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

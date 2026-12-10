@@ -31,25 +31,25 @@ theorem alive.Conn.arm_idle.keep {self : conn.Conn B E} {out : conn.Conn B E} {c
 theorem alive.Conn.owe_keep_alive.keep {self : conn.Conn B E} {now : Std.U64} {out : conn.Conn B E} {c : Nat}
     (h : (alive.Conn.owe_keep_alive i1 i2 i3 i4 self now).run = ok (out, c)) : Shrinks self out := by
   unfold alive.Conn.owe_keep_alive at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem user.Conn.queue_active_reset.keep {self : conn.Conn B E}  {out : conn.Conn B E} {c : Nat}
     (h : (user.Conn.queue_active_reset i1 i2 i3 i4 self ).run = ok (out, c)) : Shrinks self out := by
   unfold user.Conn.queue_active_reset at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem alive.Conn.keep_alive_due.keep {self : conn.Conn B E} {now : Std.U64} {p : Bool × conn.Conn B E} {c : Nat}
     (h : (alive.Conn.keep_alive_due i1 i2 i3 i4 self now).run = ok (p, c)) : Shrinks self p.2 := by
   unfold alive.Conn.keep_alive_due at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem alive.Conn.idle_due.keep {self : conn.Conn B E} {now : Std.U64} {p : Bool × conn.Conn B E} {c : Nat}
     (h : (alive.Conn.idle_due i1 i2 i3 i4 self now).run = ok (p, c)) : Shrinks self p.2 := by
   unfold alive.Conn.idle_due at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

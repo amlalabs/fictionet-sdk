@@ -18,7 +18,7 @@ variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
 theorem conn.Conn.end_time_wait.keep {self : conn.Conn B E}  {out : conn.Conn B E} {c : Nat}
     (h : (conn.Conn.end_time_wait i1 i2 i3 i4 self ).run = ok (out, c)) : Shrinks self out := by
   unfold conn.Conn.end_time_wait at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

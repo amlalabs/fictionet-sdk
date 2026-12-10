@@ -22,7 +22,7 @@ theorem plan_row.keep {row : conn.Conn B E} {key : Array Std.U8 32#usize} {built
     {now : Std.U64} {p : Std.U8 × conn.Conn B E × output.Built} {c : Nat}
     (h : (plan_row i1 i2 i3 i4 row key built now).run = ok (p, c)) : Shrinks row p.2.1 := by
   unfold plan_row at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

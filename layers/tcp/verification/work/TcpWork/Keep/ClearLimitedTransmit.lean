@@ -20,7 +20,7 @@ theorem conn.Conn.clear_limited_transmit.keep {self out : conn.Conn B E} {c : Na
     (h : (conn.Conn.clear_limited_transmit i1 i2 i3 i4 self).run = ok (out, c)) :
     Shrinks self out := by
   unfold conn.Conn.clear_limited_transmit at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

@@ -37,8 +37,7 @@ theorem Tcp.owe_with_ts.keep {self : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {repl
       ok (out, c)) :
     TableKeeps mem self.rows out.rows := by
   unfold Tcp.owe_with_ts at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals table_chain hRows
 
@@ -50,12 +49,10 @@ theorem Tcp.offer_reset.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {no
     (h : (Tcp.offer_reset mem self «at» now).run = ok (p, c)) :
     TableKeeps mem self.rows p.2.rows := by
   unfold Tcp.offer_reset at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals keep_states
   all_goals keep_clear_runs
-  all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold
   all_goals omega

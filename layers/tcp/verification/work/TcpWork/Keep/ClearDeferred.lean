@@ -43,8 +43,7 @@ include hRows in
 theorem Tcp.clear_deferred.keep {self out : Tcp M Bf Rn Rw Ow} {c : Nat}
     (h : (Tcp.clear_deferred mem self).run = ok (out, c)) : TableKeeps mem self.rows out.rows := by
   unfold Tcp.clear_deferred at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals table_chain hRows
 
@@ -53,8 +52,7 @@ theorem Tcp.maybe_clear_deferred.keep {self out : Tcp M Bf Rn Rw Ow} {now : Std.
     (h : (Tcp.maybe_clear_deferred mem self now).run = ok (out, c)) :
     TableKeeps mem self.rows out.rows := by
   unfold Tcp.maybe_clear_deferred at h
-  run_walk h
-  all_goals keep_pure h
+  keep_chain h
   all_goals keep_saturate
   all_goals table_chain hRows
 

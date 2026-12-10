@@ -43,7 +43,8 @@ def keepWalkOne (fresh : Name) (partsOnly : Bool) : TacticM Bool := withMainCont
     if d.isImplementationDetail then continue
     if partsOnly then
       let base := d.userName.eraseMacroScopes
-      unless base == `hpart || (base.toString.startsWith "keep_h") do continue
+      unless base == `hpart || (base.toString.startsWith "keep_h") ||
+        (base.toString.startsWith "keep_part") do continue
     let some t ← keepRunOf? d.type | continue
     let some k ← keepStepOf t | continue
     -- Taking only the runs `run_walk` left apart, split only those whose
@@ -364,5 +365,67 @@ elab "keep_clear_runs" : tactic => withMainContext do
     if (← keepRunOf? d.type).isSome then fvs := fvs.push d.fvarId
   let g ← getMainGoal
   replaceMainGoal [← g.tryClearMany fvs]
+
+/-- One step of `keep_chain` on the main goal: take apart the run named by
+`isChain` that can be, answering whether there was one. A bind's first part
+is named `keep_part…` (a lifted action, a callback or a step read at once),
+its continuation `keep_c…`; a final `pure` puts its answer in place. -/
+def keepChainOne (isChain : Name → Bool) (n : Nat) : TacticM Bool := withMainContext do
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    unless isChain d.userName.eraseMacroScopes do continue
+    let some t ← keepRunOf? d.type | continue
+    let some k ← keepStepOf t | continue
+    let c := Name.mkSimple s!"keep_c{n}"
+    let part := Name.mkSimple s!"keep_part{n}"
+    let g ← getMainGoal
+    replaceMainGoal [← g.rename d.fvarId c]
+    let h := mkIdent c
+    let p := mkIdent part
+    match k with
+    | 0 | 1 =>
+      let lem := mkIdent (if k == 0 then ``Counted.run_bind_inv else ``Counted.run_bind_inv_explicit)
+      evalTactic (← `(tactic| obtain ⟨_, _, _, $p:ident, $h:ident, -⟩ := $lem:ident $h:ident))
+      for g' in (← getGoals) do
+        setGoals [g']
+        try evalTactic (← `(tactic| replace $p:ident := Counted.run_lift_ok $p:ident)) catch _ =>
+          try evalTactic (← `(tactic| replace $p:ident := Counted.run_storage_ok $p:ident)) catch _ =>
+            pure ()
+        try evalTactic (← `(tactic| beta_reduce at $h:ident)) catch _ => pure ()
+    | 2 => evalTactic (← `(tactic| split at $h:ident))
+    | 3 => evalTactic (← `(tactic| first
+        | (obtain ⟨keep_eq, -⟩ := Counted.run_pure_value_ok $h:ident; first | subst keep_eq | skip)
+        | (obtain ⟨keep_eq, -⟩ := Counted.run_pure_ok $h:ident; first | subst keep_eq | skip)))
+    | 4 => evalTactic (← `(tactic| replace $h:ident := Counted.run_lift_ok $h:ident))
+    | 5 => evalTactic (← `(tactic| replace $h:ident := Counted.run_storage_ok $h:ident))
+    | _ => evalTactic (← `(tactic| clear $h:ident))
+    return true
+  return false
+
+/-- Take the run `h` apart down to its end on every path: each bind into its
+first part (`keep_part…`, kept whole unless a lifted action, a callback or a
+step) and its continuation, each `if` and `match` of the continuation into
+its branches, a final `pure` into its answer put in place. Unlike
+`run_walk`, it walks as far as the run goes. -/
+elab "keep_chain " h:ident : tactic => do
+  let start := h.getId.eraseMacroScopes
+  let isChain : Name → Bool := fun nm => nm == start || nm.toString.startsWith "keep_c"
+  let mut todo ← getGoals
+  let mut done : List MVarId := []
+  let mut n := 0
+  let mut fuel := 20000
+  while fuel > 0 do
+    fuel := fuel - 1
+    match todo with
+    | [] => break
+    | g :: rest =>
+      setGoals [g]
+      n := n + 1
+      if ← keepChainOne isChain n then
+        todo := (← getGoals) ++ rest
+      else
+        done := done ++ [g]
+        todo := rest
+  setGoals (done ++ todo)
 
 end Counted

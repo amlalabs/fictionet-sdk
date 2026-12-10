@@ -19,13 +19,13 @@ variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
 theorem arrive.Conn.listen_again.keep {self : conn.Conn B E}  {out : conn.Conn B E} {c : Nat}
     (h : (arrive.Conn.listen_again i1 i2 i3 i4 self ).run = ok (out, c)) : Shrinks self out := by
   unfold arrive.Conn.listen_again at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem arrive.Conn.passive_back_to_listen.keep {self : conn.Conn B E}  {out : conn.Conn B E} {c : Nat}
     (h : (arrive.Conn.passive_back_to_listen i1 i2 i3 i4 self ).run = ok (out, c)) : Shrinks self out := by
   unfold arrive.Conn.passive_back_to_listen at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

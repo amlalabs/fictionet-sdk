@@ -31,7 +31,7 @@ theorem seat_syn_iss.keep {row out : conn.Conn B E} {key : Array Std.U8 32#usize
     {c : Nat} (h : (seat_syn_iss i1 i2 i3 i4 row key now).run = ok (out, c)) :
     Shrinks row out := by
   unfold seat_syn_iss at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted

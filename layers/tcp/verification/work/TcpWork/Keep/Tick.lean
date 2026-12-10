@@ -24,19 +24,19 @@ variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
 theorem output.Conn.backoff_waiting_first.keep {self : conn.Conn B E} {now : Std.U64} {syn : Bool} {out : conn.Conn B E} {c : Nat}
     (h : (output.Conn.backoff_waiting_first i1 i2 i3 i4 self now syn).run = ok (out, c)) : Shrinks self out := by
   unfold output.Conn.backoff_waiting_first at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem output.Conn.retransmit_timeout.keep {self : conn.Conn B E} {now : Std.U64} {out : conn.Conn B E} {c : Nat}
     (h : (output.Conn.retransmit_timeout i1 i2 i3 i4 self now).run = ok (out, c)) : Shrinks self out := by
   unfold output.Conn.retransmit_timeout at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 theorem output.Conn.tick.keep {self : conn.Conn B E} {now : Std.U64} {out : conn.Conn B E} {c : Nat}
     (h : (output.Conn.tick i1 i2 i3 i4 self now).run = ok (out, c)) : Shrinks self out := by
   unfold output.Conn.tick at h
-  run_walk h
+  keep_chain h
   keep_close h
 
 end fictionet_layer_tcp.Counted
