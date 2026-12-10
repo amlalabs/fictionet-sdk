@@ -12,13 +12,13 @@ namespace TcpLayerTopDataRfcReact
 variable {Message : Type}
 
 /-- Append an internal receive reaction on the existing record. -/
-theorem hostReads_snoc_conn_nonWireReact {Secret : Type}
+theorem hostReads_snoc_conn_nonWireReact {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
@@ -29,7 +29,7 @@ theorem hostReads_snoc_conn_nonWireReact {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry e⟩
   have reads := hreads.1 nm hmem

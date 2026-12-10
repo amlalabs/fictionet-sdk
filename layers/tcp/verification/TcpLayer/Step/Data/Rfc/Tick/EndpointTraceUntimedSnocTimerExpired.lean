@@ -64,12 +64,12 @@ theorem endpointTraceUntimed_snoc_negativeAdvice {Secret : Type}
   endpointTraceUntimed_snoc_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) htr hnp htime
     (fun _ h => by simp [Entry.ecnHoldExpiry?] at h)
 
-theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
+theorem hostReads_snoc_conn_timerOrAdvice {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {e : Entry Message} (he : IsTimerOrAdvice e)
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ e.time)
@@ -85,7 +85,7 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro tagPair ev cs'
   let tag : Tagged Message := ⟨tagPair, none, .entry e⟩
   have member : last ∈ cs nm := by rw [hcs_nm]; simp
@@ -132,11 +132,11 @@ theorem hostReads_snoc_conn_timerOrAdvice {Secret : Type}
     ok
   exact result
 
-theorem hostReads_snoc_conn_timerExpired {Secret : Type}
+theorem hostReads_snoc_conn_timerExpired {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
@@ -150,14 +150,14 @@ theorem hostReads_snoc_conn_timerExpired {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.timerExpired t)] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' :=
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies :=
   hostReads_snoc_conn_timerOrAdvice (Or.inl ⟨t, rfl⟩) hhr hmem hcs_nm htime hnext complete hlast_ok
 
-theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
+theorem hostReads_snoc_conn_negativeAdvice {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
@@ -171,7 +171,7 @@ theorem hostReads_snoc_conn_negativeAdvice {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.negativeAdvice t)] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' :=
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies :=
   hostReads_snoc_conn_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) hhr hmem hcs_nm htime hnext complete hlast_ok
 
 #print axioms endpointTraceUntimed_snoc_timerExpired

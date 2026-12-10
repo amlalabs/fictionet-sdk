@@ -49,10 +49,10 @@ theorem linked_append_reincarnate (c c' c_new : Conn Msg) (hs : c'.start = c.sta
 /-- `HostReads` step for `.wire (.closed t .toListenTimeout)` followed by reincarnated `c_new`
 (`c_new.own = []`, `c_new.pair = c.pair`, `ended c_new.proto = false`). The old and new
 incarnations retain the completed host handoff readings. -/
-theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reincarnate_close {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} (cause : CloseCause)
@@ -80,7 +80,7 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
       (pre ++ [extendLast c (.entry (.wire (.closed t cause))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩])
-      (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) := by
+      (csReincarnate cs nm pre c (.entry (.wire (.closed t cause))) c_new) cookies := by
   let x : Tagged Msg := ⟨some c.pair, none, .entry (.wire (.closed t cause))⟩
   set c' := extendLast c x.ev with hc'
   set cs' := csReincarnate cs nm pre c x.ev c_new with hcs'
@@ -225,7 +225,7 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
         (fun i m _ _ _ _ _ => donorFrame i m)
         (fun i _ m _ => ⟨priorRead i m, htsAt i m⟩)
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs, TcpLayerCookie.cookieOpensOk_none_snoc cookieOpens (fun _ _ en same => by cases same; intro h; cases h)⟩⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ⟨?_, handoffs, TcpLayerCookie.cookieOpensOk_snoc cookieOpens (fun i _ n _ => hrecAt i n) (fun _ _ en same => by cases same; intro h; cases h)⟩⟩
     · intro i e he
       by_cases hi : i < L.length
       · rw [hgetL i hi] at he
@@ -324,10 +324,10 @@ theorem hostReads_snoc_reincarnate_close {Secret : Type} {cfgOf : Secret → Loc
       have htb' : tb = t := by simp [HostEv.time, x, Ev.time, Entry.time] at htb; exact htb.symm
       subst htb'; exact ht a ha ta hta
 
-theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reincarnate {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c c_new : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat}
@@ -349,7 +349,7 @@ theorem hostReads_snoc_reincarnate {Secret : Type} {cfgOf : Secret → LocalConf
       (pre ++ [extendLast c (.entry (.wire (.closed t .toListenTimeout))), c_new])) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨some c.pair, none, .entry (.wire (.closed t .toListenTimeout))⟩])
-      (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) := by
+      (csReincarnate cs nm pre c (.entry (.wire (.closed t .toListenTimeout))) c_new) cookies := by
   refine hostReads_snoc_reincarnate_close hR hnm hcs .toListenTimeout ht hpair_new hown_new
     hnot_end_new hfol ?_ trivial htcb complete (by decide) hok' hok_new hre'
   intro starts
