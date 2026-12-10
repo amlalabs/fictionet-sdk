@@ -32,10 +32,10 @@ theorem rowBurstLt_of_marked {B E : Type} {clk : U64} {r r' : conn.Conn B E}
   have u' : ¬ ((r.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0) := fun hc => hc unmarked
   have h0 : tickingCount clk r' = 0 := by
     unfold tickingCount
-    rw [if_pos m']
+    rw [ite_eq_left m']
   have h1 : 1 ≤ tickingCount clk r := by
     unfold tickingCount
-    rw [if_neg u']
+    rw [ite_eq_right u']
     cases hs : r.incarnation.state
     all_goals first
       | exact absurd hs live
@@ -136,7 +136,7 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
               have hz : ¬ ((row1.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧
                   row1.owes = true) := fun hc => hc.1 hmarked
               unfold coldOwesBit
-              rw [if_neg hz]
+              rw [ite_eq_right hz]
               exact Nat.zero_le _
             exact htail.trans ((coldOwes_update_le mem hcnt0 hcnt1 hat hrow_s0 hr1 hoth1 hbit).trans hc_s0)
           · -- The tick marked the row: its burst fell.

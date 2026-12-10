@@ -39,8 +39,8 @@ theorem coldOwesBit_le_of {B E : Type} {r r' : conn.Conn B E}
       unfold coldBit at hc
       rw [← hc]
       exact h1.1
-    rw [if_pos h1, if_pos h2]
-  · rw [if_neg h1]
+    rw [ite_eq_left h1, ite_eq_left h2]
+  · rw [ite_eq_right h1]
     exact Nat.zero_le _
 
 variable (mem : memory.Memory M Bf Rn Rw Ow)
@@ -128,7 +128,9 @@ theorem offer_reset_coldOwes_le
             rw [ok_inj hb1]; exact hb
           · simp only [↓reduceIte] at hb1
             rw [← ok_inj hb1] at hb; cases hb
-        exact coldOwes_back_le mem hRows hcnt hlt hmut0 (by rw [hs2eq])
+        exact coldOwes_back_le mem hRows hcnt hlt hmut0
+          (r' := { row with incarnation := { row.incarnation with state := st' }, owes := b1,
+            reset := conn.Reset.None }) (by rw [hs2eq])
           (coldOwesBit_le_of rfl howes)
 
 /-- **The plan step of an offer does not raise `coldOwes`.** -/
@@ -162,8 +164,8 @@ theorem offerTail_coldOwes_le
       simp only [uncurry_apply_pair] at h
       have first := (plan_row_cold_owes mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst eff s.key { row with reset := r } c s.built b3 res
-        planned).1
+        mem.coreconvertAsMutSelf_RunsSliceRunInst eff s.key { row with owes := true, reset := r } c
+        s.built b3 res planned).1
       have hsel : coldBit selected = coldBit row := by
         unfold TcpLayerTopTimersProgress.offerReplan at replanned
         split at replanned
@@ -171,7 +173,7 @@ theorem offerTail_coldOwes_le
           obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj result)
           exact ((plan_row_cold_owes mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst eff s.key c cand b3 packet code second).1).trans
+            mem.coreconvertAsMutSelf_RunsSliceRunInst eff s.key c _ b3 _ _ second).1).trans
             first
         · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj replanned)
           exact first
@@ -187,7 +189,8 @@ theorem offerTail_coldOwes_le
       simp only [Bool.false_eq_true, ↓reduceIte] at h
       have hr_eq : r = row.reset := by
         cases hreset : row.reset <;> rw [hreset] at hrb <;> exact (Prod.mk.inj (ok_inj hrb)).1.symm
-      have hrow_eq : { row with reset := r } = row := by rw [hr_eq]
+      have hrow_eq : ({ row with owes := true, reset := r } : conn.Conn Bf Rn) = row := by
+        rw [hr_eq, ← howes]
       rw [hrow_eq] at h
       have hmid : coldOwes mem { s with rows := back (some row) } ≤ coldOwes mem s :=
         coldOwes_back_le mem hRows hcnt hlt hmut rfl (le_refl _)

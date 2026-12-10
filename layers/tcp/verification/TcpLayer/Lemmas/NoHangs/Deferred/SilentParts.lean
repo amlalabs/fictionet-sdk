@@ -24,6 +24,7 @@ open TcpLayerTopTimersChosen (deferRow)
 open TcpLayerStepClock (effNow effNow_val)
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
 
@@ -32,7 +33,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem effAt_eq (now : U64) (s : Tcp M Bf Rn Rw Ow) : effAt now s = (effNow s now).val := by
   unfold effAt
   rw [effNow_val]
-  unfold callTime
+  unfold Machines.callTime
   rw [seq.FAR_val_max]
   have hn : now.val ≤ U64.max := by scalar_tac
   split <;> omega
@@ -172,8 +173,8 @@ theorem nhSilent_lt_of_rows (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
     (rows : sumRows mem t.rows (rowSilent (effAt now t) (marksAt (effAt now t) t)) <
       sumRows mem t₁.rows (rowSilent (effAt now t₁) (marksAt (effAt now t₁) t₁))) :
     nhSilent mem now t < nhSilent mem now t₁ := by
+  have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
   unfold nhSilent
-  rw [owed]
   split_ifs with h1 h2
   · omega
   · exact absurd (head h1) h2
@@ -189,8 +190,8 @@ theorem nhSilent_lt_of_head (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
     (rows : sumRows mem t.rows (rowSilent (effAt now t) (marksAt (effAt now t) t)) ≤
       sumRows mem t₁.rows (rowSilent (effAt now t₁) (marksAt (effAt now t₁) t₁))) :
     nhSilent mem now t < nhSilent mem now t₁ := by
+  have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
   unfold nhSilent
-  rw [owed]
   split_ifs with h1 h2
   · exact absurd after h1.2
   · exact absurd before h2

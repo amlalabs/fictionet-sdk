@@ -385,7 +385,7 @@ private theorem offerTail_row_deferred_facts
             rcases (TcpLayerNoHangs.plan_row_cold_owes
               mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
               mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-              (effNow s now) s.key c cand b3 packet code second).2 with e | ⟨_, h0⟩
+              (effNow s now) s.key c _ b3 _ _ second).2 with e | ⟨_, h0⟩
             · rw [e]; exact c_owes
             · rw [hfl1] at h0; exact absurd h0 (by decide)
           · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj replanned)
