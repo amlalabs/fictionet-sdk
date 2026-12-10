@@ -37,8 +37,7 @@ theorem icmp.seal4_length (out : Slice U8) (out' : Bool × Slice U8) (c : Nat)
   unfold icmp.seal4 at h
   run_walk h
   all_goals
-    first | rw [(Counted.run_pure_ok h).1] | skip
-    solve_by_elim [icmp.put16_length, Eq.trans]
+    rw [(Counted.run_pure_ok h).1] <;> solve_by_elim [icmp.put16_length, Eq.trans]
 
 theorem icmp.seal6_length (source destination : U128) (out : Slice U8)
     (out' : Bool × Slice U8) (c : Nat)
@@ -47,7 +46,6 @@ theorem icmp.seal6_length (source destination : U128) (out : Slice U8)
   unfold icmp.seal6 at h
   run_walk h
   all_goals
-    first | rw [(Counted.run_pure_ok h).1] | skip
-    solve_by_elim [icmp.put16_length, Eq.trans]
+    rw [(Counted.run_pure_ok h).1] <;> solve_by_elim [icmp.put16_length, Eq.trans]
 
 end fictionet_proto_ip.Counted
