@@ -56,7 +56,10 @@ theorem icmp.Icmp.drop_to_loop_rounds_le
         intro q kept eqLen
         simpa only [eqLen] using ih (q.len.val - nxt.val) (by rw [eqLen]; scalar_tac) q kept nxt rfl
       clear ih
-      bound_done_split
+      simp only [icmp.Icmp.place.cost, icmp.same_hop.cost] at hstep IH
+      bound_walk_split
+      bound_prep
+      all_goals omega
     · bound_done
 
 end fictionet_layer_ip.Counted

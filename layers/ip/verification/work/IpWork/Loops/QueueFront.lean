@@ -66,7 +66,7 @@ theorem icmp.Icmp.front_fitting_loop_rounds_le
         icmp.Icmp.pop.cost] at hstep IH
       bound_walk_split
       bound_prep
-      all_goals first | omega | scalar_tac
+      all_goals omega
     · bound_done
 
 end fictionet_layer_ip.Counted
