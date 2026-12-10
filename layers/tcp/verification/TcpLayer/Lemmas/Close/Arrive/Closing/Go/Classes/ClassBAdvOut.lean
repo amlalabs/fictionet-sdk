@@ -749,7 +749,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **`ecn_sync` of the processed row after the third duplicate ACK** (CLOSING or LAST-ACK):
 `classE3_loss_ecn` with the fast retransmit's marker (`close_go_same_ack_ecn_row`). -/
-theorem classE3_third_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
+theorem classE3_third_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg ack) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
@@ -784,7 +784,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **`ecn_sync` of the processed row after a SACK entry on an ACK of nothing new** (no third
 duplicate ACK): `classE3_loss_ecn` with the entry's marker (`close_go_same_ack_ecn_row`: with ECN
 on, CWR owed and `reduced_until` at SND.MAX, RFC 3168 section 6.1.2; with it off, both kept). -/
-theorem classE3_sack_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
+theorem classE3_sack_ecn (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack) :
     Fld.ecn_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) none false
         (lossSuffix c c2 c.now.val (ecnOn c))) NM c'
