@@ -70,7 +70,8 @@ theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) := by
-  rw [tcpCookieTag]
+  delta tcpCookieTag
+  rfl
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
