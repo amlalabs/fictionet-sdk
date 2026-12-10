@@ -144,7 +144,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
     seen.at_end += u64::from(checked && l.now >= u64::MAX - 1);
     loop {
         seen.moves += 1;
-        if seen.moves % 10_000_000 == 0 {
+        if seen.moves.is_multiple_of(10_000_000) {
             seen.note(String::from("many moves"));
         }
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
