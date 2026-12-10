@@ -1,3 +1,6 @@
+import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -517,7 +520,7 @@ theorem arrive_take_unicast_inv
 
 /-- Lift a `TakenArriveObl` on the open-ticked host `after` (at `eff`, log `l ++ events`)
 back to `ArriveObl` on `s` (at `now`, log `l`). -/
-theorem arriveObl_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
+theorem arriveObl_of_open_tick_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -568,8 +571,6 @@ theorem arriveObl_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
@@ -591,13 +592,12 @@ theorem arriveObl_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (read := by obtain ⟨_, _, _, r⟩ := hslot_after; exact r)
-      (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :)))
+    take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
   have hRel_s := tcpTopRel_of_rowsEquiv hobs_final hRel_final
-  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
+  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
     rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rw [hclkAfter] at hAt_suf hOT_suf
@@ -607,7 +607,7 @@ theorem arriveObl_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
 /-- When `0 < s.owed_len.val`, lift ANY `ArriveObl` (both `Taken` and `Offered`)
 on the open-ticked host `after` back to `ArriveObl` on `s` when control-only
 classification for a refused segment carries back to the original log. -/
-theorem arriveObl_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
+theorem arriveObl_of_open_tick_owed_pos
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -665,8 +665,6 @@ theorem arriveObl_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hobl : ArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
   obtain ⟨rfl, res, after0, hobs0, htg_after0⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
@@ -688,12 +686,11 @@ theorem arriveObl_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick (read := by obtain ⟨_, _, _, r⟩ := hslot_after; exact r)
-      (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :)))
+    take_general_obsEq_of_open_tick
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
-  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
+  have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock
     rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rcases hbranch with ⟨suffix, hRel_final, hAt_suf, hOT_suf, _, _⟩ | ⟨_, _, hctrl, suffix, hRel_off, hAt_off, hOT_off⟩
@@ -826,9 +823,17 @@ theorem finish_synRecv_due_closed_case_of_control [noCookie : NoCookieKey cookie
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))) mem laws
-          s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
+        -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
+        -- host as it was.
+        rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded)
+            (sg := seg) (syns := sy) (eff := eff) readRow with quiet | seated
+        rotate_left
+        · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick haddr hnet hbytes hsy hdec
+            hseg hign_seg hunicast hs0_clk (.moved hfind_s0 htick found) listenerSlot listening
+            (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows listenerSlot listening found)
+            hafter_clk hRel_after heff_clk hAt hOT hpublic seated
+        have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
+          hs0_clk hdec hseg hign_seg (.moved hfind_s0 htick found) quiet stamps mutate
           (fun tw => by cases listening.symm.trans tw) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered

@@ -150,8 +150,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
     (d : fictionet_proto_tcp.segment.Decoded)
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
-    (noKey : s.cookies = none := by cookie_none) :
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
     ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
           (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →
@@ -161,7 +160,6 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
   set s1 : Tcp M Bf Rn Rw Ow := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s with hs1
   have hsc : Tcp.step_clock mem s now = ok (now1, s1) := TcpLayerStepClock.step_clock_eq mem s now
   have hs1rows : s1.rows = s.rows := by rw [hs1]; split <;> rfl
-  have hs1ck : s1.cookies = none := by rw [hs1]; split <;> exact noKey
   have hs1clk : s1.clock = now1 := by rw [hs1, hnow1]; split <;> rfl
   have hs1rep : s1.reports_owed = s.reports_owed := by rw [hs1]; split <;> rfl
   have hs1adv : s1.advice_owed = s.advice_owed := by rw [hs1]; split <;> rfl
