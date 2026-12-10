@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Discarded
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntaken
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntakenWith
+import TcpLayer.Step.Data.Arrive.Cookie.NoRow
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ReplaceListenRowNowRel
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Records.ArriveIcmpPlus
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Step
@@ -334,7 +335,7 @@ theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
   subst actualNet actualBytes
   have finishUnicast (r : Arrived) (next : Tcp M Bf Rn Rw Ow) :=
     finish host next now r (broadcast.trans unicast)
-  obtain ⟨seg, received, header, _⟩ :=
+  obtain ⟨seg, received, header, optRep⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept seg) := by
     cases net <;> exact received
@@ -356,16 +357,14 @@ theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
     have cap := rel.clock_inv.owed_len_le
     cases target with
     | closedPort find =>
-      by_cases room : host.owed_len.val < ((owedLaw laws).view host.owed).length
-      · obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
-          arrive_transport_closed now proto dg src dst net bytes sy ce input decoded seg rel
-            network decode synsRead ignored find room receivedWire header inputBytes inputLocal
-            (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
-        exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
-          (fun held => by cases held), (fun _ up => by cases up)⟩⟩
-      · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
-        exact arrive_transport_untaken now proto dg src dst net bytes sy ce input decoded seg rel prepare
-          network decode ignored full find receivedWire header inputBytes below finishUnicast
+      exact arrive_transport_no_row now proto dg src dst net bytes sy ce input decoded seg rel prepare
+        network decode synsRead ignored find receivedWire header optRep inputBytes inputLocal
+        (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
+        (fun eff s0 sg _ twin _ hov => by
+          have none0 := TcpLayerCookie.cookie_overflow_no_key mem s0 net decoded sg eff 0#u32
+            (twin.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by cookie_none))
+          rw [none0] at hov
+          cases Prod.mk.inj (TcpLayerArrive.ok_inj hov) |>.1)
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false
