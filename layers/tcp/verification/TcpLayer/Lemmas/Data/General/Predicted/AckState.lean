@@ -170,6 +170,54 @@ theorem opened_keeps (c c1 : conn.Conn B E) (seg : arrive.Seg) (ack wnd : U64)
       cases ok_inj run
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, Or.inl rfl, Or.inl rfl⟩
 
+/-- The checks before the ACK check pass on a predicted pure ACK at RCV.NXT
+whose ACK is past SND.UNA: no RST, this end's SYN,ACK has gone, PAWS keeps it,
+it is acceptable at RCV.NXT, and it carries ACK and neither SYN nor URG. -/
+theorem ack_state_checks (c : conn.Conn B E) (seg : arrive.Seg) (ack : U64)
+    (hnext_lo : 4294967296 ≤ c.incarnation.recv.next.val)
+    (hnext_lim : c.incarnation.recv.next.val < seq.LIMIT.val)
+    (hwnd : c.incarnation.recv.edge.val - c.incarnation.recv.next.val ≤ 1073741824)
+    (hiss_una : c.incarnation.send.iss.val ≤ c.incarnation.send.una.val)
+    (hflg : (seg.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+        arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK)
+    (hseq : seq.wire c.incarnation.recv.next = ok seg.seq)
+    (hpaws : arrive.Conn.paws_rejects_fields iR iM eR eM c seg.flags seg.stamps = ok false)
+    (htz : ¬ seg.text > 0#usize)
+    (hlt : c.incarnation.send.una < ack) (hle : ack ≤ c.incarnation.send.max) :
+    ∃ L wn, TcpEffect.OpenChecks iR iM eR eM c seg
+      ⟨false, L, false, wn, true, c.incarnation.recv.next, false, true, false⟩ := by
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  obtain ⟨hsyn, hrst, hfin, hurg, hece, hcwr, hackb⟩ := pred_has seg.flags hflg
+  have hpos : seq.lift_seq c.incarnation.recv.next seg.seq = ok c.incarnation.recv.next :=
+    lift_at _ _ hnext_lo (by omega) hseq
+  have hltv : c.incarnation.send.una.val < ack.val := (uscalar_lt_iff _ _).mp hlt
+  have hlev : ack.val ≤ c.incarnation.send.max.val := (uscalar_le_iff _ _).mp hle
+  have ht0 : seg.text.val = 0 := by
+    have : ¬ (0 < seg.text.val) := fun h0 => htz ((uscalar_lt_iff _ _).mpr (by simpa using h0))
+    omega
+  obtain ⟨hfin0, hsyn0, -, -⟩ := TcpLayerArrive.predicted_flags_bits seg.flags hflg
+  obtain ⟨L, hlen, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec seg (by omega))
+  simp only [hfin0, hsyn0, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hLv
+  obtain ⟨wn, hwn, hwnv⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c
+  change wn.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val at hwnv
+  obtain ⟨b, hacc, hbv⟩ := ok_of_spec
+    (acceptable_spec c.incarnation.recv.next wn seg.seq L hnext_lo (by omega) (by omega) (by omega))
+  have hb : b = true := by
+    rw [hbv]
+    have hL0 : L.val = 0 := by omega
+    simp only [TcpLayerAcceptable.nativeOk, hL0, ↓reduceIte, lifted_self _ _ hnext_lo hseq,
+      decide_eq_true_eq]
+    exact ⟨Nat.le_refl _, by omega⟩
+  subst hb
+  have hmax_iss : c.incarnation.send.max ≠ c.incarnation.send.iss := by
+    intro e
+    have := congrArg UScalar.val e
+    omega
+  exact ⟨L, wn, hrst, TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inr hmax_iss), hlen,
+    (TcpLayerArrive.paws_rejects_eq iR iM eR eM c seg).trans
+      ((TcpLayerArrive.paws_rejects_fields_eq iR iM eR eM c seg.flags seg.stamps).symm.trans hpaws),
+    hwn, hacc, hpos, hsyn, hackb, hurg⟩
+
 /-- The general path on a predicted pure ACK on a row in SYN-RECEIVED,
 FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK: `arrive_open_general` answers
 `Reply::None` and the row the predicted steps give (`ack_of_syn` when due,
@@ -327,33 +375,8 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 = ok (st, w) :=
     TcpEffect.arrive_ack_with_of_run iR iM eR eM (.accept hlu inside fresh hopen haccept)
   -- the checks before the ACK
-  have ht0 : seg.text.val = 0 := by
-    have : ¬ (0 < seg.text.val) := fun h0 => htz ((uscalar_lt_iff _ _).mpr (by simpa using h0))
-    omega
-  obtain ⟨hfin0, hsyn0, -, -⟩ := TcpLayerArrive.predicted_flags_bits seg.flags hflg
-  obtain ⟨L, hlen, hLv⟩ := ok_of_spec (TcpLayerArrive.segment_length_spec seg (by omega))
-  simp only [hfin0, hsyn0, Bool.false_eq_true, ↓reduceIte, Nat.add_zero] at hLv
-  obtain ⟨wn, hwn, hwnv⟩ := TcpLayerTopDataUser.receive_window_spec iR iM eR eM c
-  change wn.val = c.incarnation.recv.edge.val - c.incarnation.recv.next.val at hwnv
-  obtain ⟨b, hacc, hbv⟩ := ok_of_spec
-    (acceptable_spec c.incarnation.recv.next wn seg.seq L hnext_lo (by omega) (by omega) (by omega))
-  have hb : b = true := by
-    rw [hbv]
-    have hL0 : L.val = 0 := by omega
-    simp only [TcpLayerAcceptable.nativeOk, hL0, ↓reduceIte, lifted_self _ _ hnext_lo hseq,
-      decide_eq_true_eq]
-    exact ⟨Nat.le_refl _, by omega⟩
-  subst hb
-  have hmax_iss : c.incarnation.send.max ≠ c.incarnation.send.iss := by
-    intro e
-    have := congrArg UScalar.val e
-    omega
-  have checks : TcpEffect.OpenChecks iR iM eR eM c seg
-      ⟨false, L, false, wn, true, c.incarnation.recv.next, false, true, false⟩ :=
-    ⟨hrst, TcpLayerArrive.syn_ack_unsent_false iR iM eR eM c (.inr hmax_iss), hlen,
-      (TcpLayerArrive.paws_rejects_eq iR iM eR eM c seg).trans
-        ((TcpLayerArrive.paws_rejects_fields_eq iR iM eR eM c seg.flags seg.stamps).symm.trans hpaws),
-      hwn, hacc, hpos, hsyn, hackb, hurg⟩
+  obtain ⟨L, wn, checks⟩ := ack_state_checks iR iM eR eM c seg ack hnext_lo hnext_lim hwnd hiss_una
+    hflg hseq hpaws htz hlt hle
   rw [TcpEffect.arrive_open_general_eq]
   rcases after_ack_go_keeps iR iM eR eM y w st hyid' hylive hw with
     ⟨rfl, hwid, hwka, hwrecv, hwlive⟩ | rfl
