@@ -32,7 +32,8 @@ theorem seq.max64_ge (a b r : Std.U64) (c : Nat) (h : (seq.max64 a b).run = ok (
     subst he
     scalar_tac
 
-theorem saturating_sub_val (a b x : Std.U64) (h : Std.lift (core.num.U64.saturating_sub a b) = ok x) :
+theorem saturating_sub_val (a b x : Std.U64)
+    (h : Std.lift (core.num.U64.saturating_sub a b) = ok x) :
     x.val = a.val - b.val := by
   simp only [Std.lift, ok.injEq] at h
   subst h
