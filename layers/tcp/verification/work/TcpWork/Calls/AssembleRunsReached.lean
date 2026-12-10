@@ -1,5 +1,5 @@
 import TcpWork.Calls.AssembleReached
-import TcpWork.Explore.Basic
+import TcpWork.Explore.Tactic
 
 /-! # Work of `assemble.Runs.reached`, and what it keeps
 
@@ -27,15 +27,7 @@ theorem assemble.Runs.reached.keeps {E : Type _}
     (out : Std.U64 × assemble.Runs E) (c : Nat)
     (h : (assemble.Runs.reached i1 i2 self next).run = ok (out, c)) :
     RunsGrows self out.2 0 := by
-  have reached := assemble.reached_len
-  unfold RunsGrows
   unfold assemble.Runs.reached at h
-  run_walk h
-  all_goals
-    obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
-    subst he
-    bound_sat
-    dsimp only
-    scalar_tac
+  explore_keep h
 
 end fictionet_layer_tcp.Counted

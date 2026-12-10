@@ -1,5 +1,5 @@
 import TcpWork.Calls.AssemblePruneBelow
-import TcpWork.Explore.Basic
+import TcpWork.Explore.Tactic
 
 /-! # Work of `assemble.Runs.prune_below`, and what it keeps
 
@@ -27,15 +27,7 @@ theorem assemble.Runs.prune_below.keeps {E : Type _}
     (out : assemble.Runs E) (c : Nat)
     (h : (assemble.Runs.prune_below i1 i2 self ack).run = ok (out, c)) :
     RunsGrows self out 0 := by
-  have pruned := assemble.prune_below_len
-  unfold RunsGrows
   unfold assemble.Runs.prune_below at h
-  run_walk h
-  all_goals
-    obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
-    subst he
-    bound_sat
-    dsimp only
-    scalar_tac
+  explore_keep h
 
 end fictionet_layer_tcp.Counted

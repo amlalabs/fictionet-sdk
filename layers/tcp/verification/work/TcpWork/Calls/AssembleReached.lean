@@ -18,7 +18,7 @@ theorem assemble.reached.work (rows : Slice assemble.Run) (len : Std.Usize) (nex
   unfold assemble.reached
   bound_done
 
-theorem assemble.reached_len (rows : Slice assemble.Run) (len : Std.Usize) (next : Std.U64)
+theorem assemble.reached.keeps (rows : Slice assemble.Run) (len : Std.Usize) (next : Std.U64)
     (out : (Std.U64 × Std.Usize) × (Slice assemble.Run)) (c : Nat)
     (h : (assemble.reached rows len next).run = ok (out, c)) :
     out.1.2.val ≤ len.val := by

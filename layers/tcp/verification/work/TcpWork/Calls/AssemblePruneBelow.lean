@@ -18,7 +18,7 @@ theorem assemble.prune_below.work (rows : Slice assemble.Run) (len : Std.Usize) 
   unfold assemble.prune_below
   bound_done
 
-theorem assemble.prune_below_len (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64)
+theorem assemble.prune_below.keeps (rows : Slice assemble.Run) (len : Std.Usize) (ack : Std.U64)
     (out : (Std.Usize × Std.U64) × (Slice assemble.Run)) (c : Nat)
     (h : (assemble.prune_below rows len ack).run = ok (out, c)) :
     out.1.1.val ≤ len.val := by
