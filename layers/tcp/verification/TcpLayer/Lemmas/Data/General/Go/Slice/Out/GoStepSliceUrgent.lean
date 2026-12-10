@@ -155,7 +155,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (fun _ _ _ hi _ _ ⟨y, _, hout, hlt⟩ => (hnoy y (by have h := hout _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hlt).elim)
     (fun _ _ _ _ _ _ _ _ _ _ hi _ _ ⟨y, _, hout, hlt⟩ => (hnoy y (by have h := hout _ hi (Nat.le_refl _); rwa [List.take_of_length_le (Nat.le_refl _)] at h) hlt).elim)
     (fun _ h => by cases h) hurg_ok (fun _ h => by cases h) (fun h => by cases h)
-    hurg_new ?_ (fun _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
+    hurg_new ?_ (fun _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩ => (hnoy y hout hlt).elim)
   · simpa [TcpLayerTopDataProcBurst.optEntry, TcpLayerTopDataProcBurst.optCwnd] using hburst
   · intro h
     unfold repairs at h

@@ -533,7 +533,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
+          exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- R1Ok
     · intro i j s ms z n y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid
       have hjlt := lt_of_getElem?_append_not_mem hj (hmisc.1 z n)
@@ -1308,7 +1308,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
           rw [take_append_le tr _ (by omega)] at hss
           rw [htk_tr] at honce hout
           rw [htk_tr1, proj_snoc_rx] at hout
-          exact hrtt_none hrtt_eq i s n hij hi hss honce (hsamp_rx i hsampling) hout
+          exact hrtt_none hrtt_eq i s n hij hi hck hss honce (hsamp_rx i hsampling) hout
     -- 11. userTimeout timerExpired
     · intro i ti hi hexp
       have hilt := lt_of_getElem?_append_not_mem hi (hmisc.2.2.2.2.1 ti)

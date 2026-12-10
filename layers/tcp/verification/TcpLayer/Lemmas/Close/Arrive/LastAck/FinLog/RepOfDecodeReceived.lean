@@ -366,7 +366,7 @@ theorem witnessOptRtt_new {cookie : Bool} (a : Agreed) (tr : List (Entry Msg)) (
       (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨
         ∃ r, witnessOptRtt a tr x = some r := by
   classical
-  intro i s n hi hget hss hso hy _
+  intro i s n hi hget _ hss hso hy _
   right
   have hex : ∃ r, ReceiveRttWitness a tr x r :=
     ⟨x.t - s.t, hacks, Or.inl ⟨i, s, n, hi, hget, hss, hy, rfl, hso⟩⟩
