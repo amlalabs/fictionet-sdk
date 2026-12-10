@@ -17,8 +17,9 @@ private theorem lifted_array_slice_length {n : Usize} (a : Array U8 n) {s : Slic
     (h : (lift (Array.to_slice a) : Result (Slice U8)) = ok s) :
     s.length = n.val := by
   have he : ok (Array.to_slice a) = ok s := h
-  rw [← ok.inj he]
-  simp [Array.to_slice]
+  rw [ok.injEq] at he
+  rw [← he]
+  exact Array.length_to_slice a
 
 theorem ipv4.put32.work (out : Slice U8) (j : Usize) (value : U32) :
     Bounded (ipv4.put32 out j value) 6 := by
