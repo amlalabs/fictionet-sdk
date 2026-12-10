@@ -178,6 +178,7 @@ theorem peerFin_arrival_quiet_plus
     Or.inr ⟨openRow, rfl⟩
   obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
     (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
+    (fun h _ => by rcases h with h | h <;> simp [h, IsOpenDataState] at openRow)
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   let L : List (CallsEv Msg) := l ++ [.clockTick t]
   obtain ⟨relPlusClk, atC, onC⟩ := tcpTopInvPlus_clock_step now relPlus

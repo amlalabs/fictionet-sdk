@@ -210,7 +210,7 @@ theorem lastAck_fin_acked_due_closed
   have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
     Or.inl (close_state_closing state)
   obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
-    (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
+    (dgCeBit dg) now hdec hfind hslot hfin_eq hp3 (fun _ _ => due)
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   obtain ⟨relC, atC, onC⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel

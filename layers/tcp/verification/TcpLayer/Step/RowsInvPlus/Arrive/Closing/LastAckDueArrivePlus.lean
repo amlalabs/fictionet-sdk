@@ -142,7 +142,10 @@ theorem closing_due_unicast_plus
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
     startTarget, publicRun⟩ :=
     phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
-      selected.target (.inl (close_state_closing state)) unicast
+      selected.target (.inl (close_state_closing state))
+      -- open: a pure ACK on a LAST-ACK or CLOSING row with no timer due goes to
+      -- `take_fast_ack_state`; the not-due branch below needs the `TcpObsEq` route
+      (fun _ => sorry) unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val

@@ -416,7 +416,7 @@ theorem arrive_time_wait_due_records
     .inl (by rw [state]; trivial)
   obtain ⟨rows, same, raw⟩ :=
     TcpLayerTopCloseArriveUntaken.take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now
-      decode find slot fin closing
+      decode find slot fin closing (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
