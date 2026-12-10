@@ -59,7 +59,9 @@ theorem arrive_row_with_ack_state_rev (row c1 X : conn.Conn B E) (key : Std.Arra
   rw [TcpEffect.arrive_open_eq_general_of_not_established bR bM eR eM c1 seg bytes hne, hgen, bind_ok]
   cases cb
   · simp only [Bool.false_eq_true, ↓reduceIte]
+    rfl
   · simp only [↓reduceIte]
+    dsimp only
     rw [TcpEffect.crossing_awaited_read] at hcb
     have hsr : c1.incarnation.state = .SynReceived ∧ c1.incarnation.send_cold.crossing = .Awaited := by
       cases hs : c1.incarnation.state <;> cases hc : c1.incarnation.send_cold.crossing <;>
@@ -150,10 +152,10 @@ theorem take_general_ack_state_total
       ok (some c1, back2) := hmut_r
   have selectedHandoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
     d.fields.source_port d.fields.destination_port seg d.options.mss 0#u32 c1 hread2at htw
-  have harrived := arrive_row_with_ack_state_rev _ _ _ _ c1 c1 X s2.key d seg bytes net
-    d.fields.source_port d.fields.destination_port _ now1 .None hrt hc1st hsack hsyn0 hrst0 hgen
   exact ⟨_, TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind htick selectedHandoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, hopening⟩) hmut2 harrived⟩
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, hopening⟩) hmut2
+    (arrive_row_with_ack_state_rev _ _ _ _ c1 c1 X s2.key d seg bytes net
+      d.fields.source_port d.fields.destination_port _ now1 .None hrt hc1st hsack hsyn0 hrst0 hgen)⟩
 
 #print axioms arrive_row_with_ack_state_rev
 #print axioms take_general_ack_state_total
