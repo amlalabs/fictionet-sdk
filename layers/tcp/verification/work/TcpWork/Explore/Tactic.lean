@@ -217,6 +217,22 @@ def omegaGoal (g : MVarId) : TacticM Bool := do
     g'.tryClearMany drop
   try
     let gs ← runTac g (← `(tactic| omega))
+    if gs.isEmpty then return true
+  catch _ => pure ()
+  -- `scalar_tac` only where a machine integer's literal or comparison is
+  -- left: it simplifies every fact first.
+  let scalar ← g.withContext do
+    let lits (e : Expr) : Bool := (e.find? fun x =>
+      x.isAppOfArity ``Aeneas.Std.UScalar.val 2 && !(x.getArg! 1).hasFVar).isSome
+    let mut any := lits (← instantiateMVars (← g.getType))
+    for d in (← getLCtx) do
+      if d.isImplementationDetail then continue
+      let t ← instantiateMVars d.type
+      if lits t || (← isScalarCmp t) then any := true
+    return any
+  unless scalar do return false
+  try
+    let gs ← runTac g (← `(tactic| scalar_tac))
     return gs.isEmpty
   catch _ => return false
 
@@ -611,7 +627,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
               pure (sgs.toList.map (·.mvarId))
             if d.isFVar then
               try caseOn g d.fvarId!
-              catch e => throwError "explore: DEBUG split fallback {e.toMessageData}"
+              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
             else
               try
                 let (xs, g') ← g.withContext do
@@ -620,7 +636,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
                   let (_, xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
                   pure (xs, g')
                 caseOn g' xs[0]!
-              catch e => throwError "explore: DEBUG split fallback {e.toMessageData}"
+              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
           else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
@@ -665,6 +681,24 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       walk keep g rest (k + δ)
     | .other => walk keep g rest k
 
+/-- Whether every call in `e` that gives a row or a table has a `keeps`. -/
+def keepsKnown (e : Expr) : MetaM Bool := do
+  let env ← getEnv
+  let carries (ty : Expr) : Bool := (ty.find? fun x =>
+    x.isAppOf ``fictionet_layer_tcp.conn.Conn || x.isAppOf ``fictionet_layer_tcp.assemble.Runs ||
+      x.isAppOf ``fictionet_layer_tcp.flight.Flight).isSome
+  let bad := e.find? fun x =>
+    match x.getAppFn with
+    | .const n _ =>
+      if env.contains (n ++ `keeps) then false
+      else if !(env.contains (n ++ `work) || env.contains (n ++ `bounded) ||
+          env.contains (n.appendAfter "_rounds_le")) then false
+      else match env.find? n with
+        | some info => carries info.type.getForallBody
+        | none => false
+    | _ => false
+  return bad.isNone
+
 /-- A part of a bind that branches: walk it once, against a bound and the
 sizes of the rows it gives, then go on from what it proved. -/
 partial def nested (keep : Bool) (g : MVarId) (fv : FVarId) (hn : Name) (t v : Expr)
@@ -675,7 +709,8 @@ partial def nested (keep : Bool) (g : MVarId) (fv : FVarId) (hn : Name) (t v : E
       let some (_, _, c) ← runEq? (← fv.getType) | throwError "explore: part"
       pure [← natLe c (← unfoldFacts T)]
     let sizes ← match ← baseOf with
-      | some (self, runs) => sizeFacts v (← inferType v) self (k + δ) runs
+      | some (self, runs) =>
+        if ← keepsKnown t then sizeFacts v (← inferType v) self (k + δ) runs else pure []
       | none => pure []
     return (cost, sizes, δ)
   -- The part's walk, against `facts`; the facts proved, or none.
