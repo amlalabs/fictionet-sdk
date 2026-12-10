@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-def arrive.Conn.join_early_held.K (NE _NS _NF _L : Nat) : Nat :=
+noncomputable def arrive.Conn.join_early_held.K (NE _NS _NF _L : Nat) : Nat :=
   1 + (4 + NE * 2) + ring.Ring.extend.cost + conn.Conn.refresh_cold_mask.cost +
     arrive.Conn.arrive_fin.cost
 
