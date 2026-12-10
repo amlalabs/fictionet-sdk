@@ -56,7 +56,7 @@ appends a pure `Own` extension `ext` at time `t` that finishes `c` (`IncFinished
 + `AckDeadlinesOkCalls`), preserves `HostReads` / `owedState` / `pendingReports` /
 `NonDecreasing`, and leaves every other record `n ≠ nm` and every earlier incarnation
 in `pre` untouched! -/
-theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem finish_one_live_record {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
@@ -73,7 +73,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
     (hnrst : awaitingRstClose c.proto = false)
     (hnpa : pendingAbort c.agreed c.proto = false)
     (hno_rst : ∀ o, Reply.rst o ∉ owedReplies c.agreed c.proto)
-    (hno_obl : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (hno_obl : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := cookie))
     (hno_abort : (entries c.log).any Entry.abortCall = false)
     (hack : AckDeadlinesOkCalls l nm c.agreed c.proto)
     (hno_missed : ∀ i r, c.proto[i]? = some (.received r) → needsAck c.agreed (c.proto.take i) r = true →

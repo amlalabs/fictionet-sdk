@@ -501,7 +501,7 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc.log) inc.start.isReopened →
+        (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) →
     row.reports.pending = true ∧ s.reports_owed = true
 
 /-- The 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
