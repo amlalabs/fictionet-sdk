@@ -15,6 +15,7 @@ public import FictionetProtoLink.Groups.ethernet_payload
 public import FictionetLayerLink.Groups.Kept
 public import FictionetLayerLink.Groups.Medium
 public import FictionetLayerLink.Groups.IPV6
+public import FictionetLayerLink.Groups.ENVELOPE
 public import FictionetLayerLink.Groups.IPV4
 public import FictionetLayerLink.Groups.Link_longest_frame
 public import FictionetLayerLink.Groups.Link_advance
@@ -118,8 +119,12 @@ def
     if i > self.receive_limit
     then ok (fictionet_core.layer.Arrival.Done, self1)
     else
-      let i1 ← Link.longest_frame memoryMemoryInst self1
-      let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes i1
+      let i1 := Slice.len below.bytes
+      let longest ←
+        if i1 > ENVELOPE
+        then Link.longest_frame memoryMemoryInst self1
+        else ok ENVELOPE
+      let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes longest
       match r with
       | core.result.Result.Ok frame =>
         let b1 := core.option.Option.is_some frame.tag
