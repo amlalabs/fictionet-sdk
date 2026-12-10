@@ -79,8 +79,8 @@ open TcpLayerTopTimersTickReturnListenStep (listenOf retEvs)
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred cookieKey
-  DeferredDeadlineDue cookieKey backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
+open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
+  DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
@@ -137,8 +137,11 @@ def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
 
 theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row clock) :
+    {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row clock)
+    [noCookie : NoCookieKey cookieKey] :
     TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) clock := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
 

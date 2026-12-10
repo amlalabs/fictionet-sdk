@@ -93,7 +93,7 @@ theorem arrive_selected_of_general_step_unicast_taken
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
-    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
+    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
@@ -212,7 +212,7 @@ theorem arrive_selected_of_general_step_unicast
     {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
-    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
+    (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key) (cookieKey := cookieKey)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b)
     [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by

@@ -430,7 +430,7 @@ match, the decoded segment, the native run of the crossing branch
 agrees and receives (`AgreedOk`, `RecvOk`). -/
 def CrossingRowOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row after : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}

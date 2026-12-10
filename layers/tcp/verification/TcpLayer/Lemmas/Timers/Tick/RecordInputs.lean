@@ -259,10 +259,13 @@ theorem smss_le_smssCap_of_rowsInvPlus
     (slot : SlotSome mem s i r)
     (four : HasFourTuple r.state)
     (flight : r.send.una.val < r.send.max.val)
-    (last : (cs (slotRecordId i r)).getLast? = some inc) :
+    (last : (cs (slotRecordId i r)).getLast? = some inc)
+    [noCookie : NoCookieKey cookieKey] :
     established inc.agreed inc.proto = true → ∀ net, network inc.pair = some net →
       r.congestion.mss.val ≤
         smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hest net hnet
   obtain ⟨_, _, _, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
   have noTw : r.state ≠ .TimeWait := fun tw => by

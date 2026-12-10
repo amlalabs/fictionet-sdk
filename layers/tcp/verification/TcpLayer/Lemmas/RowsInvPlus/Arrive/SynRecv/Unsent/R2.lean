@@ -104,7 +104,7 @@ open TcpLayerTopTimersTickRelOut (TickFrame TickRowOut)
 open TcpLayerStepClock (effNow stepped stepped_clock step_clock_eq)
 open TcpLayerTopRowsInvPlus
 open TcpLayerTopRowsInvPlusArrive (TakenOver TakenOver.plus recordsStep_of_rowBump
-  arrive_transport_listen_non_syn_with cookieKey arrive_transport_listener_zero_mss_records
+  arrive_transport_listen_non_syn_with arrive_transport_listener_zero_mss_records
   selected_listener_dispatch_arrive listenSynAcceptPlus arrive_listen_syn_usable_plus
   arrive_transport_decoded_plus)
 open TcpLayerTopTimersTickRtoOk

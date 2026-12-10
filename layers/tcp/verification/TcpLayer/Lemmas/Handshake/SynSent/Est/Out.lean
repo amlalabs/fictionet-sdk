@@ -117,80 +117,80 @@ theorem synAck_procOut
       ∃ r, rtt = some r)
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
-      (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
-  time := by
+      (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
-  exact (hxt
-  rest_internal := by
-    intro e he
-    obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
-    refine Or.inl ⟨en, rfl, (TcpLayerTopHandshakeSynSentEstHost.estTail_react x.t rtt cg none en hen).2, ?_⟩
-    cases rtt <;> simp only [estTail, List.nil_append, List.append_nil, List.cons_append,
-      List.mem_cons, List.not_mem_nil, or_false] at hen
-    · subst hen; exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-    · rcases hen with rfl | rfl
-      · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-      · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-  rest_reports := by
-    intro e he r hr
-    obtain ⟨en, -, rfl⟩ := List.mem_map.mp he
-    simp [reactCall] at hr
-  rest_urgent := fun n hn => by cases hn
-  reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete (fun n hn => (htr n hn).withCookie _)
-  carried := rfl
-  agreed := fun hs => absurd hs
-    (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
-  syns := by
-    rw [synAckInc_proto]
-    exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
-  acks := fun _ => by
-    rw [synAckInc_proto, synAckInc_agreed]
-    obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt
-    exact ⟨hdeadlines, fun idx r hi hn hle => Or.inl (hsent idx r hi hn hle)⟩
-  gen := hgen
-  ends := hends
-  not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
-  not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
-  now_le := hnow
-  deferred := hdeferred
-  reports_none := fun _ => ⟨by rw [hreports], by unfold rowPendingReports; rw [hreports]⟩
-  reports_some := fun n hn => by cases hn
-  advice := hadvice
-  ok := hok
-  rto_est := est
-  burst := by
-    refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg none, ?_, ?_⟩
-    · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
-    · intro e he
-      simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
-      rcases he with (he | he) | he
-      · cases rtt with
-        | none => simp at he
-        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
-      · simp at he
-  karn_settle := by
-    intro off cleared act _ _ es hes
-    obtain ⟨r, hr⟩ := hsettle off cleared act
-    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
-    have h2 := List.append_cancel_left hes
-    injection h2 with _ h3
-    subst h3
-    refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
-    simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
-  loss_una := by
-    intro es hes t y hy
-    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
-    have h2 := List.append_cancel_left hes
-    injection h2 with _ h3
-    subst h3
-    cases rtt <;> cases (none : Option Nat) <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy)
-
+  exact {
+    time := hxt
+    rest_internal := by
+      intro e he
+      obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
+      refine Or.inl ⟨en, rfl, (TcpLayerTopHandshakeSynSentEstHost.estTail_react x.t rtt cg none en hen).2, ?_⟩
+      cases rtt <;> simp only [estTail, List.nil_append, List.append_nil, List.cons_append,
+        List.mem_cons, List.not_mem_nil, or_false] at hen
+      · subst hen; exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+      · rcases hen with rfl | rfl
+        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
+        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+    rest_reports := by
+      intro e he r hr
+      obtain ⟨en, -, rfl⟩ := List.mem_map.mp he
+      simp [reactCall] at hr
+    rest_urgent := fun n hn => by cases hn
+    reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
+      htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete (fun n hn => (htr n hn).withCookie _)
+    carried := rfl
+    agreed := fun hs => absurd hs
+      (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
+    syns := by
+      rw [synAckInc_proto]
+      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
+    acks := fun _ => by
+      rw [synAckInc_proto, synAckInc_agreed]
+      obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt
+      exact ⟨hdeadlines, fun idx r hi hn hle => Or.inl (hsent idx r hi hn hle)⟩
+    gen := hgen
+    ends := hends
+    not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
+    not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
+    now_le := hnow
+    deferred := hdeferred
+    reports_none := fun _ => ⟨by rw [hreports], by unfold rowPendingReports; rw [hreports]⟩
+    reports_some := fun n hn => by cases hn
+    advice := hadvice
+    ok := hok
+    rto_est := est
+    burst := by
+      refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg none, ?_, ?_⟩
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+          TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+      · intro e he
+        simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
+        rcases he with (he | he) | he
+        · cases rtt with
+          | none => simp at he
+          | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+        · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
+        · simp at he
+    karn_settle := by
+      intro off cleared act _ _ es hes
+      obtain ⟨r, hr⟩ := hsettle off cleared act
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+      have h2 := List.append_cancel_left hes
+      injection h2 with _ h3
+      subst h3
+      refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
+      simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
+    loss_una := by
+      intro es hes t y hy
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+      have h2 := List.append_cancel_left hes
+      injection h2 with _ h3
+      subst h3
+      cases rtt <;> cases (none : Option Nat) <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
+ }
 end TcpLayerTopHandshakeSynSentEstOut
 
 #print axioms TcpLayerTopHandshakeSynSentEstOut.synAck_procOut

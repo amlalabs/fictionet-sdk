@@ -253,7 +253,7 @@ the row `crossing_syn_ack` leaves meets every per-slot clause at its slot
 against that log (`ProcRowOk`) in the host state the take leaves. -/
 def SynRecvCrossingStepOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -340,8 +340,11 @@ def SynRecvCrossingStepOk : Prop :=
 /-- The marked arm meets `ArriveObl` by its first disjunct: the host takes the
 row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
-theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
+theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
@@ -408,8 +411,11 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       hok
   exact ⟨_, _, harr, hR1, hAt, hOT⟩
 
-theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
+theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded

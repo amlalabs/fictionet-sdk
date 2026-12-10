@@ -304,7 +304,7 @@ Timestamps and ECN not agreed, no zero-window probe running (a SYN is never
 a probe), and the row opened actively (only `open_active` enters SYN-SENT). -/
 def CrossingSynSentExtra : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
@@ -710,7 +710,7 @@ theorem episodeRetransmitted_noProc (a a' : Agreed) {tr : List (Entry Msg)}
 /-- `CrossingSynSentExtra` holds: the four facts are the `SynSentFresh` clause of the
 row's records against its record's last log (`crossingSynSentExtra_of_fresh`). -/
 theorem crossingSynSentExtra_of_records
-    [noCookie : NoCookieKey cookieKey] : CrossingSynSentExtra (cookieKey := cookieKey) := by
+    [noCookie : NoCookieKey cookieKey] : CrossingSynSentExtra := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _ _ _ records slot state

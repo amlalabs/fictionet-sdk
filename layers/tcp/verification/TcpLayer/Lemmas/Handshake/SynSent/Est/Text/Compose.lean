@@ -95,7 +95,7 @@ def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 offered) as an arrival step, in the shape of `SynAckTextArriveOk`. -/
 def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : memory.Config} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
@@ -117,7 +117,7 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
 (`TakenArriveOblPlus`): the textual `<SYN,ACK>` is taken, never offered. -/
 def SynAckTextTakenOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize}
+    {config : memory.Config} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →

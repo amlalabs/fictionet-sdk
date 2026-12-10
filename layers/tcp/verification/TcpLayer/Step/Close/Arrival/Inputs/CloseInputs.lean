@@ -209,23 +209,24 @@ theorem close_arrival_inputs
     (total : PrepareTotal mem laws config key cookieKey)
     (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b)
     [noCookie : NoCookieKey cookieKey] :
-    CloseArrivalInputs mem laws config key cookieKey s l h now b where
-  time_wait_due := by
+    CloseArrivalInputs mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
-  exact (fun i row hasFin selected state due =>
-    time_wait_due rel (prepare_owed total now rel) selected state due
-      (leaves.time_wait_due_listener i row hasFin selected state due)
-  time_wait_stay := leaves.time_wait_stay
-  time_wait_retransmit := leaves.time_wait_retransmit
-  time_wait_timestamp := leaves.time_wait_timestamp
-  time_wait_challenge := fun i row hasFin selected state =>
-    let ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
-    ⟨cs, hR, hRows, hNb, hDue, leaves.time_wait_challenge i row hasFin selected state cs⟩
-  prepare_owed := prepare_owed total now rel
-  closing := leaves.closing
-  last_ack := leaves.last_ack
-  peer_fin := leaves.peer_fin)
+  exact {
+    time_wait_due := fun i row hasFin selected state due =>
+      time_wait_due rel (prepare_owed total now rel) selected state due
+        (leaves.time_wait_due_listener i row hasFin selected state due)
+    time_wait_stay := leaves.time_wait_stay
+    time_wait_retransmit := leaves.time_wait_retransmit
+    time_wait_timestamp := leaves.time_wait_timestamp
+    time_wait_challenge := fun i row hasFin selected state =>
+      let ⟨cs, hR, hRows, hNb, hDue⟩ := rel.witness
+      ⟨cs, hR, hRows, hNb, hDue, leaves.time_wait_challenge i row hasFin selected state cs⟩
+    prepare_owed := prepare_owed total now rel
+    closing := leaves.closing
+    last_ack := leaves.last_ack
+    peer_fin := leaves.peer_fin
+ }
 
 /-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
 theorem close_inputs

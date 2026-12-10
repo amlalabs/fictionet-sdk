@@ -83,8 +83,8 @@ open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
 open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue
-  TickHeldDeferred cookieKey DeferredDeadlineDue cookieKey SelectedTickReceipt TickDeferredReceipt
-  backoffKept backoff_log_kept cookieKey listen_sync_backoff cookieKey ack_timer_unacked_backoff
+  TickHeldDeferred DeferredDeadlineDue SelectedTickReceipt TickDeferredReceipt
+  backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
   tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)

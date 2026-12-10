@@ -47,7 +47,7 @@ open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince)
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerTopTimersTickCloseR2 (R2RetryMatches R2RetryMatchesCs)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResentRange BackoffRetry
-  TickHeldDeferred cookieKey DeferredDeadlineDue)
+  TickHeldDeferred DeferredDeadlineDue)
 open TcpLayerTopTimersTickRecordInputs
 open TcpLayerTopTimersTickDeferredReceipt
 

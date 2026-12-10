@@ -657,13 +657,16 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs) :
+      rs)
+    [noCookie : NoCookieKey cookieKey] :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by rcases hest with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hest with h | h <;> rw [h] <;> intro hh <;> cases hh
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -674,7 +677,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rcases hest with he | he <;> rw [he] at h <;> exact h
-  exact go_slice_reads_open rb key cookieKey net lwB lwE hR complete hcs env hm
+  exact go_slice_reads_open rb key none net lwB lwE hR complete hcs env hm
     ((hm.agreed_sync hft hnss).2.2.2.2.2 hestL) (fun h => by rw [hnla] at h; cases h) hnet hrecv
     hact hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 
@@ -742,7 +745,8 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       c.send.una.val < c'.send.una.val → c.karn.seq.val ≤ c'.send.una.val →
       (∃ r, optRtt = some r) ∨
         ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
+    [noCookie : NoCookieKey cookieKey] :
     let es : List (Entry Msg) := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) :=
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
@@ -752,6 +756,8 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro es rest inc' l' hok est
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
     rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _)

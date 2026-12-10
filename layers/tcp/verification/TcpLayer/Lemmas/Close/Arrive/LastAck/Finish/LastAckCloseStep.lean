@@ -426,7 +426,7 @@ theorem lastAck_close_step
         · rw [List.mem_singleton] at h1; subst h1; rfl
     · rw [List.mem_singleton] at h0; subst h0; rfl
   have hl_le : ∀ a ∈ l, ∀ ta, a.time = some ta → ta ≤ x.t := fun a ha ta hta => by
-    have h0 := time_le_latest config.receive_bytes key l a ha ta hta
+    have h0 := time_le_latest (cookieKey := none) config.receive_bytes key l a ha ta hta
     rw [← hClk.clock_eq] at h0; omega
   have hnd' : NonDecreasing l' := nonDecreasing_append_at hClk.non_decreasing hl_le hes_t
   have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by

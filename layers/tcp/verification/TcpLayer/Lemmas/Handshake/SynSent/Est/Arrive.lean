@@ -204,7 +204,7 @@ whose SYN was sent, against its record's last log, from the records of the
 witness. -/
 def SynSentFactsOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize}
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
@@ -510,7 +510,7 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
 memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
 def SynAckReactOk : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize},
+    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey},
     SynAckBareReact mem laws config key cookieKey
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
 

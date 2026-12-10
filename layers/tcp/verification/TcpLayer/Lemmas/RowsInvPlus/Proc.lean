@@ -232,7 +232,7 @@ theorem arrive_process_step_records_of_out
     (handoffIssued := handoffIssued)
     (hdtw := TcpLayerTopDataGeneralGo.procOut_deferredTwLive hrel hNB hslot hft hcs_nm hmatch0 hout
       (by
-        have h2 := TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes)
+        have h2 := TcpLayerTopDataKept.latest_le_clock (cookieKey := none) (receiveBytes := config.receive_bytes)
           (key := key) l now
         rw [← hrel.clock_inv.clock_eq] at h2
         exact h2) hss)
