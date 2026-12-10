@@ -18,13 +18,13 @@ def takes
   (address : Option fictionet_core.addresses.Address)
   (specific1 : Option fictionet_core.addresses.Address) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match address with
-  | none => pure true
+  | none => _root_.Counted.C.pure true
   | some _ =>
     match specific1 with
-    | none => pure false
+    | none => _root_.Counted.C.pure false
     | some d => bound_to address d
 
 theorem takes.up

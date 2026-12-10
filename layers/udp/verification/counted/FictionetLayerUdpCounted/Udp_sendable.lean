@@ -22,23 +22,23 @@ def Udp.sendable
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let checked ←
     match m.entry with
     | Entry.Outbound _ sc _ _ _ =>
       match sc with
-      | SourceCheck.Unchecked => pure false
-      | SourceCheck.Held => pure true
-      | SourceCheck.Unspecified => pure false
-    | Entry.Datagram _ _ _ => pure false
+      | SourceCheck.Unchecked => _root_.Counted.C.pure false
+      | SourceCheck.Held => _root_.Counted.C.pure true
+      | SourceCheck.Unspecified => _root_.Counted.C.pure false
+    | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   if checked
   then fits_family m.remote m.len self.size4_max self.size6_max
   else
     let b ← source_ok m.local m.remote self.source4 self.source6
     if b
     then fits_family m.remote m.len self.size4_max self.size6_max
-    else pure false
+    else _root_.Counted.C.pure false
 
 theorem Udp.sendable.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

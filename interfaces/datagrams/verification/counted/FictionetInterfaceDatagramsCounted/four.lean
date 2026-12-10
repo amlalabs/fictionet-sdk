@@ -16,13 +16,13 @@ namespace fictionet_interface_datagrams.Counted
 def four
   (p : Slice Std.U8) («at» : Std.Usize) :
   C (Array Std.U8 4#usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength4 : Std.Usize := 4#usize
   let i ← _root_.Counted.lift («at» + 4#usize)
   let i1 := Slice.len p
   if i > i1
-  then pure (Array.repeat countedLength4 0#u8)
+  then _root_.Counted.C.pure (Array.repeat countedLength4 0#u8)
   else
     let i2 ← _root_.Counted.lift (Slice.index_usize p «at»)
     let i3 ← _root_.Counted.lift («at» + 1#usize)
@@ -31,7 +31,7 @@ def four
     let i6 ← _root_.Counted.lift (Slice.index_usize p i5)
     let i7 ← _root_.Counted.lift («at» + 3#usize)
     let i8 ← _root_.Counted.lift (Slice.index_usize p i7)
-    pure (Array.make 4#usize [ i2, i4, i6, i8 ])
+    _root_.Counted.C.pure (Array.make 4#usize [ i2, i4, i6, i8 ])
 
 theorem four.up
   (p : Slice Std.U8) («at» : Std.Usize)  :

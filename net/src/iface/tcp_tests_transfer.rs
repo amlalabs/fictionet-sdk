@@ -23,8 +23,6 @@
 
 use std::vec;
 
-use fictionet_interface_streams::tcp::TcpSetting;
-
 use super::harness::{
     BASE_MSS, Control, LISTEN_END, LOCAL_ADDR, LOCAL_END, LOCAL_PORT, LOCAL_SEQ, OTHER_ADDR,
     RECV_TEMPL, REMOTE_ADDR, REMOTE_END, REMOTE_PORT, REMOTE_SEQ, Repr, SEND_TEMPL, TestSocket,
@@ -1085,7 +1083,6 @@ fn test_established_timeout() {
 fn test_established_keep_alive_timeout() {
     let mut s = socket_established();
     s.set_keep_alive(Some(Duration::from_millis(50)));
-    s.set(TcpSetting::KeepAliveIntvlMs(50));
     s.set_timeout(Some(Duration::from_millis(100)));
     let probe = Repr {
         seq_number: LOCAL_SEQ,
@@ -1177,7 +1174,6 @@ fn test_responds_to_keep_alive() {
 fn test_sends_keep_alive() {
     let mut s = socket_established();
     s.set_keep_alive(Some(Duration::from_millis(100)));
-    s.set(TcpSetting::KeepAliveIntvlMs(100));
     let probe = Repr {
         seq_number: LOCAL_SEQ,
         ack_number: Some(REMOTE_SEQ + 1),

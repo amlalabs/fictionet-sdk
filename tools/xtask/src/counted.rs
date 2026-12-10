@@ -385,7 +385,7 @@ fn parse_group(text: &str, group: &str, funs: &mut Vec<Fun>) {
 }
 
 fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
-    let (head, body) = item.split_once(":= do\n")?;
+    let (head, body) = item.split_once(":=")?;
     let head = head.trim_end();
     let rest = head.strip_prefix("def")?.trim_start();
     let name_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
@@ -409,6 +409,25 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
     let binders = sig[..colon].to_string();
     let returns = sig[colon + 1..].trim().strip_prefix("Result")?.to_string();
     let (explicit, instances) = parameters(&binders);
+    let body = if let Some(body) = body.strip_prefix(" do\n") {
+        body.to_string()
+    } else {
+        // A constant can translate to a Result expression without a do
+        // block. A direct `ok` returns its pure value; a closed scalar
+        // expression is a primitive action. Other named Result actions
+        // still need twins and must not be lifted here.
+        let expression = body.trim();
+        if loop_ || !binders.trim().is_empty() || expression.is_empty() {
+            return None;
+        }
+        if expression.split_whitespace().next() == Some("ok") {
+            format!("  {expression}")
+        } else if tokens(expression).is_empty() {
+            format!("  _root_.Counted.lift ({expression})")
+        } else {
+            return None;
+        }
+    };
     Some(Fun {
         ns: ns.to_string(),
         module: String::new(),
@@ -417,7 +436,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         group: group.to_string(),
         binders,
         ret: returns,
-        body: body.to_string(),
+        body,
         loop_,
         explicit,
         instances,
@@ -425,7 +444,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
 }
 
 /// The explicit parameter names of the binders, and those that are trait
-/// instances (Aeneas names them `<trait>Inst`).
+/// instances (Aeneas names them `<trait>Inst`, with a numeric suffix when needed).
 fn parameters(binders: &str) -> (Vec<String>, BTreeSet<String>) {
     let mut explicit = Vec::new();
     let mut instances = BTreeSet::new();
@@ -456,7 +475,9 @@ fn parameters(binders: &str) -> (Vec<String>, BTreeSet<String>) {
             if let Some((names, _)) = inner.split_once(':').filter(|_| open == '(') {
                 for n in names.split_whitespace() {
                     explicit.push(n.to_string());
-                    if n.ends_with("Inst") {
+                    if n.trim_end_matches(|c: char| c.is_ascii_digit())
+                        .ends_with("Inst")
+                    {
                         instances.insert(n.to_string());
                     }
                 }
@@ -675,20 +696,28 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
     let (entry, body) = if f.loop_ {
         match tick_rounds(&body, &f.name) {
             Some(b) => ("", b),
-            None => ("  _root_.Counted.tick\n", body),
+            None => ("  _root_.Counted.tick.{0}\n", body),
         }
     } else if f.name.rsplit('.').next() == Some("body") {
         match tick_rounds(&body, "cont") {
             Some(b) => ("", b),
-            None => ("  _root_.Counted.tick\n", body),
+            None => ("  _root_.Counted.tick.{0}\n", body),
         }
     } else if body.trim_start().starts_with("_root_.Counted.loop") {
         ("", body)
     } else {
-        ("  _root_.Counted.tick\n", body)
+        ("  _root_.Counted.tick.{0}\n", body)
     };
+    // Lower only the generated notation. The macro expands to explicit
+    // heterogeneous binds; the translated parameter and result types stay.
+    let body = retoken(&body, |tok| match tok {
+        "do" => Some("counted_do".into()),
+        "pure" => Some("_root_.Counted.C.pure".into()),
+        "_root_.Counted.tick" => Some("_root_.Counted.tick.{0}".into()),
+        _ => None,
+    });
     format!(
-        "def {}{}:\n  C {}\n  := do\n{}{}{}\n{}",
+        "def {}{}:\n  C {}\n  := counted_do\n{}{}{}\n{}",
         f.name,
         f.binders,
         f.ret.trim(),
@@ -1090,10 +1119,7 @@ fn loop_lemmas(f: &Fun, haves: &str, orig: &str, tw: &str) -> io::Result<String>
     let curry_inline = if varying.len() == 1 {
         String::new()
     } else {
-        format!(
-            " (iterate {} apply Aeneas.DspecInduction.curry_admissible);",
-            varying.len() - 1
-        )
+        format!(" (iterate {} count_curry_admissible);", varying.len() - 1)
     };
     let mut text = String::new();
     write!(
@@ -1125,4 +1151,88 @@ fn loop_lemmas(f: &Fun, haves: &str, orig: &str, tw: &str) -> io::Result<String>
     )
     .expect("write to String");
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn closed_result_literals_have_counted_twins() {
+        let parsed = parse_def(
+            "def amount : Result Std.Usize := 2#usize + 3#usize",
+            "fictionet_example",
+            "FictionetExample.Amount",
+            false,
+        )
+        .expect("a translated closed Result expression");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.tick"));
+        assert!(result.contains("_root_.Counted.lift (2#usize + 3#usize)"));
+        assert!(
+            parse_def(
+                "def amount : Result Std.Usize := other_amount",
+                "fictionet_example",
+                "FictionetExample.Amount",
+                false,
+            )
+            .is_none()
+        );
+    }
+
+    #[test]
+    fn direct_result_values_have_counted_twins() {
+        let parsed = parse_def(
+            "def amount : Result Std.Usize := ok (UScalar.cast .Usize core.num.U16.MAX)",
+            "fictionet_example",
+            "FictionetExample.Amount",
+            false,
+        )
+        .expect("a translated direct Result value");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.tick"));
+        assert!(result.contains("pure (UScalar.cast .Usize core.num.U16.MAX)"));
+        assert!(!result.contains("_root_.Counted.lift"));
+    }
+
+    #[test]
+    fn counted_notation_is_emitted_for_nested_sequences() {
+        let parsed = parse_def(
+            "def choose (flag : Bool) : Result Std.Usize := do\n  let value ← if flag then do\n    ok 1#usize\n  else ok 2#usize\n  ok value",
+            "fictionet_example",
+            "FictionetExample.Choose",
+            false,
+        )
+        .expect("a translated branch");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains(":= counted_do"));
+        assert!(result.contains("then counted_do"));
+        assert!(result.contains("_root_.Counted.tick.{0}"));
+        assert!(result.contains("_root_.Counted.C.pure value"));
+        assert!(!result.contains(":= do"));
+    }
+
+    #[test]
+    fn numbered_instances_are_counted_as_callbacks() {
+        let (explicit, instances) = parameters(
+            " (VisitInst : Visit A) (VisitInst1 : Visit B) (VisitInst12 : Visit C) \
+             (value1 : Nat)",
+        );
+        assert_eq!(
+            explicit,
+            ["VisitInst", "VisitInst1", "VisitInst12", "value1"]
+        );
+        assert_eq!(
+            instances,
+            ["VisitInst", "VisitInst1", "VisitInst12"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        );
+        let body = "  let a ← VisitInst1.visit value1\n  pure a";
+        assert_eq!(
+            wrap_actions(body, &instances, &BTreeSet::new()),
+            "  let a ← _root_.Counted.storage (VisitInst1.visit value1)\n  pure a"
+        );
+    }
 }

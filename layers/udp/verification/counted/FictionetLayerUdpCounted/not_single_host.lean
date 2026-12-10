@@ -19,48 +19,48 @@ def not_single_host
   (source : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match source with
   | fictionet_core.addresses.Address.V4 a =>
     let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
     let i ← _root_.Counted.lift (n >>> 24#i32)
     let b ← group4 n
     let i1 ← _root_.Counted.lift (n >>> 28#i32)
-    pure (((((i = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
+    _root_.Counted.C.pure (((((i = 0#u32) || (i = 127#u32)) || b) || d.source_directed_broadcast)
       || (i1 = 15#u32))
   | fictionet_core.addresses.Address.V6 a =>
     let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     let b ← group6 n
-    pure (((n = 0#u128) || b) || d.source_anycast)
+    _root_.Counted.C.pure (((n = 0#u128) || b) || d.source_anycast)
 
 def unanswerable
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let group ←
     match destination with
     | fictionet_core.addresses.Address.V4 a =>
-      do
+      counted_do
       let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
       group4 i
     | fictionet_core.addresses.Address.V6 a =>
-      do
+      counted_do
       let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
       group6 i
   let (lc, b) ←
     match d.link with
     | fictionet_interface_packets.LinkCast.Unicast =>
-      pure (fictionet_interface_packets.LinkCast.Unicast, true)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Unicast, true)
     | fictionet_interface_packets.LinkCast.Multicast =>
-      pure (fictionet_interface_packets.LinkCast.Multicast, false)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Multicast, false)
     | fictionet_interface_packets.LinkCast.Broadcast =>
-      pure (fictionet_interface_packets.LinkCast.Broadcast, false)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Broadcast, false)
   let b1 ← not_single_host source { d with link := lc }
-  pure (((group || d.directed_broadcast) || (¬ b)) || b1)
+  _root_.Counted.C.pure (((group || d.directed_broadcast) || (¬ b)) || b1)
 
 theorem not_single_host.up
   (source : fictionet_core.addresses.Address)

@@ -17,11 +17,11 @@ namespace fictionet_codec.Counted
 def checksum.span_at
   (bytes : Slice Std.U8) («at» : Std.Usize) (count : Std.Usize) :
   C (Option (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← _root_.Counted.lift (lift (Usize.checked_add «at» count))
   match o with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some «end» =>
     core.slice.Slice.get (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
       bytes { start := «at», «end» }
@@ -29,12 +29,12 @@ def checksum.span_at
 def checksum.le_word_at
   (span : Slice Std.U8) («at» : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let o ← checksum.span_at span «at» countedLength8
   match o with
-  | none => pure 0#u64
+  | none => _root_.Counted.C.pure 0#u64
   | some word => checksum.le_word word
 
 theorem checksum.span_at.up

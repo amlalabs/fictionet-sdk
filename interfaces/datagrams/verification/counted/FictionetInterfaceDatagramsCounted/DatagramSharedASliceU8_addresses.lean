@@ -19,19 +19,19 @@ namespace fictionet_interface_datagrams.Counted
 def DatagramSharedASliceU8.addresses
   (self : Datagram (Slice Std.U8)) :
   C (fictionet_core.addresses.Address × fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← DatagramSharedASliceU8.has_ipv6_header self
   if b
   then
     let a ← sixteen self.packet 8#usize
     let a1 ← sixteen self.packet 24#usize
-    pure (fictionet_core.addresses.Address.V6 a,
+    _root_.Counted.C.pure (fictionet_core.addresses.Address.V6 a,
       fictionet_core.addresses.Address.V6 a1)
   else
     let a ← four self.packet 12#usize
     let a1 ← four self.packet 16#usize
-    pure (fictionet_core.addresses.Address.V4 a,
+    _root_.Counted.C.pure (fictionet_core.addresses.Address.V4 a,
       fictionet_core.addresses.Address.V4 a1)
 
 theorem DatagramSharedASliceU8.addresses.up

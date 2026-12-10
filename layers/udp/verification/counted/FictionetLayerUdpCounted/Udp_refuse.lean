@@ -23,14 +23,14 @@ def Udp.refuse
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (o, row_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
       self.rows «at»)
   match o with
   | none => let t := row_mut_back none
-            pure { self with rows := t }
+            _root_.Counted.C.pure { self with rows := t }
   | some s =>
     let q ←
       Queue.pop memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -38,7 +38,7 @@ def Udp.refuse
         memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
         memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s.tx
     let t := row_mut_back (some { s with tx := q })
-    pure { self with rows := t }
+    _root_.Counted.C.pure { self with rows := t }
 
 def Udp.drop_unfit_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -53,10 +53,10 @@ def Udp.drop_unfit_loop
     Clause0_Addresses × Std.Usize × Std.Usize × (Option
     fictionet_interface_datagrams.SendRefusal) × Std.Usize × (Array Std.U8
     32#usize) × Std.U64 × Std.U64 × (BootstrapMode M))
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o1 ←
       Udp.first memoryMemoryInst
         {
@@ -106,12 +106,12 @@ def Udp.drop_unfit_loop
               deferred_at := i8,
               bootstrap := bm
             } «at»
-        pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
+        _root_.Counted.C.pure (self.rows, self.turn, self.chosen, self.source4, self.source6,
           self.addresses, self.size4_max, self.size6_max, some
           fictionet_interface_datagrams.SendRefusal.TooLarge, UNFIT,
           self.ephemeral_key, self.ephemeral_binds, self.deferred_at,
           self.bootstrap)
-  else pure (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm)
+  else _root_.Counted.C.pure (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm)
 partial_fixpoint
 
 def Udp.drop_unfit
@@ -120,8 +120,8 @@ def Udp.drop_unfit
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   let (t, i, i1, i2, i3, t1, i4, i5, o, i6, a, i7, i8, bm) ←
@@ -129,7 +129,7 @@ def Udp.drop_unfit
       self.source4 self.source6 self.addresses self.size4_max self.size6_max
       self.send_error self.send_error_at self.ephemeral_key
       self.ephemeral_binds self.deferred_at self.bootstrap count 0#usize
-  pure
+  _root_.Counted.C.pure
     {
       rows := t,
       turn := i,
@@ -154,12 +154,12 @@ def Udp.set_sizes
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (size4_max : Std.Usize) (size6_max : Std.Usize) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b := core.option.Option.is_none self.send_error
   if b
   then Udp.drop_unfit memoryMemoryInst { self with size4_max, size6_max }
-  else pure { self with size4_max, size6_max }
+  else _root_.Counted.C.pure { self with size4_max, size6_max }
 
 theorem Udp.refuse.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

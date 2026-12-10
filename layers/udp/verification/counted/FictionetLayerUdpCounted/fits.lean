@@ -16,20 +16,20 @@ namespace fictionet_layer_udp.Counted
 def fits
   (len : Std.Usize) (length_max : Std.Usize) (size_max : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (length_max - HEADER)
   if len > i
-  then pure false
+  then _root_.Counted.C.pure false
   else let i1 ← _root_.Counted.lift (HEADER + len)
-       pure (i1 <= size_max)
+       _root_.Counted.C.pure (i1 <= size_max)
 
 def fits_family
   (remote : fictionet_core.addresses.Address) (len : Std.Usize)
   (size4_max : Std.Usize) (size6_max : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match remote with
   | fictionet_core.addresses.Address.V4 _ => fits len LENGTH4_MAX size4_max
   | fictionet_core.addresses.Address.V6 _ => fits len LENGTH6_MAX size6_max

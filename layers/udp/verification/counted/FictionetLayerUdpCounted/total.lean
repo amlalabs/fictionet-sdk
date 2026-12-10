@@ -16,16 +16,16 @@ namespace fictionet_layer_udp.Counted
 def total
   (capacity : Std.Usize) (a : Std.Usize) (b : Std.Usize) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if a > capacity
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i ← _root_.Counted.lift (capacity - a)
     if b > i
-    then pure none
+    then _root_.Counted.C.pure none
     else let i1 ← _root_.Counted.lift (a + b)
-         pure (some i1)
+         _root_.Counted.C.pure (some i1)
 
 theorem total.up
   (capacity : Std.Usize) (a : Std.Usize) (b : Std.Usize)  :

@@ -17,29 +17,29 @@ def sixteen_loop
   (p : Slice Std.U8) («at» : Std.Usize) (out : Array Std.U8 16#usize)
   (i : Std.Usize) :
   C (Array Std.U8 16#usize)
-  := do
+  := counted_do
   if i < 16#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift («at» + i)
     let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
     let a ← _root_.Counted.lift (Array.update out i i2)
     let i3 ← _root_.Counted.lift (i + 1#usize)
     sixteen_loop p «at» a i3
-  else pure out
+  else _root_.Counted.C.pure out
 partial_fixpoint
 
 def sixteen
   (p : Slice Std.U8) («at» : Std.Usize) :
   C (Array Std.U8 16#usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength16 : Std.Usize := 16#usize
   let out := Array.repeat countedLength16 0#u8
   let i ← _root_.Counted.lift («at» + 16#usize)
   let i1 := Slice.len p
   if i > i1
-  then pure out
+  then _root_.Counted.C.pure out
   else sixteen_loop p «at» out 0#usize
 
 theorem sixteen_loop.up
@@ -50,7 +50,7 @@ theorem sixteen_loop.up
   revert out i
   apply fictionet_interface_datagrams.sixteen_loop.fixpoint_induct (motive := fun countedF => ∀ out i,
     OkThen (countedF out i) (fun countedR => ∃ countedC, (sixteen_loop p «at» out i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun out i => (up_iff_okThen (recF out i) _).mpr (recIh out i)
@@ -68,7 +68,7 @@ theorem sixteen_loop.down
   revert out i
   apply sixteen_loop.fixpoint_induct (motive := fun countedG => ∀ out i,
     OkThen (countedG out i).run (fun countedP => fictionet_interface_datagrams.sixteen_loop p «at» out i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun out i => (down_iff_okThen _ (recG out i)).mpr (recIh out i)

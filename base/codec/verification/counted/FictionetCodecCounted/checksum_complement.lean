@@ -21,8 +21,8 @@ namespace fictionet_codec.Counted
 def checksum.complement
   (bytes : Slice Std.U8) (total : Std.U64) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len bytes
   let i1 := Slice.len bytes
   let i2 ← _root_.Counted.lift (i1 % 2#usize)
@@ -32,26 +32,26 @@ def checksum.complement
       i3)
   let total1 ←
     match o with
-    | none => pure total
+    | none => _root_.Counted.C.pure total
     | some byte =>
-      do
+      counted_do
       let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU64U8.from byte))
       checksum.add_wide total i4
   let i4 ← checksum.fold_to_16 total1
   let i5 ← checksum.swapped i4
-  pure (~~~ i5)
+  _root_.Counted.C.pure (~~~ i5)
 
 def checksum.internet_long (bytes : Slice Std.U8) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← checksum.total_blocks bytes
   checksum.complement bytes i
 
 def checksum.internet (bytes : Slice Std.U8) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len bytes
   if i < checksum.SHORT_BYTES
   then let i1 ← checksum.sum_short bytes

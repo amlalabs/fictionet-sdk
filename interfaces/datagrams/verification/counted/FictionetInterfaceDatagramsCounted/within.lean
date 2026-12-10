@@ -16,8 +16,8 @@ namespace fictionet_interface_datagrams.Counted
 def within
   (p : Slice Std.U8) (start : Std.Usize) («end» : Std.Usize) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if (start > «end») || («end» > i)
   then

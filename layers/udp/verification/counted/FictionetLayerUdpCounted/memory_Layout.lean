@@ -20,10 +20,10 @@ def memory.queues_fit_loop
   fictionet_core.layer.Rows R (Socket E P)) (rows : R) (layout : memory.Layout)
   (half : Std.Usize) (count : Std.Usize) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ← _root_.Counted.storage (fictionet_corelayerRowsRSocketInst.row rows «at»)
     match o with
     | none =>
@@ -41,22 +41,22 @@ def memory.queues_fit_loop
       let s3 ← _root_.Counted.storage (coreconvertAsRefPSliceU8Inst.as_ref row.tx.payload)
       let tx_p := Slice.len s3
       if (rx_m < layout.entries) || (rx_m > half)
-      then pure false
+      then _root_.Counted.C.pure false
       else
         if (tx_m < layout.entries) || (tx_m > half)
-        then pure false
+        then _root_.Counted.C.pure false
         else
           if (rx_p < layout.payload_bytes) || (rx_p > half)
-          then pure false
+          then _root_.Counted.C.pure false
           else
             if (tx_p < layout.payload_bytes) || (tx_p > half)
-            then pure false
+            then _root_.Counted.C.pure false
             else
               let at1 ← _root_.Counted.lift («at» + 1#usize)
               memory.queues_fit_loop coreconvertAsRefESliceMetaInst
                 coreconvertAsRefPSliceU8Inst fictionet_corelayerRowsRSocketInst
                 rows layout half count at1
-  else pure true
+  else _root_.Counted.C.pure true
 partial_fixpoint
 
 def memory.queues_fit
@@ -68,8 +68,8 @@ def memory.queues_fit
   fictionet_core.layer.Rows R (Socket E P)) (rows : R) (layout : memory.Layout)
   :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let half ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
   let count ← _root_.Counted.storage (fictionet_corelayerRowsRSocketInst.count rows)
   memory.queues_fit_loop coreconvertAsRefESliceMetaInst

@@ -30,8 +30,8 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match below with
   | fictionet_interface_datagrams.Up.Upward u =>
     match u with
@@ -39,9 +39,9 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
       Udp.take memoryMemoryInst self d
     | fictionet_interface_datagrams.Upward.Error _ e =>
       let a ← Udp.report memoryMemoryInst self e
-      pure (a, self)
+      _root_.Counted.C.pure (a, self)
   | fictionet_interface_datagrams.Up.ProbeDue _ _ =>
-    pure (fictionet_core.layer.Arrival.Done, self)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
 
 theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.arrive.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

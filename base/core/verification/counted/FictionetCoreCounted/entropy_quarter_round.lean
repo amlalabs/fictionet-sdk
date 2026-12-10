@@ -17,8 +17,8 @@ def entropy.quarter_round
   (s : Array Std.U32 16#usize) (a : Std.Usize) (b : Std.Usize) (c : Std.Usize)
   (d : Std.Usize) :
   C (Array Std.U32 16#usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Array.index_usize s a)
   let i1 ← _root_.Counted.lift (Array.index_usize s b)
   let i2 ← _root_.Counted.lift (lift (core.num.U32.wrapping_add i i1))
@@ -59,8 +59,8 @@ def entropy.quarter_round
 def entropy.double_round
   (s : Array Std.U32 16#usize) :
   C (Array Std.U32 16#usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s1 ← entropy.quarter_round s 0#usize 4#usize 8#usize 12#usize
   let s2 ← entropy.quarter_round s1 1#usize 5#usize 9#usize 13#usize
   let s3 ← entropy.quarter_round s2 2#usize 6#usize 10#usize 14#usize
