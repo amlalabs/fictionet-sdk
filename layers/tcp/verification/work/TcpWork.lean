@@ -55,5 +55,29 @@ import TcpWork.Runs.FindRunCovering
 import TcpWork.Runs.FirstHole
 import TcpWork.Runs.FlightOversizedAdvances
 import TcpWork.Runs.NextPathRetryHole
+import TcpWork.Runs.MinMaxRight
+import TcpWork.Runs.NextPathRetryHoleUna
+import TcpWork.Hosts.StepClockRows
+import TcpWork.Calls.AssembleLostEdge
+import TcpWork.Calls.AssembleRunsLostEdge
+import TcpWork.Calls.OutputNextPathRetryHole
+import TcpWork.Calls.OutputConnPlanPathRetry
+import TcpWork.Calls.OutputConnPlanLost
+import TcpWork.Calls.OutputConnPlanFirst
+import TcpWork.Calls.OutputConnPlanResend
+import TcpWork.Calls.OutputConnPlanOwed
+import TcpWork.Calls.OutputConnPlanOpen
+import TcpWork.Calls.OutputConnPlan
+import TcpWork.Calls.OutputConnFillSack
+import TcpWork.Calls.OutputConnOptions
+import TcpWork.Calls.OutputConnOutgoing
+import TcpWork.Calls.OutputConnFullHeaderLen
+import TcpWork.Calls.OutputConnBuild
+import TcpWork.Calls.TcpEarliestDeferred
+import TcpWork.Calls.TcpEarliest
+import TcpWork.Calls.TcpClearDeferred
+import TcpWork.Calls.TcpMaybeClearDeferred
+import TcpWork.Calls.TcpPullReport
+import TcpWork.Calls.TcpPullReportAt
 
 /-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/

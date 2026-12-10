@@ -133,9 +133,7 @@ fn prepare_offers_every_owing_row() {
     let one = |(sizes, flight): (Sizes, usize)| {
         let mut h = host_with_flight(sizes, flight);
         listening_owing(&mut h);
-        let (fc, ()) = counted(|| h.assert_flights());
         let (c, header) = counted(|| Layer::prepare(&mut h, 1));
-        let c = c - fc;
         assert!(header.is_none());
         let n = layout(&sizes.config()).rows;
         std::println!("prepare: rows {n}: {c} callbacks");
