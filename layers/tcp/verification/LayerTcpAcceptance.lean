@@ -4935,10 +4935,10 @@ Phases 1–4. -/
 
 /--
 error: #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases refused:
-B1 (hypotheses): p1 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase1Handshake mem ⋯ config key
-B1 (hypotheses): p2 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key
-B1 (hypotheses): p3 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key
-B1 (hypotheses): p4 names [mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key
+B1 (hypotheses): p1 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase1Handshake mem ⋯ config key cookieKey
+B1 (hypotheses): p2 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase2Data mem ⋯ config key cookieKey
+B1 (hypotheses): p3 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase3Close mem ⋯ config key cookieKey
+B1 (hypotheses): p4 names [cookieKey, mem, hBuf, hRuns, hRows, hOwed, config, key] and is not a constructor answer, a storage form [Machines.Storage.SliceLawful, Machines.Storage.RowsLawful, PoolProofs.Lawful] or a liveness form [Machines.Calls.Driven]: TcpLayerTopAssembly.Phase4Timers mem ⋯ config key cookieKey
 -/
 #guard_msgs in
 #stack_shape TcpLayerTopAssembly.tcp_meets_rfc_of_phases
