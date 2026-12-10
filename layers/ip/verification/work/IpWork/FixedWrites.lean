@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace fictionet_proto_ip.Counted
 
-private theorem lifted_array_slice_length {n : Usize} (a : Array U8 n) {s : Slice U8}
+theorem lifted_array_slice_length {n : Usize} (a : Array U8 n) {s : Slice U8}
     (h : (lift (Array.to_slice a) : Result (Slice U8)) = ok s) :
     s.length = n.val := by
   have he : ok (Array.to_slice a) = ok s := h
