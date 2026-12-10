@@ -61,7 +61,6 @@ theorem arrive_row_with_ack_state_rev (row c1 X : conn.Conn B E) (key : Std.Arra
   · simp only [Bool.false_eq_true, ↓reduceIte]
     rfl
   · simp only [↓reduceIte]
-    try dsimp only
     rw [TcpEffect.crossing_awaited_read] at hcb
     have hsr : c1.incarnation.state = .SynReceived ∧ c1.incarnation.send_cold.crossing = .Awaited := by
       cases hs : c1.incarnation.state <;> cases hc : c1.incarnation.send_cold.crossing <;>
