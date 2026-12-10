@@ -191,7 +191,7 @@ theorem NoHangs.of_measure {P : S → Prop} {ticks : Nat}
       m.LayerInst.wake s = ok w → w.val ≤ now.val → Rest m now s s' → rank s' ≤ rank s)
     (rankWake : ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, now.val < U64.max / 2 →
       P s → m.LayerInst.wake s = ok w → w.val ≤ now.val →
-      Silent m now s n s₁ → Rest m now s₁ s' →
+      Quiet m now s n s₁ → Rest m now s₁ s' →
       m.LayerInst.wake s' = ok w' → now.val < w'.val →
       w'.val = U64.max ∨ rank s' < rank s) :
     NoHangs m P ticks where
@@ -228,7 +228,7 @@ theorem NoHangs.of_meetsRfc {ticks : Nat}
       Rest m now s s' → rank s' ≤ rank s)
     (rankWake : ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, now.val < U64.max / 2 →
       (∃ l h, Rel s l h) → m.LayerInst.wake s = ok w → w.val ≤ now.val →
-      Silent m now s n s₁ → Rest m now s₁ s' →
+      Quiet m now s n s₁ → Rest m now s₁ s' →
       m.LayerInst.wake s' = ok w' → now.val < w'.val →
       w'.val = U64.max ∨ rank s' < rank s) :
     NoHangs m (fun s => ∃ l h, Rel s l h) ticks :=
