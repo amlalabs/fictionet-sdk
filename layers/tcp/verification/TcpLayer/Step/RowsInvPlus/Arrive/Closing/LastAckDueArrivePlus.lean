@@ -113,7 +113,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 obligation over the carried relation given `OpenGoRowRecords`. Quiet and state-keeping due ticks
 go through `closing_due_kept_plus`; closing ticks through `finish_open_after_closing_tick_plus`
 (which needs no `OpenGoRowRecords`). -/
-theorem closing_due_unicast_plus [noCookie : NoCookieKey cookieKey]
+theorem closing_due_unicast_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -140,8 +140,6 @@ theorem closing_due_unicast_plus [noCookie : NoCookieKey cookieKey]
     ArriveObl mem laws config key cookieKey s l h now b ∧
       ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := relPlus.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
@@ -172,7 +170,7 @@ theorem closing_due_unicast_plus [noCookie : NoCookieKey cookieKey]
       have closes : ClosingTickCloses row (effNow start now) :=
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
       have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-      have plus : ArriveOblPlus mem laws config key none s l h now b := by
+      have plus : ArriveOblPlus mem laws config key cookieKey s l h now b := by
         refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
@@ -277,7 +275,7 @@ discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopI
 `deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
 `challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
 and `timerTickDeferredReceipt`. -/
-theorem closing_due_arrive_plus [noCookie : NoCookieKey cookieKey]
+theorem closing_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -310,7 +308,7 @@ theorem closing_due_arrive_plus [noCookie : NoCookieKey cookieKey]
 requires **zero** `TickDeferredPlusReceipt` and **zero**
 `deferredControl`, **zero** `PrepareTotal`, **zero** `rowReads`, **zero** `challengeCountOk`,
 **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
-theorem lastAck_due_arrive_plus [noCookie : NoCookieKey cookieKey]
+theorem lastAck_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)

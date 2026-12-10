@@ -94,7 +94,7 @@ theorem finish_time_wait_due_closed
 
 /-- A due TIME-WAIT arrival with reset ring room continues in the CLOSED
 port path or selects the actual listener found after the timeout. -/
-theorem arrive_time_wait_due_room [noCookie : NoCookieKey cookieKey]
+theorem arrive_time_wait_due_room
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -111,8 +111,6 @@ theorem arrive_time_wait_due_room [noCookie : NoCookieKey cookieKey]
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -152,7 +150,7 @@ theorem arrive_time_wait_due_room [noCookie : NoCookieKey cookieKey]
       rw [full, Slice.len_val] at roomAfter
       exact (Nat.lt_irrefl _ roomAfter)
     have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
+    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
       TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
     have take (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
         ok (r, next)) :

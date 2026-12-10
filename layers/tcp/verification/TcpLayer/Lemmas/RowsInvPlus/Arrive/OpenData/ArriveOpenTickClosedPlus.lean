@@ -353,7 +353,7 @@ listener usable-MSS SYN accept, closed-port full-queue untaken, closed-port `<RS
 closed-port non-`<RST>` reset), generalized over `start` / `startNow` / `TcpObsEq` and the start
 log so it serves both `ce = true` and `ce = false` (`take_route` + `fold`) identically and any
 four-tuple row whose tick closed it (open-data, `CLOSING`, `LAST-ACK`). -/
-theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_open_after_closing_tick_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events L0 : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -399,8 +399,6 @@ theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, hce⟩ := observed
   obtain ⟨p, d, src', dst', net', bytes', decoded', seg, sy', transport, addresses',
@@ -425,12 +423,12 @@ theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]; exact full
-  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by
+  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
     rw [← clockMatch]; exact atTime
-  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockMatch]; exact onTime
   rcases lookup with ⟨index, listener, _, slot, listening, found⟩ |
       ⟨unmatched, restart, receiveReset⟩
@@ -462,7 +460,7 @@ theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
 /-- **`ArriveOblPlus` for a due open-data arrival whose `tick_row_for_take` closed slot `i`.**
 Discharges `controlOnly` for idle closes and outstanding-R2 aborts via `open_due_controlOnly`,
 delegating only deferred-R2 aborts on a full reset ring to `deferredControl`. -/
-theorem arrive_open_tick_closed_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_open_tick_closed_plus
     {s start after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now startNow : U64} {b : Bl}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
@@ -516,8 +514,6 @@ theorem arrive_open_tick_closed_plus [noCookie : NoCookieKey cookieKey]
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have four : HasFourTuple row.state := open_data_has_four_tuple openRow
   have ⟨_, _, _, _, dec_obs, _, _, _, _, dec0, _, _, _, startSlot, _⟩ := observed
   obtain ⟨_, reads, startRows, notBefore, dueBefore⟩ := startRel.witness
@@ -527,7 +523,7 @@ theorem arrive_open_tick_closed_plus [noCookie : NoCookieKey cookieKey]
     unfold SlotSome; rw [show (stepped start startNow).rows = start.rows from sameRows]; exact startSlot
   have closes := open_tick_closes steppedRel steppedSlot openRow tick rfl
   rw [effEq] at closes
-  have clockMatch : (effNow start startNow).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+  have clockMatch : (effNow start startNow).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   refine finish_open_after_closing_tick_plus rel prepare offerRead four unicast sameOwedStart
     startRel clockMatch observed startTarget publicRun step tick frame currentSlot closed kept

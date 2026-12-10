@@ -185,7 +185,7 @@ theorem close_expired_time_wait_frame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   exact ⟨_, hrel, hat, hown, by rw [actual], by rw [actual], by rw [actual], rfl, post⟩
 
 /-- The TIME-WAIT close of a row tick. -/
-theorem tick_row_tw_rel_with_timing [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_row_tw_rel_with_timing {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -219,8 +219,6 @@ theorem tick_row_tw_rel_with_timing [noCookie : NoCookieKey cookieKey] {s : Tcp 
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   rw [output_tick_bumped] at hrun
   have due : TcpLayerTopCloseSpec.isTimeWaitDue row now = true :=
     (TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row now).mpr

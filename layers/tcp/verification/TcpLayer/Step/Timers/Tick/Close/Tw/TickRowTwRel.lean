@@ -50,7 +50,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem tick_row_tw_rel_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_row_tw_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -83,13 +83,11 @@ theorem tick_row_tw_rel_with_reads [noCookie : NoCookieKey cookieKey] {s : Tcp M
       NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other, _⟩ :=
     tick_row_tw_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun htw
   exact ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other⟩
 
-theorem tick_row_tw_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem tick_row_tw_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -109,8 +107,6 @@ theorem tick_row_tw_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw O
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := hRel.witness
   obtain ⟨es, relation, atNow, own, generation, ends, closed, _, _⟩ :=
     tick_row_tw_rel_with_reads hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun htw

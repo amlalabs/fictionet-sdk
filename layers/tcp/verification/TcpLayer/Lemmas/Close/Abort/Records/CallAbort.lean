@@ -44,13 +44,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Phase 3, Field 3 (`call_abort`).** -/
-theorem call_abort [noCookie : NoCookieKey cookieKey]
+theorem call_abort
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
     (hrel : TcpTopRel mem laws config key cookieKey s l h) :
     CallObl mem laws config key cookieKey s l h now (.Abort nm, data) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_abort_records now nm data hrel hreads hrows hnb hdue).toCallObl
 

@@ -406,15 +406,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Unified `PrepareStepPlus` composer powered by `rowEmitPlusResidual_of_minimal` and
 `timer_row_unsent_plus_of_minimal` (no `timerRowUnsentCond`, no
 `RowEmitResidual`, no Phase-4 `RecordsPreserved`). -/
-theorem prepareStepPlus_of_minimal [noCookie : NoCookieKey cookieKey]
+theorem prepareStepPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
     PrepareStepPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have dueOffer : DueOfferReceiptPlus mem laws config key none :=
+  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey :=
     dueOfferPlus_of_plus_inputs tickDeferred
-  let rowEmitPlus : RowEmitPlusResidual mem laws config key none := rowEmitPlusResidual_of_minimal
+  let rowEmitPlus : RowEmitPlusResidual mem laws config key cookieKey := rowEmitPlusResidual_of_minimal
   intro s l h now H
   have rel := H.toRel
   by_cases hcase : s.owed_len.val > 0 ∧
@@ -475,7 +473,7 @@ theorem prepareStepPlus_of_minimal [noCookie : NoCookieKey cookieKey]
       exact prepare_none_continuations_plus now H run kept onTime
 
 /-- Complete `Phase4TimersPlus` builder from minimal `RowsInvPlus` inputs. -/
-theorem phaseFourTimersPlus_of_minimal [noCookie : NoCookieKey cookieKey]
+theorem phaseFourTimersPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
     Phase4TimersPlus mem laws config key cookieKey :=
@@ -740,7 +738,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
 
 /-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
-theorem tcp_meets_rfc_plus_of_matched_arrive_leaves [noCookie : NoCookieKey cookieKey]
+theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
     (mem : memory.Memory M Bf Rn Rw Ow)
     (hBuf : Machines.Storage.SliceLawful
       mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -787,12 +785,10 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves [noCookie : NoCookieKey cook
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key none s l h →
+      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := p4.prepare_step now H

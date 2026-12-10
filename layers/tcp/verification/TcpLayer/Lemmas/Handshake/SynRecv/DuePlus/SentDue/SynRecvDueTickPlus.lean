@@ -69,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type}
 preserves `RowsInvPlus` (`RecordsInv`) and `TcpTopInvPlus` across all five reachable
 branches of `Tcp.tick_row_for_take` on a clock-stepped host `s0` holding a sent
 `SYN-RECEIVED` row with a due timer at `eff = s0.clock`. -/
-theorem synRecv_due_tick_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_due_tick_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -99,8 +99,6 @@ theorem synRecv_due_tick_plus [noCookie : NoCookieKey cookieKey]
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynRecvDueTickOutcome row eff closed current := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11, _⟩ :=
     synRecv_due_tick_plus_branch hRel hR hRowsPlus hNB hDue hclk hslot hsr hsent hwake hinputs
   exact ⟨closed, after, current, events, cs', t1, t2, t3, t4, t5, t6, t7, t8, t9, t10, t11⟩

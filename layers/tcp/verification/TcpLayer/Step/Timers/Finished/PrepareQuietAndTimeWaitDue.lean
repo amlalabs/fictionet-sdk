@@ -160,7 +160,7 @@ open TcpLayerTopTimersProgress (offer_after_tick_of_row_tick offer_after_tick_cl
 
 /-- The native due offer closes the selected TIME-WAIT row, queues its report,
 and preserves every other slot for the remaining prepare scan. -/
-theorem offer_time_wait_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
+theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (present : SlotSome mem s i row)
@@ -178,8 +178,6 @@ theorem offer_time_wait_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp 
       ∃ closed, SlotSome mem after i closed ∧ closed.state = .Closed ∧
         closed.reports.close = .Normal ∧ closed.reports.pending = true ∧
         closed.owes = false ∧ closed.timers.wake = seq.FAR := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let eff := effNow s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -249,7 +247,7 @@ theorem offer_time_wait_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp 
     TcpLayerTopTimersTickCloseTw.tick_row_tw_rel_with_timing clockedRel clockedReads clockedRows
       clockedBefore clockedDue (show clocked.clock = eff from clockEq) clockedSlot tickWrite bumpedRun expires
   obtain ⟨cs', tickReads, tickRows, tickBefore, tickDue, _, onTick⟩ := exactReads
-  have tickRel' : TcpTopRel mem laws config key none ticked ((l ++ clockEvents) ++ tickEvents) h := tickRel
+  have tickRel' : TcpTopRel mem laws config key cookieKey ticked ((l ++ clockEvents) ++ tickEvents) h := tickRel
   obtain ⟨tickCount, tickReadRow⟩ := laws.rows.2.1 clocked.rows i row tickBack tickWrite closed
   have tickSlot : SlotSome mem ticked i closed := by
     refine ⟨count, ?_, inside, ?_⟩
@@ -274,7 +272,7 @@ theorem offer_time_wait_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp 
   have offer := (offer_of_active_wake mem now mutable wake.1 wake.2).trans
     ((offer_after_tick_of_row_tick mem tickMutable wakeDue ready native
       (by simpa only [clockedEq] using tickedRun) planWrite).trans tail)
-  have cap : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
+  have cap : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   rw [cap] at atTick onTick
   refine ⟨_, clockEvents ++ tickEvents, offer, ?_, ?_, ?_, ?_, ?_,
@@ -310,7 +308,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- The native scan can finish without a header while closing due
 TIME-WAIT rows among quiet slots and preserving every queued report. -/
-theorem prepare_quiet_and_time_wait_due [noCookie : NoCookieKey cookieKey]
+theorem prepare_quiet_and_time_wait_due
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -326,8 +324,6 @@ theorem prepare_quiet_and_time_wait_due [noCookie : NoCookieKey cookieKey]
     ∃ after es, m.LayerInst.prepare s now = ok (none, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r
   let t := r.clock l now
   let Allowed (row : conn.Conn Bf Rn) : Prop :=
@@ -337,7 +333,7 @@ theorem prepare_quiet_and_time_wait_due [noCookie : NoCookieKey cookieKey]
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true))
   let Ready (len : Option Usize) (current : Tcp M Bf Rn Rw Ow) : Prop :=
-    len = none ∧ ∃ prior, TcpTopRel mem laws config key none current (l ++ prior) h ∧
+    len = none ∧ ∃ prior, TcpTopRel mem laws config key cookieKey current (l ++ prior) h ∧
       r.At t prior ∧ OnTime r l prior t t ∧ effNow current now = effNow s now ∧
       ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row current.rows i = ok (some row) →
         Allowed row
@@ -427,7 +423,7 @@ theorem prepare_quiet_and_time_wait_due [noCookie : NoCookieKey cookieKey]
     rw [chosen, bind_ok]
     rfl
   obtain ⟨cs, reads, finalRows, notBefore, due⟩ := kept.witness
-  have finalKept : TcpTopRel mem laws config key none after (l ++ es) h :=
+  have finalKept : TcpTopRel mem laws config key cookieKey after (l ++ es) h :=
     { kept := kept.kept
       clock_inv := { kept.clock_inv with }
       host_queue := { kept.host_queue with }

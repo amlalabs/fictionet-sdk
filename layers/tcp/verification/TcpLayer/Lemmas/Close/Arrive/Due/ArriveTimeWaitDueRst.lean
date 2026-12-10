@@ -211,7 +211,7 @@ theorem time_wait_next_listener
 
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
-theorem time_wait_arrival_tick [noCookie : NoCookieKey cookieKey]
+theorem time_wait_arrival_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -229,8 +229,6 @@ theorem time_wait_arrival_tick [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -271,7 +269,7 @@ theorem time_wait_arrival_tick [noCookie : NoCookieKey cookieKey]
 /-- Reuse the actual decoded segment for the second lookup. When it finds
 no matching row, the native receive continues on the ticked host. A reset
 does not need queue room after the selected slot has expired. -/
-theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
+theorem time_wait_arrival_after_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -311,8 +309,6 @@ theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
             (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
             Tcp.take_general mem s net bytes sy ce now =
               ok (.Closed, { after with owed := owed' })))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -458,7 +454,7 @@ theorem finish_time_wait_due_untaken
 
 /-- A full reset ring leaves a non-reset input offered after the selected
 TIME-WAIT row expires, unless the second lookup selects a listener. -/
-theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
+theorem arrive_time_wait_due_full_queue
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -482,8 +478,6 @@ theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -535,7 +529,7 @@ theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
 the reset ring is full, unless a listener takes the redispatched segment. -/
-theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
+theorem arrive_time_wait_due_rst
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -557,8 +551,6 @@ theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -620,7 +612,7 @@ theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
         kept clockAfter view network unmatched wire (by rw [header]) (by rw [header])
         wireRst inputBytes inputLocal (broadcast.trans (unicast _ _ _ _ _ input addresses network))
         pairNet below
-    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
+    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
       TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
     rw [input] at arrived ⊢
     refine .inl ⟨.Done, _, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩

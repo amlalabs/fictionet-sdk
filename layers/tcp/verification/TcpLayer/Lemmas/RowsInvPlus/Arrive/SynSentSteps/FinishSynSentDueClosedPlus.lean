@@ -273,7 +273,7 @@ second-lookup arm over `ArriveOblPlus`: the closed-port arms (full-queue untaken
 non-RST, RST) here, and every redispatched-listener arm through
 `TcpLayerTopRowsInvPlusArriveOpenData.finish_after_closing_tick_listener_plus`. A non-RST
 segment offered reads as control only on `s` (`hctrl_s`: the selected row). -/
-theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_synSent_due_closed_plus
     {s s0 after : Tcp M Bf Rn Rw Ow} {cs0 : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -316,8 +316,6 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRel_after := hPlus_after.toRel
   have hs0_clk : Tcp.step_clock mem s0 eff = ok (eff, s0) :=
     TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq
@@ -374,7 +372,7 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
       have wireRst : wireSegment.header.flags.rst = true := by
         rw [header, ← flags]; exact (ok_inj nativeRst).symm
       obtain ⟨csA, readsA, rowsA, nbA, dueA, recA⟩ := hPlus_after.witness_records
-      have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
+      have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
         unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
       let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, inputSpec, wireSegment⟩
       have hacc : arriving.Accepted :=
@@ -388,7 +386,7 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
         simp [HostForm.Arriving.arrival, arriving, wireRst]
       let ev : CallsEv Msg := .host (.closed eff.val arriving none)
       have hev_time : (HostEv.closed eff.val arriving none : HostEv Msg).time =
-          some ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff) := by
+          some ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff) := by
         rw [hclkAfter]; rfl
       have hhost_closed := step_host_non_conn_with_rec_with (s := after) (l := l ++ events)
         (h := h) (xs := [.below (.Upward (.Transport proto dg))]) eff eff (.closed eff.val arriving none)
@@ -425,7 +423,7 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
       obtain ⟨rel2, rows2, nb2, due2⟩ := tcpTopRel_of_owed_view_eq_with
         (s0 := { after with owed := owed' }) (s := after)
         view rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) rel1 rows1 nb1 due1
-      have hPlus2 : TcpTopInvPlus mem laws config key none { after with owed := owed' }
+      have hPlus2 : TcpTopInvPlus mem laws config key cookieKey { after with owed := owed' }
           (l ++ events ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) :=
         ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
           ⟨csA, reads1, ⟨rows2, recordsInv_of_rows_eq recA rfl⟩, nb2, due2⟩,

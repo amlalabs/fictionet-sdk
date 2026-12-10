@@ -433,7 +433,7 @@ theorem TickRecordInputsCs.of_same {cs cs' : Nat → List (Inc Msg)} {i : Usize}
 /-- A due nondeferred offer (`cs`-scoped `TickRecordInputsCs`) hands the planner
 the checked row writer, the untouched row frame, and the histories from the same
 tick writeback. -/
-theorem offer_after_tick_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records_cs {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -453,8 +453,6 @@ theorem offer_after_tick_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, back) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s ticked i ∧
       TickRowRecords laws config key cookieKey ticked cs l h (slotRecordId i r) s.clock := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   obtain ⟨_, _, _, ticked, native, read, tick, _⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s s.clock inv present (Or.inl wake)
@@ -472,7 +470,7 @@ theorem offer_after_tick_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp 
 
 /-- A due nondeferred offer hands the planner the checked row writer, the
 untouched row frame, and the histories from the same tick writeback. -/
-theorem offer_after_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {now : U64}
+theorem offer_after_tick_records {s : Tcp M Bf Rn Rw Ow} {now : U64}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {r : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -498,7 +496,7 @@ theorem offer_after_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M B
 /-- The due branch of the public offer (`cs`-scoped `TickRecordInputsCs`) first
 writes back the observed row, then advances the clock and hands the actual tick
 writeback to the planner. -/
-theorem offer_due_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -524,8 +522,6 @@ theorem offer_due_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
       TickRowRecords laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
       Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
@@ -579,7 +575,7 @@ theorem offer_due_records_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
 
 /-- The due branch of the public offer first writes back the observed row,
 then advances the clock and hands the actual tick writeback to the planner. -/
-theorem offer_due_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
+theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)

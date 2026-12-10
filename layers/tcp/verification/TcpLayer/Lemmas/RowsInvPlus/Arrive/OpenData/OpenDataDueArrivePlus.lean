@@ -196,7 +196,7 @@ handles BOTH `hasFin = false` and `hasFin = true`, BOTH `ce = false` and `ce = t
 ticking the selected row with `peerFin_due_tick_plus`, routing closing ticks through
 `arrive_open_tick_closed_plus`, and routing kept ticks through `openData_classified_step_records`
 + `take_general_open_after_kept_tick_{closed,row}`. -/
-theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
+theorem openData_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -237,10 +237,8 @@ theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     (peerFinGo : (PeerFinGoPlusStep cookieKey))
     (goRecords : (OpenGoRowRecords cookieKey)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let b : Bl := .Upward (.Transport proto dg)
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   let ce : Bool := dgCeBit dg
   have hce : ce_of net dg = ok ce := ce_of_eq_dgCeBit haddr hnet
@@ -261,10 +259,10 @@ theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
   obtain ⟨start, startNow, startRel, startReads, startRowsPlus, startNb, startDue,
       startFind, startSlot, sameOwedStart, effEq, startAt, startOnTime, publicRun⟩ :
       ∃ (start : Tcp M Bf Rn Rw Ow) (startNow : U64),
-        TcpTopRel mem laws config key none start (l ++ prelude) h ∧
+        TcpTopRel mem laws config key cookieKey start (l ++ prelude) h ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ prelude)) cs0 (tcpCookieTags none) ∧
-        RowsInvPlus mem laws config key none start cs0 (l ++ prelude) ∧
+          (toHostLog (l ++ prelude)) cs0 (tcpCookieTags cookieKey) ∧
+        RowsInvPlus mem laws config key cookieKey start cs0 (l ++ prelude) ∧
         NotBeforeInv mem laws start cs0 (l ++ prelude) ∧
         DueInv mem laws start cs0 (l ++ prelude) ∧
         Tcp.find_for mem start net decoded.fields.source_port decoded.fields.destination_port =
@@ -349,12 +347,12 @@ theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
   let fullEvents : List (CallsEv Msg) := prelude ++ (clockEvents1 ++ events1)
   have hnow1_t : (effNow start startNow).val = t := by
     rw [effEq]; exact TcpLayerTopTimersReset.effNow_eq_clock now hrel0.clock_inv
-  have keptPlus' : TcpTopInvPlus mem laws config key none after1 (l ++ fullEvents) h := by
+  have keptPlus' : TcpTopInvPlus mem laws config key cookieKey after1 (l ++ fullEvents) h := by
     simpa only [fullEvents, List.append_assoc] using keptPlus
   have keptReads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ fullEvents)) cs1 (tcpCookieTags none) := by
+      (toHostLog (l ++ fullEvents)) cs1 (tcpCookieTags cookieKey) := by
     simpa only [fullEvents, List.append_assoc] using keptReads
-  have keptRowsPlus' : RowsInvPlus mem laws config key none after1 cs1 (l ++ fullEvents) := by
+  have keptRowsPlus' : RowsInvPlus mem laws config key cookieKey after1 cs1 (l ++ fullEvents) := by
     simpa only [fullEvents, List.append_assoc] using keptRowsPlus
   have keptNb' : NotBeforeInv mem laws after1 cs1 (l ++ fullEvents) := by
     simpa only [fullEvents, List.append_assoc] using keptNb
@@ -573,7 +571,7 @@ theorem openData_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     obtain ⟨sf, arrived, obsSf⟩ := publicRun _ afterP htake
     have obsTotal :=
       tcpObsEq_trans obsSf hobs'
-    have hplusS' : TcpTopInvPlus mem laws config key none s' ((l ++ fullEvents) ++ es)
+    have hplusS' : TcpTopInvPlus mem laws config key cookieKey s' ((l ++ fullEvents) ++ es)
         (h ++ .below b :: answer .Done) :=
       TcpTopInvPlus.of_step hRel' hStep' keptRowsPlus'.2
     exact compose_arriveOblPlus_after_events now now1 b hnow1_t fullAt fullOnTime

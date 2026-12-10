@@ -178,7 +178,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- Unconditional `RecordsStep` across the due `TIME-WAIT` arrival clock step and
 `tick_row_for_take` close (`TcpLayerTopCloseArriveDue.time_wait_arrival_tick`). -/
-theorem time_wait_arrival_tick_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -198,8 +198,6 @@ theorem time_wait_arrival_tick_records [noCookie : NoCookieKey cookieKey] {s : T
       RecordsStep mem laws config key cookieKey s cs after (l ++ events) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   let clock := TcpLayerStepClock.effNow s now
   let steppedHost := TcpLayerStepClock.stepped s now
@@ -226,7 +224,7 @@ theorem time_wait_arrival_tick_records [noCookie : NoCookieKey cookieKey] {s : T
       steppedSlot mutate actual reached
   rw [← written] at kept rows' nb' due'
   rw [← clockTime] at atClock onTimeClock
-  have hrecStep : RecordsStep mem laws config key none s cs after (l ++ (clockEvents ++ tickEvents)) := by
+  have hrecStep : RecordsStep mem laws config key cookieKey s cs after (l ++ (clockEvents ++ tickEvents)) := by
     refine ⟨cs', ?_, ?_, ?_, ?_, fun hold => ?_⟩
     · simpa only [List.append_assoc] using reads'
     · simpa only [List.append_assoc] using rows'

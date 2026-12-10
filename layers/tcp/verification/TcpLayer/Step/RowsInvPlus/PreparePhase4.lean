@@ -242,15 +242,13 @@ theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key co
 `timerResetColdFallback_plus` (Section 2), `timer_row_emit_plus` (Section 5),
 `timerRowDeferred_plus` (**100% unconditional**, Section 3), and
 `prepare_none_continuations_plus` (Section 4)! -/
-theorem prepareStepPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
+theorem prepareStepPlus_of_plus_inputs
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
     PrepareStepPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have dueOffer : DueOfferReceiptPlus mem laws config key none :=
+  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey :=
     dueOfferPlus_of_plus_inputs tickDeferred
   intro s l h now H
   have rel := H.toRel
@@ -312,7 +310,7 @@ theorem prepareStepPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
       exact prepare_none_continuations_plus now H run kept onTime
 
 /-- Complete `Phase4TimersPlus` builder from the minimal Phase 4 `RowsInvPlus` inputs. -/
-theorem phaseFourTimersPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
+theorem phaseFourTimersPlus_of_plus_inputs
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)

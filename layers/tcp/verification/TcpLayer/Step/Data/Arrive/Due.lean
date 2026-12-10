@@ -72,7 +72,7 @@ related to its log `l`, an arrival at `now` whose selected open data row
 related to `l ++ (clockEvents ++ events)` with its record invariants, the
 row written back in its state or CLOSED (`closed` exactly when CLOSED), the
 events the host's own, at the take's clock and on time. -/
-theorem data_due_tick [noCookie : NoCookieKey cookieKey]
+theorem data_due_tick
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
       TcpTopRel mem laws config key cookieKey s l h →
@@ -106,8 +106,6 @@ theorem data_due_tick [noCookie : NoCookieKey cookieKey]
       (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   have rel := inv.toRel
   obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := inv.witness

@@ -756,7 +756,7 @@ private theorem synSent_idle_not_due_after
 /-- Dispatch the four reachable branches of `Tcp.tick_row_for_take` on a
 clock-stepped host `s0` holding a sent `SYN-SENT` row with a due timer at
 `eff = s0.clock`. Never touches `TickDeferredReceipt` or `TickEcnRelease`. -/
-theorem synSent_arrival_due_tick [noCookie : NoCookieKey cookieKey]
+theorem synSent_arrival_due_tick
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -786,8 +786,6 @@ theorem synSent_arrival_due_tick [noCookie : NoCookieKey cookieKey]
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
       SynSentDueTickOutcome row eff closed current := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   subst hclk
   have hdue : TcpLayerTopTimersTickEarly.TickDue row s0.clock := Or.inl ⟨hwake.1, hwake.2⟩
   have hinv := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue hRows hNB hDue hslot

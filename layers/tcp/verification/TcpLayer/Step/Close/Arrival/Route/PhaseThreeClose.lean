@@ -48,7 +48,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the public close arrival. TIME-WAIT uses the translated deadline
 checks and the live hand-off or donor receive. -/
-private theorem arrive_phase_three_unicast [noCookie : NoCookieKey cookieKey]
+private theorem arrive_phase_three_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -57,8 +57,6 @@ private theorem arrive_phase_three_unicast [noCookie : NoCookieKey cookieKey]
     (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b)
     (unicast : DestinationUnicast b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨i, row, hasFin, target, kind⟩ := phase
   have four : HasFourTuple row.state := by
     rcases kind with closing | ⟨openRow, _⟩
@@ -87,7 +85,7 @@ private theorem arrive_phase_three_unicast [noCookie : NoCookieKey cookieKey]
     exact inputs.peer_fin i row selected openRow
 
 /-- Dispatch the unicast close branches and the native group discard. -/
-theorem arrive_phase_three [noCookie : NoCookieKey cookieKey]
+theorem arrive_phase_three
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -98,7 +96,7 @@ theorem arrive_phase_three [noCookie : NoCookieKey cookieKey]
   arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
-theorem phase_three_close [noCookie : NoCookieKey cookieKey]
+theorem phase_three_close
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (receive : ∀ {s l h} (now : U64) (b : Bl),

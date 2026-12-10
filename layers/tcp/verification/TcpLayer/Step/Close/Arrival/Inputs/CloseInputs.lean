@@ -118,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT arrival past its deadline: the actual timeout, then the CLOSED
 port path, the consumed reset or the offered segment, or a listener. -/
-theorem time_wait_due [noCookie : NoCookieKey cookieKey]
+theorem time_wait_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -130,8 +130,6 @@ theorem time_wait_due [noCookie : NoCookieKey cookieKey]
     (listener : TimeWaitDueListener mem laws config key cookieKey s l h now i →
       ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_

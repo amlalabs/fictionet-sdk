@@ -176,7 +176,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Due `LAST-ACK` arrival tick over `TcpTopInvPlus`:**
 requires no `TickDeferredPlusReceipt`, since
 `lastAck_una_lt_max` rules out `¬ (row.send.una < row.send.max)` unconditionally. -/
-theorem lastAck_due_tick_plus [noCookie : NoCookieKey cookieKey]
+theorem lastAck_due_tick_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
