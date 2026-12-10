@@ -55,8 +55,6 @@ import TcpWork.Runs.FindRunCovering
 import TcpWork.Runs.FirstHole
 import TcpWork.Runs.FlightOversizedAdvances
 import TcpWork.Runs.NextPathRetryHole
-
-/-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/
 import TcpWork.Calls.Isn
 import TcpWork.Calls.MemoryBuffersFit
 import TcpWork.Calls.MemoryResetRows
@@ -80,3 +78,5 @@ import TcpWork.Calls.UserConnOpenActiveOnDevice
 import TcpWork.Calls.UserConnOpenActiveWithMtu
 import TcpWork.Calls.UserConnSeatIss
 import TcpWork.Calls.UserConnStartSending
+
+/-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/
