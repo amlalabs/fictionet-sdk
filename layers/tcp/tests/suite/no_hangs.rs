@@ -137,7 +137,9 @@ fn poll(
     let mut buf = vec![0u8; 70000];
     for moves in 0.. {
         if moves >= MOVES_CAP {
-            seen.hangs.push(format!("{tag}: {MOVES_CAP} moves at {now}, silent {silent}"));
+            seen.hangs.push(format!(
+                "{tag}: {MOVES_CAP} moves at {now}, silent {silent}"
+            ));
             return;
         }
         seen.moves += 1;
@@ -169,11 +171,7 @@ fn poll(
                         silent_move = false;
                     }
                     2 => {
-                        Layer::unsent(
-                            h,
-                            now,
-                            fictionet_interface_datagrams::SendRefusal::NoRoute,
-                        );
+                        Layer::unsent(h, now, fictionet_interface_datagrams::SendRefusal::NoRoute);
                         silent_move = true;
                     }
                     _ => {
@@ -205,7 +203,8 @@ fn poll(
                             .push(format!("{tag}: rest at {now} left wake {w}"));
                         silent += 1;
                         if silent > ticks {
-                            seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                            seen.over_ticks
+                                .push(format!("{tag}: {silent} > {ticks} at {now}"));
                             return;
                         }
                         continue;
@@ -242,7 +241,8 @@ fn poll(
                 seen.silent_max_ratio = ratio;
             }
             if silent > ticks {
-                seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                seen.over_ticks
+                    .push(format!("{tag}: {silent} > {ticks} at {now}"));
                 return;
             }
         }
@@ -312,7 +312,8 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     for step in 0..300 {
         match rng.below(12) {
             0 => {
-                let gap = [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
+                let gap =
+                    [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
                 now += gap;
             }
             1 => {
@@ -417,12 +418,16 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             other if step % 3 == 0 => other,
             _ => Below::Mixed,
         };
-        poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+        poll(
+            &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+        );
         // Polled again at its own wake when that has come by the next time.
         let w = Layer::wake(&a);
         if w > now && w < now + 5000 && rng.chance(40) {
             now = w;
-            poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+            poll(
+                &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+            );
         }
     }
 }
@@ -456,16 +461,27 @@ fn report(seen: &Seen) {
 fn check(below: Below, seeds: u64) {
     let mut seen = Seen::default();
     for seed in 1..=seeds {
-        for &(connections, bytes, resets) in &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)] {
+        for &(connections, bytes, resets) in
+            &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)]
+        {
             run(seed, connections, bytes, resets, below, &mut seen);
         }
     }
     report(&seen);
     assert!(seen.hangs.is_empty(), "moves at one time that never end");
     assert!(seen.over_ticks.is_empty(), "silent runs past ticks");
-    assert!(seen.late_rests.is_empty(), "a rest left a wake that has come");
-    assert!(seen.rank_raised.is_empty(), "a due layer's move raised the rank");
-    assert!(seen.rank_kept.is_empty(), "a due layer rested later with its rank kept");
+    assert!(
+        seen.late_rests.is_empty(),
+        "a rest left a wake that has come"
+    );
+    assert!(
+        seen.rank_raised.is_empty(),
+        "a due layer's move raised the rank"
+    );
+    assert!(
+        seen.rank_kept.is_empty(),
+        "a due layer rested later with its rank kept"
+    );
 }
 
 #[test]
@@ -509,9 +525,24 @@ fn no_hangs_large_flight_refused() {
     let ticks = ticks(a.rows.count(), a.owed.len());
     let mut rng = Rng(7);
     let mut wire = VecDeque::new();
-    poll(&mut a, now, Below::Refuses, &mut rng, ticks, &mut wire, &mut seen, "large flight");
-    println!("sent {sent} octets; cwnd-limited silent run {}", seen.silent_max);
+    poll(
+        &mut a,
+        now,
+        Below::Refuses,
+        &mut rng,
+        ticks,
+        &mut wire,
+        &mut seen,
+        "large flight",
+    );
+    println!(
+        "sent {sent} octets; cwnd-limited silent run {}",
+        seen.silent_max
+    );
     report(&seen);
-    assert!(seen.silent_max > 1, "the flight is refused segment by segment");
+    assert!(
+        seen.silent_max > 1,
+        "the flight is refused segment by segment"
+    );
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
 }

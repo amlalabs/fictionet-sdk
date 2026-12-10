@@ -86,7 +86,10 @@ fn closed_reset_deferred_at_the_clock_ceiling_goes_or_rests() {
             return;
         }
         let w = Layer::wake(&a);
-        println!("round {round}: prepare({now}) = None, owed_len {}, wake {w}", a.owed_len);
+        println!(
+            "round {round}: prepare({now}) = None, owed_len {}, wake {w}",
+            a.owed_len
+        );
         if w == u64::MAX {
             return;
         }
