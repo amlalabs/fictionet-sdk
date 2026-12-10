@@ -57,3 +57,4 @@ import IpWork.VersionCalls
 import IpWork.ExpiryFrame
 import IpWork.FreeWork
 import IpWork.ReadV6Helpers
+import IpWork.QueueFrontCalls

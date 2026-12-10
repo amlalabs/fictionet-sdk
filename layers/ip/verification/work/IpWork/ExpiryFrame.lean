@@ -109,7 +109,6 @@ theorem Ip.end_slot_count
     | rw [(Counted.run_pure_ok h).1]
       exact reasm.Reassembly.free_count memoryMemoryInst self.reasm «at» (by assumption)
     | obtain ⟨_, _, _, hr, h, -⟩ := Counted.run_bind_inv h
-    | simp only [Counted.c_pure_bind] at h
     | split at h
 
 end fictionet_layer_ip.Counted
