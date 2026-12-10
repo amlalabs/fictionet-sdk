@@ -385,7 +385,7 @@ fn parse_group(text: &str, group: &str, funs: &mut Vec<Fun>) {
 }
 
 fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
-    let (head, body) = item.split_once(":= do\n")?;
+    let (head, body) = item.split_once(":=")?;
     let head = head.trim_end();
     let rest = head.strip_prefix("def")?.trim_start();
     let name_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
@@ -409,6 +409,22 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
     let binders = sig[..colon].to_string();
     let returns = sig[colon + 1..].trim().strip_prefix("Result")?.to_string();
     let (explicit, instances) = parameters(&binders);
+    let body = if let Some(body) = body.strip_prefix(" do\n") {
+        body.to_string()
+    } else {
+        // A scalar constant can translate to a Result expression without a
+        // do block. Only a closed literal expression is accepted here: a
+        // named call must still go through its twin, never a zero-cost lift.
+        let expression = body.trim();
+        if loop_
+            || !binders.trim().is_empty()
+            || expression.is_empty()
+            || !tokens(expression).is_empty()
+        {
+            return None;
+        }
+        format!("  _root_.Counted.lift ({expression})")
+    };
     Some(Fun {
         ns: ns.to_string(),
         module: String::new(),
@@ -417,7 +433,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         group: group.to_string(),
         binders,
         ret: returns,
-        body: body.to_string(),
+        body,
         loop_,
         explicit,
         instances,
@@ -1132,6 +1148,29 @@ fn loop_lemmas(f: &Fun, haves: &str, orig: &str, tw: &str) -> io::Result<String>
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closed_result_literals_have_counted_twins() {
+        let parsed = parse_def(
+            "def amount : Result Std.Usize := 2#usize + 3#usize",
+            "fictionet_example",
+            "FictionetExample.Amount",
+            false,
+        )
+        .expect("a translated closed Result expression");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.tick"));
+        assert!(result.contains("_root_.Counted.lift (2#usize + 3#usize)"));
+        assert!(
+            parse_def(
+                "def amount : Result Std.Usize := other_amount",
+                "fictionet_example",
+                "FictionetExample.Amount",
+                false,
+            )
+            .is_none()
+        );
+    }
 
     #[test]
     fn numbered_instances_are_counted_as_callbacks() {
