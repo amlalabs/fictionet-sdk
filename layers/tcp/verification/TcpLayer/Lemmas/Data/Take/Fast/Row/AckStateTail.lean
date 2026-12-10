@@ -315,17 +315,17 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
   subst hs hi15 ha hseg_q hseg_w hseg_st
   have hltv : row.incarnation.send.una.val < ack.val := (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt
   refine bind_ok_of _ (ite_ok _ _) ?_
-  refine bind_ok_of (decide (row.incarnation.state = .SynReceived)) ?_ ?_
-  · cases row.incarnation.state <;> rfl
+  refine bind_ok_of (TcpEffect.isSynReceived row) ?_ ?_
+  · unfold TcpEffect.isSynReceived; cases row.incarnation.state <;> rfl
   refine bind_ok_of c1 ?_ ?_
   · split
     · rename_i hcnd
-      simp only [Bool.or_eq_true, decide_eq_true_eq] at hcnd
+      simp only [Bool.or_eq_true, decide_eq_true_eq, TcpEffect.isSynReceived_iff] at hcnd
       cases hopen with
       | ackOfSyn _ run => exact run
       | kept notDue => exact absurd ⟨hcnd, hltv⟩ notDue
     · rename_i hcnd
-      simp only [Bool.or_eq_true, decide_eq_true_eq, not_or] at hcnd
+      simp only [Bool.or_eq_true, decide_eq_true_eq, TcpEffect.isSynReceived_iff, not_or] at hcnd
       cases hopen with
       | ackOfSyn due _ =>
         rcases due.1 with h | h
