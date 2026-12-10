@@ -11,11 +11,7 @@ namespace fictionet_proto_ip.Counted
 private theorem update_length {T : Type _} (s : Slice T) (j : Usize) (x : T)
     (out : Slice T) (h : Slice.update s j x = ok out) : out.length = s.length := by
   unfold Slice.update at h
-  split at h
-  · contradiction
-  · simp only [ok.injEq] at h
-    subst out
-    simp [Slice.length]
+  split at h <;> simp_all [Slice.length]
 
 private theorem range_back_length {T : Type _} {s view : Slice T} {back : Slice T → Slice T}
     {r : core.ops.range.Range Usize}
