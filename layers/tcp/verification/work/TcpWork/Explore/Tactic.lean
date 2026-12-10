@@ -579,7 +579,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
 sizes of the rows it gives, then go on from what it proved. -/
 partial def nested (keep : Bool) (g : MVarId) (fv : FVarId) (hn : Name) (t v : Expr)
     (rest : List (Name × Bool)) (k : KVec) : TacticM (Array MVarId) := do
-  let (P, δ) ← g.withContext do
+  let (cost, sizes, δ) ← g.withContext do
     let (T, δ) := (← (scan (!keep) t).run (mkNatLit 0, {})).2
     let cost ← if keep then pure [] else do
       let some (_, _, c) ← runEq? (← fv.getType) | throwError "explore: part"
@@ -587,16 +587,39 @@ partial def nested (keep : Bool) (g : MVarId) (fv : FVarId) (hn : Name) (t v : E
     let sizes ← match ← baseOf with
       | some (self, runs) => sizeFacts v (← inferType v) self (k + δ) runs
       | none => pure []
-    return (mkConj (cost ++ sizes), δ)
-  if P.isConstOf ``True then
+    return (cost, sizes, δ)
+  -- The part's walk, against `facts`; the facts proved, or none.
+  let attempt (facts : List Expr) : TacticM (Option (Expr × Expr)) := do
+    let P := mkConj facts
+    if P.isConstOf ``True then return none
+    let s ← saveState
+    let pf ← g.withContext (mkFreshExprSyntheticOpaqueMVar P)
+    let left ← walk keep pf.mvarId! [(hn, false)] k
+    if left.isEmpty then return some (pf, P)
+    s.restore
+    return none
+  -- The sizes of the rows a part gives matter only where a later call reads
+  -- them: a part whose sizes do not follow (a call with no `keeps`) is read
+  -- by its bound alone.
+  let r ← match ← attempt (cost ++ sizes) with
+    | some r => pure (some r)
+    | none => if sizes.isEmpty then pure none else attempt cost
+  match r with
+  | some (pf, P) =>
+    let g ← addFact g pf P
     let g ← g.clear fv
-    return ← walk keep g rest k
-  let pf ← g.withContext (mkFreshExprSyntheticOpaqueMVar P)
-  let left ← walk keep pf.mvarId! [(hn, false)] k
-  let g ← addFact g pf P
-  let g ← g.clear fv
-  return left ++ (← walk keep g rest (k + δ))
-
+    walk keep g rest (k + δ)
+  | none =>
+    if cost.isEmpty then
+      let g ← g.clear fv
+      walk keep g rest (k + δ)
+    else
+      -- The bound does not follow: leave the part's goals.
+      let pf ← g.withContext (mkFreshExprSyntheticOpaqueMVar (mkConj cost))
+      let left ← walk keep pf.mvarId! [(hn, false)] k
+      let g ← addFact g pf (mkConj cost)
+      let g ← g.clear fv
+      return left ++ (← walk keep g rest (k + δ))
 end
 
 /-- Walk the run `h` to the goal. -/

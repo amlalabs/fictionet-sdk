@@ -31,9 +31,7 @@ theorem arrive.Conn.advance_una_cold.work {B : Type _} {E : Type _} (coreconvert
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (una : Std.U64) (ack : Std.U64)
   (acked : Std.U64) (stamps : Option (Std.U32 × Std.U32)) (ece_block : Bool)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS)
-    (hF : self.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat) (hS : self.sacked.len.val + 0 ≤ NS) :
     Bounded (arrive.Conn.advance_una_cold coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self una ack acked stamps ece_block) (arrive.Conn.advance_una_cold.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
