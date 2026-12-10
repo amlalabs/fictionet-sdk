@@ -36,8 +36,8 @@ theorem arrive.Conn.take_text.work {B : Type _} {E : Type _} (coreconvertAsRefBS
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.take_text.K
-  unfold arrive.Conn.take_text at h
+  delta arrive.Conn.take_text.K
+  delta arrive.Conn.take_text at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

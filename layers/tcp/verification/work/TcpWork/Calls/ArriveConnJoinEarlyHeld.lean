@@ -29,8 +29,8 @@ theorem arrive.Conn.join_early_held.work {B : Type _} {E : Type _} (coreconvertA
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.join_early_held.K
-  unfold arrive.Conn.join_early_held at h
+  delta arrive.Conn.join_early_held.K
+  delta arrive.Conn.join_early_held at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

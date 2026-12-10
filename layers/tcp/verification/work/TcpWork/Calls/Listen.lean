@@ -30,8 +30,8 @@ theorem listen.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : co
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base row := trivial
-  unfold listen.K
-  unfold listen at h
+  delta listen.K
+  delta listen at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

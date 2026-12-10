@@ -35,8 +35,8 @@ theorem arrive.Conn.duplicate.work {B : Type _} {E : Type _} (coreconvertAsRefBS
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.duplicate.K
-  unfold arrive.Conn.duplicate at h
+  delta arrive.Conn.duplicate.K
+  delta arrive.Conn.duplicate at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

@@ -34,8 +34,8 @@ theorem arrive_row_with.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base row := trivial
-  unfold arrive_row_with.K
-  unfold arrive_row_with at h
+  delta arrive_row_with.K
+  delta arrive_row_with at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

@@ -38,8 +38,8 @@ theorem arrive.Conn.arrive_open.work {B : Type _} {E : Type _} (coreconvertAsRef
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.arrive_open.K
-  unfold arrive.Conn.arrive_open at h
+  delta arrive.Conn.arrive_open.K
+  delta arrive.Conn.arrive_open at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

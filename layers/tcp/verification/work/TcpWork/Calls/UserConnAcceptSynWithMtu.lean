@@ -34,8 +34,8 @@ theorem user.Conn.accept_syn_with_mtu.work {B : Type _} {E : Type _} (coreconver
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold user.Conn.accept_syn_with_mtu.K
-  unfold user.Conn.accept_syn_with_mtu at h
+  delta user.Conn.accept_syn_with_mtu.K
+  delta user.Conn.accept_syn_with_mtu at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

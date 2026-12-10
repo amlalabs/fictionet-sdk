@@ -45,8 +45,8 @@ theorem arrive.Conn.arrive_open_general_with.work {B : Type _} {E : Type _} (cor
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.arrive_open_general_with.K
-  unfold arrive.Conn.arrive_open_general_with at h
+  delta arrive.Conn.arrive_open_general_with.K
+  delta arrive.Conn.arrive_open_general_with at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

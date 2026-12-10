@@ -30,8 +30,8 @@ theorem arrive.Conn.advance_una.work {B : Type _} {E : Type _} (coreconvertAsRef
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.advance_una.K
-  unfold arrive.Conn.advance_una at h
+  delta arrive.Conn.advance_una.K
+  delta arrive.Conn.advance_una at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

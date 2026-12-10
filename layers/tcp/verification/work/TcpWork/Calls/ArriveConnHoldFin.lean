@@ -27,8 +27,8 @@ theorem arrive.Conn.hold_fin.work {B : Type _} {E : Type _} (coreconvertAsRefBSl
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.hold_fin.K
-  unfold arrive.Conn.hold_fin at h
+  delta arrive.Conn.hold_fin.K
+  delta arrive.Conn.hold_fin at h
   explore_work h
 
 end fictionet_layer_tcp.Counted
