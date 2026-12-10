@@ -209,7 +209,7 @@ theorem cookie_queued_step_with {mem : memory.Memory M Bf Rn Rw Ow}
       fun j => by
         show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j
         rw [hshape]; exact hrow0 j,
-      rfl, rfl, rfl⟩
+      rfl, rfl, rfl, rfl⟩
   obtain ⟨hRel2, hrows2, hnb2, hdue2⟩ := tcpTopRel_of_rowsEquiv_with heq2 hRel' hrows' hnb' hdue'
   exact ⟨⟨hRel2, heq2.2.2.2.2.2.2.2.2.2.2.2.2.1, heq2.2.2.2.2.2.2.2.2.2.2.2.2.2.1, hreads', hrows2, hnb2,
     hdue2⟩, hAt, hOT⟩
