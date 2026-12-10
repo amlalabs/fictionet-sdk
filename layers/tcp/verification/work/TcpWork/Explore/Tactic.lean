@@ -616,7 +616,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
               try
                 let some hd := (← g.getDecl).lctx.findFromUserName? hn | throwError "no run"
                 let x ← fresh "d"
-                let (xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
+                let (_, xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
                 caseOn g' xs[0]!
               catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
           else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
