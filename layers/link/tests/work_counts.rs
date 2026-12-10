@@ -4,7 +4,9 @@
 use std::cell::Cell;
 
 use fictionet_core::{DadSource, NdSource};
-use fictionet_interface_packets::{Address4Request, AddressReport, AddressRequest};
+use fictionet_interface_packets::{
+    Address4Request, AddressReport, AddressRequest, Confirm, LinkAnswer, LinkCall,
+};
 use fictionet_layer_link::nd::{
     Dest6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, Router6,
 };
@@ -191,5 +193,64 @@ fn configured_ipv6_queries_at_two_sizes() {
         );
         link.request(0, AddressRequest::Withdraw(address));
         assert_eq!(count(|| link.report(address)), (None, 1, 0));
+    }
+}
+
+#[test]
+fn configured_control_calls_at_two_sizes() {
+    for size in [4, 12] {
+        let config = Config {
+            addresses: size,
+            neighbours: size,
+            addresses6: size,
+            neighbours6: size,
+            routers6: size,
+            ..Config::DEFAULT
+        };
+        let mut link = make_link_with_config(&config);
+        let v4 = 0xc000_0201;
+        let v6 = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address4(Address4Request::Install(v4)))),
+            (LinkAnswer::Done, size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address4(Address4Request::Withdraw(v4)))),
+            (LinkAnswer::Done, 1, 1)
+        );
+        assert_eq!(
+            count(|| link.call(
+                0,
+                LinkCall::Address(AddressRequest::Install {
+                    address: v6,
+                    anycast: false,
+                    preferred_lifetime: None,
+                    valid_lifetime: None,
+                })
+            )),
+            (LinkAnswer::Done, 5, 2)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Report(v6))),
+            (LinkAnswer::Reported(AddressReport::Assigned(v6)), 2, 0)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Confirm(Confirm { neighbor: v6 }))),
+            (LinkAnswer::Done, 4, 0)
+        );
+        let parameters = link.parameters();
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Parameters)),
+            (LinkAnswer::Parameters(parameters), 0, 0)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Address(AddressRequest::Withdraw(v6)))),
+            (LinkAnswer::Done, 5, 1)
+        );
+        assert_eq!(
+            count(|| link.call(0, LinkCall::Report(v6))),
+            (LinkAnswer::Unreported, 1, 0)
+        );
     }
 }
