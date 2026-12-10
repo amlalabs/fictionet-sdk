@@ -102,4 +102,16 @@ theorem unsent_burst_lt (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       have := hinv2.owed.frames_len; rw [howed2] at this; simpa using this.symm
     unfold ipBurst; omega
 
+/-- `unsent` keeps the wake-up a send asked for. -/
+theorem unsent_want_eq (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64}
+    {why : fictionet_interface_datagrams.SendRefusal}
+    (h : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent mem s now why = ok s') :
+    s'.host.want_wake = s.host.want_wake := by
+  unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent at h
+  obtain ⟨i, -, h⟩ := Library.bind_ok_inv h
+  rw [ok.injEq] at h
+  subst h
+  rfl
+
 end IpLayerNoHangs
