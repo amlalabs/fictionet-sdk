@@ -124,8 +124,6 @@ theorem after_ack_go_keeps (y w : conn.Conn B E) (st : arrive.Step)
     obtain ⟨timers, marker, shape⟩ := TcpEffect.armedFinWait2_row_shape (TcpEffect.afterAckFinWait2 y)
     refine Or.inl ⟨rfl, ?_, ?_, ?_, ?_⟩ <;> rw [shape]
     · exact hid
-    · rfl
-    · rfl
     · exact conn.State.noConfusion
   | closing _ _ enter =>
     obtain ⟨t, run, -⟩ := TcpLayerTopDataArriveAck.conn_enter_time_wait_spec iR iM eR eM y y.now
@@ -304,7 +302,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
       (Array.repeat 4#usize { left := 0#u32, right := 0#u32 }) 0#u8 ack = ok (st, w) := by
     refine (TcpEffect.accept_ack_effect iR iM eR eM c1 seg _ 0#u8 ack (st, w)).mpr ?_
     refine .active hoff h1nt.1 (.skip (Or.inl rfl)) (.plain (Or.inr hece0))
-      (.advance ?_ ?_ ha) (.keep (Or.inl rfl)) (.take ?_ ?_ ?_ ?_) hzwp
+      (.advance ?_ ?_ ha) (.keep (Or.inl rfl)) (.take (position := c.incarnation.recv.next) ?_ ?_ ?_ ?_) hzwp
       (.off (idle_on_off iR iM eR eM y hyid')) hw
     · show c1.incarnation.send.una < ack
       rw [h1una]; exact hlt
@@ -385,7 +383,7 @@ theorem arrive_open_general_ack_state (c c1 z y w : conn.Conn B E) (seg : arrive
     have htext : arrive.Conn.arrive_text iR iM eR eM (tsAfter w seg.stamps) seg bytes =
         ok (tsAfter w seg.stamps) := by
       rw [arrive_text_at_next iR iM eR eM (tsAfter w seg.stamps) seg bytes hsyn hfin hurg hposx htz]
-      exact if_neg hbelow
+      simp only [hbelow, ↓reduceIte]
     have stamp : TcpEffect.GoStamp iR iM eR eM w seg true (tsAfter w seg.stamps) := by
       cases hs : w.incarnation.agreed.stamps
       · rw [tsAfter_off w seg.stamps hs]
