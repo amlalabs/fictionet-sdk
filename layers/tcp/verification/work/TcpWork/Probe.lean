@@ -1,5 +1,4 @@
 import TcpWork.Calls.TcpHostSet
-import TcpWork.Calls.TcpHostOpenActive
 import TcpWork.Calls.MemoryBuffersFit
 import TcpWork.Calls.MemoryResetRows
 import TcpWork.Calls.TcpConnectConflicts
