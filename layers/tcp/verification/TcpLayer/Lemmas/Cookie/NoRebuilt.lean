@@ -200,9 +200,9 @@ theorem TcpProtoSpec.EndpointTraceUntimed.cookie_eq {Secret Message : Type}
     TcpProtoSpec.EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff c₂ :=
   same ▸ trace
 
+set_option hygiene false in
 /-- Closes `c.own.any Ev.isRebuilt = c'.own.any Ev.isRebuilt` for a log `c'` that is `c` with
 entries of its own appended (one, two or three snocs, or a mapped list). -/
-set_option hygiene false in
 macro "cookie_flag" : tactic => `(tactic| first
   | rfl
   | exact (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
