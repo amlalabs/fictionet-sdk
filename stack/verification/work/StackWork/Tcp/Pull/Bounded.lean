@@ -7,7 +7,7 @@ import StackWork.Tcp.Bounds
 With a report owed, the clock is stepped and the `n` rows walked for it
 (`Tcp.pull_report_at.work`). -/
 
-open Aeneas Aeneas.Std Result Counted
+open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp
 
 set_option autoImplicit false
 

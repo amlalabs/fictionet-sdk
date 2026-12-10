@@ -7,7 +7,7 @@ import StackWork.Tcp.Bounds
 With deferred marks, every row's mark is cleared: one walk over the `n`
 rows (`Tcp.clear_deferred.work`). -/
 
-open Aeneas Aeneas.Std Result Counted
+open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp
 
 set_option autoImplicit false
 

@@ -15,7 +15,7 @@ import StackWork.Tcp.Bounds
 answer in one step; `deferred` and `Tcp.single_row_idle_wake` take a fixed
 number of steps; for any state. -/
 
-open Aeneas Aeneas.Std Result Counted
+open Aeneas Aeneas.Std Result Counted fictionet_layer_tcp
 
 set_option autoImplicit false
 
@@ -44,7 +44,7 @@ theorem tcp_release_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_l
   (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerHoldsTuple.release.bounded mem self now refused).mono (by unfold answerBound; bound_le)
 
 /-- `held` answers in one step. -/
-theorem tcp_held_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+theorem tcp_held_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.held mem self) answerBound :=
   (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple.held.bounded mem self).mono (by unfold answerBound; bound_le)
 
@@ -64,7 +64,7 @@ theorem tcp_deferred_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_
   (fictionet_layer_tcp.Counted.Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.deferred.bounded mem self now).mono (by unfold deferredBound; bound_le)
 
 /-- `Tcp.single_row_idle_wake` reads the count and the one row. -/
-theorem tcp_single_row_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow)
+theorem tcp_single_row_idle_wake_work (mem : memory.Memory M Bf Rn Rw Ow) (self : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow) :
     Bounded (fictionet_layer_tcp.Counted.Tcp.single_row_idle_wake mem self) singleRowIdleWakeBound :=
   (fictionet_layer_tcp.Counted.Tcp.single_row_idle_wake.bounded mem self).mono (by unfold singleRowIdleWakeBound; bound_le)
 

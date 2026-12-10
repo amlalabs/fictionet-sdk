@@ -38,7 +38,7 @@ theorem plan_work_of_inv {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
   have lt : j.val < n.val := by
     by_contra ge
     rw [laws.rows.2.2.1 s.rows n j hn (by omega)] at hj
-    cases hj
+    simp at hj
   have slot : SlotSome mem s j row := ⟨n, hn, lt, hj⟩
   obtain ⟨hs, -, hf, hb, ho⟩ := row_tables inv slot
   have hsR := hR j row slot
