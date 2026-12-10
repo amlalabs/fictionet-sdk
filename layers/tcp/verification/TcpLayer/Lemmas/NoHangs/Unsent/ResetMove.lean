@@ -29,7 +29,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem effAt_eq (now : U64) (s : Tcp M Bf Rn Rw Ow) : effAt now s = (effNow s now).val := by
   unfold effAt
   rw [effNow_val]
-  unfold callTime
+  unfold Machines.callTime
   have hf := seq.FAR_val
   have hm : U64.max = 18446744073709551615 := U64.max_eq
   have hb := now.hBounds
@@ -134,7 +134,7 @@ theorem unsent_reset_silent_lt {s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         · exact hb ((rows.slot_wf u r slot).closed hcl).2.2
         · have sync := rel.host_queue.deferred_rows_sync ⟨u, r, slot, hcl, hb⟩
           apply sync
-          rw [← clr_rows, ← hmask, hm]; rfl
+          rw [← clr_rows, ← hmask, hm]; rewrite [DEFERRED_ROWS_eq]; decide
       have c1 : ∀ m, coldAt m r = false := by
         intro m; unfold coldAt; simp [nobit]
       unfold rowSilent
@@ -147,7 +147,10 @@ theorem unsent_reset_silent_lt {s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
   have hd : ¬ owedDeferredAt (effAt now s') s' := by
     rintro ⟨_, hbit⟩
     apply hbit
-    rw [hmask]; exact clr_owed _
+    rw [hmask]
+    have h0 := congrArg UScalar.val (clr_owed s₁.deferred_mask)
+    rw [UScalar.val_and] at h0
+    simpa using h0
   have h1 : (if 0 < s'.owed_len.val ∧ ¬ owedDeferredAt (effAt now s') s' then 1 else 0) ≤ 1 := by
     split <;> omega
   omega
