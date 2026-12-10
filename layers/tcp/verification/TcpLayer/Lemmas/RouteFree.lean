@@ -383,12 +383,12 @@ theorem routes_of_routeFree {tr : List (Entry Msg)} (h : ∀ e ∈ tr, RouteFree
 /-- For a run that read its inputs through the TCP reading (`Kept.below`,
 `Kept.above`), every entry of every connection log of every record is route
 free (`RouteFreeEntry`). -/
-theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem routeFreeEntries_of_kept {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ y ∈ entries c.log, RouteFreeEntry y := by
   obtain ⟨⟨c0, rest, hcs, _, hcar0⟩, hlink, _, hreop, _, hflat, _, htag, hok⟩ := hreads.1 nm hnm
@@ -419,12 +419,12 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
 read its inputs through the TCP reading (`Kept.below`, `Kept.above`), every
 connection log of every record saves no return route and gives an active
 OPEN no route. -/
-theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem routeFree_of_kept {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, returnRoutes (entries c.log) = [] ∧ userRoute (entries c.log) = none := by
   intro c hc
@@ -432,12 +432,12 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
 
 /-- **No connection log of the host has a wildcard active OPEN.** Every active
 OPEN the TCP reading reads names a local address. -/
-theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem noWildOpen_of_kept {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ t b r, Entry.user t (.openActive none b r) ∉ entries c.log := by
   intro c hc t b r hm

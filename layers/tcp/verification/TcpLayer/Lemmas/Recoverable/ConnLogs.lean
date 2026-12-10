@@ -304,18 +304,17 @@ theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv 
     (hts : ∀ n, tsForNewAt cs₁ P n = tsForNewAt cs₂ P n)
     (hc : ∀ n, (current (cs₁ n) (subLog n P).length).map key =
       (current (cs₂ n) (subLog n P).length).map key) (e : HostEv Message)
-    {dropSynFin : Bool} {mmsR : Nat} :
-    EvOk cs₁ P e dropSynFin
-        (((none : Option Cookie.Tag).map fun tag => ⟨tag, mmsR⟩ : Option Cookie.Keyed)) ↔
-      EvOk cs₂ P e dropSynFin
-        (((none : Option Cookie.Tag).map fun tag => ⟨tag, mmsR⟩ : Option Cookie.Keyed)) := by
+    {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    EvOk cs₁ P e dropSynFin ck ↔ EvOk cs₂ P e dropSynFin ck := by
   have hf := funext h
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
+  have hkept : kept cs₁ P = kept cs₂ P :=
+    TcpLayerCookie.kept_eq_of_current (cs := cs₂) (cs' := cs₁) (fun n _ => by simpa only [key] using hc n)
   exact ⟨TcpLayerTopHandshakeHostLog.evOk_congr hheld
       (fun n _ => h n) (fun n _ _ => h n)
-      (fun n _ => hts n) (fun n _ _ => hts n) (fun n _ _ => hc n),
+      (fun n _ => hts n) (fun n _ _ => hts n) (fun n _ _ => hc n) hkept,
     TcpLayerTopHandshakeHostLog.evOk_congr hheld.symm
       (fun n _ => (h n).symm) (fun n _ _ => (h n).symm)
-      (fun n _ => (hts n).symm) (fun n _ _ => (hts n).symm) (fun n _ _ => (hc n).symm)⟩
+      (fun n _ => (hts n).symm) (fun n _ _ => (hts n).symm) (fun n _ _ => (hc n).symm) hkept.symm⟩
 
 end TcpLayerTopRecoverable

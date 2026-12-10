@@ -25,12 +25,12 @@ for any record `nm ∈ names (toHostLog l)` whose last incarnation `last_l` in `
 (`ended last_l.proto = false`) with all protocol event times `≤ t`, extracts BOTH:
 1. `AckDeadlinesOkCalls l nm last_l.agreed last_l.proto`, AND
 2. `hfresh` at time `t` (with `D := AckDeferredBelow l nm`). -/
-theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
+theorem ackDeadlines_and_fresh_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
     (hend : ended last_l.proto = false)
@@ -336,12 +336,12 @@ theorem finishedAckOkCalls_of_ended_ackDeadlines {Secret : Type}
     · exact Or.inl ⟨k, tx, hik, hk, Or.inl htk, hacks⟩
     · exact Or.inr ⟨j, e_last, hij, hj, Or.inr hdef, hend_j⟩
 
-theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
+theorem closed_inc_ackDeadlines_and_finished_of_recoverable {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)
     (hend : ended inc.proto = true)

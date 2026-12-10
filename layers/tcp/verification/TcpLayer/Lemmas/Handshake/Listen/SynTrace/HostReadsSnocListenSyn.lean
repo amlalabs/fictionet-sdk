@@ -111,10 +111,10 @@ theorem entry_before_last_listen {M : Type} {log : List (HostEv M)} {nm i : Nat}
   have own := lastOwnEvent_of_subLog events (subLog_getElem_of_conn atTag) (Nat.le_of_not_lt late)
   exact disallowed (listen entry (entry_mem_entries (List.mem_append_right inc.carried (tagged ▸ own))))
 
-theorem hostReads_snoc_listen_syn {Secret : Type}
+theorem hostReads_snoc_listen_syn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (bound : conn.Bound)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed)
     (rx : Rx) (more : RecvMore) (init : List (Inc Msg)) (inc : Inc Msg)
@@ -140,7 +140,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
       (fun n => if n = nm then init ++ [{ inc with
-        pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) := by
+        pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, oldCookies⟩ := hreads
   let x : Tagged Msg := ⟨some pair', none, .entry (.received rx more)⟩
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [x.ev] }
@@ -203,9 +203,36 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rw [listen_proto_take_nil inc hproto] at inflight
         simp [IcmpError.seqInFlight, sndState, withPrefix, withPrefixAux, SndState.init] at inflight
     · simpa [cs', hn] using readCurrent
-  have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} :
-      EvOk cs (log.take k) e d → EvOk cs' (log.take k) e d :=
-    evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k)
+  have hkept_pre (k : Nat) : kept cs (log.take k) = kept cs' (log.take k) := by
+    unfold kept
+    apply List.flatMap_congr
+    intro n _
+    unfold keptAt
+    by_cases hn : n = nm
+    · subst n
+      simp only [cs', ↓reduceIte, hcs_nm]
+      by_cases early : (subLog nm (log.take k)).length < totalOwn init
+      · rw [current_append_left init [inc] early, current_append_left init [inc'] early]
+      · have later : totalOwn init ≤ (subLog nm (log.take k)).length := by omega
+        have enough : (subLog nm (log.take k)).length - totalOwn init ≤ inc.own.length := by
+          have bound := hle_pre k
+          rw [totalOwn_append, totalOwn_cons, totalOwn_nil] at bound
+          omega
+        rw [current_append_right init [inc] (by simp) later,
+          current_append_right init [inc'] (by simp) later]
+        have sameLog : inc'.carried ++ inc'.own.take ((subLog nm (log.take k)).length - totalOwn init) =
+            inc.carried ++ inc.own.take ((subLog nm (log.take k)).length - totalOwn init) := by
+          simp [inc', List.take_append_of_le_length enough]
+        simp only [current, sameLog, listen_proto_take_nil inc hproto]
+        cases awaitsAt nm (log.take k) with
+        | none => rfl
+        | some w =>
+          have start (a : Agreed) : phase a [] = .start := rfl
+          simp [start]
+    · simp [cs', hn]
+  have hEv_pre (k : Nat) {e : HostEv Msg} {d : Bool} {ck : Option Cookie.Keyed} :
+      EvOk cs (log.take k) e d ck → EvOk cs' (log.take k) e d ck :=
+    evOk_congr_listen (fun n => (hrec_pre k n).symm) (hts_pre k) (hhard_pre k) (hkept_pre k)
   have donorFrame : ∀ i n tag t, log[i]? = some (.conn n tag) →
       tag.ev = .entry (.wire (.closed t .handOff)) →
       (current (cs' n) (subLog n (log.take i)).length).map
@@ -288,7 +315,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
         rwa [hcs_nm, incAt_append_left init [inc] before]
       · simpa [cs', equal] using readIss
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, handoffs frameHandoffs,
-    TcpLayerCookie.cookieOpensOk_none_snoc oldCookies (fun _ _ _ same h => by cases same; cases h)⟩
+    TcpLayerCookie.cookieOpensOk_snoc oldCookies (fun i _ n _ => hrec_pre i n) (fun _ _ _ same h => by cases same; cases h)⟩
   -- 1. RecReads
   · intro n hn
     rw [TcpLayerTopHandshakeHostSpecs.names_append] at hn

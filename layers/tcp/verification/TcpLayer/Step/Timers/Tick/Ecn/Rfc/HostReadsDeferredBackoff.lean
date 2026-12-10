@@ -358,11 +358,11 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
 other records unchanged. The timer and report events stay on that record.
 The extended log meets the connection's rules under the host readings of
 `inc` before the tick (`valid`). -/
-theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem host_reads_deferred_backoff {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {pre : List (Inc Msg)} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {nm : Nat} {now : U64}
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ now.val)
     (live : ended inc.proto = false)
@@ -375,7 +375,7 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
     let es := deferredBackoffEntries row now
     HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) cookies := by
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
   refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl

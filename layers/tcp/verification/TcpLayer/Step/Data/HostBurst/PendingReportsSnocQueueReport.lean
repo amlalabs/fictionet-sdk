@@ -70,12 +70,12 @@ theorem reopenOkUntimed_snoc_cwndReduced_opened {Secret : Type}
     fun iss h => hisn iss (by rw [sndState_snoc_cwndReduced] at h; exact h),
     fun h => by rcases h with ⟨z, hz, _⟩ | ⟨t0, hz⟩ <;> simp at hz, hstamps⟩
 
-theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
+theorem hostReads_snoc_conn_nonWireReact_of_trace {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsNonWireReactEntry e)
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
@@ -88,7 +88,7 @@ theorem hostReads_snoc_conn_nonWireReact_of_trace {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   have hok_last : last.Ok cfgOf secret tolPpm cfg
@@ -145,11 +145,11 @@ private theorem pairsLinked_get_last_reopened
       simp only [List.cons_append, PairsLinked] at hpl
       exact ih hpl.2 hprev'
 
-theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
+theorem hostReads_snoc_conn_cwndReduced_of_open {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message} {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -164,7 +164,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   have hrec := hhr.1 nm hmem
   rw [hcs_nm] at hrec
   refine hostReads_snoc_conn_cwndReduced hhr hmem hcs_nm hend htime ?_

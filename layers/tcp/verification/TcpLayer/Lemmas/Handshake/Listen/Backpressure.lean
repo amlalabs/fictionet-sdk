@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The new native reset guard justifies backpressure only for the listener
 selected by the RFC dispatch and with the offer read from that record. -/
-theorem listener_syn_reset_controlOnly {Message Secret : Type}
+theorem listener_syn_reset_controlOnly {cookies : Option TcpProtoSpec.Cookie.Tag} {Message Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
     (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn Rw Ow)
@@ -73,7 +73,7 @@ theorem listener_syn_reset_controlOnly {Message Secret : Type}
     (options : TcpSegmentRfc.Rep d.options incoming.seg.options)
     (flags : incoming.seg.header.flags = Flags.ofNat sg.flags.val)
     (guard : Tcp.listen_syn_would_owe_reset mem host slot sg d.options.mss = ok true)
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (hold : Holds cs (toHostLog log) nm (.listen listener))
     (dispatch : Lookup.Dispatch (held cs (toHostLog log)) incoming.pair incoming.arrival (.listen listener))
     (offer : row.offer_timestamps = tsForNewAt cs (toHostLog log) nm)

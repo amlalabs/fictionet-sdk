@@ -36,8 +36,8 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 /-- Every `.sent` and `.received` entry in `entries c.log` of any incarnation
 `c ∈ cs nm` in a `HostReads` has its ports and `localAddress` matching `c.pair`. -/
 theorem hostReads_entries_ports_localAddr
-    {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L) :
+{cookies : Option TcpProtoSpec.Cookie.Tag}    {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm,
       (∀ x m, Entry.sent x m ∈ entries c.log →
         x.seg.header.srcPort = c.pair.localSocket.port ∧

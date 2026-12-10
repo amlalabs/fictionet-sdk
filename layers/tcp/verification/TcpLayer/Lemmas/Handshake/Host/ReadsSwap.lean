@@ -343,13 +343,13 @@ theorem toListenOk_of_readings {log : List (HostEv Message)} {cs1 cs2 : Nat → 
 
 /-- `HostReads` with the last log of record `nm` read under `a'`, for a last
 log started fresh or in LISTEN with no processed segment. -/
-theorem hostReads_agreed_swap {Secret : Type}
+theorem hostReads_agreed_swap {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message}
     (a' : Agreed)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hstart : last.start = .fresh ∨ last.start = .listen)
@@ -357,7 +357,7 @@ theorem hostReads_agreed_swap {Secret : Type}
     (hclk : ∀ net, network last.pair = some net → a'.tsOk = true →
       (txs last.proto).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent last.proto) mslMs) :
-    HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') := by
+    HostReads cfgOf secret tolPpm cfg log (swapCs cs nm init last a') cookies := by
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
   have hwhole := hreads
@@ -513,13 +513,13 @@ theorem tsClockClause_of_ok_snoc_received {Secret : Type}
 `Phase.start` or an active-OPEN TCB at `Phase.start`), and that log is read under `a'`:
 `hostReads_agreed_swap`, then
 `TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb`. -/
-theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
+theorem hostReads_snoc_conn_received_swap_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hstart : last.start = .fresh ∨ last.start = .listen)
@@ -539,7 +539,7 @@ theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
-        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) := by
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) cookies := by
   have hres : last.start.isResumed = false := by rcases hstart with h | h <;> rw [h] <;> rfl
   have hreo : last.start ≠ .reopened := by rcases hstart with h | h <;> rw [h] <;> decide
   have hsw := hostReads_agreed_swap a' hreads hmem hcs_nm hstart hnp
@@ -583,13 +583,13 @@ theorem hostReads_snoc_conn_received_swap_of_tcb {Secret : Type}
 /-- The record `nm` takes a received segment into its last log, and that log is
 read under `a'`: `hostReads_agreed_swap`, then
 `TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received`. -/
-theorem hostReads_snoc_conn_received_swap {Secret : Type}
+theorem hostReads_snoc_conn_received_swap {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hstart : last.start = .fresh ∨ last.start = .listen)
@@ -608,7 +608,7 @@ theorem hostReads_snoc_conn_received_swap {Secret : Type}
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some last.pair, none, .entry (.received x m)⟩])
       (fun n => if n = nm then
-        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) :=
+        init ++ [{ last with agreed := a', own := last.own ++ [.entry (.received x m)] }] else cs n) cookies :=
   hostReads_snoc_conn_received_swap_of_tcb a' hreads hmem hcs_nm hstart hnp hend (.inl hph)
     htime hlast_ok hfits hno_reopen_act hdispatch complete
 
