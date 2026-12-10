@@ -235,7 +235,7 @@ theorem ip_meets_rfc_aux
                     · rw [hts2, Option.some.injEq] at ht'; exact ht'.symm
               obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
                 (fun k r hm _ => hinv.sound k r hm)
-                { runs := hrun2, inv := hinv2, v6_entries := hinv6_2, kept := hkept2, now_eq := hnow2 } hat_ev
+                { runs := hrun2C, inv := hinv2, v6_entries := hinv6_2, kept := hkept2, now_eq := hnow2 } hat_ev
                 (Or.inr hnow_t)
               refine ⟨es_c,
                 { rel := fun _ => ⟨q_c, hrel_c⟩,
@@ -440,7 +440,7 @@ theorem ip_meets_rfc_aux
                   List.flatMap_eq_nil_iff.mpr (fun e he => (hagio e he).2.2.2.1)])
               obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
                 (fun k r hm _ => hinv.sound k r hm)
-                { runs := hrun2, inv := hinv2, v6_entries := hinv6_2, kept := hkept2, now_eq := hnow2 } hat_ev
+                { runs := hrun2C, inv := hinv2, v6_entries := hinv6_2, kept := hkept2, now_eq := hnow2 } hat_ev
                 (Or.inr hnow_t)
               refine ⟨es_c,
                 { rel := fun _ => ⟨q_c, hrel_c⟩,
@@ -1011,7 +1011,8 @@ theorem ip_meets_rfc_aux
           have hqr2 := hem.q_reasm_eq
           have hstep2 := hem.step
           have hinv2 := hem.inv
-          have hrun2 := Machines.Rfc.Runs.snoc hrun1 hstep2
+          have hrun2C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrun1C hstep2
+          have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
           have hkept2 := kept_step (xs := [.down (.unit hd.requested out'.val)]) hrun2 (by simpa using hkept1)
             (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
             (by simp [Machines.Calls.tookAbove, Whole.whole, Machines.Rfc.ofSteps])
@@ -1029,7 +1030,7 @@ theorem ip_meets_rfc_aux
             rw [latest_append, latest_singleton_some _ _ t2 rfl, ← hnow1, hnow2, ht2]; omega
           obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s2) hrun1
             (fun k r hm _ => hinv1.sound k r hm)
-            { runs := hrun2, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2,
+            { runs := hrun2C, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2,
               now_eq := hnow_c } hat_ev
             (Or.inr (now_of_timed hnow_c hat_ev ⟨.out t2 f, List.mem_singleton_self _, rfl⟩
               (latest_le_clock r (l ++ E1) now)))
@@ -1058,7 +1059,7 @@ theorem ip_meets_rfc_aux
             · rw [hq, haged1, hnow2]
             · cases hq
           refine ⟨s2, [.outUnsent f (sendRefusalOf why)], hunsent_ok,
-            ⟨q2, { aged := hagedU, runs := hrun2, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2, now_eq := ?_ }⟩,
+            ⟨q2, { aged := hagedU, runs := hrun2C, inv := hinv2, v6_entries := by rw [hqr2]; exact hinv6_1, kept := hkept2, now_eq := ?_ }⟩,
             (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht'),
             onTime_of_runs mem c e4 e6 g4 g6 P.s' s2 (l ++ E1) _ q1 q2 hrun1 hinv1 hrun2 hinv2 _
                 (fun x hx _ ht' => by simp only [List.mem_singleton] at hx; subst hx; cases ht')⟩

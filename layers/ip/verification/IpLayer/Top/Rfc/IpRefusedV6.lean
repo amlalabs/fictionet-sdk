@@ -91,6 +91,7 @@ the events `es'` at the call's time, on time. -/
 structure RefusedPost
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (ct : Whole.State → Prop)
     (s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (l : List Whole.Ev) (h : List IpEv) (now : U64)
     (why : fictionet_core.layer.PairRefusal
       (fictionet_interface_datagrams.Up
@@ -127,7 +128,7 @@ theorem ip_refused_v4
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
     (hbu : RfcFormIpReading.ipBackUp why u) :
-    ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 s l h now why s'' es' := by
+    ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 ct s l h now why s'' es' := by
   obtain ⟨q, hrq⟩ := hrel
   have hrunC := hrq.runsInit
   have hrun := hrq.runsInit
@@ -290,7 +291,7 @@ theorem ip_refused_v6
       (fictionet_interface_datagrams.PortUnreachable
         (fictionet_interface_datagrams.Datagram (Slice U8))))
     (hbu : RfcFormIpReading.ipBackUp why u) :
-    ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 s l h now why s'' es' := by
+    ∃ s'' es', RefusedPost mem c e4 e6 g4 g6 ct s l h now why s'' es' := by
   obtain ⟨q, hrq⟩ := hrel
   have hrunC := hrq.runsInit
   have hrun := hrq.runsInit
