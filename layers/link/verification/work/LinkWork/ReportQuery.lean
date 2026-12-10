@@ -22,7 +22,8 @@ theorem address_report_work (link : ArrayLink) (address : U128)
     apply (Bounded.bind_dep (K₂ := 5) ownedCost)
     intro s c run
     obtain ⟨sl, slRun, _, slLen⟩ := LinkLayerNdCore.owned_spec link.nd hlen
-    have native := nd.Nd.owned.down Mem link.nd s c run
+    have native := (Counted.okThen_iff _ _).mp
+      ((Counted.down_iff_okThen _ _).mp (nd.Nd.owned.down Mem link.nd)) (s, c) run
     rw [slRun] at native
     have eq := Result.ok_injective native
     subst s
