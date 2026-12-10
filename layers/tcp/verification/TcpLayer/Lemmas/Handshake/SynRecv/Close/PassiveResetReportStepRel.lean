@@ -399,7 +399,7 @@ end TcpLayerTopHandshakeSynRecvClose
 
 namespace TcpLayerTopHandshakeSynRecvEndNextCases
 
-variable {none : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynRecvEndNextListenSlot
 open TcpLayerTopHandshakeSynRecvEndNextArrive TcpLayerTopHandshakeSynRecvToListen TcpLayerTopDataRelOnTime

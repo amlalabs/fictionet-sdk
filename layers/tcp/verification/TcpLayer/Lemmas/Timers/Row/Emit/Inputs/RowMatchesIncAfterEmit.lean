@@ -511,11 +511,11 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
         ∃ r ∈ returnRoutes tr, m.sourceRoute = some r := by
   subst noCookie
   exact (emit_ipFields_of_routeFree hrm
-    (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem)
+    (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem))
 
 /-- Unconditional discharge of `SentEndpointObl.sendUrg_new` whenever
 `row.incarnation.send_cold.urgent_active = false` (via `emitSendLocal` +
-`RowMatchesInc.urgent_sync`). -/)
+`RowMatchesInc.urgent_sync`). -/
 theorem emit_sendUrg_of_inactive {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}

@@ -345,7 +345,7 @@ theorem pull_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       rw [hdowns, hmade]; exact hd
   have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) ≤
       (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [.upperRefusal t']) := by
-    have h := TcpLayerTopCloseLog.latest_append config.receive_bytes key (l ++ es) [.upperRefusal t']
+    have h := TcpLayerTopCloseLog.latest_append (cookieKey := none) config.receive_bytes key (l ++ es) [.upperRefusal t']
     omega
   have hhh := TcpLayerTopCloseLog.toHostLog_neutral hneu (l ++ es) []
   have hho := TcpLayerTopCloseLog.owedState_neutral hneu (l ++ es) []
