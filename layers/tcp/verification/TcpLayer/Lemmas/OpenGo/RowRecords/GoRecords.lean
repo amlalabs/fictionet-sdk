@@ -882,7 +882,7 @@ private theorem go_orphan_deadline [noCookie : NoCookieKey cookieKey]
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
-theorem go_records
+theorem go_records [noCookie : NoCookieKey cookieKey]
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)

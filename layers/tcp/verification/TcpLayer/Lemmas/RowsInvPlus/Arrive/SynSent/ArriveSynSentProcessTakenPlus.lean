@@ -510,7 +510,7 @@ theorem arrive_synSent_synAck_bare_taken_plus [noCookie : NoCookieKey cookieKey]
       (fun _ => (TcpLayerTopHandshakeSynSentUnsentEcho.echoesUnsent_eq_synSentUnsentEcho (cookieKey := none) (x := x)
         reads rows slot list matched state sent nativeAt optionsRep.ts segment).symm.trans echoOk)
   obtain ⟨rtt, hobs, hrttSome, hrttNone, hkarnIdle, hcgSmss⟩ :=
-    synAckReactOk (m := m) (a' := a') (x := x)
+    synAckReactOk (cookieKey := none) (m := m) (a' := a') (x := x)
       (rowRecords_of_bump nativeClock oldClock ((baseRecords at_ row slot).last inc last))
       matchedC state sent maxBound una fxc noProc traceOld pairNetwork
       (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := none) baseRel reads list matched) ackSet lifted
@@ -760,8 +760,8 @@ theorem arrive_synSent_process_taken_plus [noCookie : NoCookieKey cookieKey]
     · obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
       obtain ⟨sg, segRun, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
       by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
-      · exact TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk (cookieKey := none) synSentFactsOk_of_records (cookieKey := none)
-          synAckReactOk H target state sent quiet
+      · exact TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk (cookieKey := none) (synSentFactsOk_of_records (cookieKey := none))
+          (synAckReactOk (cookieKey := none)) H target state sent quiet
           (controls (fun bs d => SynSentSynAckTextGuard mem
               ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d bs)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,

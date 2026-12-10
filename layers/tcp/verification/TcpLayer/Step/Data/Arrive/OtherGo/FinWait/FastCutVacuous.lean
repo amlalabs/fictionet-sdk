@@ -75,7 +75,7 @@ open TcpLayerTopDataGeneralGoSameAckReact
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoKeptStepOf cookieKey OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
+  (OtherGoKeptStepOf OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
    est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)

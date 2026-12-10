@@ -255,16 +255,14 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
         (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
       ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, ⟨hwake_le, hwake_lt⟩, reached, notPacingOnly, threshold⟩
-  have rel : TcpTopRel mem laws config key none s l h := H.toRel
+  have rel : TcpTopRel mem laws config key cookieKey s l h := H.toRel
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
   have prepareAfter {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
-      (kept : TcpTopInvPlus mem laws config key none after l' h) (positive : 0 < after.owed_len.val) :
+      (kept : TcpTopInvPlus mem laws config key cookieKey after l' h) (positive : 0 < after.owed_len.val) :
       OwesPrepare (tcpTakes mem) after (effNow s now) :=
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) kept.toRel positive (prepareTotal (effNow s now) kept)
@@ -309,7 +307,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
   subst heff_eq
   have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
-  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
+  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
@@ -322,15 +320,15 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
   have records := rowsPlus.2
   obtain ⟨_, sameRowsS, sameClockS, clockTimeS, steppedRel, steppedReads, steppedRows,
     steppedNB, steppedDue, atClock, onTimeClock⟩ :=
-    TcpLayerTopTimersReset.step_clock_rel_with_reads (cookieKey := none) now rel reads rows nb due
+    TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows nb due
   have steppedRec : RecordsInv laws (stepped s now) cs :=
     recordsInv_of_rows_eq records sameRowsS
   have hsteppedEq : stepped s now = { s with clock := effNow s now } := by
     unfold stepped effNow; split <;> rfl
   have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
     rw [hsteppedEq]; exact heq0
-  have s0Rel := tcpTopRel_of_rowsEquiv (cookieKey := none) heq0_stepped steppedRel
-  have s0RowsPlus : RowsInvPlus mem laws config key none s0 cs (l ++ clockEvents) :=
+  have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
+  have s0RowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs (l ++ clockEvents) :=
     rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
   have s0Rows := s0RowsPlus.1
   have s0NB := notBeforeInv_of_rowsEquiv heq0_stepped steppedNB
@@ -381,9 +379,9 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
       (.inl ⟨wakeE.1, wakeE.2⟩)
   have nativeTick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after) := by
     rwa [hs0_clk_eq]
-  have result : TickRowOut mem laws config key none s0 (l ++ clockEvents) h slot row s0.clock closed
+  have result : TickRowOut mem laws config key cookieKey s0 (l ++ clockEvents) h slot row s0.clock closed
         after ∧
-      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key none after cs (l ++ clockEvents) h
+      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey after cs (l ++ clockEvents) h
         (slotRecordId slot row) s0.clock ∧
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s0.clock closed ∧
       row.retrans.first_handoff = .Deferred := by
@@ -404,31 +402,31 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
   -- The ticked host.
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
-  have hPlus_after : TcpTopInvPlus mem laws config key none after (l ++ events) h := by
+  have hPlus_after : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h := by
     simpa only [events, List.append_assoc] using
       (⟨kept.kept, kept.clock_inv, kept.host_queue,
         ⟨cs', afterReads, afterPlus, afterNB, afterDue⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
-        TcpTopInvPlus mem laws config key none after ((l ++ clockEvents) ++ tickEvents) h)
-  have hRel_after : TcpTopRel mem laws config key none after (l ++ events) h := hPlus_after.toRel
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (effNow s now).val events := by
+        TcpTopInvPlus mem laws config key cookieKey after ((l ++ clockEvents) ++ tickEvents) h)
+  have hRel_after : TcpTopRel mem laws config key cookieKey after (l ++ events) h := hPlus_after.toRel
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (effNow s now).val events := by
     rw [← clockTimeS] at atClock
     intro e he t ht
     rcases List.mem_append.mp he with h1 | h2
     · exact atClock e h1 t ht
     · exact atTick e h2 t ht
-  have hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
+  have hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow s now).val (effNow s now).val := by
     rw [← clockTimeS] at onTimeClock
     intro hrec
     simpa only [events, List.append_assoc] using timed (onTimeClock hrec)
-  have hRows_after : RowsInv mem laws config key none after cs' (l ++ events) := by
+  have hRows_after : RowsInv mem laws config key cookieKey after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterPlus.1
   have hNB_after : NotBeforeInv mem laws after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterNB
   have hofferRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     obtain ⟨inc, last, matched, _⟩ :=
       TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot hfour_s
@@ -453,7 +451,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
       TcpLayerStepClock.stepped_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)
     have heff0 : effNow s0 (effNow s now) = effNow s now :=
       (TcpLayerStepClock.effNow_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)).trans hs0_clk_eq
-    refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus (cookieKey := none)
+    refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
       (start := s0) (startNow := effNow s now) (L0 := l ++ clockEvents)
       rel prepare hofferRead hfour_s hunicast_b ⟨hs0_owed, hs0_owed_len⟩ s0Rel
       (by rw [heff0]; exact heff_clk)
@@ -473,7 +471,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
     rw [hsg] at segOf'; obtain rfl := ok_inj segOf'
     exact hcontrol noRst
   | listen _ hlis _ _ hport hbound hpassive _ =>
-    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (cookieKey := none) prepare haddr hnet hbytes hdec hsg
+    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq
       (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
       (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe

@@ -765,16 +765,14 @@ theorem peerFin_reaction_step_pinned [noCookie : NoCookieKey cookieKey]
         Entry.received (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   by_cases hadv : c.send.una.val < ack.val
-  · exact peerFin_est_bare_adv_reaction_step (cookieKey := none) hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu
+  · exact peerFin_est_bare_adv_reaction_step hR hcs_nm hmatch0 hrec env (open_data_state6 hopen) hiu
       hseg hsyn hack hgo hlift hadv hhi htkS htkC hft' hrep hsackArg hourFin htime hsmssCap
   · have hrn : rttOf c sg.stamps ack tv = none := by simp [rttOf, hadv]
     obtain ⟨hpc, hpr⟩ :=
       (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val)).2.2.2 hadv
     rw [hrn, hpc, hpr]
-    exact peerFin_nonAdv_reaction_step (cookieKey := none) hR hcs_nm hmatch0 hrec env hopen hiu hfw2 hseg hsyn hack hfin
+    exact peerFin_nonAdv_reaction_step hR hcs_nm hmatch0 hrec env hopen hiu hfw2 hseg hsyn hack hfin
       hgo hlift hadv htkS htkC hrep hsackArg htime hsmssCap (hclose hadv)
 
 #print axioms peerFin_reaction_step_pinned

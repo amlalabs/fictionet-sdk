@@ -764,7 +764,7 @@ open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 `TcpLayerTopDataGeneralGoReactCong.same_ack_sack_entry_step` with the record's recovery facts
 (`RowRecovery.rtoStrict`, `RowRecovery.newrenoNone`, `RowSackCong`), the SMSS cap of the
 records bundle and the SACK arguments of the run (`hsack`). -/
-theorem classE3_sack_step (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
+theorem classE3_sack_step [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) :
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::

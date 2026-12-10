@@ -76,6 +76,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFinWait
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **The FIN-WAIT-1 advancing arm of `other_go`** (`FinWait1AdvSlice`): the ACK passes SND.UNA
 and stops short of our FIN, so the row keeps FIN-WAIT-1 (`AdvKept`); the peer's FIN is not taken
 (`takesText_recv_fin`), the history of a retained FIN from `HostReads`; then the ESTABLISHED
