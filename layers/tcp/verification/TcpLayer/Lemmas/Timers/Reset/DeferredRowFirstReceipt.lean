@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,7 +153,7 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
   have synKept : decide (armed.incarnation.send.una = armed.incarnation.send.iss) = syn := by
     rw [send]
   simp only [synKept] at position clock count
-  refine ⟨s', armed, run, written, nowEq, ?_, ?_, pending, position, clock, count⟩
+  refine ⟨s', armed, run, written, nowEq, ?_, ?_, (by exact_flag pending), position, clock, count⟩
   · rw [sameEvent]
     simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using kept
   · rw [sameEvent]

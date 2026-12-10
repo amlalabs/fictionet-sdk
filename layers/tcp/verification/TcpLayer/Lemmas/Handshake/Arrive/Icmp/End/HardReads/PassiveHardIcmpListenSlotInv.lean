@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.EndNextStepListenCm
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.NoPending
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -506,7 +507,7 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
       pendingAbort inc.agreed (proj before) = false := by
     cases hset : row.settings.reports <;>
       · simp [before, reported, hset, openingHardIcmpEntries] at after0 noPend0 ended0 owed0 abort0 ⊢
-        exact ⟨after0, noPend0, ended0, owed0, abort0⟩
+        exact ⟨(by exact_flag (by exact_flag after0)), noPend0, ended0, owed0, abort0⟩
   by_cases pos : 0 < row.send_buffer.len.val
   · let pending := core.num.U64.saturating_add row.reports.abandoned
       (UScalar.cast .U64 row.send_buffer.len)
@@ -594,21 +595,21 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
       t pending.val ((entries inc.log).length + 1) (.hardIcmp true) (Or.inl rfl)
       hatClose hinResp (hqBefore.symm ▸ pos)
       (hqBefore.symm ▸ TcpLayerTopHandshakeSynRecvEndNextListenSlot.abandoned_total_covers_queue row)
-      htimeBefore hlast after0 noPend0
+      htimeBefore hlast after0 (by exact_flag noPend0)
     have hnoPend := TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction
       (e := .report t (.abandoned pending.val)) noPend0 rfl
     have hproj : proj tr = proj before := by
       rw [htr, TcpLayerTopDataRfc.proj_append]
       simp [proj, Entry.event?]
     rw [htr]
-    exact ⟨htrace, hnoPend, by rw [← htr, hproj]; exact ended0, by rw [← htr, hproj]; exact owed0,
+    exact ⟨(by exact_flag htrace), hnoPend, by rw [← htr, hproj]; exact ended0, by rw [← htr, hproj]; exact owed0,
       by rw [← htr, hproj]; exact abort0⟩
   · have hab : passiveHardIcmpAbandon row = none := by
       simp [passiveHardIcmpAbandon, pos]
     have htr : tr = before := by
       simp [tr, before, passiveHardIcmpEntries, hab]
     rw [htr]
-    exact ⟨after0, noPend0, ended0, owed0, abort0⟩
+    exact ⟨(by exact_flag after0), noPend0, ended0, owed0, abort0⟩
 
 /-- The upward queue contains exactly the reports in the hard-error row after
 either native settlement outcome. -/

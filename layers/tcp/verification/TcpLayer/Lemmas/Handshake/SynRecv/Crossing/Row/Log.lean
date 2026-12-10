@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Fields.CrossingOurFinSeqNone
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Sack.Newest
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the record's log after it
 
@@ -245,7 +246,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
       (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ hS).symm
     refine noPendingEndpointObligations_snoc_nonProcessReply _ a' _ _ x m hnp
       (by rw [hS']; exact F.flt) ?_
-    exact TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same _ _ _ _ F.same_entries h
+    exact TcpLayerTopAgreedSame.noPendingEndpointObligations_agreed_same _ _ _ _ F.same_entries (by exact_flag h)
   · -- bytesSent
     simp only [Obs.KeptTo, keptOf]
     intro t
