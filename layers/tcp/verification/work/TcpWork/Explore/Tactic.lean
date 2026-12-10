@@ -603,12 +603,22 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
             (info.getFirstDiscrPos + info.numDiscrs)
           if hsz : discrs.size = 1 then
             let d := discrs[0]'(by omega)
+            -- Case on the discriminant (generalized when it is not a
+            -- variable); the match then reduces at the head. `split` would
+            -- simplify the whole run.
+            let caseOn (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
+              let sgs ← g.cases x
+              pure (sgs.toList.map (·.mvarId))
             if d.isFVar then
-              try
-                let sgs ← g.cases d.fvarId!
-                pure (sgs.toList.map (·.mvarId))
+              try caseOn g d.fvarId!
               catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
-            else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+            else
+              try
+                let some hd := (← g.getDecl).lctx.findFromUserName? hn | throwError "no run"
+                let x ← fresh "d"
+                let (xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
+                caseOn g' xs[0]!
+              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
           else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
