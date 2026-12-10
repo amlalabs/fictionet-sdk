@@ -65,8 +65,20 @@ fn ticks(rows: usize, owed: usize) -> u64 {
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
-/// host's clock, and one while the host's own wake has come on its clock.
+/// host's clock, and one while the host's own wake has come on its clock and
+/// is before `FAR - 1`. A wake of `FAR - 1` (`earliest_near_max`) is not
+/// counted: a host whose clock is `FAR - 1` rests with that wake, and no
+/// poll the statement counts (`now < u64::MAX / 2`) reaches it
+/// (`due_rest_at_far_clock_keeps_rank`).
 fn rank(h: &Host) -> u128 {
+    let w = Layer::wake(h);
+    let due = u128::from(w <= h.clock && w < FAR - 1);
+    2 * u128::from(FAR - h.clock) + due
+}
+
+/// The rank as first typed: one while the wake has come on the clock, at
+/// any value.
+fn rank_first(h: &Host) -> u128 {
     let due = u128::from(Layer::wake(h) <= h.clock);
     2 * u128::from(FAR - h.clock) + due
 }
@@ -490,9 +502,9 @@ fn no_hangs_below_refuses() {
 /// from the peer at `FAR - 1` closes it, leaving the deferral behind the
 /// clock (wake 0). Polled at 5, the layer is due, rests (the deferral
 /// cleared, row 1 closed, row 0 not yet due) and leaves the wake `FAR - 1`:
-/// after `5`, not `u64::MAX`, and on the clock, so `rank` is `2 + 1` before
-/// and after. `rank_rest_lt` as first typed (`w' = U64.max ∨ rank s' < rank
-/// s`) is false here.
+/// after `5`, not `u64::MAX`, and on the clock, so `rank_first` is `2 + 1`
+/// before and after: `rank_rest_lt` with the rank as first typed (`w' =
+/// U64.max ∨ rank s' < rank s`) is false here. `rank` falls from 3 to 2.
 #[test]
 fn due_rest_at_far_clock_keeps_rank() {
     use crate::common::{drain, drain_reports, made_rows, row_send, settle};
@@ -537,16 +549,21 @@ fn due_rest_at_far_clock_keeps_rank() {
     assert!(a.deferred_mask != 0 && a.deferred_at != a.clock);
     let now = 5;
     let wake_before = Layer::wake(&a);
+    let first_before = rank_first(&a);
     let rank_before = rank(&a);
     assert!(wake_before <= now, "due at {now}: wake {wake_before}");
     assert!(prepare(&mut a, now).is_none(), "prepare answers nothing");
     assert!(matches!(Takes::pull(&mut a, now), Pulled::Nothing), "pull answers nothing");
     let w = Layer::wake(&a);
+    let first = rank_first(&a);
     let r = rank(&a);
-    println!("due at {now} (wake {wake_before}), rested with wake {w}, rank {rank_before} -> {r}");
+    println!(
+        "due at {now} (wake {wake_before}), rested with wake {w}, first rank {first_before} -> {first}, rank {rank_before} -> {r}"
+    );
     assert!(w > now && w != u64::MAX, "the rest leaves a later wake that is not never");
     assert_eq!(w, FAR - 1);
-    assert_eq!(r, rank_before, "the rank is kept: 2 * 1 + 1 before and after");
+    assert_eq!(first, first_before, "the first rank is kept: 2 * 1 + 1 before and after");
+    assert!(r < rank_before, "the rank falls: the wake FAR - 1 is not counted");
 }
 
 /// A large flight refused one segment at a time: ESTABLISHED with the
