@@ -98,11 +98,7 @@ theorem v6.gather_capacity_work
                       apply Bounded.ite_same
                       · intro _; exact Bounded.pure_le _ _
                       · intro _
-                        have hDataLen : data.length ≤ p.length := by
-                          first
-                          | exact Counted.len_le_index_range hData
-                          | exact Counted.len_le_index_range_from hData
-                          | exact Counted.len_le_index_range_to hData
+                        have hDataLen := Counted.len_le_index_range hData
                         apply Bounded.bind_sub (hPlace r j start data _)
                         · intro placed cp hPlaced
                           have hpc := reasm.Reassembly.place_count memoryMemoryInst r j start data _ placed cp hPlaced
@@ -118,7 +114,6 @@ theorem v6.gather_capacity_work
                               bound_prep
                               all_goals
                                 unfold v6.gatherBound
-                                try cost_norm
                                 scalar_tac
                             · intro _
                               apply Bounded.bind_sub (reasm.Reassembly.ends.work memoryMemoryInst r1 j _ _)
@@ -144,7 +139,6 @@ theorem v6.gather_capacity_work
                                         bound_prep
                                         all_goals
                                           unfold v6.gatherBound
-                                          try cost_norm
                                           try rw [hmc, hec, hpc, hSlotCount, hc]
                                           try rw [hs, hv6, hr6]
                                           scalar_tac
