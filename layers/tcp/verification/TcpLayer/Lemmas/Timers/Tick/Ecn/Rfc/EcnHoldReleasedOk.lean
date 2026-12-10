@@ -224,7 +224,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/
-theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem ecn_release_ok {cookie : Bool} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
@@ -237,7 +237,7 @@ theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig offer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened := by
+      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (cookie := cookie) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
     ecn_release_trace hrm hft hntw hiss huna noRetryPosition hret htr (entries_time_le ht)
