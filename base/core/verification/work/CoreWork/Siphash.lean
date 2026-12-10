@@ -38,7 +38,8 @@ theorem siphash24_loop1_dec (message : Slice U8) (len «at» : Usize) :
         match p with
         | (last1, rem1) => fictionet_core.Counted.siphash.siphash24_loop1.body message len «at»
             last1 rem1) x).run =
-        ok (ControlFlow.cont y, c) → len.val - («at».val + y.2.val) < len.val - («at».val + x.2.val) := by
+        ok (ControlFlow.cont y, c) →
+          len.val - («at».val + y.2.val) < len.val - («at».val + x.2.val) := by
   intro x y c h
   obtain ⟨last, rem⟩ := x
   dsimp only at h
@@ -50,7 +51,8 @@ end CoreWork
 
 namespace fictionet_core.Counted
 
-theorem siphash.siphash24_loop0_rounds_le (message : Slice U8) (state : fictionet_core.siphash.State)
+theorem siphash.siphash24_loop0_rounds_le (message : Slice U8)
+    (state : fictionet_core.siphash.State)
     (full «at» : Usize) :
     Bounded (siphash.siphash24_loop0 message state full «at»)
       ((full.val - «at».val + 1) * siphash.siphash24_loop0.body.cost) := by

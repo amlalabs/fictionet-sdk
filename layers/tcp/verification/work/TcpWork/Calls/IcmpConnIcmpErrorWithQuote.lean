@@ -1,0 +1,53 @@
+import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
+import TcpWork.Calls.FlightFlightBeginRetry
+
+/-! # The work of `icmp.Conn.icmp_error_with_quote`
+
+An ICMP error read for the connection: a fixed number of steps, and for a
+Packet Too Big that lowers the MSS, a retry of the flight from SND.UNA
+(`begin_retry`, linear in the flight's `len`). `path_mtu` keeps the flight. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_tcp.Counted
+
+theorem icmp.Conn.path_mtu_flight {B : Type _} {E : Type _}
+    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+    (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+    (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
+    (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E) (mtu : Std.U32) (quoted_total_len quoted_ihl_bytes : Std.U16) :
+    ∀ s1 c, (icmp.Conn.path_mtu coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mtu quoted_total_len
+      quoted_ihl_bytes).run = ok (s1, c) → s1.flight = self.flight := by
+  intro s1 c h
+  unfold icmp.Conn.path_mtu at h
+  run_walk h
+  all_goals (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; rfl)
+
+theorem icmp.Conn.icmp_error_with_quote.work {B : Type _} {E : Type _}
+    (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
+    (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
+    (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
+    (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E) (message : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
+    (quoted_seq : Std.U32) (quoted_total_len quoted_ihl_bytes : Std.U16) :
+    Bounded (icmp.Conn.icmp_error_with_quote coreconvertAsRefBSliceU8Inst
+      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
+      self message v6 quoted_seq quoted_total_len quoted_ihl_bytes)
+      (30 + icmp.reading.cost + icmp.Conn.sent_unacknowledged.cost + icmp.Conn.path_mtu.cost +
+        flight.Flight.fin_needs_repair.cost + flight.Flight.clear_groups.cost +
+        flight.Flight.cancel_retry.cost + self.flight.len.val * 18) := by
+  apply Bounded.mono
+  case h =>
+    unfold icmp.Conn.icmp_error_with_quote
+    bound_walk
+    all_goals
+      rw [icmp.Conn.path_mtu_flight _ _ _ _ _ _ _ _ _ _
+        ‹(icmp.Conn.path_mtu _ _ _ _ _ _ _ _).run = ok _›]
+      exact flight.Flight.begin_retry.work _ _ _ _ _ _ _
+  case hle => bound_le
+
+end fictionet_layer_tcp.Counted

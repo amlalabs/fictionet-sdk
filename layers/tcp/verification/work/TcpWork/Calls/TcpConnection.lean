@@ -15,7 +15,8 @@ theorem Tcp.connection.work {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs
     (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (ends : conn.Ends)
     {n : Std.Usize}
-    (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows = ok n) :
+    (hc : memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count self.rows =
+      ok n) :
     Bounded (Tcp.connection memoryMemoryInst self ends) (2 + n.val * (2 + matches_row.cost)) := by
   unfold Tcp.connection
   bound_done

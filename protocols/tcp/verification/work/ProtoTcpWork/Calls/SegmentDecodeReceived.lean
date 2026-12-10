@@ -14,8 +14,9 @@ set_option autoImplicit false
 namespace fictionet_proto_tcp.Counted
 
 /-- `decode_received`'s work over a segment of `L` octets. -/
-abbrev segment.decodeWork (L : Nat) : Nat :=
-  L * (1 + segment.optionOctetWork) + 410 + segment.max_segment_len.cost + segment.fields.cost +
+noncomputable abbrev segment.decodeWork (L : Nat) : Nat :=
+  L * (5 + segment.wrong_length.cost + segment.be16_in.cost + 2 * segment.be64_in.cost) + 410 +
+    segment.max_segment_len.cost + segment.fields.cost +
     segment.Summary.absent.cost + segment.be16.cost + segment.be32.cost + segment.be64_in.cost
 
 theorem segment.decode_received.work (network : segment.Network) (bytes : Slice Std.U8) :

@@ -16,7 +16,7 @@ theorem Tcp.find_filed.work {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs
     (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
     (network : fictionet_proto_tcp.segment.Network) (source_port destination_port : Std.U16) :
     Bounded (Tcp.find_filed memoryMemoryInst self network source_port destination_port)
-      (3 + matches_peer.cost + Tcp.findInFlowsWork) := by
+      (3 + matches_peer.cost + (1 + flow_of.cost + 4 * (2 + matches_peer.cost))) := by
   have flows := Tcp.find_in_flows.work
   unfold Tcp.find_filed
   bound_done
