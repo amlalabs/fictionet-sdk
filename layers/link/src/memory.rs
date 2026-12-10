@@ -190,13 +190,15 @@ impl<M: Memory> Arenas<M> {
         {
             return false;
         }
-        if self.neighbours.as_ref().len() < layout.neighbours {
+        let neighbours = self.neighbours.as_ref().len();
+        if neighbours < layout.neighbours {
             return false;
         }
         if self.own.as_ref().len() < layout.addresses6 {
             return false;
         }
-        if self.neighbours6.as_ref().len() < layout.neighbours6 {
+        let neighbours6 = self.neighbours6.as_ref().len();
+        if neighbours6 < layout.neighbours6 {
             return false;
         }
         if self.routers6.as_ref().len() < layout.routers6 {
@@ -210,12 +212,7 @@ impl<M: Memory> Arenas<M> {
         }
         let places = self.owed_up.as_ref().len();
         (places >= layout.owed_up)
-            & (places
-                >= owed_up_places(
-                    layout.upward_notices,
-                    self.neighbours.as_ref().len(),
-                    self.neighbours6.as_ref().len(),
-                ))
+            & (places >= owed_up_places(layout.upward_notices, neighbours, neighbours6))
     }
 }
 
