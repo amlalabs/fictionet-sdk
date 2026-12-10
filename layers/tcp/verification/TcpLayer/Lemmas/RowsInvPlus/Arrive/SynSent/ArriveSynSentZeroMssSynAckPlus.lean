@@ -551,7 +551,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus [noCookie : NoCookieKey cookieK
         rw [entriesA]; simp [TcpLayerTopTimersTickCloseRel.closeEntries]
       rw [shape]
       have noPend : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc.log ++ [.received x m, .sent txA more]) inc.start.isReopened := by
+          (entries inc.log ++ [.received x m, .sent txA more]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
         rw [← entriesA]; exact noPending
       obtain ⟨t1, t2, -, -, -, t6, t7⟩ := TcpLayerTopHandshakeSynSentZeroMssTrace.noRoomAbort_close_trace
         (tcpLocalConfigOf config.receive_bytes) key specNet 0 tcpEndpointConfig inc.agreed (entries inc.log)

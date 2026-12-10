@@ -89,7 +89,7 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
   have entryTimes : ∀ x ∈ entries inc.log, x.time ≤ t :=
     TcpLayerTopCloseHelpers.entries_time_le_of_host hR named member oldTimes
   have obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened :=
+      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopDataReclaim.noPending_snoc_nonClosed matched.no_pending_obl
       (TcpLayerTopDataRfcTick.isTimerOrAdvice_isReaction_false (isTimerOrAdvice t))
       (fun _ _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ _ h0 => by cases h0)

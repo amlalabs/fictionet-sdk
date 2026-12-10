@@ -1506,7 +1506,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
     (huna_le_max : c.send.una.val ≤ c.send.max.val)
     (hflight : c.send.max.val - c.send.una.val ≤ 1073741826)
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key (netSwap (TcpSegmentRfc.netOf net)) 0
-      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+      tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk (netSwap (TcpSegmentRfc.netOf net)) (tcpLocalConfigOf rb key)
       inc.agreed inc.proto x)
     (hact : x.d.action = .process)
@@ -1685,7 +1685,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
             rw [← htr2_r]
             exact htr2
   have hnp_full : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (tr ++ Entry.received x m :: rsE) inc.start.isReopened := by
+      (tr ++ Entry.received x m :: rsE) inc.start.isReopened cookie := by
     refine noPendingEndpointObligations_snoc_process_react hact hrsE_react hm.no_pending_obl
       ?_ ?_ ?_
     · dsimp only
