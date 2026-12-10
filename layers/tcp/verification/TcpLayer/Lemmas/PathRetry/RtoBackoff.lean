@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
 import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The path retry across an RTO backoff
 
@@ -32,6 +33,8 @@ set_option autoImplicit false
 
 namespace TcpLayerPathRetry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **The path retry across an RTO backoff**: `retransmit_timeout` cancels
@@ -43,7 +46,7 @@ theorem retry_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (hrun : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

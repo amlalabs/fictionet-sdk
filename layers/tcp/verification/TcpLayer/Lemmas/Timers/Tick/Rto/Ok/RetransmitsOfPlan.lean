@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,6 +56,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRtoOk`): the connection log with an RTO backoff
 
@@ -208,6 +211,8 @@ def backoffKept : List Obs :=
     .pfx, .pathRoom, .ackAllowance, .listenCarried, .settingsRead, .probeLatch, .newest]
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -583,6 +588,8 @@ end
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
@@ -725,7 +732,7 @@ def DeferredDeadlineDue {B E : Type} (row : conn.Conn B E) (now : U64) : Prop :=
   row.retrans.retry_since.val + row.rtt.rto.val < seq.FAR.val
 
 theorem onTime_no_events (l : List (CallsEv Msg)) (t : Nat) :
-    Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l [] t t := by
+    Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [] t t := by
   intro recoverable
   simpa only [List.append_nil] using recoverable
 

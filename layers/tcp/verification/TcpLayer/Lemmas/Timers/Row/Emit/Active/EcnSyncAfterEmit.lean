@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +49,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitActive
 
+variable {cookieKey : Option TcpCookieKey}
+
 section AliveKarnRetransEcnActiveFields
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A committed repeated SYN,ACK covers the native data end and records no new
 stream bytes. Other wire sends preserve the old ECN reduction boundary. -/
@@ -57,7 +62,7 @@ theorem ecn_boundary_after_send {M Bf Rn Rw Ow : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {tx : Tx} {end1 : U64}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s'.built.plan)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)

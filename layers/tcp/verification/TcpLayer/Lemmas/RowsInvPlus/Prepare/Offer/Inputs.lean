@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.Inputs
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: OfferRowPlusInputs -/
 
@@ -46,7 +47,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -65,7 +70,7 @@ otherwise (the row's clock is at most the host clock); `seatClean` and
 theorem offerRowPlusInputs_of_residual
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row) :
     OfferRowPlusInputs row (effNow s now) := by
   obtain ⟨cs, _, rowsP, notBefore, due⟩ := H.witness

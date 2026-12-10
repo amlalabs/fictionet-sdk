@@ -131,6 +131,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,13 +184,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Unified open-data arrival step carrying `RecordsStep` across all three classifier outcomes
 (`reset`, `nonProc`, and `ackStage/.Go`), for both `hasFin = false` and `hasFin = true`,
 and both quiet and post-kept-tick hosts.** -/
-theorem openData_classified_step_records
+theorem openData_classified_step_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now1 : U64) (b : Bl)
@@ -198,9 +201,9 @@ theorem openData_classified_step_records
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {sy : Syns}
     {at_ : Usize} {row0 final : conn.Conn Bf Rn} {hasFin : Bool}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hRec : RecordsInv laws s cs)
@@ -231,10 +234,10 @@ theorem openData_classified_step_records
       (runSackLen row0 decoded sg (dgCeBit dg))
       (if sackUsed row0 decoded sg (dgCeBit dg) then dgCeBit dg else false) =
         ok (arrive.Reply.None, final))
-    (quietGo : DataQuietGoPlusStep)
-    (peerFinGo : PeerFinGoPlusStep)
-    (goRecords : OpenGoRowRecords) :
-    let r := tcpHostForm config.receive_bytes key
+    (quietGo : (DataQuietGoPlusStep cookieKey))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey))
+    (goRecords : (OpenGoRowRecords cookieKey)) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with
         rows := rows_final
@@ -245,10 +248,12 @@ theorem openData_classified_step_records
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) ∧
-      TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At now1.val es ∧
       OnTime r l es now1.val now1.val ∧
-      RecordsStep mem laws config key s cs s' (l ++ es) := by
+      RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r
   have h4t0 : HasFourTuple row0.state := open_data_has_four_tuple hopen
   have hne0 := open_data_state_ne hopen
@@ -470,7 +475,7 @@ theorem openData_classified_step_records
     have hclk_eq' : s'.clock.val = r.clock l now1 := by rw [hL]; exact congrArg UScalar.val hclk_s
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :
         ∃ ceHon q samp rest inc' urg,
-          ProcOut mem laws config key s' cs l (r.clock l now1) at_ row0 final init inc
+          ProcOut mem laws config key none s' cs l (r.clock l now1) at_ row0 final init inc
             (openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m rest inc' urg := by
       cases hasFin with
       | false =>

@@ -25,6 +25,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,7 +43,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowDeferred
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Helpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -162,6 +167,8 @@ end Helpers
 
 section Main
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -172,7 +179,7 @@ theorem prepare_row_deferred_facts
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {at_ : Usize}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_) :
     (s'.deferred_mask ≠ 0#u8 → s'.deferred_at = effNow s' now) ∧

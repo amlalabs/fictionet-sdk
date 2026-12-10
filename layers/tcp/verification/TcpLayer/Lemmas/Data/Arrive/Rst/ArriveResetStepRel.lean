@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.Arrive.Rst.ArriveResetStepWith
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,12 +35,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveRst
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj le32_nat lt32_nat ofNat32)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The reset step with the record witness hidden behind `TcpTopRel`. -/
-theorem arrive_reset_step_rel
+theorem arrive_reset_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -47,9 +50,9 @@ theorem arrive_reset_step_rel
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rep : Report} {crep : conn.CloseReport}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -59,7 +62,7 @@ theorem arrive_reset_step_rel
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hrst : x.d.action = .reset)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -127,12 +130,12 @@ theorem arrive_reset_step_rel
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t rep
-    TcpTopRel mem laws config key s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t :=
   (arrive_reset_step_with (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0

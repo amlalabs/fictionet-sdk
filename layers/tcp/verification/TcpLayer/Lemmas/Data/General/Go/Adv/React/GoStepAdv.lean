@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Data.General.Go.Adv.Tail
 import TcpLayer.Lemmas.Frame.BindingKept
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,10 +73,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvReact
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo TcpLayerTopDataGeneralGoReact
 open TcpLayerTopDataGeneralGoReads (reactTag)
 
 section SliceOut
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -91,7 +96,7 @@ after `procEv` are `advRest`. `hreact`: the RFC justifications of the
 receive's own reactions (`optRtt`, `optCong`, `emitCwndRed`); `hrs`: each
 entry of `rs` is a reaction at the call's clock; `hstep`: `rs` is justified
 after the receive's own reactions. -/
-theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -101,14 +106,14 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     -- `GoStep`'s hypotheses this slice reads
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -181,7 +186,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) ∧
+        (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
       (optUrg = none → c'.reports = c.reports ∧
@@ -195,6 +200,8 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
           v ≤ (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hnss : c.state ≠ .SynSent := hest.ne_synSent
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
@@ -206,7 +213,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
   have hkept : keptPeerFin c' = keptPeerFin c6 := by rw [hframe]; rfl
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
-  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
   -- The host's times are at most the call's clock.
@@ -254,7 +261,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host events
 `procEv :: advRest ..` meets every clause of `ProcOut` given the row's
 `ProcRowOk`. `hreact`, `hrs` and `hstep` as in `goStep_adv_react_reads`. -/
-theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -264,14 +271,14 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     -- `GoStep`'s hypotheses this slice reads
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -313,11 +320,11 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -357,10 +364,12 @@ theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now)
+      (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hrfin hgeometry history hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
@@ -394,6 +403,8 @@ end SliceOut
 
 section SliceStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
@@ -412,7 +423,7 @@ the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
 covered Karn marker is the first reaction entry (`karn_sync`), and
 `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
 processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
-theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -423,15 +434,15 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
     -- `GoStep`'s hypotheses this slice reads
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
@@ -475,11 +486,11 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -558,11 +569,13 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
           TcpLayerTopDataGeneralGoAdvRow.IssAdvRow (bufLaw laws) (runsLaw laws) l'
             (slotRecordId at_ c') c c' inc inc' x) →
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now)
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg ∧
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hstamps : c'.agreed.stamps = c.agreed.stamps := by
@@ -576,7 +589,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -603,7 +616,7 @@ theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=

@@ -3,6 +3,7 @@ import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitDupIdle
 import TcpLayer.Lemmas.Row.EmitRecords.Recovery.A.EmitLimitedSync
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Stream.GoBack.Emit
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `RowRecovery.recover_cover` across the emit
 
@@ -21,6 +22,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopStreamGoBack
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -31,7 +34,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **`RowRecovery.recover_cover` across the emit.** -/
 theorem emit_recover_cover
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     RecoverCover row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =

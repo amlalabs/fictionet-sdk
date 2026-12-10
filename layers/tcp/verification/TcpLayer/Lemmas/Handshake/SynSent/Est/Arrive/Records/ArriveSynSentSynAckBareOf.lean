@@ -94,6 +94,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.PathRetry.Unacked
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -115,6 +116,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem wire_bit (f b : U8) (k : Nat) (hb : b.val = 2 ^ k) :
     f.val.testBit k = ((f &&& b) != 0#u8) :=
@@ -146,19 +149,19 @@ reactions, read from then on under the `Agreed` the `<SYN,ACK>` fixes
 (`synAckSpecAgreed`). `facts` gives the SYN-SENT row facts with the further
 facts `R` (kept as the row's clock moves, `Rbump`), and `react` the reactions
 from them. -/
-theorem arrive_synSent_synAck_bare_records_of
+theorem arrive_synSent_synAck_bare_records_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (reads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (rows0 : RowsInv mem laws config key s cs l) (notBefore0 : NotBeforeInv mem laws s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows0 : RowsInv mem laws config key cookieKey s cs l) (notBefore0 : NotBeforeInv mem laws s cs l)
     (due0 : DueInv mem laws s cs l) (records0 : TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -166,12 +169,14 @@ theorem arrive_synSent_synAck_bare_records_of
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes)
+      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (R : conn.Conn Bf Rn → Inc Msg → Prop)
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
-    (facts : SynSentFactsAt mem laws config key R) (react : SynAckBareReact mem laws config key R) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
+    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
     rows0 notBefore0 due0 target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -781,15 +786,15 @@ theorem arrive_synSent_synAck_bare_records_of
 
 /-- **The bare `<SYN,ACK>` arrival.** `arrive_synSent_synAck_bare_records_of` at the
 carried relation's witness. -/
-theorem arrive_synSent_synAck_bare_of
+theorem arrive_synSent_synAck_bare_of [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -797,12 +802,12 @@ theorem arrive_synSent_synAck_bare_of
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes)
+      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (R : conn.Conn Bf Rn → Inc Msg → Prop)
     (Rbump : ∀ {r : conn.Conn Bf Rn} {inc : Inc Msg} (t : U64), r.now.val ≤ t.val → R r inc →
       R { r with now := t } inc)
-    (facts : SynSentFactsAt mem laws config key R) (react : SynAckBareReact mem laws config key R) :
-    ArriveObl mem laws config key s l h now b :=
+    (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   TcpLayerTopHandshakeSynSentEstArriveRecords.arriveObl_of_records_at H
     fun _ reads rows notBefore due records =>
       arrive_synSent_synAck_bare_records_of H.toRel reads rows notBefore due records target state

@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,6 +62,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopRowEmitRecordsReads: `RowReads` of the changed row across a row emit -/
 
@@ -136,6 +139,8 @@ theorem ecnMayMark_first_setup (p : List Event) (t : Tx) (hset : t.seg.isEcnSetu
 
 section Emit
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -164,7 +169,7 @@ In timeout recovery no resend is owed, so the plan starts at SND.NXT (`PlanStart
 ends below SND.MAX goes with an open window or carries a SYN: text within the window from SND.UNA
 needs one, a persist probe or Limited Transmit starts at SND.MAX, and a FIN alone is the last
 octet of the queue (the FIN position is the end of the send buffer, `send_max_le_buf`). -/
-theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_timer_resend_cursor (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     TcpLayerTopRowReads.TimeoutResendCursor row' := by
   intro _ t'
   have hRows := C.hRowsP.1
@@ -295,7 +300,7 @@ theorem tos_and3_mod4 (x : U8) (h : (x &&& 3#u8) = 0#u8) : x.val % 4 = 0 := by
   exact hv
 
 theorem emit_cwnd_floor
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (old : RowReads row inc) : TcpLayerTopRowReads.CwndFloor row' := by
   -- a repeated SYN,ACK caps the window at one SMSS, which keeps a floor of one SMSS
   have mssEq : row'.congestion.mss = row.congestion.mss := C.hpost.mss_eq

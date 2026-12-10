@@ -35,6 +35,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,6 +51,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvDue
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -63,7 +66,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
     {cs : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived)
     (last : (cs (slotRecordId slot row)).getLast? = some inc)
@@ -81,7 +84,7 @@ theorem synRecv_controlOnly_of_rto_or_ack
     (control : (∃ pos, earliestRtoPosition inc.agreed (entries inc.log) = some pos) ∨
       ((seg.flags &&& arrive.ACK) != 0#u8) = true)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨pre, split⟩ := List.getLast?_eq_some_iff.mp last
@@ -149,9 +152,9 @@ theorem synRecv_controlOnly_of_rto_or_ack
 theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key s cs l) :
-    RowsInv mem laws config key s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -⟩ := heq
+    (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey s cs l) :
+    RowsInv mem laws config key cookieKey s0 cs l := by
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by

@@ -89,6 +89,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Class B on an ACK of nothing new (`TcpLayerTopCloseArriveClosingGoClassBNonadv`)
 
@@ -125,7 +126,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClassBNonadv
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -138,11 +143,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -610,7 +615,7 @@ theorem classB_nonadv_cong (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 ssthresh and `reduced_until`, else its congestion record
 (`TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`, no cut; the third-duplicate premise is
 vacuous: fast recovery is a loss episode or recovery on the log, `cong_sync`). -/
-theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_nonadv_step [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) (hf : c.congestion.recovery = .Fast) :
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received X m ::
@@ -651,7 +656,7 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -752,7 +757,7 @@ theorem classB_nonadv_closed (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- **Class B on an ACK of nothing new** (SEG.ACK ≤ SND.UNA in fast recovery): the reaction after
 the receive is the quiet reaction (`classB_nonadv_step`), with `nonadv_reaction`,
 `classB_nonadv_cong` and `classB_nonadv_ecn`. -/
-theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   ⟨_, _, _, out_of_parts (hloss := fun t y h =>

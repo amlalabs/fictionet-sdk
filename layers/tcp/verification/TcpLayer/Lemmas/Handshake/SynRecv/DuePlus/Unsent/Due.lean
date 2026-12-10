@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.PathRetry.EcnRelease
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED due-tick dispatcher -/
 
@@ -86,20 +87,22 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- An unsent SYN-RECEIVED tick carries the selected records through
 pacing release or a calm tick. The deferred retry provider handles a due
 retransmission, including expiry of a held handoff. -/
-theorem synRecv_unsent_due_tick_plus
+theorem synRecv_unsent_due_tick_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
-    (hRel : TcpTopRel mem laws config key s0 l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRowsPlus : RowsInvPlus mem laws config key s0 cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s0 l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs l)
     (hNB : NotBeforeInv mem laws s0 cs l)
     (hDue : DueInv mem laws s0 cs l)
     (hclk : s0.clock = eff)
@@ -115,26 +118,26 @@ theorem synRecv_unsent_due_tick_plus
           DeferredDeadlineDue row eff ∧
           row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val)) →
       ¬ (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val) →
-      TickRowOut mem laws config key s0 l h slot row eff closed after ∧
+      TickRowOut mem laws config key cookieKey s0 l h slot row eff closed after ∧
         ∃ events cs',
-          TcpTopInvPlus mem laws config key after (l ++ events) h ∧
+          TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
           HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-            (toHostLog (l ++ events)) cs' ∧
-          RowsInvPlus mem laws config key after cs' (l ++ events) ∧
+            (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
+          RowsInvPlus mem laws config key cookieKey after cs' (l ++ events) ∧
           NotBeforeInv mem laws after cs' (l ++ events) ∧
           DueInv mem laws after cs' (l ++ events) ∧
-          (tcpHostForm config.receive_bytes key).At eff.val events ∧
-          OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val) :
-    TickRowOut mem laws config key s0 l h slot row eff closed after ∧
+          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
+          OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val) :
+    TickRowOut mem laws config key cookieKey s0 l h slot row eff closed after ∧
       ∃ events cs',
-        TcpTopInvPlus mem laws config key after (l ++ events) h ∧
+        TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ events)) cs' ∧
-        RowsInvPlus mem laws config key after cs' (l ++ events) ∧
+          (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInvPlus mem laws config key cookieKey after cs' (l ++ events) ∧
         NotBeforeInv mem laws after cs' (l ++ events) ∧
         DueInv mem laws after cs' (l ++ events) ∧
-        (tcpHostForm config.receive_bytes key).At eff.val events ∧
-        OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val ∧
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events ∧
+        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val ∧
         (¬ (row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val) →
           closed = false ∧ events = [] ∧ after.clock = eff ∧
           ∃ current, SlotSome mem after slot current ∧
@@ -145,6 +148,8 @@ theorem synRecv_unsent_due_tick_plus
         (TickHeldDeferred row eff ∧ ¬ DeferredDeadlineDue row eff →
           events = [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row)
             (endsToPair row.ends) (.ecnHoldReleased eff.val)]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hclk
   have hRows := hRowsPlus.1
   have hRec := hRowsPlus.2
@@ -224,7 +229,7 @@ theorem synRecv_unsent_due_tick_plus
             exact old.of_snoc (fun _ => hnewRec)
               (.of_state (fun waiting => conn.State.noConfusion (nextState.symm.trans waiting)))
               (TcpLayerPathRetry.retry_ecn_release hinv hecnBr hhf hrun0)
-        have hplus' : TcpTopInvPlus mem laws config key after (l ++ events) h :=
+        have hplus' : TcpTopInvPlus mem laws config key none after (l ++ events) h :=
           ⟨kept.kept, kept.clock_inv, kept.host_queue,
             ⟨cs', reads', ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
         exact ⟨out, events, cs', hplus', reads', ⟨rows', hrec'⟩, nb', due', atNow, onTime', fun no => (no hret).elim,
@@ -246,9 +251,9 @@ theorem synRecv_unsent_due_tick_plus
           obtain ⟨out, _, kept, atNow, _, timed, ⟨cs', reads', rows', nb', due', _, recStep⟩, -, -, -⟩ :=
             TcpLayerTopTimersTickHeldFuture.tick_row_out_held_future_with_last
               hRel hR hRows hNB hDue rfl hslot hmut hheld hdd notTimeWait hrun_bumped htick
-          have records : RowsInvPlus mem laws config key after cs' (l ++ events) :=
+          have records : RowsInvPlus mem laws config key none after cs' (l ++ events) :=
             ⟨rows', recStep hRec⟩
-          have plus : TcpTopInvPlus mem laws config key after (l ++ events) h :=
+          have plus : TcpTopInvPlus mem laws config key none after (l ++ events) h :=
             ⟨kept.kept, kept.clock_inv, kept.host_queue, ⟨cs', reads', records, nb', due'⟩,
               kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩
           exact ⟨out, events, cs', plus, reads', records, nb', due', atNow, timed,
@@ -368,11 +373,11 @@ theorem synRecv_unsent_due_tick_plus
       nb'.time_wait_only slot row1 currentSlot (by unfold ClosingTimerInactive; rw [state']; simp)
     have quiet := synRecv_stay_not_due_of_timers (nb'.timers_wake_eq slot row1 currentSlot)
       noRto noAck tw' noPersist (Or.inl idle')
-    have hplus' : TcpTopInvPlus mem laws config key after (l ++ []) h := by
+    have hplus' : TcpTopInvPlus mem laws config key none after (l ++ []) h := by
       simpa only [List.append_nil] using
         (⟨kept.kept, kept.clock_inv, kept.host_queue,
           ⟨cs, hR, ⟨rows', hrec'⟩, nb', due'⟩, kept.no_wire_close, kept.no_rtt_cleared, kept.open_first⟩ :
-          TcpTopInvPlus mem laws config key after l h)
+          TcpTopInvPlus mem laws config key none after l h)
     exact ⟨out, [], cs, hplus',
       by simpa only [List.append_nil] using hR,
       ⟨by simpa only [List.append_nil] using rows', hrec'⟩,

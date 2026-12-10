@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArrivePeerFin
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The selected Go path sees the decoder's SACK prefix and the original CE mark whenever ECN is active. -/
 theorem peer_fin_selected_wire_controls {B E : Type} (row : conn.Conn B E)
@@ -80,17 +83,17 @@ variable {M Bf Rn Rw Ow : Type}
 host `s1` at the arrival clock `now1`, when `row.timers.wake` is due,
 `Tcp.tick_row_for_take` runs `TickRun`, preserves `TcpTopRel` via Phase 4's
 `TickRowOut`, sets `row1.now = now1`, and leaves `row1` in `row.state` or `Closed`. -/
-theorem open_data_due_tick
+theorem open_data_due_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s1 : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s1 L h)
+    (rel : TcpTopRel mem laws config key cookieKey s1 L h)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s1 i row)
     (openRow : IsOpenDataState row.state)
     (now1 : U64) (hclk : s1.clock = now1)
     (due : row.timers.wake.val ≤ now1.val ∧ row.timers.wake.val < seq.FAR.val)
     (tickRel : ∀ closed s', Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s') →
-      TickRowOut mem laws config key s1 L h i row now1 closed s') :
+      TickRowOut mem laws config key cookieKey s1 L h i row now1 closed s') :
     ∃ (closed : Bool) (s2 : Tcp M Bf Rn Rw Ow) (row1 : conn.Conn Bf Rn) (es : List (CallsEv Msg))
       (back : Option (conn.Conn Bf Rn) → Rw),
       Tcp.tick_row_for_take mem s1 i now1 = ok (closed, s2) ∧
@@ -100,13 +103,15 @@ theorem open_data_due_tick
         row now1 row1 ∧
       s2 = raiseFlags row1 { s1 with rows := back (some row1) } ∧
       row1.now = now1 ∧
-      TcpTopRel mem laws config key s2 (L ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now1.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+      TcpTopRel mem laws config key cookieKey s2 (L ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now1.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       TickFrame mem s1 s2 i ∧
       SlotSome mem s2 i row1 ∧
       (closed = true ↔ row1.state = .Closed) ∧
       (row1.state = row.state ∨ row1.state = .Closed) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s1.rows i
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s1.rows i =
       ok (some row, back) := by

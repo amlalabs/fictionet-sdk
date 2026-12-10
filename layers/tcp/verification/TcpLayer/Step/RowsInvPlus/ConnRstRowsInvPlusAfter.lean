@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Start.TcpNewInv
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,23 +38,31 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The carried relation from the plain one and the row records of its
 witness. -/
-theorem TcpTopInvPlus.ofRel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopRel mem laws config key s l h)
+theorem TcpTopInvPlus.ofRel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpTopRel mem laws config key cookieKey s l h)
     (records : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → RecordsInv laws s cs) :
-    TcpTopInvPlus mem laws config key s l h := by
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → RecordsInv laws s cs) :
+    TcpTopInvPlus mem laws config key cookieKey s l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
   exact ⟨H.kept, H.clock_inv, H.host_queue,
     ⟨cs, reads, ⟨rows, records cs reads rows⟩, notBefore, due⟩, H.no_wire_close, H.no_rtt_cleared, H.open_first⟩
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable
   {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
   {lwE : PoolProofs.Lawful eR eM}
@@ -71,7 +80,7 @@ end
 /-- Before any event no row has a four-tuple: a connected row's last log
 names its record, and the empty log names nothing. -/
 theorem recordsInv_of_empty {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
-    (rows : RowsInv mem laws config key s cs []) : RecordsInv laws s cs := by
+    (rows : RowsInv mem laws config key cookieKey s cs []) : RecordsInv laws s cs := by
   intro i row slot
   by_cases four : HasFourTuple row.state
   · obtain ⟨inc0, _, matches0, _⟩ := (rows.connected slot four).matched
@@ -95,22 +104,22 @@ theorem tcp_new_inv_plus
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] :=
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none s₀ [] [] :=
   TcpTopInvPlus.ofRel
     (TcpLayerTopStart.tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start)
     (fun _ _ rows => recordsInv_of_empty rows)
 
 /-- **The one-slot step, carried** (`TcpLayerTopFrameHostRows.rowsInv_after`). -/
-theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem rowsInvPlus_after [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l evs : List (CallsEv Msg)} {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopFrameHost.SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs')
-    (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
-    (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ evs))
+    (C : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ evs) at_ row' inc2)
     (P : TcpLayerTopFrameHost.ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
@@ -119,7 +128,7 @@ theorem rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc
     (arming : OrphanDeadlineStep row row' inc inc2)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc2]) := by retry_kept) :
-    RowsInvPlus mem laws config key s' cs' (l ++ evs) :=
+    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ evs) :=
   ⟨TcpLayerTopFrameHostRows.rowsInv_after H hR hRows.1 hR' hclk' C P live stillReopen ordinary,
     recordsInv_after H hRows.2 hnew arming retry⟩
 
@@ -160,18 +169,18 @@ theorem recordsInv_one_slot {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (I
 
 /-- **The connection reset reply step, carried**
 (`TcpLayerTopHandshakeConnRstRows.rowsInv_after`). -/
-theorem connRst_rowsInvPlus_after {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem connRst_rowsInvPlus_after [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn}
     {ow : Bool} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     (H : TcpLayerTopHandshakeConnRstSlots.ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init
       inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs')
-    (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]))
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]))
     (hnew : RowRecords (runsLaw laws) { row with owes := ow } inc2) :
-    RowsInvPlus mem laws config key s' cs' (l ++ [ev]) :=
+    RowsInvPlus mem laws config key cookieKey s' cs' (l ++ [ev]) :=
   ⟨TcpLayerTopHandshakeConnRstRows.rowsInv_after H hR hRows.1 hR' hclk',
     recordsInv_one_slot (row := row) hRows.2 H.count H.other H.at_row rfl
       (by rw [H.cs'_nm]; simp) H.cs'_other hnew

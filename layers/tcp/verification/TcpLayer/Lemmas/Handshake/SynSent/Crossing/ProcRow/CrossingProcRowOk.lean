@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,6 +53,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The per-slot clauses -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -62,7 +65,7 @@ ACK, no RST, a positive send MSS) leaves on the SYN-SENT row `row` of slot
 arrival's clock), for the record after it read under any `a'` and the call
 log with the arrival, given the new row's match (`hmatch'`). The clauses come
 from the relation before the arrival at that slot and the native run. -/
-theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -70,7 +73,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {v : U64}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -94,9 +97,11 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial

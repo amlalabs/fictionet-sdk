@@ -31,6 +31,7 @@ import DatagramsInterface.Effect.DatagramDatagram
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.EndsOf
 import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,6 +44,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArrivePrep
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 open TcpLayerAcceptable (ok_of_spec)
@@ -429,16 +432,16 @@ theorem fast_hdr_total_holds (net : fictionet_proto_tcp.segment.Network) (bytes 
     (CodecMeaning.foldCarries_congr hmod_all (by omega)))
   rw [hsum] at ht; rw [ok_inj ht]; exact hth
 
-theorem tcpTopRel_clock_step_offered
+theorem tcpTopRel_clock_step_offered [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key s l h) :
-    let r := tcpHostForm config.receive_bytes key
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
+    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t :=
   tcpTopRel_clock_step_core now [.offered b] (by simp [tookBelow]) (by simp [tookAbove])
@@ -455,8 +458,8 @@ theorem controlOnly_of_row_would_owe_reset
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (_hRows : RowsInv mem laws config key s cs l)
+    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (_hRows : RowsInv mem laws config key cookieKey s cs l)
     (_hNB : NotBeforeInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l at_ row inc)
     (hopen : IsOpenDataState row.state)
@@ -467,7 +470,7 @@ theorem controlOnly_of_row_would_owe_reset
     (_hseg : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (_hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_))
     (hwould : Tcp.row_would_owe_reset mem s at_ seg = ok true) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   have hf := TcpLayerTopDataTick.row_would_owe_reset_open_data_spec mem s at_ row seg hact.1 hopen
   rw [hf] at hwould; cases ok_inj hwould

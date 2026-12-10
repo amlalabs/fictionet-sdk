@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Advice.RowMatch
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A slot's facts across a negative-advice entry
 
@@ -24,6 +25,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopAdviceEntry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -35,11 +38,11 @@ theorem proto_snoc_advice (inc : Inc Msg) (t : Nat) :
   rw [← List.append_assoc, TcpLayerTopDataRfc.entries_snoc_entry, proj_snoc]
 
 /-- **The slot's facts across a negative-advice entry.** -/
-theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+theorem slotInv_snoc_advice [noCookie : NoCookieKey cookieKey] {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {t : Nat}
     {pair : Lookup.Pair AddressesRoutes.Address}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (notListen : row.state ≠ .Listen)
     (hcs : cs (slotRecordId i row) = init ++ [inc])
     (hcs' : cs' (slotRecordId i row) =
@@ -47,8 +50,10 @@ theorem slotInv_snoc_advice {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv
     (hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [.negativeAdvice (slotRecordId i row) pair t]) (slotRecordId i row) (advised row)
       { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }) :
-    SlotInv laws config key cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
+    SlotInv laws config key cookieKey cs' (l ++ [.negativeAdvice (slotRecordId i row) pair t]) clk ro true i
       (advised row) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.negativeAdvice t)] }
   have hproto : inc'.proto = inc.proto := proto_snoc_advice inc t
   have hid : slotRecordId i (advised row) = slotRecordId i row := rfl

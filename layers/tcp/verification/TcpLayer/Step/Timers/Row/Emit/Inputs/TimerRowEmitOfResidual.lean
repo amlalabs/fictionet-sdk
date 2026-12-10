@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.SentColdCore
 import TcpLayer.Lemmas.Timers.Row.Emit.TimerRowEmit
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section SendLocalAndWire
+
+variable {cookieKey : Option TcpCookieKey}
 
 @[simp] theorem emitSendLocal_ipOptionSize {B E : Type} (a : Agreed) (p : List Event)
     (row : conn.Conn B E) (planSeq : U64) (seg : Segment) :
@@ -75,6 +80,8 @@ section SendLocalAndWire
 end SendLocalAndWire
 
 section FrameAndRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 @[simp] theorem auxTraceChainOk_emitAuxNil {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
@@ -103,12 +110,14 @@ end FrameAndRecords
 
 section ResidualAndAssembly
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Host-wide residual bundle quantified over prepared row steps. -/
 structure RowEmitResidual
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   step :
     ∀ {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       {l : List (CallsEv Msg)} {at_ : Usize}
@@ -117,8 +126,8 @@ structure RowEmitResidual
       {out out' : Slice U8} {seg : TcpProtoSpec.Segment},
       let nm := slotRecordId at_ row
       let net := rowNet row.ends.network
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s' cs l →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs l →
       NotBeforeInv mem laws s' cs l →
       DueInv mem laws s' cs l →
       SlotSome mem s' at_ row →
@@ -154,11 +163,11 @@ structure RowEmitResidual
       seg.data.length = s'.built.plan.text.val →
       seg.header.flags.syn = s'.built.plan.flags.val.testBit 1 →
       seg.header.flags.fin = s'.built.plan.flags.val.testBit 0 →
-      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h) →
+      (∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h) →
       (∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
         (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')) →
       s'.prepared = .Row at_ →
-      RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
+      RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -167,8 +176,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem rowEmitInputs_of_residual
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitResidual mem laws config key) :
-    RowEmitInputs mem laws config key := by
+    (res : RowEmitResidual mem laws config key cookieKey) :
+    RowEmitInputs mem laws config key cookieKey := by
   refine { step_of_prepared := ?_ }
   intro s' s'' cs l at_ row row' init inc hd out out' seg
     nm _net t more
@@ -199,22 +208,22 @@ theorem rowEmitInputs_of_residual
 
 /-- Direct producer matching `TcpLayerTopAssemblyDischarges.timerRowEmit` verbatim from
 `RowEmitResidual`. -/
-theorem timer_row_emit_of_residual
+theorem timer_row_emit_of_residual [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
-    (res : RowEmitResidual mem laws config key)
+    (res : RowEmitResidual mem laws config key cookieKey)
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (out : Slice U8) (hout : out.length = hd.len.val) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es')
+      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) :=

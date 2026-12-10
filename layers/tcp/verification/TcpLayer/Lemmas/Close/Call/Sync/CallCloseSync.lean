@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -81,18 +82,22 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseCall
 
+variable {cookieKey : Option TcpCookieKey}
+
 section main
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem close_sync_transition
+theorem close_sync_transition [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r r1 : conn.Conn Bf Rn) (now1 : U64) (t_rows : Rw) (reports : Bool)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
@@ -110,13 +115,15 @@ theorem close_sync_transition
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
     let after : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := reports }
-    let form := tcpHostForm config.receive_bytes key
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId nm.row r) ⟨none, none, .entry (.user t .close)⟩)
-    TcpTopRel mem laws config key after (l ++ [ev])
+    TcpTopRel mem laws config key cookieKey after (l ++ [ev])
         (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) ∧
       form.At t [ev] ∧ OnTime form l [ev] t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs after (l ++ [ev]) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after (l ++ [ev]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
@@ -149,11 +156,11 @@ theorem close_sync_transition
   rw [← hXdef] at hX
   have hXle : X.val ≤ now1.val := hX.2 (Nat.le_trans (hc.row_now_le _ r hslI) hle)
   set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := reports }
-  set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
+  set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have ht_eq : t = now1.val := by
-    show max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = now1.val
+    show max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = now1.val
     rw [← hc.clock_eq, hnow1]; omega
-  have hlt : (tcpHostForm config.receive_bytes key).latest l ≤ t := Nat.le_max_right _ _
+  have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ t := Nat.le_max_right _ _
   have hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := fun e he ta hta =>
     Nat.le_trans (hc.host_time_le e he ta hta) (by omega)
   have htr_le : ∀ x ∈ entries inc.log, x.time ≤ t :=
@@ -322,7 +329,7 @@ theorem close_sync_transition
       (fun _ h => by dsimp [e1] at h; cases h)
       (by rw [hinc1_proto, sndState_snoc_closeRequested]) hinc1_ok
   have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs' := by
+      (toHostLog (l ++ es)) cs' (tcpCookieTags none) := by
     rw [hhost_eq]
     exact TcpLayerTopRecoverable.hostReads_snoc hreads hm.in_names hcs_eq x1 hhost_le rfl
       (tagOk_none inc.pair (.user t .close) rfl rfl rfl)
@@ -364,7 +371,7 @@ theorem close_sync_transition
       (fun x hx tx' htx' => Nat.le_trans (time_le_latest config.receive_bytes key l x hx tx' htx') hlt)
       (fun _ h => by cases h)
     simpa [es] using this
-  have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ es)
+  have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ es)
       (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     obtain ⟨⟨_, _, _, _, hicmp, _⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR1⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
@@ -376,19 +383,19 @@ theorem close_sync_transition
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1, TcpProtoSpec.Ev.above, UserCall.toAsk, tcpReading, hnm_eq]
     · have hups : ups (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) =
           ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
-      have hmade : (tcpHostForm config.receive_bytes key).madeUp (l ++ es) =
-          (tcpHostForm config.receive_bytes key).madeUp l ++ [.user nmId .taken] := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp (l ++ es) =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l ++ [.user nmId .taken] := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1, TcpProtoSpec.Ev.isOpen, TcpProtoSpec.Ev.up]
       rw [hups, hmade]; exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
     · have hdowns : downs (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) = downs h := by
         simp only [downs, List.filterMap_append]; simp [Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes key).madeDown (l ++ es) =
-          (tcpHostForm config.receive_bytes key).madeDown l := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown (l ++ es) =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l := by
         unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, x1]
       rw [hdowns, hmade]; exact hd
-  have hlat' : (tcpHostForm config.receive_bytes key).latest (l ++ es) = t := by
+  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = t := by
     rw [TcpLayerTopCloseLog.latest_append, latest_single]
     exact Nat.max_eq_right hlt
   have hhost_le' : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ now1.val := by
@@ -1258,7 +1265,7 @@ theorem close_sync_transition
       · exact hrows.reopen_no_syn_data nmId hm.in_names c (by rw [hcs_eq]; exact List.mem_append_left _ hpre) y m hcar
       · exact hrows.reopen_no_syn_data nmId hm.in_names inc hinc_mem y m hcar
     · rw [hcs'_ne n hnn] at hc'; exact hrows.reopen_no_syn_data n hn0 c hc' y m hcar
-  have hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ es) := by
+  have hclk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
     refine hc.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
       case count => rw [show s'.rows = t_rows from rfl, hset.1]
@@ -1413,7 +1420,7 @@ theorem close_sync_transition
       reports_owed := fun owed => by
         show reports = true
         rw [hb_eq]; exact owed }
-  have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' (l ++ es)
+  have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ es)
       nm.row r1 inc1 :=
     { toRowClauses :=
           (hrows.rows nm.row r hslI).frame [.coldMask, .coldTx, .coldRx, .state, .sendFin,
@@ -1494,7 +1501,7 @@ theorem close_sync_transition
           hrows.reopen_saved_sync nm.row r inc ⟨hslI, hne_cl, hlast, hm⟩ hftw
         rw [hr1_eq']
         exact ⟨by simp [TcpLayerTopCloseSpec.finQueuedState, state], opened, by reopen_seat seat⟩ }
-  have hrows' : RowsInv mem laws config key s' cs' (l ++ es) :=
+  have hrows' : RowsInv mem laws config key none s' cs' (l ++ es) :=
     TcpLayerTopFrameHostRows.rowsInv_after hstep hreads hrows hR1 hclk' hchanged
       { unique_tcb := fun j2 r2' hj12 hs2 _ hf2 => by
           rcases hslotBack j2 r2' hs2 with ⟨rfl, rfl⟩ | ⟨_, hs20⟩
@@ -1729,7 +1736,7 @@ theorem close_sync_transition
           · exact absurd (by rw [hinc1_ent]; exact hno1) hnp
           · obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c ha0 hnp
             exact ⟨h1, by rw [show s'.reports_owed = reports from rfl, hb_eq]; exact h2⟩ }
-  have hrel' : TcpTopRel mem laws config key s' (l ++ es)
+  have hrel' : TcpTopRel mem laws config key none s' (l ++ es)
       (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     refine
       { kept := hkept'
@@ -1840,13 +1847,13 @@ theorem close_sync_transition
         ⟨nm.row, r1, hslotI', hst1_ne_cl, hid1_eq, hid1_eq ▸ hrmi_r1⟩⟩)
       (fun e he _ _ heq => by rcases List.mem_singleton.mp he with rfl; cases heq)
 
-theorem call_close_sync
+theorem call_close_sync [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (r : conn.Conn Bf Rn)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r))
@@ -1854,7 +1861,9 @@ theorem call_close_sync
     (hfin_none : r.send.fin = conn.Fin.None)
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now (.Close nm, data) := by
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Close nm, data) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨now1, hsc, hnow1, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   obtain ⟨ans, t_rows, b, hcl_host, o, hrow', -, -, hmat⟩ :=
     TcpLayerTopCloseSpec.host_close_spec mem laws.rows { s with clock := now1 } now1 nm

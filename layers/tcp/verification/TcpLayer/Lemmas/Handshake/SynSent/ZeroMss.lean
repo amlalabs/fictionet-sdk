@@ -61,6 +61,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT arrivals that leave no send room (RFC 9293 §3.10.7.3, §3.7.1)
 
@@ -93,6 +94,8 @@ open TcpLayerTopHandshakeSynRecvArmRstItem (rstStamp rstMore encode_sent_eq tos_
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentZeroMss
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The native reset for a segment without ACK -/
 
@@ -338,14 +341,14 @@ leaves no send room: RFC 9293 §3.10.7.3 with `noSendRoom` (§3.7.1), the row
 stays in SYN-SENT and `<SEQ=0><ACK=SEG.SEQ+SEG.LEN><CTL=RST,ACK>` is queued.
 `hpath`: the row's path MSS leaves room past the Timestamps option; `stampsOff`:
 the row has no Timestamps in use. -/
-theorem arrive_synSent_zeroMss_bare_taken
+theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (hpath : 12 < row.send_cold.path_mss.val)
     (controls : ∀ {proto dg src dst net bytes decoded},
@@ -356,7 +359,9 @@ theorem arrive_synSent_zeroMss_bare_taken
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now b := by
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -640,7 +645,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds row :=
     TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-  have timeEq : (tcpHostForm config.receive_bytes key).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matched.state_sync fourTuple
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -695,14 +700,14 @@ theorem arrive_synSent_zeroMss_bare_taken
 
 #print axioms reset_for_noAck_spec
 #print axioms owedItem_rstTx_noAck
-theorem arrive_synSent_zeroMss_bare
+theorem arrive_synSent_zeroMss_bare [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (hpath : 12 < row.send_cold.path_mss.val)
     (controls : ∀ {proto dg src dst net bytes decoded},
@@ -713,7 +718,7 @@ theorem arrive_synSent_zeroMss_bare
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   (arrive_synSent_zeroMss_bare_taken rel target state sent quiet hpath controls stampsOff).toArriveObl
 
 #print axioms arrive_synSent_zeroMss_bare

@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The row reads of the processed SYN-RECEIVED row (route 1)
 
@@ -80,8 +81,10 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoReads
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **The row reads of the processed SYN-RECEIVED row.** -/
-theorem goRowReads : GoRowReads := by
+theorem goRowReads : (GoRowReads cookieKey) := by
   unfold GoRowReads
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'

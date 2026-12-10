@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Urg.ArriveSynSentSynAckUrgFinI
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Urg.SynAckTextArriveOkOfLeaves
 import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,11 +52,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The two named inputs -/
 
 /-- `SynAckTextProcRowOk`: the record without an urgent report, the reactions
 after the arrival. -/
-theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk := by
+theorem synAckTextProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTextProcRowOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp staleOffer handedOff htr hmatch'
@@ -70,7 +75,9 @@ theorem synAckTextProcRowOk : TcpLayerTopHandshakeSynSentEstTextArrive.SynAckTex
 
 /-- `SynAckUrgProcRowOk`: the record with the urgent report `urg` the run
 queued, the reactions then the report after the arrival. -/
-theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk := by
+theorem synAckUrgProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProcRowOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
@@ -88,9 +95,9 @@ theorem synAckUrgProcRowOk : TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgProc
 leaf of the `<SYN,ACK>` with URG, text or FIN
 (`TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves`), with
 the window of our SYN (`synWindowOk`) and the two `ProcRowOk` inputs above. -/
-theorem synAckTextTakenOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
-    TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk :=
+theorem synAckTextTakenOk [noCookie : NoCookieKey cookieKey] (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
+    (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
   TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react
     TcpLayerTopHandshakeSynSentEstTextArrive.synWindowOk synAckTextProcRowOk synAckUrgProcRowOk
 

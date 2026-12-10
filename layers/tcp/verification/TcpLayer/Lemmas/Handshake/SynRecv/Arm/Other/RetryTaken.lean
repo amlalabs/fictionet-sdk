@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The passive SYN retry as a taken arrival
 
@@ -20,10 +21,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvArmOtherRetry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The passive SYN retry on a SYN-RECEIVED row, as a taken arrival. -/
-theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_retry_taken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -34,11 +37,11 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -74,8 +77,10 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false) :
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
   · have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
       unfold TcpEffect.passiveSynRetryReply

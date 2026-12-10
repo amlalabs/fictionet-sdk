@@ -88,6 +88,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,7 +112,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopOpenGoRowRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Go
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -125,9 +130,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {rest : List (CallsEv Msg)} {urg : Option Nat}
 
 variable
-  (hrel : TcpTopRel mem laws config key s l h)
-  (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-  (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+  (hrel : TcpTopRel mem laws config key cookieKey s l h)
+  (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+  (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
   (hDue : DueInv mem laws s cs l)
   (hslot : SlotSome mem s at_ c) (hst : IsCloseOrOpenState c.state)
   (hcs : cs (slotRecordId at_ c) = init ++ [inc])
@@ -141,8 +146,8 @@ variable
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
       ok (arrive.Reply.None, c'))
-  (hout : ProcOut mem laws config key s' cs l
-    ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+  (hout : ProcOut mem laws config key cookieKey s' cs l
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
     (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg)
   (x : Rx) (hx : x = openRx c c.now.val bts arv .process ceHon q samp)
   (es : List (Entry Msg)) (hlog : entries inc'.log = entries inc.log ++ .received x m :: es)
@@ -511,7 +516,7 @@ before, so nothing is resent in it; three duplicate ACKs, or the loss detection 
 episode); or a partial ACK in fast recovery (the receipt is the ACK the partial-ACK case names,
 and the reactions send nothing); or the resend was owed before and the ACK kept the recovery
 state (the old rule, read through the receipt and its reactions). -/
-theorem ack_firstOwed (k : TailKeep c2 c')
+theorem ack_firstOwed [noCookie : NoCookieKey cookieKey] (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true) :
     TcpLayerTopRowSack.FirstOwed (runsLaw laws) c2 inc' := by
@@ -791,7 +796,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
 
 omit hrel hR hRows hNB hDue hslot hcs hrec hrun in
 /-- The receive retains a live orphan deadline or arms it at the FIN acknowledgment. -/
-private theorem go_orphan_deadline
+private theorem go_orphan_deadline [noCookie : NoCookieKey cookieKey]
     (tailFrame : c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
       c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
       c'.tw_at_far = c2.tw_at_far) (rttTail : c'.rtt = c2.rtt) :
@@ -877,7 +882,7 @@ private theorem go_orphan_deadline
 
 omit hNB hDue in
 /-- **The row records of the processed open row** against the new log. -/
-theorem go_records
+theorem go_records [noCookie : NoCookieKey cookieKey]
     (hseg : SegRel sg arv.segment)
     (hflags : arv.segment.header.flags.rst = false ∧ arv.segment.header.flags.syn = false ∧
       arv.segment.header.flags.ack = true)

@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.StatusSetFrame
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: the observers and RowMatchesInc after a STATUS or setting entry -/
 
@@ -53,7 +54,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section StatusSet
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -127,7 +132,7 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
 theorem rmi_snoc_status_or_setting
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s i row)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (hstep : TcpLayerTopHandshakeStatusSet.RowStepOk row row' t)
     (owned : row.orphaned = false)

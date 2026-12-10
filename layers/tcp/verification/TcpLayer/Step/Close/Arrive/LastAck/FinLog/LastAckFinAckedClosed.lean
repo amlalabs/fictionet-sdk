@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,6 +78,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinLog
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## `lastAck_finAckedLog`: endpoint log of a quiet LAST-ACK arrival acknowledging our FIN -/
 
@@ -111,17 +114,17 @@ private theorem decodedArrival_unique {b : Bl}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem lastAck_finAckedLog
+theorem lastAck_finAckedLog [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
-    (rel : TcpTopRel mem laws config key s l h)
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -141,6 +144,8 @@ theorem lastAck_finAckedLog
       FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
@@ -363,18 +368,20 @@ internally** (RFC 9293 §3.10.7.4, fifth check, LAST-ACK STATE): wraps
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_close_take_general_ticked`
 and `lastAck_finAckedLog`, removing the external `log` premise of
 `TcpLayerTopCloseArriveClosingLastAck.lastAck_fin_acked`. -/
-theorem lastAck_fin_acked_closed
+theorem lastAck_fin_acked_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (acked : ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
       FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
@@ -382,7 +389,7 @@ theorem lastAck_fin_acked_closed
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
-  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
+  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
     hign, hfind, hslot, hfin_eq⟩ := selected.target

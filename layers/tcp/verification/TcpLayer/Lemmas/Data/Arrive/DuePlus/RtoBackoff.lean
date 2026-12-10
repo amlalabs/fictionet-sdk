@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataArriveDuePlus: open-data RowRecords across an RTO backoff -/
 
@@ -97,7 +98,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OpenDueTickPlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -106,7 +111,7 @@ private theorem open_rto_backoff_extra_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
-    (hinv : SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (openRow : IsOpenDataState row.state)
     (hk : IdleKept
@@ -171,11 +176,11 @@ private theorem open_rto_backoff_extra_fields
 
 /-- `RowRecords` across an RTO backoff on an open data row (both open-window
 and zero-window probe modes). -/
-theorem rowRecords_open_rto_backoff
+theorem rowRecords_open_rto_backoff [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecords (runsLaw laws) row inc)
     (openRow : IsOpenDataState row.state)
@@ -194,6 +199,8 @@ theorem rowRecords_open_rto_backoff
     (shape : ShapeOk (entries inc.log)) :
     let es := rtoEntries inc row row1.congestion clk
     RowRecords (runsLaw laws) row1 (Inc.appendOwn inc (es.map Ev.entry)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only at containsAfter ⊢
   set es := rtoEntries inc row row1.congestion clk
   set afterInc := Inc.appendOwn inc (es.map Ev.entry)

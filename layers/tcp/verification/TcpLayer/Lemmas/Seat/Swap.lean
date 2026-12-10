@@ -25,6 +25,7 @@ import TcpLayer.Effect.Conn.ReportsEmpty
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A place's row changes for a fresh one, or a clean CLOSED one goes
 
@@ -53,6 +54,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSeat
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -67,9 +70,9 @@ theorem _root_.TcpLayerTopStart.InitialRowFacts.no_reports {row : conn.Conn Bf R
     (f : InitialRowFacts laws config row) : rowPendingReports row = [] := by
   simp [rowPendingReports, f.reports, conn.Reports.EMPTY_eq, conn.IcmpReport.NONE_eq]
 
-theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem swap_keeps [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (t : Rw) (p : Prepared)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (added : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) →
@@ -77,7 +80,9 @@ theorem swap_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
         InitialRowFacts laws config r)
     (removed : ∀ j r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some r) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some r) ∨ ClosedClean r) :
-    TcpTopInvPlus mem laws config key { s with rows := t, prepared := p } l h := by
+    TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with rows := t, prepared := p }
   have back : ∀ j r, SlotSome mem s' j r → SlotSome mem s j r ∨ InitialRowFacts laws config r := by
     rintro j r ⟨n, hn, hlt, hr⟩

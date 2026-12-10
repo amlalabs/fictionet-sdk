@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,6 +53,8 @@ open TcpLayerTopHandshakeTakeRow (TakeOut)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -211,6 +214,8 @@ theorem take_general_open_after_kept_tick_closed
 
 section Arms
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
 
@@ -219,11 +224,11 @@ open data row through the R2 abort of a deferred first send (`SND.UNA =
 SND.MAX`, `ClosingDeferredDue`). `controlOnly` reads `earliestRtoPosition`,
 which holds the deferred first send's origin;
 The selected deferred origin supplies the pre-arrival control position. -/
-def PeerFinDeferredControl : Prop :=
+def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
-    SelectedCloseArrival mem laws config key s l b i row true →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
+    SelectedCloseArrival mem laws config key cookieKey s l b i row true →
     IsOpenDataState row.state →
     ClosingDeferredDue row (effNow s now) →
     R2Hit row (effNow s now) →
@@ -234,7 +239,7 @@ def PeerFinDeferredControl : Prop :=
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))
 
 /-- The arrival after a due tick that kept the open data row in its state: the
@@ -243,17 +248,17 @@ to `after`, whose slot `i` holds `current` in the row's state, with the tick's
 events, records and timing. What remains is the peer-`<FIN>` segment on
 `current` (`arrive_row_with` ticks `current` again at the same clock, then runs
 the RFC 9293 3.10.7.4 checks). -/
-def PeerFinKeptArm : Prop :=
+def PeerFinKeptArm (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
-    TcpTopRel mem laws config key s l h →
-    SelectedCloseArrival mem laws config key s l b i row true →
+    TcpTopRel mem laws config key cookieKey s l h →
+    SelectedCloseArrival mem laws config key cookieKey s l b i row true →
     IsOpenDataState row.state →
     TcpLayerTopCloseArriveCommon.DestinationUnicast b →
-    TcpTopRel mem laws config key { s with rows := rows } l h →
+    TcpTopRel mem laws config key cookieKey { s with rows := rows } l h →
     (∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -276,18 +281,18 @@ def PeerFinKeptArm : Prop :=
     TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i →
     SlotSome mem after i current →
     current.state = row.state →
-    TcpTopRel mem laws config key after (l ++ events) h →
+    TcpTopRel mem laws config key cookieKey after (l ++ events) h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs →
-    RowsInv mem laws config key after cs (l ++ events) →
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey after cs (l ++ events) →
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
-    (tcpHostForm config.receive_bytes key).At
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events →
-    OnTime (tcpHostForm config.receive_bytes key) l events
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val →
-    ArriveObl mem laws config key s l h now b
+    ArriveObl mem laws config key cookieKey s l h now b
 
 end Arms
 

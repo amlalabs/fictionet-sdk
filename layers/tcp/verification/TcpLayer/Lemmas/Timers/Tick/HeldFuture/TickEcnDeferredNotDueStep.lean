@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,6 +85,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickHeldFuture
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Release an ECN pacing hold while the first handoff is still deferred
 
@@ -428,6 +431,8 @@ theorem rmi_ecn_hold_released {Bf Rn : Type}
 
 section HeldFutureSlotAndRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -746,6 +751,8 @@ end HeldFutureSlotAndRecords
 
 section HeldFutureCore
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -759,7 +766,7 @@ theorem tick_ecn_deferred_not_due_step
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (pending : row.retrans.first_handoff = .Deferred)
     (notDue : ¬ (row.retrans.retry_since.val + row.rtt.rto.val ≤ now.val ∧

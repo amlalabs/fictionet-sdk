@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Frame.SendHeldHost
 import TcpLayer.Lemmas.Frame.SendHeldRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SEND in place, as the user API calls it
 
@@ -27,21 +28,25 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Phase 2 `call_send`: the in-place SEND of `data` on the name `nm`. -/
-theorem call_send_records
+theorem call_send_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.SendWritten nm count urgent, data) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hcnt_ex : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n :=
     let ⟨n, hc, _⟩ := hrows.count_ok; ⟨n, hc⟩
   have hwf_room : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =

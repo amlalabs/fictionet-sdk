@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +46,8 @@ open TcpLayerTopTimersRowEmit (rowNet)
 set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHOptionsEcnFill
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Row emit: the option and ECN clauses of `SendOk` for the emitted segment
 
@@ -64,7 +67,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## Facts about the emitted segment -/
@@ -167,7 +172,9 @@ end Ctx
 
 section Clauses
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-! ## The clauses -/

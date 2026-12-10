@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowEmitResidual: ChangedRows after the emit -/
 
@@ -78,14 +79,18 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 3: Unconditional `post_slot` Discharge (`ChangedRows`, `ChangedNotBefore`, `ChangedDue`) -/
 
 section PostSlot
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **100% unconditional `ChangedRows` discharge** across `Layer.emit`. -/
-theorem changedRows_after_emit
+theorem changedRows_after_emit [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -93,7 +98,7 @@ theorem changedRows_after_emit
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hslot'' : SlotSome mem s'' at_ row')
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -127,7 +132,9 @@ theorem changedRows_after_emit
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
-    ChangedRows mem laws config key s'' cs' (l ++ evs) at_ row' inc2 := by
+    ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro nm evs sfx inc2 cs'
   have hft : HasFourTuple row.state := ready.live
   have hft' : HasFourTuple row'.state := hcore.hasFourTuple_iff.mpr hft

@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Rows
 import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A record's log ends and the next one starts: the `TcpTopRel` step
 
@@ -50,37 +51,41 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextRel
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
-theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNext_step_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {d : Inc Msg}
-    (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hd_ack : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hd_ack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       AckDeadlinesOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
         d.agreed d.proto ∧
       ∀ idx r, d.proto[idx]? = some (.received r) →
         needsAck d.agreed (d.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < d.proto.length ∧ d.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx d.agreed (d.proto.take idx) r tx = true) ∨
         AckDeferredBelow (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row) r) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t ev
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
@@ -91,8 +96,8 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have hreop' := endNext_reopClean H hRows
   have htimed : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ endCs cs nm init inc x m d nm0,
       ended inc0.proto = true →
-      ((tcpHostForm config.receive_bytes key).Recoverable (l ++ [ev])
-          ((tcpHostForm config.receive_bytes key).latest (l ++ [ev])) →
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev])
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])) →
         AckDeadlinesOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto) :=
     fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
@@ -108,10 +113,10 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [ev, endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
   have hlat' : r.latest (l ++ [ev]) = t := by
     rw [← hclk'.clock_eq, H.clk]
-    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
     rw [← hclk.clock_eq]
   have hicmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ [ev]) := by
+      tcpEndpointConfig (l ++ [ev]) (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro x0 hx ti err
     rw [List.mem_singleton] at hx

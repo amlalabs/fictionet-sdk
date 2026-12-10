@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED arrival, taken: from the classifier's outcome to `ArriveObl`
 
@@ -68,11 +69,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvDispatchOutcome
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_of_outcome [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -85,11 +88,11 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsPlus : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -141,12 +144,14 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
     -- Not yet available (see `SynRecvProcArm`, and the restore arm).
-    (hproc : SynRecvProcArm)
+    (hproc : (SynRecvProcArm cookieKey))
     (hchallenge : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRows := hRowsPlus.rows
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by

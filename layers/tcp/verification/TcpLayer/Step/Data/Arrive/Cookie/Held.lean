@@ -33,6 +33,8 @@ set_option autoImplicit false
 
 namespace TcpLayerStepCookieHeld
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `cookie_overflow` answers `Dropped` only for a valid confirmation, not a
@@ -80,7 +82,7 @@ theorem cookieHeld_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (sg : arrive.Seg) (eff : U64) (codec : cookie.CookieCodec) {at_ : Usize} {mss : U16}
     (hends : ends_of net sp dp = ok ends)

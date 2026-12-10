@@ -79,6 +79,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.TimersNone
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -99,6 +100,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # The TIME-WAIT row keeps its incarnation after an arrival (`finish_tw_stay`)
 
 The arrival is logged as one `.received` entry of the row's record. A bare SYN that
@@ -107,20 +110,20 @@ listener's, or the row's own when the log holds none. -/
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem finish_tw_stay
+theorem finish_tw_stay [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {i : Usize} {row c' : conn.Conn Bf Rn} {rows_final : Rw}
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState} {now1 : U64}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
@@ -129,7 +132,7 @@ theorem finish_tw_stay
     (huna_max : row.send.una = row.send.max)
     (hiss_lt : row.send.iss.val < row.send.max.val)
     (hclk_le : s.clock.val ≤ now1.val)
-    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -170,7 +173,9 @@ theorem finish_tw_stay
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hopen : TwStayOpen row c' inc x)
     (hnd : Lookup.discardsIngress x.arrival = false) :
-    TimeWaitTakenRecords mem laws config key s cs l h now b := by
+    TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final }
   let net' := netSwap (TcpSegmentRfc.netOf net)
   let m : RecvMore := { localAddress := toAddr dst, ipOptions := [] }
@@ -299,7 +304,7 @@ theorem finish_tw_stay
         obtain ⟨rfl, rfl⟩ := Entry.received.inj (Ev.entry.inj he)
         rcases hact_stay with ha | ha | ha <;> rw [ha] <;> decide)
       (fun _ h0 => by cases h0) hiss_eq hbefore
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' := by
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags none) := by
     rw [hhost_eq]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hrmi.in_names hcs_eq hrmi.not_ended
       (by rw [hph_sync]; decide) hhost_le
@@ -378,13 +383,13 @@ theorem finish_tw_stay
         rw [hlast'] at hlast1; obtain rfl := Option.some.inj hlast1
         exact Or.inr ⟨hji, hne_n, hsl0, hne_cl', hlast', hrmi1⟩
   -- `ClockInv`
-  have hlat_l' : (tcpHostForm config.receive_bytes key).latest l' = now1.val := by
+  have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
     rw [TcpLayerTopCloseLog.latest_append]
-    have hlat_es : (tcpHostForm config.receive_bytes key).latest es = now1.val := by
+    have hlat_es : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest es = now1.val := by
       simp [es, Machines.Rfc.latest, tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time,
         xTag, Ev.time, Entry.time, hxt]
     rw [hlat_es, ← hClk.clock_eq]; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l' := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -524,7 +529,7 @@ theorem finish_tw_stay
         exact ⟨xTag, rfl, rfl, by simp [xTag, Ev.time, Entry.time, hxt]⟩
       clk_le := hclk_le
       reports_owed := fun owed => owed }
-  have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key s' cs' l' i c' inc' :=
+  have hchanged : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' l' i c' inc' :=
     { toRowClauses :=
         (hRows.rows i row hslot).frame [.coldMask, .coldTx, .coldRx, .reset, .recvFin,
             .recvNext, .recvEdge, .recvLen, .earlyLen, .offerTimestamps]
@@ -579,7 +584,7 @@ theorem finish_tw_stay
         have := (hRows.reopen_saved_sync i row inc hact hftw').1
         rw [htw] at this; cases this }
   -- `RowsInv`
-  have hRows' : RowsInv mem laws config key s' cs' l' :=
+  have hRows' : RowsInv mem laws config key none s' cs' l' :=
     TcpLayerTopFrameHostRows.rowsInv_after_handoff hstep hR hRows hR' hClk' hchanged
       (TcpLayerTopFrameHost.changedPairs_of_same hstep hRows hstay.ends (hstay.state.trans htw.symm))
       (by rw [htw]; exact conn.State.noConfusion)
@@ -717,17 +722,17 @@ theorem finish_tw_stay
           have hbuf0 := (timeWait_send_clean hR hRows hNb hact htw).2.2.1
           rw [hbuf0] at hbuf; cases hbuf
         pending_reset_tracked := fun hne => absurd hstay.reset hne }
-  have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' := by
+  have hIcmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro ev member time err
     simp only [es, List.mem_singleton] at member
     subst ev
     intro impossible
     cases impossible
-  have hThrottle' : HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' :=
+  have hThrottle' : HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags none) :=
     TcpLayerTopRecoverable.hostChallengeThrottleOk_without_host_limit rfl
   -- `Kept`
-  have hkept' : Kept (tcpHostForm config.receive_bytes key) tcpReading l' (h ++ [.below b]) := by
+  have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     refine ⟨⟨⟨cs', hR'⟩, ⟨_, hQ'.owed_match.choose_spec.1⟩,
         ⟨_, hQ'.pending_reports_match.choose_spec.1⟩, hClk'.non_decreasing, hIcmp', hThrottle'⟩, ?_, ?_, ?_, ?_⟩
@@ -751,20 +756,20 @@ theorem finish_tw_stay
       simp [tookAbove, es, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, xTag,
         TcpProtoSpec.Ev.above]
     · have hups : ups (h ++ [.below b]) = ups h := by simp [ups, Calls.Ev.asUp]
-      have hmade : (tcpHostForm config.receive_bytes key).madeUp l' =
-          (tcpHostForm config.receive_bytes key).madeUp l := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l' =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l := by
         unfold Machines.Rfc.madeUp; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, xTag,
           TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen]
       rw [hups, hmade]; exact hu
     · have hdowns : downs (h ++ [.below b]) = downs h := by simp [downs, Calls.Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes key).madeDown l' =
-          (tcpHostForm config.receive_bytes key).madeDown l := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l' =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l := by
         unfold Machines.Rfc.madeDown; rw [List.flatMap_append]
         simp [es, tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, xTag,
           TcpProtoSpec.Ev.down]
       rw [hdowns, hmade]; exact hd
-  have hrel' : TcpTopRel mem laws config key s' l' (h ++ [.below b]) :=
+  have hrel' : TcpTopRel mem laws config key none s' l' (h ++ [.below b]) :=
     { kept := hkept'
       clock_inv := hClk'
       host_queue := hQ'
@@ -779,9 +784,9 @@ theorem finish_tw_stay
         rw [hhost_eq]
         exact hrel.open_first.append (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)) }
   -- `OnTime`
-  have honTime : OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  have honTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
     rw [← hnow1_clk]
     intro hrec
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
@@ -861,7 +866,7 @@ theorem finish_tw_stay
   rw [List.mem_singleton] at hy; subst hy
   simp only [tcpHostForm, HostCalls.form, CallsEv.time, HostEv.time, xTag,
     TcpProtoSpec.Ev.time, Entry.time, hxt, Option.some.injEq] at ht'
-  show t' = (tcpHostForm config.receive_bytes key).clock l now
+  show t' = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   rw [← hnow1_clk]; exact ht'.symm
 
 #print axioms finish_tw_stay

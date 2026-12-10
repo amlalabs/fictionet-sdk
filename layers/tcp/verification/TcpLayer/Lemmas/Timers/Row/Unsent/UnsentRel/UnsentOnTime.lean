@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.PairMemStateOfTcbsOfFourTuple
 import TcpLayer.Lemmas.Timers.Send.Endpoint.EndpointTraceUntimedAndNoPendingSnocSent
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +49,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Section4B_UnsentRel
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost
 open TcpLayerTopFrameHostRows
@@ -67,7 +72,7 @@ a prepared row dropped at `Layer.unsent` (including `congRec_new_tim` /
 `cwndRed_new_tim` inside `SentEndpointObl` and the general `plan_row` -> `SendOk` /
 `ChangedRows` / `ChangedNotBefore` / `ChangedDue` bridge). -/
 structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (init : List (Inc Msg))
     (l es : List (CallsEv Msg)) (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (inc : Inc Msg) (out' : Slice U8) (seg : TcpProtoSpec.Segment) (tos : U8) (hop : Option U8)
@@ -123,7 +128,7 @@ structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpIpRefusalOf f)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]
     let cs' := fun n => if n = slotRecordId at_ row then init ++ [inc2] else cs n
-    ChangedRows mem laws config key s'' cs' (l ++ es ++ [ev]) at_ row' inc2
+    ChangedRows mem laws config key cookieKey s'' cs' (l ++ es ++ [ev]) at_ row' inc2
   changed_nb :
     let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair tx more (tcpIpRefusalOf f)
     let inc2 := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.sent tx more)]
@@ -148,25 +153,25 @@ structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_on_time [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     (now : U64) (at_ : Usize) {row row' : conn.Conn Bf Rn}
     {cs cs' : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc inc2 : Inc Msg}
     {ev : CallsEv Msg} {tq : Nat}
     (hclk_le : s'.clock.val ≤ (TcpLayerStepClock.effNow s' now).val)
-    (hclk_eq_form : (tcpHostForm config.receive_bytes key).clock (l ++ es) now =
+    (hclk_eq_form : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now =
       (TcpLayerStepClock.effNow s' now).val)
     (hclk'' : s''.clock = TcpLayerStepClock.effNow s' now)
-    (hci' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hci' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hreads' : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (toHostLog (l ++ es)) cs)
-    (hRows' : RowsInv mem laws config key s' cs (l ++ es))
-    (hci2 : ClockInv mem laws config.receive_bytes key s'' (l ++ es ++ [ev]))
+      tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config key cookieKey s' cs (l ++ es))
+    (hci2 : ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ es ++ [ev]))
     (hq2 : HostQueueInv mem laws s'' (l ++ es ++ [ev]))
     (hreads2 : TcpProtoSpec.HostForm.HostReads (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (toHostLog (l ++ es ++ [ev])) cs')
-    (hRows2 : RowsInv mem laws config key s'' cs' (l ++ es ++ [ev]))
+      tcpEndpointConfig (toHostLog (l ++ es ++ [ev])) cs' (tcpCookieTags cookieKey))
+    (hRows2 : RowsInv mem laws config key cookieKey s'' cs' (l ++ es ++ [ev]))
     (hslot_step : TcpLayerTopFrameHost.SlotStep mem laws s' s'' cs cs' (l ++ es) [ev] tq at_ row row' init inc inc2)
     (hslot' : SlotSome mem s'' at_ row')
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
@@ -184,13 +189,15 @@ theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.acksRx inc2.agreed (inc2.proto.take idx) r tx0 = true) ∨
         TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r)
     (hicmp2 : TcpProtoSpec.HostCalls.UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ es ++ [ev])) :
-    OnTime (tcpHostForm config.receive_bytes key) (l ++ es) [ev]
-      ((tcpHostForm config.receive_bytes key).clock (l ++ es) now)
-      ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) := by
+      tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey)) :
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
-  have hlat2 : (tcpHostForm config.receive_bytes key).latest (l ++ es ++ [ev]) =
-      (tcpHostForm config.receive_bytes key).clock (l ++ es) now := by
+  have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now := by
     rw [← hci2.clock_eq, hclk'', hclk_eq_form]
   have hsub : ∀ z ∈ l ++ es, z ∈ l ++ es ++ [ev] := fun _ hz => List.mem_append_left _ hz
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step hrec hci' hreads' hRows' hci2 hq2 hreads2 hRows2
@@ -310,8 +317,8 @@ theorem unsent_row_hold_clocks
     {at_ : Usize} {now : U64} {row after row' : conn.Conn Bf Rn}
     (hslot : SlotSome mem s' at_ row) (hslot' : SlotSome mem s'' at_ row')
     (four : HasFourTuple row.state) (lower : 1000 ≤ row.rtt.rto.val)
-    (hRows' : RowsInv mem laws config key s' cs l)
-    (hci' : ClockInv mem laws config.receive_bytes key s' l)
+    (hRows' : RowsInv mem laws config key cookieKey s' cs l)
+    (hci' : ClockInv mem laws config.receive_bytes key cookieKey s' l)
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)
@@ -348,8 +355,8 @@ theorem unsent_row_fresh_isn
     {at_ : Usize} {now : U64} {row after row' : conn.Conn Bf Rn}
     (hslot : SlotSome mem s' at_ row) (hslot' : SlotSome mem s'' at_ row')
     (four : HasFourTuple row.state) (_lower : 1000 ≤ row.rtt.rto.val)
-    (hRows' : RowsInv mem laws config key s' cs l)
-    (hci' : ClockInv mem laws config.receive_bytes key s' l)
+    (hRows' : RowsInv mem laws config key cookieKey s' cs l)
+    (hci' : ClockInv mem laws config.receive_bytes key cookieKey s' l)
     (hsent : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s'.built (TcpLayerStepClock.effNow s' now) = ok after)

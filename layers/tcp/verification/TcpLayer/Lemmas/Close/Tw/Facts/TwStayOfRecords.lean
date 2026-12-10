@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A staying TIME-WAIT row meets `TwStayOpen`
 
@@ -76,6 +77,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Discharge `TwStayOpen` on a post-tick live `TIME-WAIT` host directly from
@@ -109,7 +112,7 @@ theorem twStay_of_plus
     {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {current c' : conn.Conn Bf Rn}
     {cs1 : Nat → List (Inc Msg)} {inc1 : Inc Msg} {rx : Rx} {clk : U64}
-    (H : TcpTopInvPlus mem laws config key after l' h)
+    (H : TcpTopInvPlus mem laws config key cookieKey after l' h)
     (hact : ActiveRowInc mem laws after cs1 l' slot current inc1)
     (htw : current.state = .TimeWait)
     (hstay : TcpLayerTopCloseArriveTwClassify.TwStayRel current c' clk inc1 rx) :

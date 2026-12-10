@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -79,7 +80,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArrive
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -106,17 +111,17 @@ theorem recordsStep_of_rowsSame {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (I
     (rowsEq : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l') cs)
-    (rows : RowsInv mem laws config key s' cs l') (notBefore : NotBeforeInv mem laws s' cs l')
-    (due : DueInv mem laws s' cs l') : RecordsStep mem laws config key s cs s' l' :=
+      (toHostLog l') cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s' cs l') (notBefore : NotBeforeInv mem laws s' cs l')
+    (due : DueInv mem laws s' cs l') : RecordsStep mem laws config key cookieKey s cs s' l' :=
   ⟨cs, reads, rows, notBefore, due, fun hold => recordsInv_of_rows hold count rowsEq⟩
 
 /-- An arrival whose every state reads the old row table at the old witness: its
 obligation at the witness. -/
 theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : ArriveOblOver mem config key (RowsSameAt mem laws config key s cs) s l h now b) :
-    ArriveOblRecords mem laws config key s cs l h now b :=
+    (H : ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b) :
+    ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
   ArriveOblOver.mono (fun _ _ _ hr =>
     ⟨hr.1, recordsStep_of_rowsSame hr.2.1 hr.2.2.1 hr.2.2.2.1 hr.2.2.2.2.1 hr.2.2.2.2.2.1
       hr.2.2.2.2.2.2⟩) H
@@ -124,20 +129,20 @@ theorem arriveOblRecords_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 /-- The taken branch of `ArriveOblOver` at `Rel`: the arrival is answered `Done` and its
 record is taken below. -/
 def TakenOver (mem : memory.Memory M Bf Rn Rw Ow) (config : memory.Config)
-    (key : Std.Array U8 32#usize)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (b : Bl) :
     Prop :=
   ∃ s' es, (tcpTakes mem).arrive s now b = ok (.Done, s') ∧ Rel s' (l ++ es) (h ++ [.below b]) ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now)
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
 
 /-- A taken arrival meets its obligation through the taken branch. -/
 theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key Rel s l h now b) : ArriveOblOver mem config key Rel s l h now b := by
+    (H : TakenOver mem config key cookieKey Rel s l h now b) : ArriveOblOver mem config key cookieKey Rel s l h now b := by
   obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
   exact ⟨.Done, s', arrived, trivial,
     Or.inl ⟨es, related, atTime, onTime, (fun held => by cases held), (fun _ up => by cases up)⟩⟩
@@ -145,20 +150,22 @@ theorem TakenOver.over {Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List 
 theorem TakenOver.mono {Rel Rel' : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop}
     (f : ∀ s l h, Rel s l h → Rel' s l h)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TakenOver mem config key Rel s l h now b) : TakenOver mem config key Rel' s l h now b := by
+    (H : TakenOver mem config key cookieKey Rel s l h now b) : TakenOver mem config key cookieKey Rel' s l h now b := by
   obtain ⟨s', es, arrived, related, atTime, onTime⟩ := H
   exact ⟨s', es, arrived, f _ _ _ related, atTime, onTime⟩
 
 /-- A taken arrival with its records step at every witness is carried. -/
-theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key s l h)
+theorem TakenOver.plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    {now : U64} {b : Bl} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (step : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      TakenOver mem config key
-        (fun s' l' h' => TcpTopRel mem laws config key s' l' h' ∧
-          RecordsStep mem laws config key s cs s' l') s l h now b) :
-    TakenOver mem config key (TcpTopInvPlus mem laws config key) s l h now b := by
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TakenOver mem config key cookieKey
+        (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
+          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b) :
+    TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact (step cs reads rows notBefore due).mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
 
@@ -169,7 +176,7 @@ other than `slotRecordId at_ row` (as in normalized `cs'` witnesses). -/
 theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row row' : conn.Conn Bf Rn}
     (hold : RecordsInv laws s cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -197,10 +204,10 @@ theorem recordsInv_step_named {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List 
 
 theorem latest_snoc_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
-    (ht : ev.time = some ((tcpHostForm receiveBytes key).clock l now)) :
-    (tcpHostForm receiveBytes key).latest (l ++ [ev]) =
-      (tcpHostForm receiveBytes key).clock l now := by
-  let r := tcpHostForm receiveBytes key
+    (ht : ev.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
   have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with
@@ -740,7 +747,7 @@ inductive ArriveTarget (mem : memory.Memory M Bf Rn Rw Ow) (host : Tcp M Bf Rn R
 theorem arrive_transport_target {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
-    (rows : RowsInv mem laws config key host cs log) :
+    (rows : RowsInv mem laws config key cookieKey host cs log) :
     ArriveTarget mem host net sp dp := by
   obtain ⟨count, countRead, _⟩ := rows.count_ok
   obtain ⟨found, find, selected, _⟩ := find_for_spec laws.rows host count countRead net sp dp

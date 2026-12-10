@@ -49,6 +49,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,10 +62,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible crossingAckCompatible_of_settled
   validTraceUntimed_snoc_process_open_compatible crossing_settlement_options)
 
 section SliceTrace
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -203,11 +208,11 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
 
 /-- The host reads the receive and the same optional urgent report whose
 endpoint evidence justifies the reaction burst. -/
-theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads_urgent [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
@@ -253,9 +258,11 @@ theorem go_slice_reads_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm
-        (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) ∧
+        (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   dsimp only
   let rest : List (CallsEv Msg) := match optUrg with
@@ -297,11 +304,11 @@ reaction, the record's last log becoming `procInc inc [.received x m]`.
 `hnet` ties the decision's network to the record's pair, `hfits` and
 `hdispatch` are the take path's demultiplexing of the arrival to this TCB,
 and `htimeH` bounds the host log's times by the arrival's. -/
-theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem go_slice_reads [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
@@ -324,9 +331,11 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [procEv nm inc.pair x m]))
-      (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) ∧
+      (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have h := go_slice_reads_urgent (optUrg := none) rb key net lwB lwE hR complete hcs env hm hest hiu
     hnet hrecv hact hsyn hchallenge (fun n hn => by cases hn) (by
@@ -339,6 +348,8 @@ theorem go_slice_reads (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
 end SliceTrace
 
 section SliceOut
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
 
@@ -355,7 +366,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The actual receive stages and final row determine the optional urgent
 report in both the host log and the endpoint log. This composes the existing
 receive certificate with its text report and host-reading certificates. -/
-theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -363,14 +374,14 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     -- `GoStep`'s hypotheses this slice reads
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -427,7 +438,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) ∧
+        (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
       (optUrg = none → c'.reports = c.reports ∧
@@ -444,6 +455,8 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c6 = ok u ∧
         c' = { c6 with owes := c6.owes || tailOwes c6 u }) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -458,7 +471,7 @@ theorem goStep_slice_urgent_reads {mem : memory.Memory M Bf Rn Rw Ow}
     · obtain ⟨u, -, hu⟩ := hncl h6c; rw [hu]
   refine ⟨c5, c6, h6, hk, hearly, ?_⟩
   intro x optUrg es rest inc' l'
-  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
   -- `SND.ISS < SND.UNA` on an ESTABLISHED row.
@@ -495,6 +508,8 @@ end SliceOut
 
 section SliceUrgentOut
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
 
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -507,7 +522,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The actual optional urgent report satisfies the host's processed-row
 contract once the ordinary post-row invariant is established. -/
-theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_urgent [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -515,14 +530,14 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     -- `GoStep`'s hypotheses this slice reads
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hdisc : (discardsSyn arv || (arv.segment.header.flags.syn && net.localGroup)) = false)
@@ -563,11 +578,11 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair))
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -589,10 +604,12 @@ theorem goStep_slice_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
         (entries inc'.log) inc'.start.isReopened ∧
-      (ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now)
+      (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨c5, c6, h6, hk, hearly, hread⟩ := goStep_slice_urgent_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun

@@ -69,6 +69,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.Text.NoText
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,7 +108,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Universal
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -199,7 +204,7 @@ theorem peerFin_isDuplicateAck_false (a : Agreed) (p : List Event) (x : Rx)
 /-- Outside `FinWait1` (`Established`, `FinWait2`, `CloseWait`), `SND.UNA ≠ ISS`. -/
 theorem peerFin_una_ne_iss_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state) (hnfw1 : c.state ≠ .FinWait1) :
     c.send.una ≠ c.send.iss := by
   intro hu
@@ -239,7 +244,7 @@ theorem peerFin_est_after_of_una_ne {l : List (CallsEv Msg)} {nm : Nat} {c : con
 theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : IsOpenDataState c.state) (hnfw1 : c.state ≠ .FinWait1) :
     c.send.iss.val < c.send.una.val := by
@@ -254,7 +259,7 @@ theorem peerFin_iss_lt_una_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow} {cs : Nat →
 theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -288,7 +293,7 @@ theorem peerFin_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List
 theorem peerFin_crossingAckCompatible_of_not_finWait1 {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state) (hnfw1 : c.state ≠ .FinWait1)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -327,6 +332,8 @@ theorem peerFin_reports_clause_of_eq {c c' : conn.Conn Bf Rn}
 end Universal
 
 section ConcreteFin
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -420,7 +427,7 @@ theorem peerFin_closeWait_dup_outside_ecn
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hcw : c.state = .CloseWait) (hrfin : c.recv.fin = true)
     (hseg : SegRel sg arv.segment)
@@ -515,8 +522,8 @@ theorem peerFin_closeWait_dup_snd_sync
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -554,7 +561,7 @@ theorem peerFin_bare_snd_sync
     {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {x : Rx} {m : RecvMore}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)

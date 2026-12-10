@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.TsSynAckPrefix
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,6 +50,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHOptionsEcnFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -59,7 +62,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 theorem newData_iff (pos : 0 < s'.built.plan.text.val) :
@@ -76,7 +81,9 @@ end Ctx
 
 section Clauses
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- RFC 3168 sections 6.1.1, 6.1.5, 6.1.6: ECT only on new, non-probe data of a connection
@@ -221,7 +228,9 @@ end Clauses
 
 section Ws
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- RFC 7323 section 2.2: Window Scale only on a SYN, on a `<SYN,ACK>` only answering the

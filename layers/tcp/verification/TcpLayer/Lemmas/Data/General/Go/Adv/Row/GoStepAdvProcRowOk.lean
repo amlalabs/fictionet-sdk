@@ -90,6 +90,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Data.General.Go.Host.Slot.GoSliceFlight
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -111,9 +112,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAdvRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
-theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -125,8 +128,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {rest : List (CallsEv Msg)}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {traceNet : Network}
     {tolPpm : Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hHoldClock : EcnHoldClock c s.clock)
     (hslot : SlotSome mem s at_ c)
@@ -232,9 +235,11 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     -- at SND.UNA = ISS, the fields the ACK of our SYN reads off the log it establishes
     (hissRow : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
       IssAdvRow (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
-    ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+    ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := hest.hasFourTuple

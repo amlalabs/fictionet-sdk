@@ -84,6 +84,8 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuiltKeyless
 
 /-! # Class D of a CLOSE-WAIT, CLOSING or LAST-ACK row past the ACK check (`TcpLayerTopCloseArriveClosingGoClassD`)
 
@@ -115,7 +117,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClassD
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -128,11 +134,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -347,7 +353,7 @@ rows outside fast recovery. The reaction is the cut's congestion record and `cwn
 (`same_ack_record_step`, `cwndReduced` caused by the ECN-Echo receive itself:
 `eceCut_facts`); `cong_sync` is `nonadv_cong_rq` with that record; `ecn_sync` the cut arm of
 `same_ack_ecn_sync_open`. -/
-theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
+theorem classD_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
@@ -408,7 +414,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   -- the cut's facts on the log
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htr H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hreads hft hnss
@@ -419,7 +425,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -575,13 +581,13 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
 
 /-! ### An advancing ACK with a cut -/
 
-theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassDAdv.classD_adv_out H hD hadv
 
 /-- **Class D**: the ECN-Echo cut outside fast recovery, on an advancing ACK or one of nothing
 new. -/
-theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
+theorem classD_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classD_adv_out H hD hadv

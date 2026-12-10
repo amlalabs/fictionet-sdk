@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,6 +30,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
+
+variable {cookieKey : Option TcpCookieKey}
 
 theorem finRoom_le_one (f : conn.Fin) : finRoom f ≤ 1 := by
   cases f <;> simp [finRoom]
@@ -160,11 +163,11 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Host monotonic clock, owed-ring geometry, and `turn` / `deferred` bounds. -/
 structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : Prop where
   key_eq          : s.key = key
   non_decreasing  : NonDecreasing l
-  clock_eq        : s.clock.val = (tcpHostForm receiveBytes key).latest l
+  clock_eq        : s.clock.val = (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l
   host_time_le    : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   owed_cap_pos    : 0 < ((owedLaw laws).view s.owed).length
   owed_cap_ok     : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
@@ -179,10 +182,10 @@ structure ClockInv (mem : memory.Memory M Bf Rn Rw Ow)
   /-- The host clock stays below `FAR`: `step_clock` reads every call at `callTime now`, which
   is below `FAR` (`seq::clock_at`), so the clock never takes the value that reads as no clock. -/
   clock_lt_far : s.clock.val < seq.FAR.val
-  /-- The host answers no SYN with a cookie: the relation reads the host form
-  without a cookie tag (`tcpHostForm receiveBytes key`), and only
-  `set_cookie_key` writes `cookies` (RFC 4987 3.6). -/
-  cookies_none : s.cookies = none
+  /-- The host's cookie codec is the one `set_cookie_key` installed for the
+  relation's cookie key, none without one (RFC 4987 3.6): only `set_cookie_key`
+  writes `cookies`, and it is called once, on the new host, before any call. -/
+  cookie_key_sync : s.cookies = tcpCodecs cookieKey
 
 /-- Host-level two-stage pending `<RST>` queues (`self.owed` + per-row
 `Reset::Owed`), Form 2 `deferred_mask` (`DEFERRED_ROWS` / `DEFERRED_OWED`), and
@@ -292,6 +295,8 @@ end TcpLayerTopInv
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Frame lemma: a step that keeps every part of a connected row the
@@ -361,7 +366,7 @@ theorem RowsInv.connected
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (rows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (slot : SlotSome mem s i row) (four : HasFourTuple row.state) :
     ConnectedRowWf laws (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   (rows.slot_wf i row slot).connected four
@@ -502,14 +507,14 @@ structure DueInv (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The 4-group relational invariant for `Tcp` over `HostCalls.form`. -/
 structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) : Prop where
-  kept       : Kept (tcpHostForm config.receive_bytes key) tcpReading l h
-  clock_inv  : ClockInv mem laws config.receive_bytes key s l
+  kept       : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l h
+  clock_inv  : ClockInv mem laws config.receive_bytes key cookieKey s l
   host_queue : HostQueueInv mem laws s l
   witness    : ∃ cs,
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-    RowsInv mem laws config key s cs l ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey s cs l ∧
     NotBeforeInv mem laws s cs l ∧
     DueInv mem laws s cs l
   no_wire_close : NoWireClose (toHostLog l)
@@ -519,9 +524,9 @@ structure TcpTopInv (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Relation alias passed to `MeetsRfc`. -/
 abbrev TcpTopRel (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) :
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) :
     Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop :=
-  TcpTopInv mem laws config key
+  TcpTopInv mem laws config key cookieKey
 
 /-! ## Convenience projections for Phases 1–4 -/
 
@@ -530,7 +535,7 @@ theorem RowsInv.est_fin_unsent
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) (i : Usize) (row : conn.Conn Bf Rn)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (i : Usize) (row : conn.Conn Bf Rn)
     (slot : SlotSome mem s i row) (established : row.state = .Established)
     (at' : U64) : row.send.fin ≠ conn.Fin.Sent at' := by
   rw [rows.est_fin_none i row slot established]
@@ -579,7 +584,7 @@ theorem RowMatchesInc.no_close_requested_of_fin_none {Bf Rn : Type}
 theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     row.resend = conn.Resend.Lost →
       ∃ lw : PoolProofs.Lawful
@@ -594,9 +599,9 @@ theorem hlost_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem ClockInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (h : ClockInv mem laws receiveBytes key s l)
+    (h : ClockInv mem laws receiveBytes key cookieKey s l)
     (tb : Option fictionet_interface_datagrams.TooBig) :
-    ClockInv mem laws receiveBytes key { s with too_big := tb } l := by
+    ClockInv mem laws receiveBytes key cookieKey { s with too_big := tb } l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `HostQueueInv` unchanged. -/
@@ -610,16 +615,16 @@ theorem HostQueueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 theorem RowsBody.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsBody mem laws config key s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    RowsBody mem laws config key { s with too_big := tb } cs l := by
+    (h : RowsBody mem laws config key cookieKey s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsBody mem laws config key cookieKey { s with too_big := tb } cs l := by
   cases h; constructor <;> assumption
 
 /-- Replacing `s.too_big` leaves `RowsInv` unchanged. -/
 theorem RowsInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsInv mem laws config key s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
-    RowsInv mem laws config key { s with too_big := tb } cs l :=
+    (h : RowsInv mem laws config key cookieKey s cs l) (tb : Option fictionet_interface_datagrams.TooBig) :
+    RowsInv mem laws config key cookieKey { s with too_big := tb } cs l :=
   { toRowsBody := h.toRowsBody.with_too_big tb
     gen_mono := h.gen_mono
     handOffs_complete := h.handOffs_complete
@@ -646,9 +651,9 @@ theorem DueInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
 theorem TcpTopInv.with_too_big {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopInv mem laws config key s l h)
+    (hRel : TcpTopInv mem laws config key cookieKey s l h)
     (tb : Option fictionet_interface_datagrams.TooBig) :
-    TcpTopInv mem laws config key { s with too_big := tb } l h := by
+    TcpTopInv mem laws config key cookieKey { s with too_big := tb } l h := by
   obtain ⟨hk, hc, hq, ⟨cs, hr, hro, hnb, hdu⟩, hnwc, hnrc, hof⟩ := hRel
   exact ⟨hk, hc.with_too_big tb, hq.with_too_big tb,
     ⟨cs, hr, hro.with_too_big tb, hnb.with_too_big tb, hdu.with_too_big tb⟩, hnwc, hnrc, hof⟩

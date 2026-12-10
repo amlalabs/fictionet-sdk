@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.Step.ArriveNonProcessStepRelOfCursor
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A non-processing arrival that keeps SND.NXT
 
@@ -16,12 +17,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveRfcCore
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Master `TcpTopRel` + `At` + `OnTime` preservation for any non-`.process`,
 non-ending arrival (`IsNonProcessReply`: `.replyAck` or `.dropSilent`) on an
 open data row `at_`, updating only `s.clock` and slot `at_` to `row'`. -/
-theorem arrive_nonProcess_step_rel_of_tcb
+theorem arrive_nonProcess_step_rel_of_tcb [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -29,9 +32,9 @@ theorem arrive_nonProcess_step_rel_of_tcb
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -45,7 +48,7 @@ theorem arrive_nonProcess_step_rel_of_tcb
     (ordinary : x.d.action = .replyAck → passiveSynRetry inc.agreed inc.proto x = false)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : ∀ rs, receiveState inc.agreed inc.proto = some rs → x.d.queued = rs.queued)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -161,13 +164,15 @@ theorem arrive_nonProcess_step_rel_of_tcb
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
     (hflight : row'.flight = row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev
   obtain ⟨rel, atTime, onTime, -⟩ :=
     arrive_nonProcess_step_rel_of_cursor (nx := row.send.next)

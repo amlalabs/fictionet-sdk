@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Take
 import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,6 +55,8 @@ open TcpLayerTopCloseArriveLastAckLog TcpLayerTopCloseArriveLastAckBurst
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingLastAck
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
@@ -215,12 +218,12 @@ fifth check): on a LAST-ACK row whose clock is at or below the arrival's
 clock `now1` and no timer is due, the arrival whose in-range ACK
 acknowledges our FIN runs on the ticked row, closes it, and the host keeps
 `TcpTopRel` with the burst at the call's clock and on time. -/
-theorem lastAck_close_take_general_ticked
+theorem lastAck_close_take_general_ticked [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now now1 : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -228,15 +231,15 @@ theorem lastAck_close_take_general_ticked
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ now1.val)
-    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -311,15 +314,17 @@ theorem lastAck_close_take_general_ticked
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now1 } sg bytes sack sack_len ce' =
           ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes sy ce now1 =
         ok (.Row i, { s with clock := now1, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key
+      TcpTopRel mem laws config key cookieKey
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
-  have hs0NoKey : s0.cookies = none := hrel.clock_inv.cookies_none
+  have hs0NoKey : s0.cookies = none := (TcpLayerTopInv.ClockInv.cookies_none_of hrel.clock_inv rfl :)
   have hclk0 : Tcp.step_clock mem s0 now1 = ok (now1, { s0 with clock := now1 }) :=
     TcpLayerStepClock.step_clock_at_clock mem rfl
   have hslot0 : SlotSome mem s0 i row := by

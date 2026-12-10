@@ -109,6 +109,7 @@ import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.PathRetry.Unacked
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -131,6 +132,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextUrg
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts SynSentFactsOk SynAckReactOk congOf
   withSample synAckSample synAck_tsOkNow synAck_rttmOk recvOk_synAck_rttm)
@@ -197,7 +200,7 @@ theorem toHostLog_synAckUrgRest (nm t : Nat) (rtt : Option Nat) (cg : Congestion
 
 /-- Named: `SynAckTextProcRowOk` for the record that also takes the urgent
 report `urg` the run queued (`hrepNone`, `hrepSome`). -/
-def SynAckUrgProcRowOk : Prop :=
+def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -209,8 +212,8 @@ def SynAckUrgProcRowOk : Prop :=
     {urg : Option Nat}
     -- the relation before the arrival, at the SYN-SENT row's slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
@@ -262,7 +265,7 @@ def SynAckUrgProcRowOk : Prop :=
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg urg)),
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg)
@@ -272,14 +275,14 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The `ProcOut` of a processed `<SYN,ACK>` on a SYN-SENT row's record, the
 urgent report `urg` queued after the reactions (RFC 9293 section 3.10.7.4,
 sixth check); `synAck_procOut` with the report. -/
-theorem synAck_urgProcOut
+theorem synAck_urgProcOut [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {t : Nat}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : slotRecordId at_ row ∈ names (toHostLog l))
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -312,109 +315,113 @@ theorem synAck_urgProcOut
           urgent := true, urgent_remaining := after.reports.urgent_remaining, pending := true } ∧
       after.reports.urgent_remaining.val = n)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws config key s'
+    (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg)
       at_ after (synAckInc inc a' x m rtt cg urg))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg urg))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
       ∃ r, rtt = some r) :
-    TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row after init inc x m
+    TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg) (synAckInc inc a' x m rtt cg urg)
-      urg where
-  time := hxt
-  rest_internal := by
-    intro e he
-    rcases List.mem_append.mp he with he | he
-    · obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
-      refine Or.inl ⟨en, rfl,
-        (TcpLayerTopHandshakeSynSentEstHost.estTail_react x.t rtt cg none en hen).2, ?_⟩
-      cases rtt <;> simp only [estTail, List.nil_append, List.append_nil, List.cons_append,
-        List.mem_cons, List.not_mem_nil, or_false] at hen
-      · subst hen; exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-      · rcases hen with rfl | rfl
-        · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
-        · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
-    · cases urg with
-      | none => cases he
-      | some n =>
-        obtain rfl := List.mem_singleton.mp he
-        exact Or.inr (Or.inl ⟨_, rfl⟩)
-  rest_reports := by
-    intro e he r hr
-    rcases List.mem_append.mp he with he | he
-    · obtain ⟨en, -, rfl⟩ := List.mem_map.mp he
-      exact absurd hr TcpLayerTopDataGeneralGoReact.reactCall_not_report
-    · cases urg with
-      | none => cases he
-      | some n =>
-        obtain rfl := List.mem_singleton.mp he
-        cases hr
-        exact ⟨n, rfl, rfl⟩
-  rest_urgent := by
-    intro n hn
-    subst hn
-    cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
-  reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-    htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete
-    (fun n hn => (htr n hn).withCookie _)
-  carried := rfl
-  agreed := fun hs => absurd hs
-    (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
-  syns := by
-    rw [synAckInc_proto]
-    exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
-  acks := fun _ => by
-    rw [synAckInc_proto, synAckInc_agreed]
-    obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt
-    exact ⟨hdeadlines, fun idx r hi hn hle => Or.inl (hsent idx r hi hn hle)⟩
-  gen := hgen
-  ends := hends
-  not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
-  not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
-  now_le := hnow
-  deferred := hdeferred
-  reports_none := fun hn => by
-    have h := hrepNone hn
-    exact ⟨by rw [h], by unfold rowPendingReports; rw [h]⟩
-  reports_some := fun n hn => by
-    obtain ⟨h1, h2⟩ := hrepSome n hn
-    exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports h1 h2
-  advice := hadvice
-  ok := hok
-  rto_est := est
-  burst := by
-    refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg, ?_, ?_⟩
-    · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
-    · intro e he
-      simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
-      rcases he with (he | he) | he
-      · cases rtt with
-        | none => simp at he
-        | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
-      · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
+      urg := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact {
+    time := hxt
+    rest_internal := by
+      intro e he
+      rcases List.mem_append.mp he with he | he
+      · obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
+        refine Or.inl ⟨en, rfl,
+          (TcpLayerTopHandshakeSynSentEstHost.estTail_react x.t rtt cg none en hen).2, ?_⟩
+        cases rtt <;> simp only [estTail, List.nil_append, List.append_nil, List.cons_append,
+          List.mem_cons, List.not_mem_nil, or_false] at hen
+        · subst hen; exact Or.inr (Or.inl ⟨_, _, rfl⟩)
+        · rcases hen with rfl | rfl
+          · exact Or.inr (Or.inr (Or.inl ⟨_, _, rfl⟩))
+          · exact Or.inr (Or.inl ⟨_, _, rfl⟩)
       · cases urg with
-        | none => simp at he
-        | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
-  karn_settle := by
-    intro off cleared act _ _ es hes
-    obtain ⟨r, hr⟩ := hsettle off cleared act
-    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
-    have h2 := List.append_cancel_left hes
-    injection h2 with _ h3
-    subst h3
-    refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
-    simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
-  loss_una := by
-    intro es hes t y hy
-    rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
-      TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
-    have h2 := List.append_cancel_left hes
-    injection h2 with _ h3
-    subst h3
-    cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
+        | none => cases he
+        | some n =>
+          obtain rfl := List.mem_singleton.mp he
+          exact Or.inr (Or.inl ⟨_, rfl⟩)
+    rest_reports := by
+      intro e he r hr
+      rcases List.mem_append.mp he with he | he
+      · obtain ⟨en, -, rfl⟩ := List.mem_map.mp he
+        exact absurd hr TcpLayerTopDataGeneralGoReact.reactCall_not_report
+      · cases urg with
+        | none => cases he
+        | some n =>
+          obtain rfl := List.mem_singleton.mp he
+          cases hr
+          exact ⟨n, rfl, rfl⟩
+    rest_urgent := by
+      intro n hn
+      subst hn
+      cases rtt <;> simp [synAckUrgRest, estTail, reactCall]
+    reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
+      htime hact (toHostLog_synAckUrgRest _ _ _ _ _) hfits hdispatch complete
+      (fun n hn => (htr n hn).withCookie _)
+    carried := rfl
+    agreed := fun hs => absurd hs
+      (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)
+    syns := by
+      rw [synAckInc_proto]
+      exact TcpLayerTopHandshakeSynSentCrossingStep.crossing_syns hnp x hact hsyn hours
+    acks := fun _ => by
+      rw [synAckInc_proto, synAckInc_agreed]
+      obtain ⟨hdeadlines, hsent⟩ := TcpLayerTopHandshakeSynSentCrossingStep.crossing_acks _ _ _ hnp x t hxt
+      exact ⟨hdeadlines, fun idx r hi hn hle => Or.inl (hsent idx r hi hn hle)⟩
+    gen := hgen
+    ends := hends
+    not_closed := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
+    not_listen := by rcases hstate with h | h <;> rw [h] <;> intro h' <;> cases h'
+    now_le := hnow
+    deferred := hdeferred
+    reports_none := fun hn => by
+      have h := hrepNone hn
+      exact ⟨by rw [h], by unfold rowPendingReports; rw [h]⟩
+    reports_some := fun n hn => by
+      obtain ⟨h1, h2⟩ := hrepSome n hn
+      exact TcpLayerTopDataGeneralGo.UrgentSet.of_reports h1 h2
+    advice := hadvice
+    ok := hok
+    rto_est := est
+    burst := by
+      refine ⟨TcpLayerTopHandshakeEstRxTrace.estTail Msg x.t rtt cg urg, ?_, ?_⟩
+      · rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+          TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons]
+      · intro e he
+        simp only [TcpLayerTopHandshakeEstRxTrace.estTail, List.mem_append, List.mem_singleton] at he
+        rcases he with (he | he) | he
+        · cases rtt with
+          | none => simp at he
+          | some r => exact Or.inl ⟨x.t, r, List.mem_singleton.mp he⟩
+        · exact Or.inr (Or.inr (Or.inl ⟨x.t, cg, he⟩))
+        · cases urg with
+          | none => simp at he
+          | some n => exact Or.inr (Or.inl ⟨x.t, n, List.mem_singleton.mp he⟩)
+    karn_settle := by
+      intro off cleared act _ _ es hes
+      obtain ⟨r, hr⟩ := hsettle off cleared act
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+      have h2 := List.append_cancel_left hes
+      injection h2 with _ h3
+      subst h3
+      refine ⟨.rtt x.t r, ?_, Or.inl ⟨_, _, rfl⟩⟩
+      simp [TcpLayerTopHandshakeEstRxTrace.estTail, hr]
+    loss_una := by
+      intro es hes t y hy
+      rw [TcpLayerTopHandshakeSynSentEstKept.synAckInc_entries,
+        TcpLayerTopHandshakeEstRxTrace.estBurst_eq_cons] at hes
+      have h2 := List.append_cancel_left hes
+      injection h2 with _ h3
+      subst h3
+      cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
+ }
 
 /-! ## URG, and no FIN or a FIN at or past the window -/
 
@@ -433,15 +440,15 @@ ESTABLISHED with RCV.UP at SEG.SEQ + SEG.UP, the user signalled of SEG.UP - 1
 octets of urgent data when SEG.UP is at least 2, and the text queued; the record's log takes the processed arrival, its
 reactions and the urgent report. `facts`, `react`, `synw` and `procRow` are
 the named inputs. -/
-theorem arrive_synSent_synAck_urgPast
+theorem arrive_synSent_synAck_urgPast [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -449,11 +456,13 @@ theorem arrive_synSent_synAck_urgPast
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckUrgProcRowOk) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b := by
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckUrgProcRowOk cookieKey)) :
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H
     target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
@@ -1110,15 +1119,15 @@ SEG.UP is at least 2, the text is queued, the FIN taken, and the row moves to
 CLOSE-WAIT; the record's log takes the processed arrival, its reactions and
 the urgent report. `facts`, `react`, `synw` and `procRow` are the named
 inputs. -/
-theorem arrive_synSent_synAck_urgFinIn
+theorem arrive_synSent_synAck_urgFinIn [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -1126,11 +1135,13 @@ theorem arrive_synSent_synAck_urgFinIn
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckUrgProcRowOk) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b := by
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckUrgProcRowOk cookieKey)) :
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H
     target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram

@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,6 +87,8 @@ open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFinWait
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # FIN-WAIT-1 and FIN-WAIT-2 ACKs of nothing new (`TcpLayerTopDataArriveOtherGoFinWait`)
 
@@ -120,7 +123,9 @@ at most one reduction per window of data).
 (`FinWaitSameSlice`): the row takes text and keeps its state (`TextAckKept` from
 `textAckKept_of_not_advancing`), the peer's FIN is not taken (`takesText_recv_fin`), the history
 of a retained FIN from `HostReads`; then the duplicate-ACK producer or the quiet producer. -/
-theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
+theorem otherGoFinWaitSameStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoFinWaitSameStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -213,7 +218,7 @@ theorem fastCut_vacuous
       {laws : TcpStorageLaws mem} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
       {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
         c.congestion.recovery = .Fast ∧ eceCut c sg) :
-    OtherGoKeptStepOf slice := by
+    OtherGoKeptStepOf cookieKey slice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hs _hrel _hR _hRows _hNB _hDue _hslot hopen _hcs_nm
     _hmatch0 hrec

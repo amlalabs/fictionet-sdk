@@ -33,6 +33,7 @@ import TcpLayer.Effect.Output.Build
 import TcpLayer.Effect.Output.BuiltLength
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Seq.Min64
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +49,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Helpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -360,7 +365,7 @@ theorem last_of_matched {Bf Rn : Type}
     {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hm : RowMatchesInc lwB lwE l nm row inc) (hmem : inc ∈ cs nm) :
     (cs nm).getLast? = some inc := by
   have hlinked := (reads.1 nm hm.in_names).2.1

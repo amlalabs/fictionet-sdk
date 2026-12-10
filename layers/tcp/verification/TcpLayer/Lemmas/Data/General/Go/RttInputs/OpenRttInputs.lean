@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,7 +51,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoRttInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Witnesses
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -64,16 +69,16 @@ theorem entries_time_le_now {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     ∀ y ∈ entries inc.log, y.time ≤ c.now.val := by
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -82,6 +87,8 @@ theorem entries_time_le_now {mem : memory.Memory M Bf Rn Rw Ow}
 end Witnesses
 
 section Once
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -244,6 +251,8 @@ end Once
 
 section Users
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The users -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -254,7 +263,7 @@ theorem ts_offset_of_pair {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network} {dp sp : UInt16}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (four : HasFourTuple c.state) (hpair : endsToPair c.ends = inc.pair)
     (hnet : network inc.pair = some net)
     (hdp : dp = inc.pair.localSocket.port) (hsp : sp = inc.pair.remoteSocket.port) :
@@ -283,7 +292,7 @@ theorem open_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {arv : Arrival} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ack : U64} {tv : U32}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hseg : SegRel sg arv.segment)
@@ -351,7 +360,7 @@ theorem synRecv_rtt_inputs {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {arv : Arrival} {sg : arrive.Seg} {ack : U64} {tv : U32}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ row)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
     (hm1 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row)
       ({ row with now := eff } : conn.Conn Bf Rn) inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws)

@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the row tick that releases the ECN hold -/
 
@@ -81,7 +82,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -109,12 +114,12 @@ private theorem rtoAfter_snoc_timer_idle (a : Agreed) (tr : List (Entry Msg)) (t
 /-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_ecn_release_with_last`
 when `row.retrans.first_handoff = .None` (deriving `noRetry` directly from
 `TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus`). -/
-theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_ecn_release_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -125,16 +130,16 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem s s' at_ ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInvPlus mem laws config key s' cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInvPlus mem laws config key cookieKey s' cs' (l ++ es) ∧
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
@@ -142,6 +147,8 @@ theorem tick_row_out_ecn_release_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (Call
           ((row.state = .TimeWait ∧ cs' (slotRecordId at_ row) = pre ++ [inc]) ∨
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired now.val))]))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have noRetry := TcpLayerTopTimersTickRecordInputs.ecnRelease_no_rto_of_rowsInvPlus
     hRows slot (clock.symm ▸ release) noHandoff
   obtain ⟨out, es, keptRel, atNow, own, timed, frame, cs', reads', rows', notBefore', due',

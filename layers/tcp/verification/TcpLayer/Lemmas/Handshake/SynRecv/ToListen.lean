@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the next connection log
 
@@ -51,6 +52,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvToListen
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## What the next log carries -/
 
@@ -259,7 +262,7 @@ theorem handoff_row_listens {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
+    (rows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (active : ActiveRowInc mem laws s cs l i row inc) (floor : row.reopen.from_tw = true) :
     listens (listenCarried inc.agreed inc.log) = true ∧
       listening (entries (listenCarried inc.agreed inc.log)) = true :=

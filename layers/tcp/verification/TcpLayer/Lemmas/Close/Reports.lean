@@ -20,6 +20,7 @@ import TcpLayer.Effect.Tcp.TcpReportOf
 import TcpLayer.Effect.Conn.IcmpReportNone
 import TcpLayer.Effect.Conn.RefreshHasReport
 import TcpLayer.Effect.Conn.TakeReport
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 3 (close): row reports as `take_report`, `rowPendingReports`, and `pendingReports`
 
@@ -49,7 +50,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseReports
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowReports
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
 
@@ -561,8 +566,8 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {prs prs' : List (Nat × Report)} {t nm : Nat} {r : Report}
     (hprs : pendingReports l = some prs) (hnd : NoDupSlot prs)
     (hrem : removeReport nm r prs = some prs')
-    (hlt : (tcpHostForm rb key).latest l ≤ t) :
-    OnTime (tcpHostForm rb key) l [.pullReport t nm r] t t := by
+    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t) :
+    OnTime (tcpHostForm rb key (tcpCookieTags cookieKey)) l [.pullReport t nm r] t t := by
   intro hrec
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   obtain ⟨⟨cs, hreads, hack, hlive⟩, howed, hpend, hndLog, hicmp, hthrottle⟩ := hfin
@@ -606,7 +611,7 @@ theorem onTime_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     simp only [Option.bind_some, pendingReportsFrom, reportsStep, hrem]
     exact hpend'
   have hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
-      (l ++ ([CallsEv.pullReport t nm r] ++ ext')) := by
+      (l ++ ([CallsEv.pullReport t nm r] ++ ext')) (tcpCookieTags cookieKey) := by
     have prefixSafe := (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp hicmp).1
     apply unmatchedIcmpOk_append prefixSafe
     intro e member t' error same
@@ -633,9 +638,9 @@ finishing suffix of `l ++ [.pullReport t nm r]` gives a finishing suffix of `l`
 by prepending `.pullReport t nm r` (which is `Own` with time `t ≥ latest l`). -/
 theorem recoverable_drop_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
     {l : List (CallsEv Msg)} {t nm : Nat} {r : Report} {t' : Nat}
-    (hlt : (tcpHostForm rb key).latest l ≤ t) (hle : t ≤ t')
-    (hrec : (tcpHostForm rb key).Recoverable (l ++ [.pullReport t nm r]) t') :
-    (tcpHostForm rb key).Recoverable l ((tcpHostForm rb key).latest l) := by
+    (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t) (hle : t ≤ t')
+    (hrec : (tcpHostForm rb key (tcpCookieTags cookieKey)).Recoverable (l ++ [.pullReport t nm r]) t') :
+    (tcpHostForm rb key (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm rb key (tcpCookieTags cookieKey)).latest l) := by
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   refine ⟨.pullReport t nm r :: ext, ?_, ?_, ?_⟩
   · intro e he

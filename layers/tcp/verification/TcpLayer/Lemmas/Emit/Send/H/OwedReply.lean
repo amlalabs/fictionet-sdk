@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the owed-replies clause of `SendRules`
 
@@ -46,6 +47,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHOwedReply
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -56,7 +59,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- With a reply owed the row is not in SYN-SENT (`SynSentFresh.no_owed`). -/
 theorem not_synSent_of_owed
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     {r : Reply} {rest : List Reply} (hO : owedReplies inc.agreed inc.proto = r :: rest) :
     row.state ≠ .SynSent := by
   intro hs
@@ -67,7 +70,7 @@ theorem not_synSent_of_owed
 /-- Outside SYN-SENT the emitted segment carries ACK: a non-SYN plan has ACK
 (`ack_unless_syn`), a SYN plan is `SYN | ACK` (`syn_flags`). -/
 theorem ack_flag_of_not_synSent
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hns : row.state ≠ .SynSent) : seg.header.flags.ack = true := by
   rw [C.hack_bit]
   by_cases hs : s'.built.plan.flags.val.testBit 1 = true
@@ -84,7 +87,7 @@ theorem ack_flag_of_not_synSent
 
 /-- Outside SYN-SENT the emitted ACK field is the log's RCV.NXT (`rcv_sync`). -/
 theorem rcvNxtOk_of_not_synSent
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hns : row.state ≠ .SynSent) : RcvNxtOk inc.agreed inc.proto seg.header.ack := by
   obtain ⟨rs, hrs, hnext, -⟩ := C.hrm0.rcv_sync C.hft hns
   simp only [RcvNxtOk, hrs]
@@ -92,7 +95,7 @@ theorem rcvNxtOk_of_not_synSent
 
 /-- A SYN plan sends no text and no FIN (`syn_at_iss`). -/
 theorem syn_no_fin_data
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hs : seg.header.flags.syn = true) : seg.header.flags.fin = false ∧ seg.data = [] := by
   obtain ⟨-, htext, hfin⟩ := C.hff.syn_at_iss (C.hsyn.symm.trans hs)
   refine ⟨C.hfin.trans hfin, ?_⟩
@@ -115,7 +118,7 @@ theorem fin_bit_of_no_syn_fin {f : U8} (h : (f &&& (arrive.SYN ||| arrive.FIN)) 
 has not gone (`snd_sync`), so SND.NXT = SND.MAX = ISS, where a row outside TIME-WAIT plans
 its SYN (`PreparedRowReady.unsent_syn`) and TIME-WAIT sends a bare ACK (`tw_ack_only`). -/
 theorem no_iss_no_fin_data
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hnone : (sndState inc.agreed inc.proto).iss = none)
     (hs : seg.header.flags.syn = false) : seg.header.flags.fin = false ∧ seg.data = [] := by
   have hin := C.ready.iss_next
@@ -143,7 +146,7 @@ theorem no_iss_no_fin_data
 (`fin_past_iss`); a FIN still queued is not acknowledged, which TIME-WAIT has
 (`state_sync`, `fin_sent_iff`). -/
 theorem tw_max_ne_iss
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (htw : row.incarnation.state = .TimeWait) :
     row.incarnation.send.max ≠ row.incarnation.send.iss := by
   intro hmax
@@ -170,7 +173,7 @@ the owed list is then the `<SYN,ACK>` the peer's SYN demanded, behind resets onl
 (`owedReplies_head_synAck_of_iss_none_le`); no reset is owed (`no_owed_rst`), so its head is not
 an `.ack`. -/
 theorem syn_ack_of_owed_ack
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     {n : UInt32} {rest : List Reply} (hO : owedReplies inc.agreed inc.proto = .ack n :: rest)
     (hns : row.state ≠ .SynSent) (hs : seg.header.flags.syn = true) :
     (sndState inc.agreed inc.proto).synAcked = false ∧
@@ -240,7 +243,7 @@ text, SYN or FIN starts at SND.NXT (`plan_start`, no resend owed); any other is 
 which goes only with no ACK owed (`ka_exact`), so it starts at or above SND.NXT and at or below
 SND.MAX (`seq_le_max`). Either way at SND.MAX, the log's SND.NXT (`snd_sync`). -/
 theorem ack_data_of_owed
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmem : Reply.ackData ∈ owedReplies inc.agreed inc.proto) (hns : row.state ≠ .SynSent)
     (hackF : seg.header.flags.ack = true)
     (hRcv : RcvNxtOk inc.agreed inc.proto seg.header.ack) :
@@ -289,7 +292,7 @@ theorem ack_data_of_owed
 
 /-- **Owed-replies clause of `SendRules`** for the emitted segment. -/
 theorem owed_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     match owedReplies inc.agreed inc.proto with
     | r :: rest =>
       TcpProtoSpec.ReplyOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg r ∨

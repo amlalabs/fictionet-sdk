@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakesArrive
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: the clocked ICMP report and the quoted Path MTU header -/
 
@@ -49,42 +50,46 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Top-level ICMP Arrival Obligation (`arrive_icmp_records`, `arrive_icmp_plus`) -/
 
 /-- Compose the native call's clock step with the selected ICMP report step. -/
-theorem arrive_icmp_clocked_report {M B E W O : Type}
+theorem arrive_icmp_clocked_report [noCookie : NoCookieKey cookieKey] {M B E W O : Type}
     {mem : memory.Memory M B E W O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (clock : Tcp.step_clock mem s now = ok (eff, { s with clock := eff }))
     (effective : eff.val = max s.clock.val (callTime now))
     (report : Tcp.report mem { s with clock := eff } e = ok s')
     (reportStep :
-      let r := tcpHostForm config.receive_bytes key
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let clockedLog := l ++ [CallsEv.clockTick t]
-      TcpTopRel mem laws config key { s with clock := eff } clockedLog h →
+      TcpTopRel mem laws config key cookieKey { s with clock := eff } clockedLog h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog clockedLog) cs →
-      RowsInv mem laws config key { s with clock := eff } cs clockedLog →
+        (toHostLog clockedLog) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey { s with clock := eff } cs clockedLog →
       NotBeforeInv mem laws { s with clock := eff } cs clockedLog →
       DueInv mem laws { s with clock := eff } cs clockedLog →
-        ∃ es, TcpTopRel mem laws config key s' (clockedLog ++ es)
+        ∃ es, TcpTopRel mem laws config key cookieKey s' (clockedLog ++ es)
             (h ++ [.below (.Upward (.Error p e))]) ∧
           r.At t es ∧ OnTime r clockedLog es t t ∧
-          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key { s with clock := eff } cs s'
+          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey { s with clock := eff } cs s'
             (clockedLog ++ es)) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
       (.Upward (.Error p e)) := by
-  let r := tcpHostForm config.receive_bytes key
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have advance : TcpLayerStepClock.stepped s now = { s with clock := eff } := by
     have e : TcpLayerStepClock.effNow s now = eff :=

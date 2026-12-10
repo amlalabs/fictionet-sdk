@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.DeferredRtoOriginSnocReceivedNp
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The frame of `ClockInv`
 
@@ -39,6 +40,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The host parts `ClockInv` reads. `clockLe` is the clock not going back,
 read by the fields that only bound something by the clock. -/
 inductive ClockPart where
@@ -51,10 +54,12 @@ inductive ClockFld where
   | key_eq | non_decreasing | clock_eq | host_time_le
   | owed_cap_pos | owed_cap_ok | owed_len_le | owed_start_lt
   | turn_bound | deferred_clock | row_now_le | row_ecn_hold_clock | row_fresh_isn
-  | clock_lt_far | cookies_none
+  | clock_lt_far | cookie_key_sync
   deriving DecidableEq
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Host `s'` with log `l'` keeps part `p` of host `s` with log `l`. -/
@@ -89,15 +94,16 @@ def ClockFld.reads : ClockFld → List ClockPart
   | .deferred_clock => [.deferredMask, .deferredAt, .clockLe]
   | .row_now_le | .row_ecn_hold_clock | .row_fresh_isn => [.rows, .clockLe]
   | .clock_lt_far => [.clock]
-  | .cookies_none => [.cookies]
+  | .cookie_key_sync => [.cookies]
 
 variable (laws : TcpStorageLaws mem) (receiveBytes : Usize) (key : Std.Array U8 32#usize)
+  (cookieKey : Option TcpCookieKey)
 
 /-- Field `f` of `ClockInv` for host `s` and log `l`. -/
 def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld → Prop
   | .key_eq => s.key = key
   | .non_decreasing => NonDecreasing l
-  | .clock_eq => s.clock.val = (tcpHostForm receiveBytes key).latest l
+  | .clock_eq => s.clock.val = (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l
   | .host_time_le => ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ s.clock.val
   | .owed_cap_pos => 0 < ((owedLaw laws).view s.owed).length
   | .owed_cap_ok => ((owedLaw laws).view s.owed).length ≤ Usize.max / 2
@@ -110,7 +116,7 @@ def ClockFld.holds (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) : ClockFld �
   | .row_ecn_hold_clock => ∀ i row, SlotSome mem s i row → EcnHoldClock row s.clock
   | .row_fresh_isn => ∀ i row, SlotSome mem s i row → FreshIsnClock key row s.clock
   | .clock_lt_far => s.clock.val < seq.FAR.val
-  | .cookies_none => s.cookies = none
+  | .cookie_key_sync => s.cookies = tcpCodecs cookieKey
 
 end
 
@@ -119,12 +125,14 @@ def ClockFld.Touched (f : ClockFld) (changed : List ClockPart) : Bool :=
   f.reads.any (fun p => decide (p ∈ changed))
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {receiveBytes : Usize} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {l l' : List (CallsEv Msg)}
 
-theorem ClockInv.field (h : ClockInv mem laws receiveBytes key s l) :
-    ∀ f : ClockFld, f.holds mem laws receiveBytes key s l
+theorem ClockInv.field (h : ClockInv mem laws receiveBytes key cookieKey s l) :
+    ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey s l
   | .key_eq => h.key_eq
   | .non_decreasing => h.non_decreasing
   | .clock_eq => h.clock_eq
@@ -139,10 +147,10 @@ theorem ClockInv.field (h : ClockInv mem laws receiveBytes key s l) :
   | .row_ecn_hold_clock => h.row_ecn_hold_clock
   | .row_fresh_isn => h.row_fresh_isn
   | .clock_lt_far => h.clock_lt_far
-  | .cookies_none => h.cookies_none
+  | .cookie_key_sync => h.cookie_key_sync
 
-theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes key s l) :
-    ClockInv mem laws receiveBytes key s l where
+theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes key cookieKey s l) :
+    ClockInv mem laws receiveBytes key cookieKey s l where
   key_eq := h .key_eq
   non_decreasing := h .non_decreasing
   clock_eq := h .clock_eq
@@ -157,11 +165,11 @@ theorem ClockInv.ofFields (h : ∀ f : ClockFld, f.holds mem laws receiveBytes k
   row_ecn_hold_clock := h .row_ecn_hold_clock
   row_fresh_isn := h .row_fresh_isn
   clock_lt_far := h .clock_lt_far
-  cookies_none := h .cookies_none
+  cookie_key_sync := h .cookie_key_sync
 
 /-- A field holds after a step that keeps every part it reads. -/
 theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s' l')
-    (h : f.holds mem laws receiveBytes key s l) : f.holds mem laws receiveBytes key s' l' := by
+    (h : f.holds mem laws receiveBytes key cookieKey s l) : f.holds mem laws receiveBytes key cookieKey s' l' := by
   have slots (same : s'.rows = s.rows) {i : Usize} {row : conn.Conn Bf Rn}
       (hslot : SlotSome mem s' i row) : SlotSome mem s i row := by
     unfold SlotSome at hslot ⊢; rw [same] at hslot; exact hslot
@@ -190,15 +198,15 @@ theorem ClockFld.frame (f : ClockFld) (hs : ∀ p ∈ f.reads, p.Same mem s l s'
   case row_ecn_hold_clock => exact fun i row hslot => (h i row (slots hs.1 hslot)).clock_mono hs.2
   case row_fresh_isn => exact fun i row hslot => (h i row (slots hs.1 hslot)).clock_mono hs.2
   case clock_lt_far => rw [hs]; exact h
-  case cookies_none => rw [hs]; exact h
+  case cookie_key_sync => rw [hs]; exact h
 
 /-- The frame theorem: a step that changes only the parts in `changed` keeps
 every field of `ClockInv` that reads none of them; the step proves the
 touched fields. -/
-theorem ClockInv.frame (h : ClockInv mem laws receiveBytes key s l) (changed : List ClockPart)
+theorem ClockInv.frame (h : ClockInv mem laws receiveBytes key cookieKey s l) (changed : List ClockPart)
     (hsame : ∀ p, p ∉ changed → p.Same mem s l s' l')
-    (hrest : ∀ f : ClockFld, f.Touched changed = true → f.holds mem laws receiveBytes key s' l') :
-    ClockInv mem laws receiveBytes key s' l' := by
+    (hrest : ∀ f : ClockFld, f.Touched changed = true → f.holds mem laws receiveBytes key cookieKey s' l') :
+    ClockInv mem laws receiveBytes key cookieKey s' l' := by
   refine ClockInv.ofFields fun f => ?_
   cases ht : f.Touched changed with
   | true => exact hrest f ht
@@ -208,17 +216,17 @@ theorem ClockInv.frame (h : ClockInv mem laws receiveBytes key s l) (changed : L
     exact ht p hp hc
 
 /-- A call at `now` runs at a clock below `FAR`: `callTime now` is, and so is the host clock. -/
-theorem ClockInv.call_lt_far (h : ClockInv mem laws receiveBytes key s l) (now : U64) :
-    (tcpHostForm receiveBytes key).clock l now < seq.FAR.val := by
-  show max (callTime now) ((tcpHostForm receiveBytes key).latest l) < seq.FAR.val
+theorem ClockInv.call_lt_far (h : ClockInv mem laws receiveBytes key cookieKey s l) (now : U64) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now < seq.FAR.val := by
+  show max (callTime now) ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l) < seq.FAR.val
   rw [← h.clock_eq]
   exact Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now, h.clock_lt_far⟩
 
-theorem ClockInv.max_call_lt_far (h : ClockInv mem laws receiveBytes key s l) (now : U64) :
+theorem ClockInv.max_call_lt_far (h : ClockInv mem laws receiveBytes key cookieKey s l) (now : U64) :
     max s.clock.val (callTime now) < seq.FAR.val :=
   Nat.max_lt.mpr ⟨h.clock_lt_far, TcpLayerStepClock.callTime_lt_far now⟩
 
-theorem ClockInv.call_max_lt_far (h : ClockInv mem laws receiveBytes key s l) (now : U64) :
+theorem ClockInv.call_max_lt_far (h : ClockInv mem laws receiveBytes key cookieKey s l) (now : U64) :
     max (callTime now) s.clock.val < seq.FAR.val :=
   Nat.max_lt.mpr ⟨TcpLayerStepClock.callTime_lt_far now, h.clock_lt_far⟩
 

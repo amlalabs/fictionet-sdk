@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataGeneralGo: the ACK deadlines of the slice's record -/
 
@@ -37,9 +38,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The ACK deadlines of the slice's record -/
 
 section SliceAcks
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The ACK deadlines of a record's log after one arrival `x` at the call's
 clock `t`, in `ProcOut.acks`'s form: the log before meets
@@ -115,21 +120,21 @@ theorem go_slice_acks_urgent {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r) :
-    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let es : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))
     let rest : List (CallsEv Msg) := match optUrg with
@@ -137,7 +142,7 @@ theorem go_slice_acks_urgent {mem : memory.Memory M Bf Rn Rw Ow}
       | some n => [.queueReport (slotRecordId at_ c) x.t (.urgent n)]
     let inc' := TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)
     let l' := l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ c) inc.pair x m :: rest
-    (tcpHostForm config.receive_bytes key).Recoverable l t →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t →
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
@@ -172,24 +177,24 @@ theorem go_slice_acks {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r) :
-    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let inc' := TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]
     let l' := l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ c) inc.pair x m]
-    (tcpHostForm config.receive_bytes key).Recoverable l t →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t →
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →

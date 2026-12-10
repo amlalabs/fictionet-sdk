@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFal
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 
@@ -93,6 +94,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # `SYN-RECEIVED` due-tick arrival over the carried relation (`TcpLayerTopHandshakeSynRecvDuePlus`)
 
 Carries `TcpTopInvPlus` (`RowsInvPlus` = `RowsInv` + `RecordsInv`: `RowRecovery`,
@@ -144,7 +147,7 @@ continuations:
 - `TcpLayerTopHandshakeSynRecvDuePlusSentDue`: the five-branch sent SYN-RECEIVED due-tick dispatcher
 - `TcpLayerTopHandshakeSynRecvDuePlusUnsentSteps`: the unsent SYN-RECEIVED native ticks: quiet, ECN release, deferred retry
 - `TcpLayerTopHandshakeSynRecvDuePlusUnsentDue`: the unsent SYN-RECEIVED due-tick dispatcher
-- `TcpLayerTopHandshakeSynRecvDuePlusArmTaken`: SynRecvProcArmTakenPlus and its discharge from the go step
+- `TcpLayerTopHandshakeSynRecvDuePlusArmTaken`: (SynRecvProcArmTakenPlus cookieKey) and its discharge from the go step
 - `TcpLayerTopHandshakeSynRecvDuePlusOutcomeTaken`: SYN-RECEIVED from a taken outcome
 - `TcpLayerTopHandshakeSynRecvDuePlusInputs`: SynRecvDuePlusInputs and the selected due tick
 - `TcpLayerTopHandshakeSynRecvDuePlusSelected`: arrive_synRecv_due_sent_plus and the due arrival
@@ -160,13 +163,15 @@ continuations:
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
-theorem tcpTopInvPlus_of_rowsEquiv
+theorem tcpTopInvPlus_of_rowsEquiv [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
-    (H : TcpTopInvPlus mem laws config key s l h) :
-    TcpTopInvPlus mem laws config key s0 l h := by
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpTopInvPlus mem laws config key cookieKey s0 l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel0 := tcpTopRel_of_rowsEquiv heq H.toRel
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,
@@ -179,7 +184,7 @@ theorem synRecv_unsent_fresh_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → row.send.max = row.send.iss →
       row.recv.edge.val - row.recv.next.val ≤ 65535 ∧

@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Row.SynUnacked.MemAppendSynced
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The processed CLOSING or LAST-ACK row with our SYN not yet acknowledged
 
@@ -72,7 +73,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoSyn
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Fields
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -131,6 +136,8 @@ end Fields
 
 section ProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopCloseArriveClosingGoRest (CloseGoOpenFields close_go_procRowOk)
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
@@ -162,15 +169,15 @@ ISS included):
 `syn_probe_unanswered` (`close_go_syn_probe_unanswered`), `hunseen` by
 `unseen_of_reads`. The record's endpoint trace comes from `hR`, SND.MAX past
 ISS from `iss_lt_max_of_slot`, SND.UNA <= SND.NXT from the slot. -/
-theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
+theorem close_go_procRowOk_reads [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l r : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -222,7 +229,9 @@ theorem close_go_procRowOk_reads {mem : memory.Memory M Bf Rn Rw Ow}
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
-    ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws config key cookieKey s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial
   have hst6 : c.state = .Established ∨ c.state = .FinWait1 ∨ c.state = .FinWait2 ∨
       c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck := by

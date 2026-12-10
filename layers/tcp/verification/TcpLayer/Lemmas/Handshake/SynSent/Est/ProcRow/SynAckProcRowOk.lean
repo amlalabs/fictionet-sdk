@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,6 +62,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The per-slot clauses of the new row -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -75,7 +78,7 @@ steps (`synAck_after_facts`, `synAck_offered_rowFacts`,
 sample (`hobs`, as `synAck_ten` takes it), the SYN-SENT row's SACK history
 (`hsack`), the new log's endpoint trace (`htr`, as `synAck_procOut` takes it,
 for `est_fin_none`), and the new row's match (`hmatch'`). -/
-theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -85,8 +88,8 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
@@ -132,11 +135,13 @@ theorem synAck_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)) :
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       at_ after (synAckInc inc a' x m rtt cg none) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   ------------------------------------------------------------------
   -- The SYN-SENT row before the arrival.
   have hft : HasFourTuple row.state := by rw [hst]; trivial

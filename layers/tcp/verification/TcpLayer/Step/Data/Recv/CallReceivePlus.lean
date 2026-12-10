@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Data.Recv.CallReceiveRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -32,17 +33,19 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRecv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **`call_receive`, carried** over `TcpTopInvPlus`. -/
-theorem call_receive_plus
+theorem call_receive_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8)
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.ReceiveRead nm count, data) :=
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey s l h now (.ReceiveRead nm count, data) :=
   TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
     call_receive_records now nm count data H.toRel reads rows notBefore due)
 

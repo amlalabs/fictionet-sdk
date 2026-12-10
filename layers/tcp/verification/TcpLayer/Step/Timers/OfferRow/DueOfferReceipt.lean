@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.OfferRow.SentOctetsNilOfSentNewZero
 import TcpLayer.Lemmas.Timers.Progress.OfferAfterTickNoneFacts
 import TcpLayer.Effect.Output.PlanAck
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,7 +37,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersOfferRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Helpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
@@ -52,19 +57,21 @@ end Helpers
 
 section OfferDischarge
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Receipt for the idle-restart congestion reduction step (`restart_after_idle = ok (true, restarted)`
 → `plan_row = ok (PLAN_AGAIN, restarted, built)`), parameterized over the RFC
 `CongestionStepOk` after IPv4 Source Quench. -/
 def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row restarted : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     {plan : output.Plan} (now : U64),
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
@@ -81,11 +88,11 @@ def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (effNow s now) = ok (true, restarted) →
     let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' ∧
-      RowsInv mem laws config key s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
       r.At (effNow s now).val esIdle ∧
@@ -94,29 +101,29 @@ def IdleRestartReceipt (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Receipt for the due non-deferred branch of `Tcp.offer` before `offerTail`,
 discharged directly by `TcpLayerTopTimersTickRtoOk.offer_due_records`. -/
 def DueOfferReceipt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw} (now : U64),
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s i row →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back) →
     (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 →
     let eff := effNow s now
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack esTick cs',
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       ticked.clock = eff ∧
-      TcpTopRel mem laws config key ticked ((l ++ clockEvents) ++ esTick) h ∧
+      TcpTopRel mem laws config key cookieKey ticked ((l ++ clockEvents) ++ esTick) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog ((l ++ clockEvents) ++ esTick)) cs' ∧
-      RowsInv mem laws config key ticked cs' ((l ++ clockEvents) ++ esTick) ∧
+        (toHostLog ((l ++ clockEvents) ++ esTick)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey ticked cs' ((l ++ clockEvents) ++ esTick) ∧
       NotBeforeInv mem laws ticked cs' ((l ++ clockEvents) ++ esTick) ∧
       DueInv mem laws ticked cs' ((l ++ clockEvents) ++ esTick) ∧
       r.At eff.val esTick ∧

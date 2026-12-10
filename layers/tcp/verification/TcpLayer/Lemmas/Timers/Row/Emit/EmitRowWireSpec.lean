@@ -43,6 +43,7 @@ import TcpLayer.Effect.Tcp.WriteChosen
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,7 +68,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PrepareRowOrigin
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -80,10 +85,10 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h) :
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
     ∃ row : conn.Conn Bf Rn,
       SlotSome mem s' at_ row ∧
       PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -322,13 +327,15 @@ end PrepareRowOrigin
 
 section WriteSentEmitTotal
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
-theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_total_of_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {history : List LayerEv}
     {i len : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s events history)
+    (rel : TcpTopRel mem laws config key cookieKey s events history)
     (present : SlotSome mem s i row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -341,6 +348,8 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       SentCorePreserved row after ∧
       SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst row after s.built.plan := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨records, _, rows, _, _⟩ := rel.witness
   have rowWf := rows.slot_wf i row present
   have connected := rowWf.connected ready.live
@@ -353,14 +362,14 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (span_of_room connected.send_room) span connected.receive_shift_le connected.edge_lt_limit
     connected.next_le_edge connected.congestion_wf.1 flight queuedEnd connected.iss_min
 
-theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_post_of_run [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {events es : List (CallsEv Msg)} {history : List LayerEv}
     {i : Usize} {row after : conn.Conn Bf Rn}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
-    (rel : TcpTopRel mem laws config key s events history)
+    (rel : TcpTopRel mem laws config key cookieKey s events history)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (nextRel : TcpTopRel mem laws config key s' (events ++ es) history)
+    (nextRel : TcpTopRel mem laws config key cookieKey s' (events ++ es) history)
     (selected : s'.prepared = .Row i) (present : SlotSome mem s' i row)
     (flight : RowFlightWf (runsLaw laws) row)
     (actual : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -370,6 +379,8 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     SentCorePreserved (rowAtClock (effNow s' now) row) after ∧
     SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) after s'.built.plan := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨selectedRow, selectedSlot, ready, _, span, _, effective, clock, _⟩ :=
     prepare_row_origin_spec now hd i rel prep selected nextRel
   have same : selectedRow = row := by
@@ -388,15 +399,15 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Unconditional concrete execution of `(tcpTakes mem).LayerInst.emit s' now out` when
 `prepare s now = ok (some hd, s')` selects `s'.prepared = .Row at_`. -/
-theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_exec_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (out : Slice U8)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hout : out.length = hd.len.val) :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
@@ -429,6 +440,8 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       s''.cookies = s'.cookies ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness
@@ -493,6 +506,8 @@ end WriteSentEmitTotal
 
 section WireDecodeAndDown
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- Canonical `SendMore` for a connection row `row`. -/
 def rowSendMore {B E : Type} (row : conn.Conn B E) (pair : Lookup.Pair Address) : SendMore :=
   { diffserv := row.settings.tos.val / 4
@@ -506,15 +521,15 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unconditional wire decoding and `tcpReading.down` correspondence for a prepared row
 segment written by `output.Conn.write`. -/
-theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
+theorem emit_row_wire_spec [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize) (row : conn.Conn Bf Rn) (pair : Lookup.Pair Address) (out out' : Slice U8)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hslot : SlotSome mem s' at_ row)
     (hpair : endsToPair row.ends = pair)
     (hout' : out'.length = hd.len.val)
@@ -535,6 +550,8 @@ theorem emit_row_wire_spec {mem : memory.Memory M Bf Rn Rw Ow}
           (.segment (tcpOcts out'.val)
             ((hd.requested.tos.val % 4 == 2) || (hd.requested.tos.val % 4 == 1))
             true (rowSendMore row pair))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨row0, hslot0, ready, _, hspan, _, _, _, tos, _, hsend, htos_div, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   have ⟨_, _, _, hr0⟩ := hslot0

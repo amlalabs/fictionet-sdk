@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,6 +53,8 @@ open TcpLayerTopHandshakeSynRecvFront (SynRecvFront arrOf)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowArm
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` from the arm's facts
 
@@ -163,7 +166,7 @@ variable {M Bf Rn Rw Ow : Type}
 with the "may mark" test proved (`ecnMayMark_snoc_crossing`) and the awaited-row
 reads taken from `RowReads.awaited_fresh` and `RowReads.awaited_quiet` of the
 row against its last log. -/
-theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk_of_arm [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -176,10 +179,10 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     {a' : Agreed}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -207,7 +210,7 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
         rs.queued) = true)
     (hpass : passiveOpen inc.proto = false)
     (hquiet : TcpLayerTopRowReads.AwaitedQuiet row inc) :
-    ProcRowOk mem laws config key
+    ProcRowOk mem laws config key cookieKey
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair
@@ -217,6 +220,8 @@ theorem synRecvCrossing_procRowOk_of_arm {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hsa := (TcpLayerTopHandshakeSynRecvCrossingRowStep.crossing_spec_facts hcross).1
   have haw : row.incarnation.send_cold.crossing = .Awaited := crossing.awaited
   have hact : (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival

@@ -19,6 +19,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Close.Call.Records.CallCloseRecords
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,16 +35,20 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseCall
 
+variable {cookieKey : Option TcpCookieKey}
+
 section main
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **`call_close`, carried** over `TcpTopInvPlus`. -/
-theorem call_close_plus
+theorem call_close_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key s l h now (.Close nm, data) :=
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey s l h now (.Close nm, data) :=
   TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
     call_close_records now nm data H.toRel reads rows notBefore due)
 

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,19 +46,23 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
-theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_emit_burst_lt [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
+    (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hlen : out.length = hd.len.val)
     (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
     retryBurst mem s'' < retryBurst mem s := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
@@ -74,16 +79,18 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
           selected keepSlot (by obtain ⟨_, _, rows', _⟩ := nextRel.witness; exact (rows'.slot_wf at_ row keepSlot).planning.bounds) sent))
       hemit).trans_le bound
 
-theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_unsent_burst_lt [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (f : fictionet_interface_datagrams.SendRefusal)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
-    (nextRel : TcpTopRel mem laws config key s' (l ++ es) h)
+    (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
     retryBurst mem s'' < retryBurst mem s := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩

@@ -97,6 +97,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The advancing SACK entry on a CLOSE-WAIT, CLOSING or LAST-ACK row (`TcpLayerTopCloseArriveClosingGoEntry`)
 
@@ -139,6 +140,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoEntry
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `exitCong` of a row whose recovery exit holds the values of `cg`. -/
 theorem exitCong_of {Bf Rn : Type} {c2 : conn.Conn Bf Rn} {cg : congestion.Congestion}
     (h : c2.recovery_exit = some ⟨cg.cwnd, cg.ssthresh, cg.mss⟩) :
@@ -146,6 +149,8 @@ theorem exitCong_of {Bf Rn : Type} {c2 : conn.Conn Bf Rn} {cg : congestion.Conge
   unfold exitCong; rw [h]; rfl
 
 section Entry
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -158,11 +163,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -262,16 +267,16 @@ fast recovery `open_ack`'s record (Reno, `adv_reaction_ok_open`; CUBIC,
 `adv_cubic_reaction_ok_core` with the native CUBIC call's bound) or, with ECN-Echo, `handle_ece`'s
 values (`AdvShape`'s cut case; CUBIC: `adv_cubic_reaction_ok_frame`). The facts every advancing
 ACK reads are `adv_base_any`'s. -/
-theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -293,6 +298,8 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnsr : c.state ≠ .SynReceived := by
@@ -468,7 +475,7 @@ theorem adv_entry_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opt
 
 /-- **`AdvReactionOk` of the pre-entry record** on a CLOSE-WAIT, CLOSING or LAST-ACK row:
 `adv_entry_reaction_ok_any` with the receive tail of `adv_tail`. -/
-theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
@@ -484,7 +491,7 @@ theorem entry_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-- **`ecn_sync` of the processed row on the SACK entry**: `peerFin_entry_ecn_sync` (any open
 data state) with the closing tail's ECN state (`close_tail_any`), as `adv_ecn`. -/
-theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
@@ -588,7 +595,7 @@ theorem entry_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 /-- **`Out` on the SACK entry of an advancing ACK** (class C, and class B after a full ACK):
 `out_of_parts` with the pre-entry record (`exitCong`), no `cwndReduced` in the burst and the
 entry's loss reaction (`entryReaction`). -/
-theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :
@@ -630,7 +637,7 @@ theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc

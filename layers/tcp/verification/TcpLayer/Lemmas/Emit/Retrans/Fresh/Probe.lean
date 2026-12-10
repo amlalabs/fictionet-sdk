@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.DeferredReceipt.Stall
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit from nothing outstanding: the zero-window probe clock
 
@@ -56,6 +57,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitRetransFreshProbe
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -65,7 +68,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 theorem fresh_probe_of_idle_far
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val)
     (idleFar : row.send.una = row.send.max →
       ((row.send.window = 0#u64 ∧ row.retrans.first_handoff = .None) ∨

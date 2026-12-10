@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,20 +56,22 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeStatusSet
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_local_setting [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (before : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-      RowsInv mem laws config key s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
+    (before : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
     (_hgen : row.generation = nm.generation)
@@ -102,16 +105,18 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     (hretry : row'.retrans.retry_since = row.retrans.retry_since)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
     let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
-    RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
-  let r := tcpHostForm config.receive_bytes key
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
   let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
@@ -275,10 +280,10 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
     cases h
   have hlat_le : r.latest l ≤ r.latest (l ++ [ev]) := by
     rw [hlat_eq]; exact hle_lat
-  have relation (after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
-      RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+  have relation (after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags none) ∧
+      RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev])) :
-      TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ xs) := by
+      TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
@@ -393,8 +398,8 @@ theorem step_local_setting {mem : memory.Memory M Bf Rn Rw Ow}
                     exact ⟨nm.row, row, hslot, hid, hrp⟩
                   · exact ⟨j, rj, hsj, hid, hrp⟩ }
         witness := ⟨cs, after⟩ }
-  have after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
-      RowsInv mem laws config key s' cs (l ++ [ev]) ∧
+  have after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags none) ∧
+      RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
     have hact_cases : ∀ j rj c0, ActiveRowInc mem laws s' cs (l ++ [ev]) j rj c0 →
         (nm.row = j ∧ row' = rj ∧ ActiveRowInc mem laws s cs l nm.row row c0) ∨

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 2 general path: the route and observational host equality (`TcpLayerTopDataGeneralDefs`)
 
@@ -48,6 +49,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralDefs
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -92,17 +95,19 @@ local macro "xfer " f:term : tactic =>
 
 /-- Row observation preserves the host relation and the supplied incarnation
 records. A writeback of the same row need only preserve the table's reads. -/
-theorem tcpTopRel_of_obsEq_with_records
+theorem tcpTopRel_of_obsEq_with_records [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
-    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key b cs l)
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey b cs l)
     (hNB : NotBeforeInv mem laws b cs l) (hDue : DueInv mem laws b cs l) :
-    TcpTopRel mem laws config key a l h ∧ RowsInv mem laws config key a cs l ∧
+    TcpTopRel mem laws config key cookieKey a l h ∧ RowsInv mem laws config key cookieKey a cs l ∧
       NotBeforeInv mem laws a cs l ∧ DueInv mem laws a cs l := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨heq, hcnt, hrow⟩ := hobs
   generalize hRw : b.rows = R at heq hcnt hrow
   subst heq
@@ -125,7 +130,7 @@ theorem tcpTopRel_of_obsEq_with_records
     unfold ActiveRowOwns
     rw [hS]
   obtain ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩ := hrel
-  have nextClock : ClockInv mem laws config.receive_bytes key a l := by
+  have nextClock : ClockInv mem laws config.receive_bytes key none a l := by
     refine hclk.frame [.rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -146,7 +151,7 @@ theorem tcpTopRel_of_obsEq_with_records
         reports_owed_sound := by xfer hq.reports_owed_sound
         advice_owed_sound := by xfer hq.advice_owed_sound
         pending_reports_match := by xfer hq.pending_reports_match }
-  have nextRows : RowsInv mem laws config key a cs l :=
+  have nextRows : RowsInv mem laws config key none a cs l :=
     TcpLayerTopFrameRows.rowsInv_same_slots hRows hcnt (fun i r h => by rw [hS]; exact h)
       (fun _ h => h) (fun _ _ _ h => h) (fun i r inc h => by rw [hA]; exact h)
       (fun nm inc h => by rw [hO] at h; exact h) (fun _ _ _ _ _ h => h)
@@ -178,12 +183,14 @@ theorem tcpTopRel_of_obsEq_with_records
     nextRows, nextNotBefore, nextDue⟩
 
 /-- The host relation depends on row observations rather than the backing table. -/
-theorem tcpTopRel_of_obsEq
+theorem tcpTopRel_of_obsEq [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key b l h) :
-    TcpTopRel mem laws config key a l h := by
+    (hobs : TcpObsEq mem a b) (hrel : TcpTopRel mem laws config key cookieKey b l h) :
+    TcpTopRel mem laws config key cookieKey a l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, hR, hRows, hNB, hDue⟩ := hrel.witness
   exact (tcpTopRel_of_obsEq_with_records hobs hrel hR hRows hNB hDue).1
 

@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Recoverable.Extend
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArrivePeerFin
 
+variable {cookieKey : Option TcpCookieKey}
+
 section GoProducer
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGo (ProcOut UrgentSet connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
@@ -87,7 +92,7 @@ private abbrev peerFinProcessedInc (inc : Inc Msg) (x : Rx) (m : RecvMore)
 /-- The receive witnesses and processed-row facts for the Go branch of peer FIN. -/
 structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (at_ : Usize)
     (c c' : conn.Conn Bf Rn) (inc : Inc Msg) (net : Network) (bts : Bytes)
     (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) where
@@ -167,7 +172,7 @@ structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
       emit_cwnd_reduced reactions
     let inc' := peerFinProcessedInc inc x m rtt_report urgent_offset congestion emit_cwnd_reduced reactions
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc'
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s' l' at_ c' inc'
   rto_estimate :
     let x := peerFinRx c bts arv q sampled_timestamp
     TcpLayerTopRowRecovery.RtoEst c'
@@ -177,7 +182,7 @@ structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
 /-- Factored Phase 2 Go inputs for `PeerFinGoStep` (mirroring
 `TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`), supporting out-of-order
 receive queues `q` and urgent reports `optUrg` on all four open data states. -/
-def PeerFinGoInputs : Prop :=
+def PeerFinGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -185,16 +190,16 @@ def PeerFinGoInputs : Prop :=
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -226,7 +231,7 @@ def PeerFinGoInputs : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
       (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -237,11 +242,13 @@ def PeerFinGoInputs : Prop :=
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
-    Nonempty (PeerFinGoResult mem laws config key s' l at_ c c' inc net bts arv m sg)
+    Nonempty (PeerFinGoResult mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg)
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
-theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
+theorem peerFinGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (PeerFinGoInputs cookieKey)) : (PeerFinGoStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
@@ -272,7 +279,7 @@ theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega

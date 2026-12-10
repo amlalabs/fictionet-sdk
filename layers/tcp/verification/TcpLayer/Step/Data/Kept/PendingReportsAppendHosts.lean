@@ -11,6 +11,7 @@ import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -23,9 +24,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataKept
 
+variable {cookieKey : Option TcpCookieKey}
+
 theorem now_le_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (now : U64) :
-    callTime now ≤ (tcpHostForm receiveBytes key).clock l now :=
+    callTime now ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now :=
   Nat.le_max_left _ _
 
 theorem latest_le_append_left {E B U W D : Type} (r : Rfc E B U W D) (l es : List E) :

@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.OnTimeBackoffOfStep
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopStreamR1Emit: `R1AtSend` at the row emit, from the R1 row facts
 
@@ -64,6 +65,8 @@ open TcpLayerTopRowRecovery (RowRecovery R1Row AdviceSince SynAckFirst r1Pos)
 set_option autoImplicit false
 
 namespace TcpLayerTopStreamR1
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -139,7 +142,7 @@ theorem row_r1_ok {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
     {built : output.Built} {len : Usize} {end1 : U64} {x : Tx} {m : SendMore}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (recovery : RowRecovery row inc) (reads : RowReads row inc)
     (sack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst

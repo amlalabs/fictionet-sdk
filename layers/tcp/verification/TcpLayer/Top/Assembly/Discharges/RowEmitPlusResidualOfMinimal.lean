@@ -42,6 +42,7 @@ import TcpLayer.Step.Row.EmitRecords.Ctx.EmitRecCtxOf
 import TcpLayer.Step.Row.EmitRecords.Reads.EmitReadsAfter
 import TcpLayer.Step.RowEmitRecordsRecovery.EmitRecovery
 import TcpLayer.Step.RowsInvPlus.PreparePhase4
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,7 +84,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopAssemblyDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 section SharedHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -133,11 +138,11 @@ Single canonical top-of-DAG assembly module proving `tcp_meets_rfc_discharged` d
 `TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback`. -/
 theorem listenerTimestamp_of_rowMatchesInc
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (_rel : TcpTopRel mem laws config key s l h) :
+    (_rel : TcpTopRel mem laws config key cookieKey s l h) :
     ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .Listen →
-      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-        RowsInv mem laws config key s cs l →
+      ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+        RowsInv mem laws config key cookieKey s cs l →
         row.settings.offer_timestamps = tsForNewAt cs (toHostLog l) (slotRecordId slot row) := by
   intro slot row selected listen cs reads rows
   exact TcpLayerTopHandshakeArriveListenSyn.listener_timestamp_of_row_readback slot row
@@ -147,8 +152,8 @@ theorem listenerTimestamp_of_rowMatchesInc
 `RowsInvPlus.reads` (`RowReads.tw_probes_zero` and `RowReads.ecn_off_quiet`). -/
 theorem twRowFacts_of_tcpTopInvPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopInvPlus mem laws config key s l h) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
+    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h) (b : Bl) :
+    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey s l b where
   idle_off_probes i row hasFin sel htw _ := by
     obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := sel.target
@@ -168,6 +173,8 @@ end SharedHelpers
 
 section Phase4Minimal
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -177,9 +184,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopTimersRowEmitResidual.rowEmitStep_of_minimal` (the row's `RowReads` from
 `RowsInvPlus`): the changed row's `RowRecovery` (`TcpLayerTopRowEmitRecords.emit_recovery`) and
 `RowReads` (`TcpLayerTopRowEmitRecords.emit_reads_after`) across `output.Conn.sent`. -/
-theorem rowEmitPlusResidual_of_minimal :
-    RowEmitPlusResidual mem laws config key where
+theorem rowEmitPlusResidual_of_minimal [noCookie : NoCookieKey cookieKey] :
+    RowEmitPlusResidual mem laws config key cookieKey where
   step := by
+    have noCookieEq := noCookie.eq
+    subst noCookieEq
     intro s' s'' cs l at_ row row' init inc hd out out' seg
     dsimp only
     intro hR hRowsP hNB hDue hslot hslot'' hcnt hother hclk _ _
@@ -197,6 +206,8 @@ end Phase4Minimal
 
 section CloseDuePlusWire
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -206,8 +217,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopCloseArriveDuePlus.TickDeferredPlusReceipt` (sharing `unheld` and `heldExpiry`
 between Phase 3 and Phase 4). -/
 theorem tickDeferredPlusReceipt_of_prepare
-    (h : TickDeferredReceiptPlus (mem := mem) laws config key) :
-    TickDeferredPlusReceipt (mem := mem) laws config key where
+    (h : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
+    TickDeferredPlusReceipt (mem := mem) laws config key cookieKey where
   unheld := h.unheld
   heldExpiry := h.heldExpiry
 

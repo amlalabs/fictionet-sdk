@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,6 +43,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnShape
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnShape`): the run of an ECN timer-hold release
 
@@ -111,6 +114,8 @@ theorem ended_of_nextStart_listen {M : Type} (c : Conn M) (h : nextStart c = .li
     | _ => simp at h
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -155,6 +160,8 @@ end
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -168,7 +175,7 @@ theorem tick_ecn_shape_native_exact
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
@@ -275,7 +282,7 @@ theorem tick_ecn_shape_native
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
@@ -308,7 +315,7 @@ theorem synRecv_ecn_release_quiet_fields
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (clock : now = clk) (release : TickEcnRelease row now)
     (state : row.state = .SynReceived)
     (noRetry : row.retrans.first_handoff = .None ∨
@@ -385,7 +392,7 @@ theorem tick_ecn_shape
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickEcnRelease row now)
     (noHandoff : row.retrans.first_handoff = .None)

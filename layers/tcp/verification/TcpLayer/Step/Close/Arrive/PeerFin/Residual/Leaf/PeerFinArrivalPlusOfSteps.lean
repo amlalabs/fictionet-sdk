@@ -83,6 +83,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -122,10 +123,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section LeafResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **`PeerFinGoInputsResidual` holds**: every peer-`<FIN>` `.Go` slice it routes is proved. -/
-theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
+theorem peerFinGoInputsResidual_holds [noCookie : NoCookieKey cookieKey] : PeerFinGoInputsResidual cookieKey where
   closeWait_dup := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow
@@ -162,7 +167,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -245,7 +250,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -451,7 +456,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
         have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
           intro ev hev te hte
           have h1 := hrel.clock_inv.host_time_le ev hev te hte
-          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
             rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
           rw [hnow]; omega
         have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -532,42 +537,42 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
           htaken _ _ _, hftA⟩
 
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
-theorem peerFinGoPlusStep_of_steps
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
-    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep) : PeerFinGoPlusStep :=
+theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Quiet peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_quiet_plus_of_steps
+theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
-    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep) :
-    ArriveObl mem laws config key s l h now b :=
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_plus_of_steps
+theorem peerFin_arrival_plus_of_steps [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (now : U64) (b : Bl) (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
-    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b :=
+      ArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow (peerFinGoPlusStep_of_steps untaken keptJoin) onDue
 
 end LeafResidual

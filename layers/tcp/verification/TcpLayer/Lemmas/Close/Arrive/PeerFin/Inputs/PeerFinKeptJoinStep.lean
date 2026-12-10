@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -85,7 +86,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Universal
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -111,7 +116,7 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sackLen ce =
         ok (arrive.Reply.None, c'))
-    (hok : ProcRowOk mem laws config key s' l' at_ c' inc')
+    (hok : ProcRowOk mem laws config key cookieKey s' l' at_ c' inc')
     (hfour' : HasFourTuple c'.state) :
     c'.generation = c.generation ∧ c'.ends = c.ends ∧
     c'.state ≠ .Closed ∧ c'.state ≠ .Listen ∧ c'.now = c.now ∧
@@ -126,6 +131,8 @@ theorem peerFin_go_host_fields_of_procRowOk {s' : Tcp M Bf Rn Rw Ow} {l' : List 
 end Universal
 
 section ConcreteFin
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -146,7 +153,7 @@ theorem peerFin_closeWait_dup_step
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto)
@@ -261,7 +268,7 @@ theorem peerFin_closeWait_dup_step
 end ConcreteFin
 
 /-- `PeerFinGoStep` strengthened with `RowRecords (runsLaw laws) c inc`. -/
-def PeerFinGoPlusStep : Prop :=
+def PeerFinGoPlusStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -269,9 +276,9 @@ def PeerFinGoPlusStep : Prop :=
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -279,7 +286,7 @@ def PeerFinGoPlusStep : Prop :=
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -311,7 +318,7 @@ def PeerFinGoPlusStep : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
       (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -323,14 +330,14 @@ def PeerFinGoPlusStep : Prop :=
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
-      ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- `PeerFinGoPlusStep` on a peer `<FIN>` the run leaves untaken (`PeerFinUntakenCase`): proved in
 `TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds` through the `other_go` slices
 widened to `FinUntaken`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
-def PeerFinUntakenStep : Prop :=
+def PeerFinUntakenStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -338,9 +345,9 @@ def PeerFinUntakenStep : Prop :=
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -348,7 +355,7 @@ def PeerFinUntakenStep : Prop :=
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -382,7 +389,7 @@ def PeerFinUntakenStep : Prop :=
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
     ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
     PeerFinUntakenCase c c' sg arv →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -394,14 +401,14 @@ def PeerFinUntakenStep : Prop :=
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
-      ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- `PeerFinGoPlusStep` on a peer `<FIN>` past the kept one (`PeerFinKeptJoinCase`): proved in
 `TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds` through the kept-join
 `other_go` steps widened to `KeptFinOk`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
-def PeerFinKeptJoinStep : Prop :=
+def PeerFinKeptJoinStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -409,9 +416,9 @@ def PeerFinKeptJoinStep : Prop :=
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -419,7 +426,7 @@ def PeerFinKeptJoinStep : Prop :=
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -453,7 +460,7 @@ def PeerFinKeptJoinStep : Prop :=
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
     ¬ (c.state = .CloseWait ∧ c.recv.fin = true) →
     PeerFinKeptJoinCase laws c c2 sg arv →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -465,8 +472,8 @@ def PeerFinKeptJoinStep : Prop :=
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
-      ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 #print axioms peerFin_go_host_fields_of_procRowOk

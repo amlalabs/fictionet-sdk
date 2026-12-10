@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Emit.Row.PlanRowResult
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.RowWouldOweReset
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A listener left by the arrival's tick takes the segment, carried
 
@@ -55,11 +56,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveListenTick
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, carried.** -/
-theorem listen_tick_plus
+theorem listen_tick_plus [noCookie : NoCookieKey cookieKey]
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -78,7 +81,7 @@ theorem listen_tick_plus
     (hunicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
     (hcontrol : ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
     (hs0_clk_eq : s0.clock = eff)
     (sameLen : after.owed_len = s.owed_len)
@@ -90,13 +93,15 @@ theorem listen_tick_plus
     (hslot_after : SlotSome mem after slot current)
     (hlistens : current.state = .Listen)
     (hafter_clk : after.clock = eff)
-    (heff_clk : eff.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (hPlus_after : TcpTopInvPlus mem laws config key after (l ++ events) h)
-    (hAt : (tcpHostForm config.receive_bytes key).At eff.val events)
-    (hOT : OnTime (tcpHostForm config.receive_bytes key) l events eff.val eff.val)
+    (heff_clk : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hPlus_after : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h)
+    (hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val events)
+    (hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads0, rows0, nb0, due0, records0⟩ := hPlus_after.witness_records
   exact ArriveOblOver.mono (fun _ _ _ related => TcpTopInvPlus.of_step related.1 related.2 records0)
     (listen_tick_records hprepare haddr hnet hbytes hdec hseg hsy hign hign_seg hunicast hcontrol

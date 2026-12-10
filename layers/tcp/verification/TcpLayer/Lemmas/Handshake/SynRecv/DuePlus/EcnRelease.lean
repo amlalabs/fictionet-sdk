@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: RowRecords across an unsent TickEcnRelease -/
 
@@ -81,17 +82,19 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `RowRecords` across an ECN timer-hold release (`TickEcnRelease` with
 `first_handoff = .None`) on an unsent `SYN-RECEIVED` row (`send.max = send.iss`). -/
-theorem rowRecords_synRecv_ecn_release
+theorem rowRecords_synRecv_ecn_release [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecords (runsLaw laws) row inc)
     (hsr : row.state = .SynReceived)
@@ -104,6 +107,8 @@ theorem rowRecords_synRecv_ecn_release
     RowRecords (runsLaw laws) row1
       (TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))) ∧
       row1.state = .SynReceived := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let inc' := TcpLayerTopRecoverable.extendLast inc (.entry (.timerExpired clk.val))
   have hag : inc'.agreed = inc.agreed := rfl
   have hent : entries inc'.log = entries inc.log ++ [.timerExpired clk.val] := by

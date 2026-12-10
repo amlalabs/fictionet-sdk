@@ -64,6 +64,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,6 +89,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuiet
+
+variable {cookieKey : Option TcpCookieKey}
 
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
@@ -181,7 +184,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Unified quiet `Tcp.take_general` step for any `IsOpenDataState` row
 (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) with `FIN = false`. -/
-theorem dataQuiet_open_step
+theorem dataQuiet_open_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -190,7 +193,7 @@ theorem dataQuiet_open_step
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (ce : Bool)
     (at_ : Usize) (row : conn.Conn Bf Rn)
-    (_rel0 : TcpTopRel mem laws config key s l h)
+    (_rel0 : TcpTopRel mem laws config key cookieKey s l h)
     (hb : b = .Upward (.Transport proto dg))
     (ha : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hn : network_of src dst = ok (some net))
@@ -198,15 +201,15 @@ theorem dataQuiet_open_step
     (unicast : DestinationUnicast b)
     (hsy : syns_of dg = ok sy)
     (hce : ce_of net dg = ok ce)
-    (rel : TcpTopRel mem laws config key base
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)])) h)
-    (hclk : (tcpHostForm config.receive_bytes key).clock
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]))
-      effective = (tcpHostForm config.receive_bytes key).clock l now)
+    (rel : TcpTopRel mem laws config key cookieKey base
+      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)])) h)
+    (hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock
+      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
+      effective = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (target : TargetsRow mem base b at_ row false)
     (openRow : IsOpenDataState row.state)
     (notDue : ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val))
-    (go : DataQuietGoStep)
+    (go : (DataQuietGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm
         { row with now := arrivalClock base effective } inc →
@@ -217,13 +220,15 @@ theorem dataQuiet_open_step
       row'.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row'.incarnation.challenge.window_ms.val) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-      TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  let r := tcpHostForm config.receive_bytes key
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t : Nat := r.clock l now
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   let L0 : List (CallsEv Msg) := l ++ prelude
@@ -270,7 +275,7 @@ theorem dataQuiet_open_step
   have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
     rw [TcpLayerStepClock.stepped_eq, ← hnow1_eff]
   let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
-  have rel1 : TcpTopRel mem laws config key s1 L h := by
+  have rel1 : TcpTopRel mem laws config key none s1 L h := by
     rw [hs1_eq]
     simpa only [L, L0, List.append_nil, hclk] using relC0
   have atC : r.At t [.clockTick t] := by
@@ -314,7 +319,7 @@ theorem dataQuiet_open_step
       at_row := by
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row0)) at_ = _
         rw [eread]; simp }
-  have rel1b : TcpTopRel mem laws config key s1b L h :=
+  have rel1b : TcpTopRel mem laws config key none s1b L h :=
     TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump rel1 ⟨n1, hcount1, hi1, hread1⟩ hup rfl rfl
       hle (le_refl _)
   have hslot1b : SlotSome mem s1b at_ row0 :=
@@ -730,7 +735,7 @@ theorem dataQuiet_open_step
     let es : List (CallsEv Msg) := procEv (slotRecordId at_ row0) inc.pair
       (TcpLayerTopDataGeneralRx.openRx row0 row0.now.val (tcpOcts bytes.val) arv .process ceHon q
         samp) m :: rest
-    have relA : TcpTopRel mem laws config key after (L ++ es) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key none after (L ++ es) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS
     refine ⟨at_, after, [.clockTick t] ++ es, htake, ?_, ?_, ?_⟩
     · exact (by simpa only [L, L0, prelude, List.append_assoc] using relA)
@@ -745,6 +750,8 @@ theorem dataQuiet_open_step
 
 section Producers
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -754,18 +761,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 not due at `effNow base effective`, unicast destination): requires only
 `challengeCountOk` and `DataQuietGoInputs` (zero `unaIssCrossingOffers`, zero
 `closeCrossingSynAck`). -/
-theorem dataQuietEst_live
+theorem dataQuietEst_live [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (dataQuietGoInputs : DataQuietGoInputs) :
+    (dataQuietGoInputs : (DataQuietGoInputs cookieKey)) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -777,13 +784,15 @@ theorem dataQuietEst_live
         (if ce then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-        TcpTopRel mem laws config key base (l ++ prelude) h →
+        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce _ rel hclk htarg hest hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hest]

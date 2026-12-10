@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.RowUnsent.Cond.SentCorePreservedUnsentAfterSent
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -81,7 +82,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowUnsentCond
 
+variable {cookieKey : Option TcpCookieKey}
+
 section UnsentEmitEquiv
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `RowMatchesInc` depends on the call log `l` only through `toHostLog l`. -/
 theorem rowMatchesInc_of_toHostLog_eq {Bf Rn : Type}
@@ -175,12 +180,12 @@ theorem changedRows_unsent_of_emit {occ : Bool}
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       (slotRecordId at_ after)
       (unsentAfterSent occ after) inc2)
-    (hCR : ChangedRows mem laws config key s_emit cs'
+    (hCR : ChangedRows mem laws config key cookieKey s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2) :
     let row' : conn.Conn Bf Rn :=
       (unsentAfterSent occ after)
-    ChangedRows mem laws config key s'' cs'
+    ChangedRows mem laws config key cookieKey s'' cs'
       (l' ++ [CallsEv.unsentSeg (slotRecordId at_ after) pair tx more refusal])
       at_ row' inc2 := by
   let row' : conn.Conn Bf Rn :=
@@ -283,7 +288,7 @@ theorem changedDue_unsent_of_emit {occ : Bool}
     (hrm_emit : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       (slotRecordId at_ after) after inc2)
-    (hCR : ChangedRows mem laws config key s_emit cs'
+    (hCR : ChangedRows mem laws config key cookieKey s_emit cs'
       (l' ++ emitCallsEvs (slotRecordId at_ after) pair t tx more emitAuxNil)
       at_ after inc2)
     (hCDue : ChangedDue mem laws s_emit cs'

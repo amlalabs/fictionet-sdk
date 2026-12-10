@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Deferred.WalkRowColdMaskSound
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: unblocked, release and refused -/
 
@@ -54,9 +55,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 2: `unblocked`, `release`, `refused` -/
 
 section UnblockedReleaseRefused
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -105,10 +110,10 @@ private theorem lastRecords_walkRow {Bf Rn : Type}
 
 private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (witness : RowsWitnessAt mem laws config key s l cs)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs)
     (hcd : Tcp.clear_deferred mem s = ok s') :
-    RowsWitnessAt mem laws config key s' l cs := by
+    RowsWitnessAt mem laws config key cookieKey s' l cs := by
   obtain ⟨hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := witness
   obtain ⟨t', hcd_eq, hcnt', hiff⟩ :=
     TcpLayerTopTimersDeferred.clear_deferred_spec mem laws.rows s (fun _ =>
@@ -139,7 +144,7 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
     obtain ⟨row, hs, rfl⟩ := hslot_back i row' hs'
     rw [TcpLayerTopTimersDeferred.walkRow_id]
     exact lastRecords_walkRow (hRec i row hs)
-  have hRows' : RowsInv mem laws config key (TcpLayerTopTimersDeferred.cleared s t') cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey (TcpLayerTopTimersDeferred.cleared s t') cs l :=
     hRows.keep_same_history
     { count_ok := by
         obtain ⟨n, hn, hle⟩ := hRows.count_ok
@@ -333,19 +338,19 @@ private theorem clear_deferred_plus_at {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 
 /-- Clearing the lower deferral preserves the carried row facts. -/
 theorem clear_deferred_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hcd : Tcp.clear_deferred mem s = ok s')
-    (hRel' : TcpTopRel mem laws config key s' l h) :
-    TcpTopInvPlus mem laws config key s' l h := by
+    (hRel' : TcpTopRel mem laws config key cookieKey s' l h) :
+    TcpTopInvPlus mem laws config key cookieKey s' l h := by
   obtain ⟨cs, witness⟩ := H.witness
   exact plus_of_rowsWitness (cs := cs) hRel' (clear_deferred_plus_at H.toRel witness hcd)
 
 /-- **Field 1 (`unblocked`) — EXACT `RecordsPreserved.unblocked` signature.** -/
 theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hunb : (tcpTakes mem).LayerInst.unblocked s = ok s')
-    (hRel' : TcpTopRel mem laws config key s' l h) :
-    TcpTopInvPlus mem laws config key s' l h := by
+    (hRel' : TcpTopRel mem laws config key cookieKey s' l h) :
+    TcpTopInvPlus mem laws config key cookieKey s' l h := by
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
   split at hunb
   · exact clear_deferred_plus H hunb hRel'
@@ -353,12 +358,14 @@ theorem records_unblocked {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     exact H
 
 /-- Unblocking preserves the carried row facts at the selected host log reconstruction. -/
-theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unblocked_step_plus_at [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (witness : RowsWitnessAt mem laws config key s l cs) :
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (witness : RowsWitnessAt mem laws config key cookieKey s l cs) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopRel mem laws config key s' l h ∧ RowsWitnessAt mem laws config key s' l cs := by
+      TcpTopRel mem laws config key cookieKey s' l h ∧ RowsWitnessAt mem laws config key cookieKey s' l cs := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨s', hunb, hrel'⟩ := TcpLayerTopTimersDeferred.unblocked_step rel
   refine ⟨s', hunb, hrel', ?_⟩
   rw [TcpLayerTopTimersDeferred.unblocked_spec] at hunb
@@ -368,10 +375,12 @@ theorem unblocked_step_plus_at {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} 
     exact witness
 
 /-- Direct `TcpTopInvPlus` step for `Layer.unblocked`. -/
-theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key s l h) :
+theorem unblocked_step_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopInvPlus mem laws config key s' l h := by
+      TcpTopInvPlus mem laws config key cookieKey s' l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨s', hunb, hRel'⟩ := TcpLayerTopTimersDeferred.unblocked_step H.toRel
   exact ⟨s', hunb, records_unblocked H hunb hRel'⟩
 
@@ -380,15 +389,15 @@ theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 theorem release_of_same_hostLog
     {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {k?}
-    (H : TcpTopInvPlus mem laws config key s' l' h')
+    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
     (hrel : (tcpTakes mem).HoldsInst.release s' now k? = ok s'')
-    (hRel'' : TcpTopRel mem laws config key s'' (l' ++ es') h'')
+    (hRel'' : TcpTopRel mem laws config key cookieKey s'' (l' ++ es') h'')
     (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes key).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l')) :
-    TcpTopInvPlus mem laws config key s'' (l' ++ es') h'' := by
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')) :
+    TcpTopInvPlus mem laws config key cookieKey s'' (l' ++ es') h'' := by
   have heq : s'' = s' := (ok_inj hrel).symm
   subst heq
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
@@ -399,15 +408,15 @@ theorem release_of_same_hostLog
 theorem refused_of_same_hostLog
     {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h' h'' : List LayerEv}
     {now : U64} {why}
-    (H : TcpTopInvPlus mem laws config key s' l' h')
+    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
     (href : (tcpTakes mem).refused s' now why = ok s'')
-    (hRel'' : TcpTopRel mem laws config key s'' (l' ++ es') h'')
+    (hRel'' : TcpTopRel mem laws config key cookieKey s'' (l' ++ es') h'')
     (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes key).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l')) :
-    TcpTopInvPlus mem laws config key s'' (l' ++ es') h'' := by
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')) :
+    TcpTopInvPlus mem laws config key cookieKey s'' (l' ++ es') h'' := by
   have heq : s'' = s' := (ok_inj href).symm
   subst heq
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
@@ -417,15 +426,15 @@ theorem refused_of_same_hostLog
 theorem refused_upperRefusal_plus
     {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     {why : Ur} {t' : Nat}
-    (H : TcpTopInvPlus mem laws config key s' l' h')
-    (hRel'' : TcpTopRel mem laws config key s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :
-    TcpTopInvPlus mem laws config key s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)]) := by
+    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h')
+    (hRel'' : TcpTopRel mem laws config key cookieKey s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)])) :
+    TcpTopInvPlus mem laws config key cookieKey s' (l' ++ [.upperRefusal t']) (h' ++ [.above (.refusal why)]) := by
   have hneu : TcpLayerTopCloseLog.Neutral (.upperRefusal t') :=
     ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
   have hsame : toHostLog (l' ++ [.upperRefusal t']) = toHostLog l' := by
     rw [toHostLog_append]; simp [toHostLog]
-  have hlatle : (tcpHostForm config.receive_bytes key).latest l' ≤
-      (tcpHostForm config.receive_bytes key).latest (l' ++ [.upperRefusal t']) := by
+  have hlatle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ [.upperRefusal t']) := by
     rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _
   exact tcpTopInvPlus_of_same_rows_same_hostLog H hRel'' rfl (fun _ _ => Iff.rfl)
     hsame (Nat.le_refl _) (fun _ _ hx => List.mem_append_left _ hx)

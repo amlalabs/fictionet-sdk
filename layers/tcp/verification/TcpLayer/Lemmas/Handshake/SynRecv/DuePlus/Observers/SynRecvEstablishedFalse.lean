@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 
@@ -91,6 +92,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -182,7 +185,7 @@ theorem synRecv_crossingTaken_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hawaited : row.incarnation.send_cold.crossing ≠ .Awaited)
@@ -198,7 +201,7 @@ theorem synRecv_challenge_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hlast : (cs (slotRecordId slot row)).getLast? = some inc)
@@ -218,7 +221,7 @@ theorem synRecv_unsent_fresh_of_rowsInvPlus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s slot row)
     (hsr : row.state = .SynReceived)
     (hmax : row.send.max = row.send.iss) :

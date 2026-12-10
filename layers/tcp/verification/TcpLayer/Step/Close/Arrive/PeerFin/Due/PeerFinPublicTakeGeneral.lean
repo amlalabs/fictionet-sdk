@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,6 +40,8 @@ open TcpLayerTopCloseArriveCommon TcpLayerTopHandshakeArriveBase
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): a peer `<FIN>` arrival on an open data row with a timer due
 
@@ -63,18 +66,18 @@ variable {M Bf Rn Rw Ow : Type}
 /-- A segment carrying `<FIN>` for an open data row bypasses header prediction
 (`take_with_ce` enters `take_general` after releasing the row borrow), as a
 `CLOSING` or `LAST-ACK` row does (`closing_public_take_general`). -/
-theorem peerFin_public_take_general
+theorem peerFin_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row true)
     (openRow : IsOpenDataState row.state)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key start l h ∧
+      TcpTopRel mem laws config key cookieKey start l h ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -87,6 +90,8 @@ theorem peerFin_public_take_general
       TargetsRow mem start b i row true ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := TcpLayerTopCloseArriveCommon.dgCeBit dg
@@ -97,9 +102,9 @@ theorem peerFin_public_take_general
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key start l h :=
+  have started : TcpTopRel mem laws config key none start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩ rel
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem same net _ _ find

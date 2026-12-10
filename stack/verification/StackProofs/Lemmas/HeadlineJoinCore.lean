@@ -1358,7 +1358,7 @@ theorem iface_reach_joined_of_link_open_api
     TcpProtoSpec.HostCalls.tcpReading (fun _ _ => True) tcpReading_down_len
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
-    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
+    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged (cookieKey := none) tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.first startTcp).imp fun _ h => ⟨h.1, h.2.1⟩)
     startUdp run
 
@@ -1503,7 +1503,7 @@ theorem stack_reach_joined_of_link_open_api
     TcpProtoSpec.HostCalls.tcpReading (fun _ _ => True) tcpReading_down_len
     udpMem hUM hUP hURows udpCfg udpHost udpArenas
     startLink startIp
-    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged tcpMem hTBuf hTRuns hTRows hTOwed
+    ((TcpLayerTopAssemblyDischarges.tcp_meets_rfc_discharged (cookieKey := none) tcpMem hTBuf hTRuns hTRows hTOwed
       tcpCfg tcpArenas tcpKey s₀.upper.upper.first startTcp).imp fun _ h => ⟨h.1, h.2.1⟩)
     startUdp run
 

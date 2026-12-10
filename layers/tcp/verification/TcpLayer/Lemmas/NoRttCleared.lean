@@ -30,11 +30,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopNoRttCleared
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 /-- Every connection log of a record holds no `.rttCleared` entry. -/
 theorem noRttCleared_of_hostReads {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (nrc : NoRttClearLog (toHostLog l)) {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     {inc : Inc Msg} (hmem : inc ∈ cs nm) :
     ∀ e ∈ entries inc.log, ∀ t, e ≠ .rttCleared t := by

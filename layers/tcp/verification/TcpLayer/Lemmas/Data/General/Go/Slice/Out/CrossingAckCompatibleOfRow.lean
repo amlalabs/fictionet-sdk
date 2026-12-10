@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Data.General.Go.TakesText.FinWait2UnaEqMax
 import TcpLayer.Lemmas.Data.Reclaim.Core.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,6 +35,8 @@ open TcpLayerTopDataGeneralRx TcpLayerTopDataGeneralRxBridge TcpLayerTopDataGene
 set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralGoAdvReact
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopDataGeneralGo: the slice's endpoint log and host reading with SEG.ACK = SND.UNA, and GoStep on the slice for ProcRowOk (one module: the urgent steps restate the reads' match) -/
 
@@ -97,7 +100,7 @@ theorem crossing_settlement_options
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state) (notSynSent : row.state ≠ .SynSent)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)
     (offers : TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
@@ -142,6 +145,8 @@ end TcpLayerTopDataGeneralGoAdvReact
 
 namespace TcpLayerTopDataGeneralGo
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGoAdvReact (CrossingAckCompatible crossingAckCompatible_of_settled
   validTraceUntimed_snoc_process_open_compatible crossing_settlement_options)
 
@@ -155,7 +160,7 @@ theorem crossingAckCompatible_of_row
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState} {x : Rx}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i c)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i c)
     (four : HasFourTuple c.state) (notSynSent : c.state ≠ .SynSent)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
@@ -179,6 +184,8 @@ theorem crossingAckCompatible_of_row
     cases hunset
 
 section SliceTrace
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -205,7 +212,7 @@ theorem crossingAckCompatible_of_textIss
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg} {rs : ReceiveState}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s i c)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s i c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i c) c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)

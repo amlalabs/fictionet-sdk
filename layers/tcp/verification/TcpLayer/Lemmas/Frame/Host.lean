@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The TCP invariant across a host step that changes one row slot
 
@@ -66,6 +67,8 @@ open TcpLayerTopInv TcpLayerTopDataGeneralProcEvs
 set_option autoImplicit false
 
 namespace TcpLayerTopFrameHost
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
 
@@ -117,6 +120,8 @@ structure ChangedPairs (mem : memory.Memory M Bf Rn Rw Ow)
     HasFourTuple row'.state → HasFourTuple r2.state → row'.ends ≠ r2.ends
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -219,7 +224,7 @@ theorem inc_mem (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init in
 
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
 theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
     (hgl : (cs (slotRecordId i r0)).getLast? = some inc0) :
@@ -242,7 +247,7 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (i : Usize) (r0 : conn.Conn Bf Rn) (inc0 : Inc Msg)
     (ha : ActiveRowInc mem laws s' cs' (l ++ evs) i r0 inc0) :
     (i = at_ ∧ r0 = row' ∧ inc0 = inc2) ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -266,7 +271,7 @@ theorem active_before (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' i
 /-- `ChangedPairs` when the changed row keeps the ends and the state. -/
 theorem changedPairs_of_same {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hends : row'.ends = row.ends) (hstate : row'.state = row.state) :
     ChangedPairs mem s' at_ row' where
   unique_tcb := fun j r2 hj hs2 hf1 hf2 => by
@@ -307,12 +312,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrameHostRows
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The clauses of `RowsInv` for slot `at_` holding `row'` on host `s'`, logs `cs'`
 and call log `l'`, and for the record's last log `inc2`. -/
 structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' : Tcp M Bf Rn Rw Ow) (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg))
     (at_ : Usize) (row' : conn.Conn Bf Rn) (inc2 : Inc Msg)
     : Prop extends RowClauses laws config key row' where
@@ -329,7 +336,7 @@ structure ChangedRows (mem : memory.Memory M Bf Rn Rw Ow)
   slot_wf : RowSlotWf laws config (cs' (slotRecordId at_ row')).getLast? l'
     (slotRecordId at_ row') row'
   closed_inc_ended : ¬ ActiveRowOwns mem laws s' l' (slotRecordId at_ row') inc2 →
-    TcpLayerTopTimersTickLogParts.ClosedIncOk config key l' (slotRecordId at_ row') inc2
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey l' (slotRecordId at_ row') inc2
   reopen_saved_sync : ActiveRowInc mem laws s' cs' l' at_ row' inc2 →
     row'.reopen.from_tw = true →
     row'.state = .SynReceived ∧ row'.opened = conn.Opened.Passive ∧ ReopenSeatIss row'
@@ -361,27 +368,31 @@ theorem nextStart_ne_listen (c : Inc Msg) (hend : ended c.proto = false) :
     | _ => simp [nextStart, last] at next
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
   {init : List (Inc Msg)} {inc inc2 : Inc Msg}
 
-theorem rowsInv_after_handoff
+theorem rowsInv_after_handoff [noCookie : NoCookieKey cookieKey]
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs')
-    (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
-    (C : ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ evs))
+    (C : ChangedRows mem laws config key cookieKey s' cs' (l ++ evs) at_ row' inc2)
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
     (retainedReopen : row'.state ≠ .Closed → row'.reopen.from_tw = true → row'.reopen.from_tw = row.reopen.from_tw)
     (missingIssReopen : row'.state ≠ .Closed → (sndState inc2.agreed inc2.proto).iss = none →
       row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    RowsInv mem laws config key s' cs' (l ++ evs) := by
+    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hreop_clean' : ∀ nm0 ∈ names (toHostLog (l ++ evs)), ∀ inc0 ∈ cs' nm0,
       ∀ y m0, (inc0.start = .reopened ∧
         inc0.carried.getLast? = some (.entry (.received y m0))) →
@@ -604,19 +615,19 @@ theorem rowsInv_after_handoff
     · exact C.reopen_saved_sync hact_i hftw
     · exact hRows.reopen_saved_sync i r0 inc0 hact0 hftw
 
-theorem rowsInv_after
+theorem rowsInv_after [noCookie : NoCookieKey cookieKey]
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs')
-    (hclk' : ClockInv mem laws config.receive_bytes key s' (l ++ evs))
-    (C : ChangedRows mem laws config key s' cs' (l ++ evs) at_ row' inc2)
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
+    (hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ evs))
+    (C : ChangedRows mem laws config key cookieKey s' cs' (l ++ evs) at_ row' inc2)
     (P : ChangedPairs mem s' at_ row')
     (live : row.state ≠ .Closed)
     (stillReopen : row'.state ≠ .Closed → row'.reopen = row.reopen)
     (ordinary : ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff))) :
-    RowsInv mem laws config key s' cs' (l ++ evs) :=
+    RowsInv mem laws config key cookieKey s' cs' (l ++ evs) :=
   rowsInv_after_handoff H hR hRows hR' hclk' C P live
     (fun rowLive _ => congrArg conn.ReopenState.from_tw (stillReopen rowLive))
     (fun rowLive _ => stillReopen rowLive) ordinary
@@ -627,7 +638,7 @@ reopen arrival is unchanged, and the row matches `inc2`. -/
 theorem changedRows_now_owes {n' : U64} {ow : Bool}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row { row with now := n', owes := ow }
       init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hlive : row.state ≠ .Closed)
     (hnow : row.now.val ≤ n'.val)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ evs) (slotRecordId at_ row)
@@ -637,7 +648,7 @@ theorem changedRows_now_owes {n' : U64} {ow : Bool}
         s1.wsValues.isEmpty = s2.wsValues.isEmpty) ∧
       (∀ s1 ∈ TcpProtoSpec.peerSyns inc2.proto, ∀ s2 ∈ TcpProtoSpec.peerSyns inc2.proto,
         s1.wsValues.isEmpty = s2.wsValues.isEmpty)) :
-    ChangedRows mem laws config key s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 := by
+    ChangedRows mem laws config key cookieKey s' cs' (l ++ evs) at_ { row with now := n', owes := ow } inc2 := by
   have hwf := hRows.slot_wf at_ row H.slot
   refine
     { cold_mask_sound := hRows.cold_mask_sound at_ row H.slot

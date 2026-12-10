@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the calm row tick -/
 
@@ -68,9 +69,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 4: Row Tick, `offerTail`, `Tcp.offer`, & `Layer.prepare` over `TcpTopInvPlus` -/
 
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -80,7 +85,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem rowRecords_tick_calm
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {ro ao : Bool} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (hsi : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l now ro ao at_ row)
+    (hsi : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l now ro ao at_ row)
     (hft : HasFourTuple row.state)
     (hcalm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if now > row.now then now else row.now } now)
@@ -292,12 +297,12 @@ theorem rowRecords_tick_calm
       (fun o => TcpLayerTopRowReads.rtoArmed_of_same o rfl rfl rfl rfl rfl rfl hle)
 
 /-- **100% Unconditional** `RowsInvPlus` upgrade of `tick_row_out_calm_with_records`. -/
-theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_plus [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInvPlus mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
@@ -305,9 +310,11 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hcalm : TcpLayerTopTimersTickCalm.TickCalm
       { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      TcpTopRel mem laws config key s' l h ∧ RowsInvPlus mem laws config key s' cs l ∧
+    TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+      TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have H := TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records hRel reads rows.1
     notBefore due hnow hslot hdue hcalm htick
   obtain ⟨_, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
@@ -317,7 +324,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     rw [hrd] at hr; rw [hmut, ok_inj hr]
   have hsi := TcpLayerTopTimersTickSlot.slotInv_of_invs hRel.clock_inv hRel.host_queue
     rows.1 notBefore due hslot
-  have hsi_now : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l now
+  have hsi_now : TcpLayerTopTimersTickSlot.SlotInv laws config key none cs l now
       s.reports_owed s.advice_owed at_ row := hnow ▸ hsi
   have hft := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due hsi_now hdue
   obtain ⟨row1, hrun⟩ := TcpLayerTopTimersTickRelCalm.output_tick_exists

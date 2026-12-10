@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Quiet.OfferAfterTickNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.UnvisitedQuietWfStep
 import TcpLayer.Effect.Tcp.OfferReset
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,13 +46,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 private theorem timeWait_buf_zero_of_rel
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h) {i : Usize} {row : conn.Conn Bf Rn}
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (htw : row.incarnation.state = .TimeWait) :
     row.send_buffer.len = 0#usize := by
   obtain ⟨cs, reads, rows, notBefore, _⟩ := hRel.witness
@@ -70,7 +73,7 @@ private theorem timeWait_buf_zero_of_rel
 theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) :
     QuietRowWf (runsLaw laws) s.clock row := by
@@ -98,6 +101,8 @@ theorem quietRowWf_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     exact ⟨(span_of_room span), congestion.1, (hNb.rtt_min_floor i row hslot).2, cap⟩
 
 section QuietHost
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 

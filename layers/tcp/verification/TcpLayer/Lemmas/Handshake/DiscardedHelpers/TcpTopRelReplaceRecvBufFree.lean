@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeDiscardedHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -97,7 +100,7 @@ theorem copy_into_free_spec {B : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem tcpTopRel_replace_recv_buf_free
+theorem tcpTopRel_replace_recv_buf_free [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
@@ -121,10 +124,12 @@ theorem tcpTopRel_replace_recv_buf_free
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ =
       ok (some { row with recv_buffer := r_buf }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key s_b l' h')
+    (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
-    TcpTopRel mem laws config key s_a l' h' := by
+    TcpTopRel mem laws config key cookieKey s_a l' h' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let row2 : conn.Conn Bf Rn := { row with recv_buffer := r_buf }
   have hslot_cases : ∀ j r, SlotSome mem s_a j r →
       (j = at_ ∧ r = row2 ∧ SlotSome mem s_b at_ row) ∨ (j ≠ at_ ∧ SlotSome mem s_b j r) := by

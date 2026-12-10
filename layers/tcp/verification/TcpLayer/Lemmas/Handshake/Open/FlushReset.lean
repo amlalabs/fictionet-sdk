@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.FlushRowReset
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeOpen: Tcp.flush_row_reset on a CLOSED row with Reset.Owed -/
 
@@ -50,6 +51,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 /-! ## `step_flush_row_reset_owed`: `Tcp.flush_row_reset` on `Closed` row with `Reset.Owed` -/
@@ -58,11 +61,11 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 can still be finished from its own latest time. -/
 theorem closed_ack_of_recoverable_latest {rb : Usize} {key : Std.Array U8 32#usize}
     {l' : List (CallsEv Msg)} {cs' : Nat → List (Inc Msg)} {nm : Nat} {c : Inc Msg}
-    (hR' : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l') cs')
+    (hR' : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     (hreop : Uniq.AllReopenClean (cs' nm)) (hls : Uniq.AllListenStartClean (cs' nm))
     (hws : Uniq.SynsWsConsistent c.proto)
-    (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta → ta ≤ (tcpHostForm rb key).latest l')
-    (hrec' : (tcpHostForm rb key).Recoverable l' ((tcpHostForm rb key).latest l'))
+    (ht' : ∀ e ∈ toHostLog l', ∀ ta, e.time = some ta → ta ≤ (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l')
+    (hrec' : (tcpHostForm rb key (tcpCookieTags cookieKey)).Recoverable l' ((tcpHostForm rb key (tcpCookieTags cookieKey)).latest l'))
     (hnm : nm ∈ names (toHostLog l')) (hc : c ∈ cs' nm) (hend : ended c.proto = true) :
     AckDeadlinesOkCalls l' nm c.agreed c.proto ∧ FinishedAckOkCalls l' nm c.agreed c.proto := by
   have hack := Uniq.ackDeadlinesOkCalls_of_recoverable hR' ht' hrec' hnm hreop hls hc hws
@@ -75,9 +78,9 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {he : HostEv Msg} {t : Nat}
     (hold : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hhe : he.time = some t)
-    (hlat : (tcpHostForm rb key).latest (l ++ [.host he]) = t) :
+    (hlat : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest (l ++ [.host he]) = t) :
     ∀ e ∈ toHostLog (l ++ [.host he]), ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm rb key).latest (l ++ [.host he]) := by
+      ta ≤ (tcpHostForm rb key (tcpCookieTags cookieKey)).latest (l ++ [.host he]) := by
   intro e he' ta hta
   rw [hlat]
   have hthl : toHostLog (l ++ [.host he]) = toHostLog l ++ [he] := by rw [toHostLog_append]; rfl
@@ -88,20 +91,20 @@ theorem host_time_le_latest_snoc {rb : Usize} {key : Std.Array U8 32#usize}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_flush_row_reset_owed [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
@@ -110,11 +113,13 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
         if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
-      TcpTopRel mem laws config key s_fl (l ++ [ev_fl]) h ∧
-      OnTime (tcpHostForm config.receive_bytes key) l [ev_fl]
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
-  let r := tcpHostForm config.receive_bytes key
+      TcpTopRel mem laws config key cookieKey s_fl (l ++ [ev_fl]) h ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm_old := slotRecordId at_ row
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
@@ -229,7 +234,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       obtain rfl := Option.some.inj (ok_inj hr2); exact hne hcl
     exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne, hid,
       rowMatchesInc_of_toHostLog_eq hthl hrm0⟩
-  have hrows' : RowsInv mem laws config key s_fl cs (l ++ [ev_fl]) := by
+  have hrows' : RowsInv mem laws config key none s_fl cs (l ++ [ev_fl]) := by
     refine
         (hrows.keep_of_host_append (suffix := []) (gen := hgen_fl) (fun n hmem => by
             rw [hthl] at hmem
@@ -312,7 +317,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 }
         (fun j rj c0 ha => ⟨rj, (hact_cases j rj c0 ha).2, rfl, rfl⟩)
         (by rw [hthl, List.append_nil]) (fun _ _ _ gone => nomatch gone))
-  have hRel' : TcpTopRel mem laws config key s_fl (l ++ [ev_fl]) h := by
+  have hRel' : TcpTopRel mem laws config key none s_fl (l ++ [ev_fl]) h := by
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close

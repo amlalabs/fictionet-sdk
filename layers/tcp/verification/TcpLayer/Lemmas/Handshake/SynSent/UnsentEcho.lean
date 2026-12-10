@@ -10,6 +10,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Event.Common
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.User.Common
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT unsent timestamp echo bridge
 
@@ -28,6 +29,8 @@ open TcpLayerTopHandshakeSynSentAgreedBase (NoProc noProc_append_left peerSyn_no
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentUnsentEcho
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem ourSyns_empty_of_find_none {p : List Event}
     (h : (txs p).find? (fun t => t.seg.isSyn) = none) :
@@ -329,7 +332,7 @@ private theorem net_of_ends_eq {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc
 /-- For a `SYN-SENT` row whose opening SYN has been sent, `TcpEffect.echoesUnsentAt`
 at arrival time `x.t` agrees exactly with the specification's
 `TcpProtoSpec.synSentUnsentEcho` under `tcpLocalConfigOf`. -/
-theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
+theorem echoesUnsentAt_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -338,8 +341,8 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -350,6 +353,8 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by
@@ -479,7 +484,7 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
         simp only [hz, ↓reduceIte, hne0, Bool.true_and]
 
 /-- Clock-stepped form of `echoesUnsentAt_eq_synSentUnsentEcho`. -/
-theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
+theorem echoesUnsent_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -488,8 +493,8 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     {d : fictionet_proto_tcp.segment.Decoded} {len : Usize} {sg : arrive.Seg}
     {x : Rx} {clock : U64}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (slot : SlotSome mem s at_ row)
     (list : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -501,6 +506,8 @@ theorem echoesUnsent_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsent { row with now := clock } sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change TcpEffect.echoesUnsentAt row clock.val sg.stamps = _
   rw [hclock]
   exact echoesUnsentAt_eq_synSentUnsentEcho reads rows slot list matched state sent hts hseg

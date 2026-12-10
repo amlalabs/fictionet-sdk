@@ -82,6 +82,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.Rx
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +105,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClasses
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -117,11 +122,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -287,7 +292,7 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 
 /-- `AdvReactionOk` of class A: `adv_open_reaction_ok_any` with the receive tail of `adv_tail`
 (`close_tail_any`). -/
-theorem classA_reaction (H : CTX) (hA : ClassA c c2 sg ack) :
+theorem classA_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hA : ClassA c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
       (rttOf c sg.stamps ack tv) none (some (congOf c')) false := by
   obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
@@ -339,7 +344,7 @@ of our FIN in CLOSING included), the record `optCwnd (decide (eceCut c sg))` aft
 ECN state is `tailEcnCe c2 sg (rxInWin && ce)` (`close_tail_any`); the RTO bound is the processed
 row's `rto_sync` (`close_go_timing_fields`, passed in by `out_of_parts`). With an ECN-Echo cut
 (`emitCwndRed = decide (eceCut c sg)`) the connection may mark (`hmay`). -/
-theorem adv_ecn_cut (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_ecn_cut [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hmay : eceCut c sg → ecnMayMark inc.proto = true)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
@@ -436,7 +441,7 @@ theorem adv_ecn_cut (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (by show c'.congestion.cwnd.val = _; rw [hkeepC])
 
 /-- `adv_ecn_cut` without an ECN-Echo cut (`optCwnd false = []`). -/
-theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) (hncut : ¬ eceCut c sg)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
@@ -451,7 +456,7 @@ theorem adv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   exact h
 
 /-- `ecn_sync` of the processed row, class A (`adv_ecn`). -/
-theorem classA_ecn (H : CTX) (hA : ClassA c c2 sg ack)
+theorem classA_ecn [noCookie : NoCookieKey cookieKey] (H : CTX) (hA : ClassA c c2 sg ack)
     (hrto : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false []) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) (some (congOf c')) false [])) :
@@ -553,7 +558,7 @@ the row the ACK leaves meets `CongestionStepOk`'s loss-episode branch
 partial or full ACK (`adv_fast_congestion`; a partial ACK is below SND.MAX, so the native octet
 count is `ack - SND.UNA`, `ackedText_eq_before_max`), as `adv_fast_reaction_ok_any`. The receive
 tail keeps the ACK check's congestion state (`adv_tail`): `adv_fast_reaction_ok_any`. -/
-theorem classB_adv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_adv_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m

@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.General.Go.Host.Take.TakeGeneralGoRow
 import TcpLayer.Lemmas.Data.General.Go.Out
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,9 +37,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvReact
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo
 
 section SliceStep
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoLog (procInc)
 open TcpLayerSackInv (boardOf)
@@ -48,16 +53,16 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet take writes the pending FIN back to the selected slot.
 The processed receive then extends the host relation and the timed log. -/
-theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_general_go_pending_fin [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {below : Bl} {at_ : Usize} {c final : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc logged : Inc Msg} {x : Rx} {m : RecvMore} {rest : List (CallsEv Msg)}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    (relation : TcpTopRel mem laws config key s l h)
-    (hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l) (notBefore : NotBeforeInv mem laws s cs l)
+    (relation : TcpTopRel mem laws config key cookieKey s l h)
+    (hostReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l) (notBefore : NotBeforeInv mem laws s cs l)
     (due : DueInv mem laws s cs l) (slot : SlotSome mem s at_ c)
     (record : cs (slotRecordId at_ c) = init ++ [inc])
     (rowMatch : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -76,14 +81,16 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     (pending : TcpLayerArrive.KeptFin final)
     (read : tcpReading.below (downs h) (.record below) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m))) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ c) inc.pair x m :: rest
     ∃ s', Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s') ∧
       SlotSome mem s' at_ final ∧ TcpLayerArrive.KeptFin final ∧ s.clock.val ≤ s'.clock.val ∧
-      (ProcOut mem laws config key s' cs l t at_ c final init inc x m rest logged none →
-        TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below below]) ∧
+      (ProcOut mem laws config key cookieKey s' cs l t at_ c final init inc x m rest logged none →
+        TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below below]) ∧
         r.At t es ∧ OnTime r l es t t) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t es
   obtain ⟨rows', take, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_write_open_row mem laws s net bytes sy ce now

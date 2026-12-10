@@ -47,6 +47,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,6 +62,8 @@ open TcpLayerTopTimersTickSlot TcpLayerTopTimersTickRelOut
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -143,7 +146,7 @@ theorem time_wait_next_listener
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i j : Usize} {old closed listener : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
-    (rows : RowsInv mem laws config key s cs l) (frame : TickFrame mem s after i)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (frame : TickFrame mem s after i)
     (oldSlot : SlotSome mem s i old) (oldState : old.state = .TimeWait)
     (closedSlot : SlotSome mem after i closed) (closedState : closed.state = .Closed)
     (nextSlot : SlotSome mem after j listener)
@@ -207,12 +210,12 @@ theorem time_wait_next_listener
 
 /-- A receive reaching a selected TIME-WAIT deadline closes the actual slot and
 keeps the clock and tick events for the next lookup. -/
-theorem time_wait_arrival_tick
+theorem time_wait_arrival_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
     let clock := effNow s now
@@ -222,9 +225,11 @@ theorem time_wait_arrival_tick
       Tcp.tick_row_for_take mem steppedHost i clock = ok (true, after) ∧
       TickFrame mem steppedHost after i ∧
       SlotSome mem after i current ∧ current.state = .Closed ∧
-      TcpTopRel mem laws config key after (l ++ events) h ∧
-      (tcpHostForm config.receive_bytes key).At clock.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val := by
+      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -265,12 +270,12 @@ theorem time_wait_arrival_tick
 /-- Reuse the actual decoded segment for the second lookup. When it finds
 no matching row, the native receive continues on the ticked host. A reset
 does not need queue room after the selected slot has expired. -/
-theorem time_wait_arrival_after_tick
+theorem time_wait_arrival_after_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true) :
     let clock := effNow s now
@@ -290,9 +295,9 @@ theorem time_wait_arrival_after_tick
         Tcp.tick_row_for_take mem steppedHost i clock = ok (true, after) ∧
         TickFrame mem steppedHost after i ∧
         SlotSome mem after i current ∧ current.state = .Closed ∧
-        TcpTopRel mem laws config key after (l ++ events) h ∧
-        (tcpHostForm config.receive_bytes key).At clock.val events ∧
-        OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
+        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val ∧
         ((∃ next nextRow, next ≠ i ∧ SlotSome mem after next nextRow ∧
           nextRow.state = .Listen ∧ Tcp.find_for mem after net decoded.fields.source_port decoded.fields.destination_port =
             ok (some next)) ∨
@@ -308,6 +313,8 @@ theorem time_wait_arrival_after_tick
           (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
             ((seg.flags &&& arrive.RST) != 0#u8) = false →
             Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -360,12 +367,12 @@ theorem time_wait_arrival_after_tick
         mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
         step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
-private theorem time_wait_due_control
+private theorem time_wait_due_control [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h) (state : row.state = .TimeWait)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (state : row.state = .TimeWait)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
@@ -377,8 +384,10 @@ private theorem time_wait_due_control
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched
@@ -430,23 +439,23 @@ theorem finish_time_wait_due_untaken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (control : (tcpHostForm config.receive_bytes key).controlOnly l
+    (control : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record b)))
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, after))
-    (kept : TcpTopRel mem laws config key after (l ++ events) h)
-    (atTime : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) events)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key) l events
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now)) :
-    ArriveObl mem laws config key s l h now b := by
+    (kept : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
+    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have positive : 0 < s.owed_len.val := by
     rw [full, Slice.len_val]
     exact rel.clock_inv.owed_cap_pos
-  have offered : TcpTopRel mem laws config key after (l ++ events) (h ++ [.offered b]) := by
+  have offered : TcpTopRel mem laws config key cookieKey after (l ++ events) (h ++ [.offered b]) := by
     refine { kept with kept := { kept.kept with below := ?_, above := ?_, up := ?_, down := ?_ } }
     · simpa [tookBelow_append, tookBelow] using kept.kept.below
     · simpa [tookAbove_append, tookAbove] using kept.kept.above
@@ -459,12 +468,12 @@ theorem finish_time_wait_due_untaken
 
 /-- A full reset ring leaves a non-reset input offered after the selected
 TIME-WAIT row expires, unless the second lookup selects a listener. -/
-theorem arrive_time_wait_due_full_queue
+theorem arrive_time_wait_due_full_queue [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
@@ -476,13 +485,15 @@ theorem arrive_time_wait_due_full_queue
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    ArriveObl mem laws config key s l h now b ∨
+    ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
         Tcp.tick_row_for_take mem (stepped start now) i (effNow start now) = ok (true, after) ∧
-        TcpTopRel mem laws config key after (l ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -523,20 +534,20 @@ theorem arrive_time_wait_due_full_queue
     have arrived := publicRun .Untaken after (untaken ce fullAfter notRst)
     rw [← input] at control
     have clockEq := TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
-    change (tcpHostForm config.receive_bytes key).At (effNow s now).val events at atTime
-    change OnTime (tcpHostForm config.receive_bytes key) l events
+    change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (effNow s now).val events at atTime
+    change OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
       (effNow s now).val (effNow s now).val at onTime
     rw [clockEq] at atTime onTime
     exact .inl (finish_time_wait_due_untaken now b rel full prepare control arrived kept atTime onTime)
 
 /-- A reset delivered after the TIME-WAIT timeout is consumed even if
 the reset ring is full, unless a listener takes the redispatched segment. -/
-theorem arrive_time_wait_due_rst
+theorem arrive_time_wait_due_rst [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (deadline : TcpLayerTopCloseSpec.isTimeWaitDue row (effNow s now) = true)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)
@@ -546,13 +557,15 @@ theorem arrive_time_wait_due_rst
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = true) :
-    ArriveObl mem laws config key s l h now b ∨
+    ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
         let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
         Tcp.tick_row_for_take mem (stepped start now) i (effNow start now) = ok (true, after) ∧
-        TcpTopRel mem laws config key after (l ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -614,7 +627,7 @@ theorem arrive_time_wait_due_rst
         kept clockAfter view network unmatched wire (by rw [header]) (by rw [header])
         wireRst inputBytes inputLocal (broadcast.trans (unicast _ _ _ _ _ input addresses network))
         pairNet below
-    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key).clock l now :=
+    have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
       TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
     rw [input] at arrived ⊢
     refine .inl ⟨.Done, _, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩

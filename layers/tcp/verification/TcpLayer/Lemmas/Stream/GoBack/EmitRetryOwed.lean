@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanNewTxFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The passive-retry SYN,ACK stays owed across a row emit
 
@@ -40,6 +41,8 @@ open TcpLayerTopRowEmitRecords
 set_option autoImplicit false
 
 namespace TcpLayerTopStreamGoBack
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -88,7 +91,7 @@ theorem synAck_kept_sent_noSyn {a : Agreed} {p : List Event} {x : Tx} {o : List 
 
 /-- **The passive-retry SYN,ACK stays owed across a row emit** (`RetryOwedKept`). -/
 theorem emit_retry_owed_kept
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     RetryOwedKept row row' inc (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ next' _ _ next una max prior owed
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =

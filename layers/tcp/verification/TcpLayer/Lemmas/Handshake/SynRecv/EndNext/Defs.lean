@@ -15,6 +15,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.SynTakenFindSnocOfProjNil
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A record's connection log ends and the next one starts: the step's shape
 
@@ -48,6 +49,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextDefs
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The host event of the arrival that ends record `nm`'s log. -/
 def endEv (nm : Nat) (p : Lookup.Pair AddressesRoutes.Address) (x : Rx) (m : RecvMore) :
     CallsEv Msg :=
@@ -75,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem slotWf_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hRows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hRows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) :
     SlotWf laws config (cs (slotRecordId i row)).getLast? l (slotRecordId i row) row :=
   hRows.slot_wf i row hs
@@ -86,7 +89,7 @@ the arrival, the ended log and the next one, the host state after (`s'`), and
 the row after (`row'`, LISTEN or TIME-WAIT) with the invariant's facts about
 its slot read against `d`. -/
 structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s s' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg))
     (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg) (x : Rx) (m : RecvMore) (d : Inc Msg) : Prop where
@@ -99,7 +102,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
   match0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc
   -- The arrival.
   act : x.d.action = .toListen
-  xt : x.t = (tcpHostForm config.receive_bytes key).clock l now
+  xt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   fits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
     x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
     m.localAddress = inc.pair.localSocket.address

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Reset.PopOwedRelCore
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.DeferredChosen
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: deferred, with the lowerDeferred first-handoff arming -/
 
@@ -42,9 +43,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 4: `deferred` (including `.lowerDeferred` first-handoff arming) -/
 
 section Deferred
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -151,14 +156,16 @@ private theorem deferRow_deferred_bit {Bf Rn : Type} (r : conn.Conn Bf Rn) :
   simp at hbit
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Nothing`. -/
-theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key s l h) (hp : s.prepared = .Nothing) :
+theorem deferred_nothing_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h) (hp : s.prepared = .Nothing) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -176,10 +183,10 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
     exact Nat.le_max_right _ _
   have hsame : toHostLog (l ++ es) = toHostLog l := by
     dsimp only [es]; split <;> simp [toHostLog_append, toHostLog]
-  have hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) := by
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ es)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) := by
     dsimp only [es]; split
     · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
@@ -192,16 +199,18 @@ theorem deferred_nothing_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {
     hsame hclk (fun _ _ hx => List.mem_append_left _ hx) hrecBack
 
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset`. -/
-theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (H : TcpTopInvPlus mem laws config key s l h)
+theorem deferred_reset_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hp : s.prepared = .Reset) (howed_pos : 0 < s.owed_len.val)
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = TcpLayerStepClock.effNow s now) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopInvPlus mem laws config key s'' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel1, hAt, hOn⟩ := TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws)
     (config := config) (key := key) now H.toRel
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -223,17 +232,17 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     rw [hs1_clk, TcpLayerStepClock.effNow_val]; exact Nat.le_max_right _ _
   have hsame : toHostLog (l ++ es) = toHostLog l := by
     dsimp only [es]; split <;> simp [toHostLog_append, toHostLog]
-  have hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) := by
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ es)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) := by
     dsimp only [es]; split
     · have hneu : TcpLayerTopCloseLog.Neutral (.clockTick (TcpLayerStepClock.clockAt now).val) :=
         ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ h0 => nomatch h0⟩
       exact TcpLayerTopCloseLog.recoverable_drop_neutral config.receive_bytes key hneu
         (fun _ _ h0 => nomatch h0) (by rw [TcpLayerTopCloseLog.latest_append]; exact Nat.le_max_left _ _)
     · intro hr; simpa using hr
-  have hRel'' : TcpTopRel mem laws config key s'' (l ++ es) h := by
+  have hRel'' : TcpTopRel mem laws config key none s'' (l ++ es) h := by
     obtain ⟨cs1, hR1, hRows1, hnb1, hdue1⟩ := hRel1.witness
     have hci1 := hRel1.clock_inv
     have hq1 := hRel1.host_queue
@@ -283,16 +292,16 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
 theorem deferred_of_same_hostLog
     {s' s'' : Tcp M Bf Rn Rw Ow} {l' es' : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (H : TcpTopInvPlus mem laws config key s' l' h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s' l' h)
     (hdef : (tcpTakes mem).LayerInst.deferred s' now = ok s'')
-    (hRel'' : TcpTopRel mem laws config key s'' (l' ++ es') h)
+    (hRel'' : TcpTopRel mem laws config key cookieKey s'' (l' ++ es') h)
     (hno_row_arm : s'.prepared = .Nothing ∨ s'.prepared = .Reset)
     (hsame : toHostLog (l' ++ es') = toHostLog l')
-    (hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l' ++ es')
-        ((tcpHostForm config.receive_bytes key).latest (l' ++ es')) →
-      (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l')) :
-    TcpTopInvPlus mem laws config key s'' (l' ++ es') h := by
+    (hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l' ++ es')
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l' ++ es')) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')) :
+    TcpTopInvPlus mem laws config key cookieKey s'' (l' ++ es') h := by
   have hclk_le : s'.clock.val ≤ (TcpLayerStepClock.stepped s' now).clock.val := by
     rw [TcpLayerStepClock.stepped_clock, TcpLayerStepClock.effNow_val]
     exact Nat.le_max_right _ _

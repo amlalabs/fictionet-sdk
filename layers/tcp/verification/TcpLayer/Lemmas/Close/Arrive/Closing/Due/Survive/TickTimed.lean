@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,6 +63,8 @@ open TcpLayerTopTimersTickRow
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueSurvive
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): CLOSING and LAST-ACK arrivals whose due tick keeps the row
 
@@ -136,7 +139,7 @@ theorem find_for_after_same_ends
     {s after : Tcp M Bf Rn Rw Ow} {cs' : Nat → List (Inc Msg)} {l' : List (CallsEv Msg)}
     {slot : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16}
-    (rowsAfter : RowsInv mem laws config key after cs' l')
+    (rowsAfter : RowsInv mem laws config key cookieKey after cs' l')
     (oldSlot : SlotSome mem s slot row) (oldFour : HasFourTuple row.state)
     (newSlot : SlotSome mem after slot current) (newFour : HasFourTuple current.state)
     (sameEnds : current.ends = row.ends)
@@ -259,11 +262,11 @@ log grows by the tick's own events `es` at `now`, `TcpTopRel` holds of the
 host after the tick, and the tick is on time (`OnTime`), which `TickRowOut`
 does not say. -/
 def TickTimed (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
-  ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-    (tcpHostForm config.receive_bytes key).At now.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-    OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val
+  ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+    (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val
 
 end TcpLayerTopCloseArriveClosingDueSurvive

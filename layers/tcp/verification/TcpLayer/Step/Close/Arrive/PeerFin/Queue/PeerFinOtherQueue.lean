@@ -52,12 +52,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinQueue
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 /-- The host log's reads give the last connection log's queue history: every
 received decision in it met `ReceiveQueueOk` against the log before it. -/
 theorem queue_history_of_reads {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm : Nat} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads cfgOf secret tolPpm cfg log cs) (hnm : nm ∈ names log)
+    (hR : HostReads cfgOf secret tolPpm cfg log cs cookies) (hnm : nm ∈ names log)
     (hcs : cs nm = init ++ [inc]) :
     ∀ before r after, inc.proto = before ++ .received r :: after →
       ReceiveQueueOk inc.agreed before r := by

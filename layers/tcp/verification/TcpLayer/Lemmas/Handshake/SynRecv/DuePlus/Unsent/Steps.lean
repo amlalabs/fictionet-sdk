@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: the unsent SYN-RECEIVED native ticks: quiet, ECN release, deferred retry -/
 
@@ -70,6 +71,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem keepAlivesUnanswered_of_syn_not_acked (a : Agreed) (p : List Event)
     (hacked : (sndState a p).synAcked = false) :
@@ -121,14 +124,14 @@ theorem synRecv_unsent_idle_far
   refine ⟨hut, UScalar.eq_of_val_eq ?_⟩
   rw [idle, hka, hut, Nat.min_self]
 
-private theorem synRecv_unsent_after_quiet_native_tick
+private theorem synRecv_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s0 l h)
-    (rows : RowsInv mem laws config key s0 cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s0 l h)
+    (rows : RowsInv mem laws config key cookieKey s0 cs l)
     (nb : NotBeforeInv mem laws s0 cs l) (due : DueInv mem laws s0 cs l)
     (selected : SlotSome mem s0 slot row)
     (state : row.state = .SynReceived) (unsent : row.send.max = row.send.iss)
@@ -144,8 +147,8 @@ private theorem synRecv_unsent_after_quiet_native_tick
       ¬ (current.timers.ack.val ≤ s0.clock.val ∧ current.timers.ack.val < seq.FAR.val) ∧
       ¬ (current.timers.persist.val ≤ s0.clock.val ∧ current.timers.persist.val < seq.FAR.val))
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (out : TickRowOut mem laws config key s0 l h slot row s0.clock closed after)
-    (rows' : RowsInv mem laws config key after cs' (l ++ events))
+    (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
+    (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
@@ -153,6 +156,8 @@ private theorem synRecv_unsent_after_quiet_native_tick
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=
     TcpLayerTopTimersTickRelCalm.tick_row_for_take_due_exists s0 s0.clock inv selected
@@ -188,14 +193,14 @@ private theorem synRecv_unsent_after_quiet_native_tick
 
 /-- A selected pacing release before any retry keeps an unsent SYN-RECEIVED
 row at the same tuple and leaves the arrival tick quiet. -/
-theorem synRecv_unsent_after_ecn_release
+theorem synRecv_unsent_after_ecn_release [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s0 l h)
-    (rows : RowsInv mem laws config key s0 cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s0 l h)
+    (rows : RowsInv mem laws config key cookieKey s0 cs l)
     (nb : NotBeforeInv mem laws s0 cs l) (due : DueInv mem laws s0 cs l)
     (selected : SlotSome mem s0 slot row)
     (state : row.state = .SynReceived) (unsent : row.send.max = row.send.iss)
@@ -203,8 +208,8 @@ theorem synRecv_unsent_after_ecn_release
     (noRetry : row.retrans.first_handoff = .None ∨
       (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row s0.clock))
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (out : TickRowOut mem laws config key s0 l h slot row s0.clock closed after)
-    (rows' : RowsInv mem laws config key after cs' (l ++ events))
+    (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
+    (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
@@ -212,6 +217,8 @@ theorem synRecv_unsent_after_ecn_release
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     release.wake_due ?_ tick out rows' nb'
   intro current run
@@ -223,14 +230,14 @@ theorem synRecv_unsent_after_ecn_release
 
 /-- A deferred SYN-RECEIVED retry below R2 keeps the same unsent selected row
 and leaves no second tick due at the arrival clock. -/
-theorem synRecv_unsent_after_deferred_retry
+theorem synRecv_unsent_after_deferred_retry [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s0 l h)
-    (rows : RowsInv mem laws config key s0 cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s0 l h)
+    (rows : RowsInv mem laws config key cookieKey s0 cs l)
     (nb : NotBeforeInv mem laws s0 cs l) (due : DueInv mem laws s0 cs l)
     (selected : SlotSome mem s0 slot row)
     (state : row.state = .SynReceived) (unsent : row.send.max = row.send.iss)
@@ -238,8 +245,8 @@ theorem synRecv_unsent_after_deferred_retry
       (TickHeldDeferred row s0.clock ∧ DeferredDeadlineDue row s0.clock))
     (notR2 : ¬ RtoR2Hit row s0.clock)
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (out : TickRowOut mem laws config key s0 l h slot row s0.clock closed after)
-    (rows' : RowsInv mem laws config key after cs' (l ++ events))
+    (out : TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock closed after)
+    (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
@@ -247,6 +254,8 @@ theorem synRecv_unsent_after_deferred_retry
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have wakeDue := retry.elim (fun unheld => unheld.wake_due) (fun held => held.1.1.wake_due)
   refine synRecv_unsent_after_quiet_native_tick rel rows nb due selected state unsent
     wakeDue ?_ tick out rows' nb'
@@ -260,7 +269,7 @@ theorem synRecv_unsent_deferred_retry_guard
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rows : RowsInv mem laws config key s cs l) (notBefore : NotBeforeInv mem laws s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (notBefore : NotBeforeInv mem laws s cs l)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived) (maxIss : row.send.max = row.send.iss)
     (wake : row.timers.wake.val ≤ eff.val ∧ row.timers.wake < seq.FAR)
@@ -304,10 +313,10 @@ theorem synRecv_unsent_deferred_retry_tick_plus
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
-    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInvPlus mem laws config key s cs l)
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInvPlus mem laws config key cookieKey s cs l)
     (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (clock : s.clock = eff) (selected : SlotSome mem s slot row)
     (state : row.state = .SynReceived) (maxIss : row.send.max = row.send.iss)
@@ -320,18 +329,18 @@ theorem synRecv_unsent_deferred_retry_tick_plus
         DeferredDeadlineDue row eff ∧
         row.timers.retransmit.val ≤ eff.val ∧ row.timers.retransmit.val < seq.FAR.val))
     (noTimeout : ¬ (row.user_timeout_at.val ≤ eff.val ∧ row.user_timeout_at.val < seq.FAR.val)) :
-    TickRowOut mem laws config key s l h slot row eff closed after ∧
+    TickRowOut mem laws config key cookieKey s l h slot row eff closed after ∧
       ∃ es cs',
-        TcpTopInvPlus mem laws config key after (l ++ es) h ∧
+        TcpTopInvPlus mem laws config key cookieKey after (l ++ es) h ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInvPlus mem laws config key after cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInvPlus mem laws config key cookieKey after cs' (l ++ es) ∧
         NotBeforeInv mem laws after cs' (l ++ es) ∧ DueInv mem laws after cs' (l ++ es) ∧
-        (tcpHostForm config.receive_bytes key).At eff.val es ∧
-        OnTime (tcpHostForm config.receive_bytes key) l es eff.val eff.val := by
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val es ∧
+        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es eff.val eff.val := by
   subst eff
-  have receipt : TickRowOut mem laws config key s l h slot row s.clock closed after ∧
-      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key after cs l h
+  have receipt : TickRowOut mem laws config key cookieKey s l h slot row s.clock closed after ∧
+      TcpLayerTopRowsInvPlusPrepare.TickRowRecordsPlus laws config key cookieKey after cs l h
         (slotRecordId slot row) s.clock := by
     rcases synRecv_unsent_deferred_retry_guard rows.1 nb selected state maxIss wake expiry noTimeout with
       unheld | held

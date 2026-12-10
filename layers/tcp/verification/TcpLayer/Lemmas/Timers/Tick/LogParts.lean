@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickLogParts`): one record's log grows
 
@@ -44,6 +45,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickFrameRe
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The facts `RowsInv` asks of every log of a record (`reopen_no_syn_data`,
 `listen_start_clean`, `all_syns_ws`). -/
 def IncFacts (inc : Inc Msg) : Prop :=
@@ -63,6 +66,8 @@ end TcpLayerTopTimersTickFrameRe
 
 namespace TcpLayerTopTimersTickLogParts
 
+variable {cookieKey : Option TcpCookieKey}
+
 theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
     (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
@@ -71,10 +76,10 @@ theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usi
     (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
     (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
     (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
-    (timed : (tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l) →
+    (timed : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧ FinishedAckOkCalls l nm inc.agreed inc.proto) :
-    ClosedIncOk config key l nm inc :=
+    ClosedIncOk config key cookieKey l nm inc :=
   ⟨endedNow, ⟨net, route, replies, aborts, fun _ => endedNow, done,
     fun _ => Or.inr endedNow, fun _ => endedNow, resends, opened⟩, timed⟩
 
@@ -108,6 +113,8 @@ theorem names_subset_append (L M : List (HostEv Msg)) {n : Nat} (h : n ∈ names
   rw [TcpLayerTopRecoverable.names_append]; exact List.mem_append_left _ h
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -146,15 +153,15 @@ theorem rmi_append_conns
 keep recoverability as it was before them. -/
 theorem recoverable_back_list {receiveBytes : Usize} {key' : Std.Array U8 32#usize} {t : Nat} :
     ∀ (es l : List (CallsEv Msg)),
-      (∀ e ∈ es, (tcpHostForm receiveBytes key').Own e) →
+      (∀ e ∈ es, (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Own e) →
       (∀ e ∈ es, e.time = some t) →
-      (tcpHostForm receiveBytes key').latest l ≤ t →
-      (tcpHostForm receiveBytes key').Recoverable (l ++ es)
-        ((tcpHostForm receiveBytes key').latest (l ++ es)) →
-      (tcpHostForm receiveBytes key').Recoverable l ((tcpHostForm receiveBytes key').latest l)
+      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest l ≤ t →
+      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+        ((tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).Recoverable l ((tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest l)
   | [], l, _, _, _, h => by simpa using h
   | e :: rest, l, hown, htime, hle, h => by
-    have hle' : (tcpHostForm receiveBytes key').latest (l ++ [e]) ≤ t := by
+    have hle' : (tcpHostForm receiveBytes key' (tcpCookieTags cookieKey)).latest (l ++ [e]) ≤ t := by
       rw [TcpLayerTopTimersReset.latest_append,
         TcpLayerTopTimersReset.latest_singleton _ _ t (htime e List.mem_cons_self)]
       omega
@@ -166,11 +173,11 @@ theorem recoverable_back_list {receiveBytes : Usize} {key' : Std.Array U8 32#usi
       (htime e List.mem_cons_self) hle h1
 
 theorem closedIncOk_append {l es : List (CallsEv Msg)} {n : Nat} {inc : Inc Msg}
-    (hback : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-        ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l))
-    (h : ClosedIncOk config key l n inc) : ClosedIncOk config key (l ++ es) n inc := by
+    (hback : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
+    (h : ClosedIncOk config key cookieKey l n inc) : ClosedIncOk config key cookieKey (l ++ es) n inc := by
   obtain ⟨h1, h2, h3⟩ := h
   exact ⟨h1, h2, fun hrec => by
     obtain ⟨ha, hf⟩ := h3 (hback hrec)
@@ -185,9 +192,9 @@ theorem slotInv_append_other_mono {cs cs' : Nat → List (Inc Msg)} {l es : List
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hne : slotRecordId j r ≠ nm)
     (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
-    (h : SlotInv laws config key cs l clk ro ao j r)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao j r)
     (hclk : clk.val ≤ clk'.val) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
-    SlotInv laws config key cs' (l ++ es) clk' ro' ao' j r := by
+    SlotInv laws config key cookieKey cs' (l ++ es) clk' ro' ao' j r := by
   have h0 := TcpLayerTopTimersTickFrame.slotInv_host_mono h hclk hro hao
   have hrmi : ∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId j r) r inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId j r) r inc :=
@@ -242,9 +249,9 @@ theorem slotInv_append_other {cs cs' : Nat → List (Inc Msg)} {l es : List (Cal
     (hxopen : ∀ x ∈ xs, x.ev.isOpen = false)
     (hne : slotRecordId j r ≠ nm)
     (hcs : cs' (slotRecordId j r) = cs (slotRecordId j r))
-    (h : SlotInv laws config key cs l clk ro ao j r)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao j r)
     (hclk : clk' = clk) (hro : ro = true → ro' = true) (hao : ao = true → ao' = true) :
-    SlotInv laws config key cs' (l ++ es) clk' ro' ao' j r := by
+    SlotInv laws config key cookieKey cs' (l ++ es) clk' ro' ao' j r := by
   exact slotInv_append_other_mono hhost hxopen hne hcs h
     (Nat.le_of_eq (congrArg UScalar.val hclk.symm)) hro hao
 

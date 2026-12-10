@@ -3,6 +3,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
 import TcpLayer.Effect.Tcp.BoundToPeer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The row `persistent_listener_slot` finds is a port the host keeps
 
@@ -28,6 +29,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerDispatch
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -91,7 +94,7 @@ theorem persistent_slot_kept {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends) {i : Usize}
     (slot : Tcp.persistent_listener_slot mem s net dp = ok (some i)) :
@@ -170,7 +173,7 @@ theorem persistent_slot_kept_of_no_listener {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
       cookies)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends)
     (noListener : ∀ lw ∈ (held cs (toHostLog l)).listening, ¬ lw.takes (endsToPair ends))

@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -37,10 +38,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
-theorem synAckTextArriveOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
-    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+theorem synAckTextArriveOk [noCookie : NoCookieKey cookieKey] (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
   TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
     (synAckTextTakenOk facts react)
 

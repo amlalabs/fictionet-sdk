@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.Rfc.Loss.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Data.Rfc.React.HostReadsSnocConnNonWireReact
 import TcpLayer.Lemmas.Data.Rfc.React.RecReadsSnocLastNonWireReact
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std
 open Machines Machines.Calls
@@ -33,6 +34,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataHostBurst
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Message : Type}
 
@@ -180,7 +183,7 @@ theorem hostReads_snoc_conn_cwndReduced_of_open {Secret : Type}
 theorem internalConnEv_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {nm t : Nat} {es : List (CallsEv Msg)}
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e) :
-    (tcpHostForm receiveBytes key).At t es := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t es := by
   intro e he te hte
   have ht := internalConnEv_time (hes e he)
   simp only [tcpHostForm, HostCalls.form, ht, Option.some.injEq] at hte
@@ -188,10 +191,10 @@ theorem internalConnEv_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
 
 theorem kept_append_internal_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv} {nm t : Nat}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hes : ∀ e ∈ es, IsInternalConnEv nm t e)
-    (hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ es)) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ es) h := by
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ es)) :
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h := by
   obtain ⟨hb, ha, hu, hd⟩ := internalConnEv_flatMap_empty (receiveBytes := receiveBytes) (key := key) hes
   have hstep := kept_step (hs := []) hk hallowed
     (by rw [hb]; rfl) (by rw [ha]; rfl)
