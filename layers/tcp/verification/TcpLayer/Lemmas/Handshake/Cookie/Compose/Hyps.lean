@@ -10,7 +10,8 @@ prove. Each is stated here once, over every context the step builds
 
 * `SeatPendingHyp`: the final record's pending obligations
   (`TcpLayerCookieShape.SeatNoPending`), the clause the history lane
-  restates at the record's cookie flag;
+  restates at the record's cookie flag; proved
+  (`TcpLayerCookiePending.seatPendingHyp`, `Pending/Seat.lean`);
 * `SeatRecordsHyp`, `SeatRetryHyp`: the final row's records against the
   final record (`RowRecords`, `RowRetry`), lane e3;
 * `SeatFieldsHyp`: the final row's open fields
