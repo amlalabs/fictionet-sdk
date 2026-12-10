@@ -732,7 +732,7 @@ open Lean Meta Elab Tactic in
 /-- The head constant of `e` when no reducible unfolding can change it: not
 reducible and not a projection (a class method such as `Bind.bind`). -/
 meta def rigidHead (e : Expr) : MetaM (Option Name) := do
-  let .const n _ := (← instantiateMVars e).consumeMData.getAppFn | return none
+  let .const n _ := (← instantiateMVars e).cleanupAnnotations.getAppFn | return none
   if (← getReducibilityStatus n) == .reducible then return none
   if (← getEnv).isProjectionFn n then return none
   return some n
@@ -743,9 +743,10 @@ same side of `l`'s conclusion have different rigid heads, which reducible
 unification cannot match. On a large body, trying each lemma against the
 whole goal costs more than the walk itself. -/
 elab "count_apply " l:ident : tactic => withMainContext do
-  let tgt ← instantiateMVars (← getMainTarget)
+  let tgt := (← instantiateMVars (← getMainTarget)).cleanupAnnotations
   let c ← mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo l)
   let (_, _, concl) ← forallMetaTelescope (← inferType c)
+  let concl := concl.cleanupAnnotations
   let a := tgt.getAppArgs
   let b := concl.getAppArgs
   if let (some x, some y) := (← rigidHead tgt, ← rigidHead concl) then
