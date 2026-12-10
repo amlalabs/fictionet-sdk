@@ -114,7 +114,16 @@ enum Move {
 struct Seen {
     moves: u64,
     worst_silent: u64,
+    /// Quiet due rests with a later finite wake: the end of a run of
+    /// pulls that took, from a state whose wake had come.
     quiet_rests: u64,
+    /// The due states such a rest's rank was checked against.
+    quiet_starts: u64,
+    /// Of the quiet due rests: those where the potential fell, else where
+    /// only the stale ARP or the stale ND deadline was put right.
+    fell_potential: u64,
+    fell_arp: u64,
+    fell_due: u64,
     at_end: u64,
     bad: BTreeMap<String, u64>,
 }
@@ -133,13 +142,28 @@ fn note(seen: &mut Seen, checked: bool, what: String) {
 
 /// The moves at `now` until the link rests, the layer below answering at
 /// random.
-fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
+/// With `takes_all` the layer below takes every frame offered (no
+/// `unsent`, no `deferred`), so every run is quiet.
+fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_all: bool) {
     // `NoHangs` counts the calls before `u64::MAX / 2`; later ones only
     // move the history on.
     let checked = now < u64::MAX / 2;
-    let mut due = l.wake() <= now;
-    let mut rank0 = rank(l);
-    let mut quiet = true;
+    // The due states since the last move that was not a pull that took
+    // (the starts of a `Quiet` run to the rest): their least rank and
+    // potential, and how many.
+    let mut starts: Option<(u64, u64, u64, u64)> = None;
+    let mark = |l: &Link<Arrays>, starts: &mut Option<(u64, u64, u64, u64)>| {
+        if l.wake() <= now {
+            let (r, p) = (rank(l), potential(l));
+            // The start of least rank, its potential and stale flags.
+            *starts = Some(match *starts {
+                Some((r0, p0, f0, n)) if r0 <= r => (r0, p0, f0, n + 1),
+                Some((_, _, _, n)) => (r, p, r - 4 * p, n + 1),
+                None => (r, p, r - 4 * p, 1),
+            });
+        }
+    };
+    mark(l, &mut starts);
     let mut silent = 0u64;
     seen.at_end += u64::from(checked && l.now >= u64::MAX - 1);
     loop {
@@ -149,7 +173,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
         }
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
         let m = if let Some(h) = l.prepare(now) {
-            match rng.below(4) {
+            match if takes_all { 2 } else { rng.below(4) } {
                 0 => {
                     l.unsent(now, SendRefusal::NoRoute);
                     Move::Unsent
@@ -184,8 +208,19 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
             if due_here && rank(l) > rank_before {
                 note(seen, checked, String::from("a due rest raised the rank"));
             }
-            if due && quiet && w != u64::MAX {
-                seen.quiet_rests += u64::from(checked);
+            if let (Some((rank0, p0, flags0, n)), true) = (starts, w != u64::MAX) {
+                if checked {
+                    seen.quiet_rests += 1;
+                    seen.quiet_starts += n;
+                    let (r, p) = (rank(l), potential(l));
+                    if p < p0 {
+                        seen.fell_potential += 1;
+                    } else if (flags0 & 2 != 0) && ((r - 4 * p) & 2 == 0) {
+                        seen.fell_arp += 1;
+                    } else {
+                        seen.fell_due += 1;
+                    }
+                }
                 if rank(l) >= rank0 {
                     note(
                         seen,
@@ -219,16 +254,14 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
                 ),
             );
         }
+        if m != Move::Taken {
+            starts = None;
+        }
+        mark(l, &mut starts);
         if m == Move::Sent {
             silent = 0;
-            due = l.wake() <= now;
-            rank0 = rank(l);
-            quiet = true;
         } else {
             silent += 1;
-            if m != Move::Taken {
-                quiet = false;
-            }
             if due_here && rank(l) > rank_before {
                 note(
                     seen,
@@ -306,18 +339,109 @@ fn every_move_at_one_time_lowers_the_link_measures() {
                     1 => rng.below(1 << 20),
                     _ => now,
                 };
-                settle(&mut l, at, &mut rng, &mut seen);
+                settle(&mut l, at, &mut rng, &mut seen, false);
             }
         }
     }
+    report(&seen);
+    assert!(seen.at_end > 0, "the runs reach the clock's end");
+    assert!(seen.bad.is_empty(), "{:?}", seen.bad);
+}
+
+fn report(seen: &Seen) {
     std::println!(
-        "moves {}, worst silent run {}, quiet due rests {}, settles at the clock's end {}, failures {:?}",
+        "moves {}, worst silent run {}, quiet due rests {} (from {} due starts; potential fell {}, ARP deadline put right {}, ND deadline put right {}), settles at the clock's end {}, failures {:?}",
         seen.moves,
         seen.worst_silent,
         seen.quiet_rests,
+        seen.quiet_starts,
+        seen.fell_potential,
+        seen.fell_arp,
+        seen.fell_due,
         seen.at_end,
         seen.bad
     );
+}
+
+/// The quiet due rests `NoHangs.wakes` is about: the link is called at the
+/// time it asked to be woken, with something due, and the layer below
+/// takes every frame offered. Addresses are installed and withdrawn (DAD,
+/// Router Solicitations), hops wanted (ARP, NUD), frames arrive (routers,
+/// advertisements), from 0 and near the clock's end; a third of the
+/// settles answer at random first, so deferrals and refusals are left
+/// behind for the quiet settles that follow.
+#[test]
+fn quiet_due_rests_lower_the_link_rank() {
+    let mut seen = Seen::default();
+    for start in [0, 1_000_000, u64::MAX - 200_000] {
+        for seed in 1..=1000u64 {
+            let mut rng = Rng(seed.wrapping_mul(0xd134_2543_de82_ef95) | 1);
+            let config = Config {
+                upward_notices: if seed % 3 == 0 {
+                    1
+                } else {
+                    Config::DEFAULT.upward_notices
+                },
+                ..Config::DEFAULT
+            };
+            let mut l = Link::new(
+                &config,
+                Arenas::arrays(),
+                Medium::Ethernet,
+                OURS,
+                sources(seed),
+                crate::MTU,
+            )
+            .unwrap();
+            if rng.below(4) != 0 {
+                l.address4(Address4Request::Install(ME4));
+            }
+            let mut now = start;
+            for _ in 0..500 {
+                // Most often the time the link asked for, so it is due.
+                let w = l.wake();
+                now = if w != u64::MAX && w > now && rng.below(4) != 0 {
+                    w.min(now.saturating_add(5_000_000))
+                } else {
+                    now.saturating_add([0, 1, 7, 999, 1000, 1001][rng.below(6) as usize])
+                };
+                for _ in 0..rng.below(3) {
+                    match rng.below(8) {
+                        0 | 1 => l.want(now, &hop(&mut rng)),
+                        2 | 3 => {
+                            let f = frame(&mut rng);
+                            let _ = l.arrive(now, Wire { bytes: &f });
+                        }
+                        4 => {
+                            let k = rng.below(4) as u128;
+                            l.request(
+                                now,
+                                AddressRequest::Install {
+                                    address: ME6 + (k << 64),
+                                    anycast: rng.below(5) == 0,
+                                    preferred_lifetime: None,
+                                    valid_lifetime: None,
+                                },
+                            );
+                        }
+                        5 => {
+                            let k = rng.below(4) as u128;
+                            l.request(now, AddressRequest::Withdraw(ME6 + (k << 64)));
+                        }
+                        6 => l.unblocked(),
+                        _ => {}
+                    }
+                }
+                let at = match rng.below(6) {
+                    0 => rng.below(1 << 20),
+                    _ => now,
+                };
+                let takes_all = rng.below(3) != 0;
+                settle(&mut l, at, &mut rng, &mut seen, takes_all);
+            }
+        }
+    }
+    report(&seen);
     assert!(seen.at_end > 0, "the runs reach the clock's end");
     assert!(seen.bad.is_empty(), "{:?}", seen.bad);
 }
