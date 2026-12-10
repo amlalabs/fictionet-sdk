@@ -154,6 +154,7 @@ theorem take_fast_ack_state_some (mem : memory.Memory M Bf Rn Rw Ow)
       ({ row with incarnation.state := row.incarnation.state, incarnation.idle := row.incarnation.idle } :
         conn.Conn Bf Rn)
       i4 (UScalar.cast .U8 (i5 &&& 255#u32)) header_len hdo hhl_val hhl_le_len
+  simp only [hlift, bind_ok, uncurry_apply_pair] at hspec
   have e := Library.ok_inj (hopt.symm.trans hspec)
   simp only [Prod.mk.injEq] at e
   obtain ⟨rfl, rfl, rfl, rfl⟩ := e
