@@ -29,13 +29,11 @@ theorem icmp.put_echo_length (out : Slice U8) (echo : icmp.Echo)
     out'.length = out.length := by
   unfold icmp.put_echo at h
   run_walk h
-  all_goals
-    first | rw [(Counted.run_pure_ok h).1] | skip
-    solve_by_elim [icmp.put16_length, Eq.trans]
+  solve_by_elim [icmp.put16_length, Eq.trans]
 
-theorem icmp.seal4_length (out : Slice U8) (out' : Slice U8) (c : Nat)
+theorem icmp.seal4_length (out : Slice U8) (out' : Bool × Slice U8) (c : Nat)
     (h : (icmp.seal4 out).run = ok (out', c)) :
-    out'.length = out.length := by
+    out'.2.length = out.length := by
   unfold icmp.seal4 at h
   run_walk h
   all_goals
@@ -43,9 +41,9 @@ theorem icmp.seal4_length (out : Slice U8) (out' : Slice U8) (c : Nat)
     solve_by_elim [icmp.put16_length, Eq.trans]
 
 theorem icmp.seal6_length (source destination : U128) (out : Slice U8)
-    (out' : Slice U8) (c : Nat)
+    (out' : Bool × Slice U8) (c : Nat)
     (h : (icmp.seal6 source destination out).run = ok (out', c)) :
-    out'.length = out.length := by
+    out'.2.length = out.length := by
   unfold icmp.seal6 at h
   run_walk h
   all_goals
