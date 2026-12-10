@@ -7,6 +7,7 @@ import LinkLayer.Step.Driven.Broadcasts.BareIp
 import LinkLayer.Step.Driven.Broadcasts.DisabledV6
 import LinkLayer.Step.Driven.Own
 import LinkLayer.Top.Driven.Plan
+import LinkLayer.Top.Driven.PullsEnd
 
 /-! # The link as the fused stack drives it
 
@@ -60,7 +61,9 @@ medium its device MTU and link MTU `deviceMtu`; on the IP medium a
 related link's `prepare` plans no frame; and the frame a related link's
 `prepare` plans stays planned through the pulls at its time: after a pull
 that hands up what is owed up, `prepare` answers the same header and
-changes nothing, and so after every further pull. -/
+changes nothing, and so after every further pull; and the notices a
+related link hands up at one time come to an end: one measure falls on
+every `pull` that hands one up. -/
 theorem link_driven_meets_rfc
     (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (deviceMtu : U32) (s₀ : ArrayLink)
@@ -98,7 +101,9 @@ theorem link_driven_meets_rfc
         linkTakes.pull s' now = ok (p, s'') → linkLayer.prepare s'' now = ok (some hd, s'')) ∧
       (∀ bc {s l h} (now : U64) {hd p s'}, Rel bc s l h →
         linkLayer.prepare s now = ok (some hd, s) → linkTakes.pull s now = ok (p, s') →
-        linkLayer.prepare s' now = ok (some hd, s')) := by
+        linkLayer.prepare s' now = ok (some hd, s')) ∧
+      (∃ μ : U64 → ArrayLink → Nat, ∀ bc {s l h} (now : U64) {x s'}, Rel bc s l h →
+        linkTakes.pull s now = ok (.Up x, s') → μ now s' < μ now s) := by
   intro cfg
   cases medium with
   | Ip =>
@@ -118,7 +123,8 @@ theorem link_driven_meets_rfc
         cases (Library.ok_pair_inj (run.symm.trans e)).1),
       (fun bc _ _ _ now _ _ _ rel run _ => by
         obtain ⟨s', e⟩ := bare_ip_plans_none rel now
-        cases (Library.ok_pair_inj (run.symm.trans e)).1)⟩
+        cases (Library.ok_pair_inj (run.symm.trans e)).1),
+      ⟨fun _ s => s.owed_up_len.val, fun bc _ _ _ now _ _ rel run => bare_pulls_end rel run⟩⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -169,7 +175,8 @@ theorem link_driven_meets_rfc
         fun bc _ _ _ rel => ⟨(top_own rel).1, (top_own rel).2, fun h => by cases h⟩,
         (fun h => by cases h),
         fun bc _ _ _ now _ _ _ _ rel run owes pull => top_first rel run owes pull,
-        fun bc _ _ _ now _ _ _ rel run pull => top_pulled rel run pull⟩
+        fun bc _ _ _ now _ _ _ rel run pull => top_pulled rel run pull,
+        ⟨pullsLeft, fun bc _ _ _ now _ _ rel run => top_pulls_end rel run⟩⟩
     · refine ⟨fun bc => LinkLayerDisabledV6Eth.DisabledV6EthRel (withBroadcasts cfg bc),
         LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
           hrouters_eq deviceMtu s₀ start (by omega),
@@ -180,6 +187,8 @@ theorem link_driven_meets_rfc
         fun bc _ _ _ rel => ⟨(disabled_v6_own rel).1, (disabled_v6_own rel).2, fun h => by cases h⟩,
         (fun h => by cases h),
         fun bc _ _ _ now _ _ _ _ rel run owes pull => disabled_first rel run owes pull,
-        fun bc _ _ _ now _ _ _ rel run pull => disabled_pulled rel run pull⟩
+        fun bc _ _ _ now _ _ _ rel run pull => disabled_pulled rel run pull,
+        ⟨fun now s => pullsLeft now (LinkLayerDisabledV6Eth.shadowLink s),
+          fun bc _ _ _ now _ _ rel run => disabled_pulls_end rel run⟩⟩
 
 end LinkDriven
