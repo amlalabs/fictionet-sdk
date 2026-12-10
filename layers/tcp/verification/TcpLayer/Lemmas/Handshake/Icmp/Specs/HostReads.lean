@@ -335,8 +335,7 @@ theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Ta
         (fun n _ => (hts_pre _ n (bounded n)).symm)
         (fun n _ _ => (hts_pre _ n (bounded n)).symm)
         (fun n _ _ => (hkey_pre _ n (bounded n)).symm)
-        (TcpLayerCookie.kept_eq_of_current (fun n _ => by
-          simpa only [TcpLayerTopHandshakeHostLog.hardIcmpKey] using hkey_pre _ n (bounded n))).symm
+        (TcpLayerCookie.kept_eq_of_current (fun n _ => hkey_pre _ n (bounded n))).symm
         (hev_all i e hi)
     · have hlen : i < log.length + 2 := by
         have := (List.getElem?_eq_some_iff.mp hi).1; simp at this; omega
@@ -359,8 +358,7 @@ theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Ta
           (fun n _ => (hts_pre _ n (bounded n)).symm)
           (fun n _ _ => (hts_pre _ n (bounded n)).symm)
           (fun n _ _ => (hkey_pre _ n (bounded n)).symm)
-          (TcpLayerCookie.kept_eq_of_current (fun n _ => by
-            simpa only [TcpLayerTopHandshakeHostLog.hardIcmpKey] using hkey_pre _ n (bounded n))).symm hev1
+          (TcpLayerCookie.kept_eq_of_current (fun n _ => hkey_pre _ n (bounded n))).symm hev1
       · have hi2 : i = log.length + 1 := by omega
         subst hi2
         rw [List.getElem?_append_right (by omega)] at hi

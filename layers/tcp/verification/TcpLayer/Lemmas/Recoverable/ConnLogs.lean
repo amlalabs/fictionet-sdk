@@ -309,7 +309,7 @@ theorem evOk_congr {cs₁ cs₂ : Nat → List (Inc Message)} {P : List (HostEv 
   have hf := funext h
   have hheld : held cs₁ P = held cs₂ P := by unfold held; rw [hf]
   have hkept : kept cs₁ P = kept cs₂ P :=
-    TcpLayerCookie.kept_eq_of_current (cs := cs₂) (cs' := cs₁) (fun n _ => by simpa only [key] using hc n)
+    TcpLayerCookie.kept_eq_of_current (cs := cs₂) (cs' := cs₁) (fun n _ => hc n)
   exact ⟨TcpLayerTopHandshakeHostLog.evOk_congr hheld
       (fun n _ => h n) (fun n _ _ => h n)
       (fun n _ => hts n) (fun n _ _ => hts n) (fun n _ _ => hc n) hkept,
