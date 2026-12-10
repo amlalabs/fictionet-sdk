@@ -27,6 +27,7 @@ private theorem oweRing (self : ArrayLink) (item : OwedUp) (accepted : Bool) (ne
     iterate 2 obtain ⟨_, _, run⟩ := Library.bind_ok_inv run
     have eq := (Library.ok_pair_inj run).2
     rw [← eq]
+    rfl
   · have eq := (Library.ok_pair_inj run).2
     rw [← eq]
 
@@ -107,7 +108,8 @@ theorem discovery.Link.request_install_ring_keeps (self : ArrayLink) (now : U64)
           · obtain ⟨_, _, enabledRun⟩ := Library.bind_ok_inv enabledRun
             obtain ⟨⟨_, _⟩, _, enabledRun⟩ := Library.bind_ok_inv enabledRun
             iterate 3 obtain ⟨_, _, enabledRun⟩ := Library.bind_ok_inv enabledRun
-            exact scheduleRing _ _ enabled enabledRun
+            have same := scheduleRing _ _ enabled enabledRun
+            exact same
           · have e := Library.ok_inj enabledRun
             subst enabled
             rfl
