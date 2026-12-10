@@ -14,6 +14,7 @@ namespace fictionet_layer_ip.Counted
 private theorem usize_mul_ok {a b c : Usize} (h : a * b = ok c) :
     c.val = a.val * b.val := by
   have hs := UScalar.mul_equiv a b
+  change UScalar.mul a b = ok c at h
   rw [h] at hs
   exact hs.2.1
 
