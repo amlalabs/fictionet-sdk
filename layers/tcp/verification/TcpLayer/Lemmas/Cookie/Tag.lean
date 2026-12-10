@@ -59,19 +59,25 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
 over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). An irreducible
 definition (`tcpCookieTag_def` states it): statements read it as the tag
 function of the key, not as the SipHash computation. -/
-@[irreducible] noncomputable def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
+private noncomputable def tcpCookieTagBody (key : Std.Array U8 32#usize) : Cookie.Tag :=
   fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
 
+private noncomputable opaque tcpCookieTagValue :
+    { tag : Std.Array U8 32#usize → Cookie.Tag // tag = tcpCookieTagBody } :=
+  ⟨tcpCookieTagBody, rfl⟩
+
+noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
+  tcpCookieTagValue.val
+
 theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
     tcpCookieTag key = (fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
-        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) := by
-  delta tcpCookieTag
-  rfl
+        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) :=
+  congrFun tcpCookieTagValue.property key
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
