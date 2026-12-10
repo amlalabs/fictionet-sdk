@@ -137,7 +137,7 @@ theorem take_fast_ack_state_some (mem : memory.Memory M Bf Rn Rw Ow)
   have hhl_le_len : header_len.val ≤ bytes.length := by omega
   obtain ⟨hhl_cases, hsrc, hdst, hdo_eq, hsyn_false⟩ :=
     take_fast_header_facts bytes w0 w3 i2 i4 i5 header_len h20 hw0 hi2 hw3 hi4 hi5 hhlen hdo
-      hhl_le_len hfl
+      hfl
   have hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network) := by
     have : 32 ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf network) := by
       cases network <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
