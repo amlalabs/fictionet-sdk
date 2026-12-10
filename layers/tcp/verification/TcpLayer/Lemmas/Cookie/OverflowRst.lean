@@ -74,7 +74,7 @@ theorem cookie_overflow_none_of_rst {mem : memory.Memory M Bf Rn Rw Ow}
         cases network <;> exact ⟨_, rfl⟩
       have noConfirm : cookie.Tcp.cookie_of mem s ends seg now = ok none := by
         apply (TcpEffect.Cookie.cookie_of_effect mem s ends seg now _).mpr
-        cases sent : s.cookie_sent_at with
+        cases sent : s.cookieSentAt with
         | none => exact .noCookieSent sent
         | some at_ =>
           exact .wrongFlags sent (TcpLayerCookieListenSplit.confirmBits_ne_of_rst (bne_iff_ne.mp rst))

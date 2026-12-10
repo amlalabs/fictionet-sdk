@@ -929,7 +929,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
   have flagsEq : TcpProtoSpec.Flags.ofNat sg.flags.val = seg.header.flags := by rw [hseg_hdr, gfl]
   -- The take on the listener when the confirm hook leaves the host as it was.
   have takeQuiet : ∀ {wr : Bool},
-      cookie.Tcp.open_cookie_listener mem s0_ticked at_ net decoded sg syns eff 0#u32 = ok s0_ticked →
+      TcpEffect.confirmStep mem s0_ticked at_ net decoded sg syns eff 0#u32 = ok s0_ticked →
       (s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed) →
         Tcp.row_would_owe_reset mem s0_ticked at_ sg = ok wr) →
       (s0_ticked.owed_len = Slice.len ((owedLaw laws).view s0_ticked.owed) →

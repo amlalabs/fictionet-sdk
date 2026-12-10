@@ -256,7 +256,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
       case cookies => change s2.cookies = s.cookies; rw [h2_ck]; unfold s1 stepped; split <;> rfl
-      case cookieSentAt => change s2.cookie_sent_at = s.cookie_sent_at; rw [h2_csa]; unfold s1 stepped; split <;> rfl
+      case cookieSentAt => change s2.cookie_sent_at = s.cookieSentAt; rw [h2_csa]; unfold s1 stepped; split <;> rfl
       case clockLe => change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le
       case deferredMask => change s2.deferred_mask = s.deferred_mask; rw [h2_dm, hs1_dm]
       case deferredAt => change s2.deferred_at = s.deferred_at; rw [h2_da, hs1_da]

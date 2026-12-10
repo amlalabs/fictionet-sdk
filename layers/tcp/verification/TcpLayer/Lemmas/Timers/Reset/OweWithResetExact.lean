@@ -512,7 +512,7 @@ theorem owe_with_reset_exact
       s2.key = s.key ∧ s2.reports_owed = s.reports_owed ∧ s2.advice_owed = s.advice_owed ∧
       s2.deferred_mask = s.deferred_mask ∧ s2.deferred_at = s.deferred_at ∧
       s2.owed_start = s.owed_start ∧
-      s2.cookies = s.cookies ∧ s2.cookie_sent_at = s.cookie_sent_at ∧
+      s2.cookies = s.cookies ∧ s2.cookie_sent_at = s.cookieSentAt ∧
       s2.owed_len.val = s.owed_len.val + 1 ∧
       ((owedLaw laws).view s2.owed).length = cap ∧
       ∀ j, j < cap →

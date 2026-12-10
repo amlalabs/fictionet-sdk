@@ -44,7 +44,7 @@ theorem take_general_open_listen_untaken_of_confirm
     (hwr : Tcp.row_would_owe_reset mem after slot sg = ok wr)
     (how : Tcp.listen_syn_would_owe_reset mem after slot sg decoded.options.mss = ok ow)
     (hor : (wr || ow) = true)
-    (confirm : cookie.Tcp.open_cookie_listener mem after slot net decoded sg sy eff 0#u32 = ok after) :
+    (confirm : TcpEffect.confirmStep mem after slot net decoded sg sy eff 0#u32 = ok after) :
     Tcp.take_general mem s0 net bytes sy ce eff = ok (.Untaken, after) := by
   have view := (owedLaw laws).as_ref after.owed
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem after slot net

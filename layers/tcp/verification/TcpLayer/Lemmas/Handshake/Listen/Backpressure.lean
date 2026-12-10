@@ -242,7 +242,7 @@ theorem arrive_listen_reset_full_of_guard_with
   have segAdmitted : syn_ignored sg.flags sy net = ok false := by rw [flags]; exact admitted
   -- The confirm hook on the listener: a confirming <ACK> it seats, or the host as it was.
   obtain quietRun | ⟨seated, addresses, data, synsRead, unicast⟩ :
-      cookie.Tcp.open_cookie_listener mem next slot net decoded sg sy eff 0#u32 = ok next ∨
+      TcpEffect.confirmStep mem next slot net decoded sg sy eff 0#u32 = ok next ∨
         (TcpLayerCookieListenSplit.SeatedRun mem next slot net decoded sg sy eff ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes ∧

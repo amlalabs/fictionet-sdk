@@ -113,7 +113,7 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
     {seg : arrive.Seg} {now : U64} {r : Option U16}
     (run : cookie.Tcp.cookie_of mem s ends seg now = ok r) :
     r.isSome = true ↔
-      ∃ sentAt, s.cookie_sent_at = some sentAt ∧
+      ∃ sentAt, s.cookieSentAt = some sentAt ∧
         core.num.U64.saturating_sub now sentAt < 120000#u64 ∧
         seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK ∧
         ∃ mss, cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub seg.seq 1#u32)

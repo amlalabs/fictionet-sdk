@@ -67,7 +67,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 theorem cookie_of_total (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arrive.Seg) (now : U64) :
     ∃ r, cookie.Tcp.cookie_of mem s ends seg now = ok r := by
-  cases sent : s.cookie_sent_at with
+  cases sent : s.cookieSentAt with
   | none => exact ⟨_, (cookie_of_effect mem s ends seg now _).mpr (.noCookieSent sent)⟩
   | some sentAt =>
     by_cases flags : ackOnly seg = arrive.ACK
@@ -89,7 +89,7 @@ host whenever the host's storage is lawful. -/
 theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
     (sg : arrive.Seg) (syns : Syns) (now : U64) :
-    ∃ s3, cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
+    ∃ s3, TcpEffect.confirmStep mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
   cases key : s.cookies with
   | none => exact ⟨s, open_cookie_listener_of_run mem (.noKey key)⟩
   | some codec =>

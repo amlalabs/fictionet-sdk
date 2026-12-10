@@ -69,7 +69,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
     TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey
         { s₀ with cookies := tcpCodecs cookieKey } [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ ∧ s₀.cookies = none ∧
-      s₀.cookie_sent_at = none := by
+      s₀.cookieSentAt = none := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
   let lwE := runsLaw laws

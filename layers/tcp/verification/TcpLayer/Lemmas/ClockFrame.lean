@@ -79,7 +79,7 @@ def ClockPart.Same (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
   | .deferredMask => s'.deferred_mask = s.deferred_mask
   | .deferredAt => s'.deferred_at = s.deferred_at
   | .cookies => s'.cookies = s.cookies
-  | .cookieSentAt => s'.cookie_sent_at = s.cookie_sent_at
+  | .cookieSentAt => s'.cookieSentAt = s.cookieSentAt
 
 /-- The parts field `f` reads. -/
 def ClockFld.reads : ClockFld → List ClockPart

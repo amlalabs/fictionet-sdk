@@ -29,7 +29,7 @@ theorem overflow_none_congr {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf 
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count b.rows)
     (rows : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j)
-    (cookies : a.cookies = b.cookies) (sentAt : a.cookie_sent_at = b.cookie_sent_at)
+    (cookies : a.cookies = b.cookies) (sentAt : a.cookieSentAt = b.cookieSentAt)
     (h : cookie.Tcp.cookie_overflow mem b network decoded seg now mtu = ok (none, b)) :
     cookie.Tcp.cookie_overflow mem a network decoded seg now mtu = ok (none, a) := by
   refine (TcpEffect.Cookie.cookie_overflow_effect mem a network decoded seg now mtu _).mpr ?_

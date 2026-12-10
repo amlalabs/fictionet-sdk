@@ -36,7 +36,7 @@ def InstallsCookieKey (mem : memory.Memory M Bf Rn Rw Ow) (s₀ s₁ : Tcp M Bf 
 has none sent and no key. -/
 theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn Rw Ow}
     {cookieKey : Option TcpCookieKey} (h : InstallsCookieKey mem s₀ s₁ cookieKey)
-    (noKey : s₀.cookies = none) (noSent : s₀.cookie_sent_at = none) :
+    (noKey : s₀.cookies = none) (noSent : s₀.cookieSentAt = none) :
     s₁ = { s₀ with cookies := tcpCodecs cookieKey } := by
   cases cookieKey with
   | none =>

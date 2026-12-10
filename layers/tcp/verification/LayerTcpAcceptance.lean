@@ -966,7 +966,9 @@ def testHost : Tcp Unit (Slice U8) (Slice assemble.Run) (Slice (Option (conn.Con
   owed_len := 1#usize
   key := Std.Array.repeat 32#usize 0#u8
   cookies := none
-  cookie_sent_at := none
+  cookie_sent := .Never
+  cookie_sent_at := 0#u64
+  cookie_ack_mtu := 0#u32
   generation := 0#u64
   turn := 0#usize
   prepared := .Nothing

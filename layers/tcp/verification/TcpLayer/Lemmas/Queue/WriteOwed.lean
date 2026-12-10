@@ -32,7 +32,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The host `write_reset` leaves after taking `o` and leaving `s1`: writing a
 cookie `<SYN,ACK>` records the clock in `cookie_sent_at`. -/
 def owedWritten (o : Owed) (s1 : Tcp M Bf Rn Rw Ow) : Tcp M Bf Rn Rw Ow :=
-  if o.syn_mss != 0#u16 then { s1 with cookie_sent_at := some s1.clock } else s1
+  if o.syn_mss != 0#u16 then { s1 with cookie_sent := .Sent, cookie_sent_at := s1.clock } else s1
 
 /-- A reset leaves the host `take_owed` left. -/
 theorem owedWritten_reset {o : Owed} {s1 : Tcp M Bf Rn Rw Ow} (reset : o.syn_mss = 0#u16) :

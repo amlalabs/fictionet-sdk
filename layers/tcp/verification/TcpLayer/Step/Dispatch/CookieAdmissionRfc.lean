@@ -77,7 +77,7 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST ||| arrive.FIN) ≠ arrive.SYN ∧
       (∃ at_, Tcp.persistent_listener_slot mem s network decoded.fields.destination_port =
         ok (some at_)) ∧
-      ∃ sentAt, s.cookie_sent_at = some sentAt ∧
+      ∃ sentAt, s.cookieSentAt = some sentAt ∧
         (core.num.U64.saturating_sub now sentAt).val < 2 * TcpProtoSpec.Cookie.epochMs ∧
         seg.flags &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK ∧
         ∃ ends mss, ends_of network decoded.fields.source_port decoded.fields.destination_port =

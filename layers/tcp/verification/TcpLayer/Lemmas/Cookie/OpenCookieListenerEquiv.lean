@@ -30,15 +30,15 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {network : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {syns : Syns} {now : U64}
     {mtu : U32}
-    (run : cookie.Tcp.open_cookie_listener mem b at_ network decoded sg syns now mtu = ok b') :
-    ∃ a', cookie.Tcp.open_cookie_listener mem a at_ network decoded sg syns now mtu = ok a' ∧
+    (run : TcpEffect.confirmStep mem b at_ network decoded sg syns now mtu = ok b') :
+    ∃ a', TcpEffect.confirmStep mem a at_ network decoded sg syns now mtu = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   have cookies : a.cookies = b.cookies := hobs.cookies
-  have sentAt : a.cookie_sent_at = b.cookie_sent_at := hobs.cookie_sent_at
+  have sentAt : a.cookieSentAt = b.cookie_sent_at := hobs.cookieSentAt
   have sameRow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j := hobs.row
   have quietA : TcpEffect.OpenCookieListenerRun mem a at_ network decoded sg syns now mtu a →
-      ∃ a', cookie.Tcp.open_cookie_listener mem a at_ network decoded sg syns now mtu = ok a' ∧
+      ∃ a', TcpEffect.confirmStep mem a at_ network decoded sg syns now mtu = ok a' ∧
         TcpRowsEquiv mem a' b := fun r => ⟨a, TcpEffect.open_cookie_listener_of_run mem r, hobs⟩
   cases TcpEffect.open_cookie_listener_to_run mem run with
   | noKey key => exact quietA (.noKey (cookies.trans key))
