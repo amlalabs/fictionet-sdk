@@ -2,6 +2,7 @@ import LinkLayer.Lemmas.NoHangs.Mono
 import LinkLayer.Top.NoHangs.Bare
 import LinkLayer.Top.NoHangs.Disabled
 import LinkLayer.Top.NoHangs.Top
+import LinkLayer.Step.NoHangs.RankWake
 
 /-! # The link layer does not hang
 
@@ -12,9 +13,8 @@ at most `silentTicks` silent moves in a row. The relation is the one
 `link_meets_rfc` gives (`LinkLayerTop.link_rel_of_deps`): `TopRel`
 (Ethernet, MTU at least 1280, `top_no_hangs`), `DisabledV6EthRel`
 (Ethernet, MTU below 1280, `disabled_no_hangs`) or `BareIpRel` (the IP
-medium, `bare_no_hangs`, with no silent move at all). It takes `RankWake`
-as a hypothesis; once `rank_wake` is proved, `link_no_hangs` is
-`link_no_hangs_of rank_wake_holds`. -/
+medium, `bare_no_hangs`, with no silent move at all), given the strict rank
+clause `RankWake`; `link_no_hangs` discharges it with `rank_wake_holds`. -/
 
 open Aeneas Aeneas.Std Result fictionet_layer_link
 open LinkLayerState Machines Machines.Calls
@@ -110,9 +110,43 @@ theorem link_no_hangs_of (rankWake : RankWake)
       silentLe_holds
   · exact NoHangs.mono (bare_no_hangs c) (Nat.zero_le _)
 
--- `link_no_hangs` (no hypothesis) is `link_no_hangs_of rank_wake_holds`, once
--- `rank_wake` (`RankWake`) is proved.
+/-- **The link layer does not hang**: from `Link.new`, for every medium and
+configuration, it meets its RFC specification under a relation on whose
+states, polled with no input at a time before `U64.max / 2`, it sends or
+rests within `silentTicks` moves, ends its work at each time, and wakes for
+nothing only finitely often unless the layer below keeps refusing or
+deferring (`Machines.Calls.NoHangs`). -/
+theorem link_no_hangs
+    (config : fictionet_layer_link.memory.Config)
+    (arenas : arrayArenas!)
+    (medium : fictionet_layer_link.Medium)
+    (address : Std.Array Std.U8 6#usize)
+    (sources : fictionet_layer_link.Sources)
+    (deviceMtu : Std.U32)
+    (s₀ : arrayLink!)
+    (start : fictionet_layer_link.Link.new memInst! config arenas medium address sources deviceMtu = ok (some s₀)) :
+    ∃ Rel,
+      Rel s₀ [] [] ∧
+      Machines.Calls.MeetsRfc linkTakes! linkApi!
+        (_root_.Link.Calls.rfc
+          (_root_.Link.Calls.linkLayerConfig address sources.nd
+            (fictionet_layer_link.Medium.casesOn (motive := fun _ => Bool) medium false true)
+            fictionet_layer_link.nd.sample_from
+            fictionet_layer_link.KEEP_MS
+            config.unreachable_ms
+            config.upward_notices
+            fictionet_layer_link.nd.REACHABLE_TIME_MS
+            (_root_.Link.Calls.linkRouterPlaces
+              (memInst!).coreconvertAsRefSelf_Routers6SliceRouter6Inst arenas.routers6)
+            deviceMtu))
+        _root_.Link.Calls.linkReading
+        (_root_.Link.Calls.linkMaxFrameFor deviceMtu)
+        (fun _ _ => True) (fun _ _ => True) Rel
+        _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
+      NoHangs linkTakes! (fun s => ∃ l h, Rel s l h) silentTicks :=
+  link_no_hangs_of rank_wake_holds config arenas medium address sources deviceMtu s₀ start
 
 #print axioms link_no_hangs_of
+#print axioms link_no_hangs
 
 end LinkNoHangs
