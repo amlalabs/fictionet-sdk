@@ -35,10 +35,10 @@ namespace TcpLayerTopHandshakeIcmpSpecs
 
 /-! ## 2-event `HostReads` extension for a live incarnation (`[.icmp, .report]` / `[.icmp, .closed .abort]`) -/
 
-theorem hostReads_append2_existing_conn {Secret M : Type}
+theorem hostReads_append2_existing_conn {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x1 x2 : Tagged M) (init : List (Inc M)) (inc : Inc M)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [inc])
@@ -75,7 +75,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     (notRebuilt2 : ∀ en, x2.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1, .conn nm x2])
-      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) := by
+      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n
@@ -202,7 +202,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     donorFrame prefixFrame
   rw [records] at nextOk
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, newHandoffs,
-    TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun e member n y en same => by
+    TcpLayerCookie.cookieOpensOk_append cookieOpens (fun i hi n _ => hrec_pre i (by omega) n) (fun e member n y en same => by
       subst same
       rw [List.mem_cons, List.mem_singleton] at member
       rcases member with same | same
@@ -335,6 +335,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
         (fun n _ => (hts_pre _ n (bounded n)).symm)
         (fun n _ _ => (hts_pre _ n (bounded n)).symm)
         (fun n _ _ => (hkey_pre _ n (bounded n)).symm)
+        (TcpLayerCookie.kept_eq_of_current (fun n _ => hkey_pre _ n (bounded n))).symm
         (hev_all i e hi)
     · have hlen : i < log.length + 2 := by
         have := (List.getElem?_eq_some_iff.mp hi).1; simp at this; omega
@@ -356,7 +357,8 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
           (fun n _ => (hrec_full n).symm) (fun n _ _ => (hrec_full n).symm)
           (fun n _ => (hts_pre _ n (bounded n)).symm)
           (fun n _ _ => (hts_pre _ n (bounded n)).symm)
-          (fun n _ _ => (hkey_pre _ n (bounded n)).symm) hev1
+          (fun n _ _ => (hkey_pre _ n (bounded n)).symm)
+          (TcpLayerCookie.kept_eq_of_current (fun n _ => hkey_pre _ n (bounded n))).symm hev1
       · have hi2 : i = log.length + 1 := by omega
         subst hi2
         rw [List.getElem?_append_right (by omega)] at hi

@@ -620,10 +620,10 @@ theorem arrive_synSent_synAck_bare_taken_plus [noCookie : NoCookieKey cookieKey]
         (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg none)
         inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) :=
+        (hostHandedOff (toHostLog (l ++ prelude)) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) :=
     fun n hn => by
       rw [pairNetwork] at hn; obtain rfl := Option.some.inj hn
-      exact traceNew.cookie_eq (TcpLayerCookie.own_rebuilt_false reads matched.in_names incMember)
+      exact traceNew
   have rowClauses := TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk (cookieKey := none) (s' := afterHost)
     reads rows notBefore slot list matched sackCong state fx.early_far fx.hold_clear oldClock ackSet lifted good
     echoOk accepts noRst synSet roomAll rfl hlt hfit arrival bare hdata hobs noProc traceAll matchedAfter

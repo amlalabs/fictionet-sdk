@@ -37,8 +37,8 @@ quiet entries `E`, all at a time `t` no earlier than any event of `L`, keeps
 the host reading with `c` extended by `E`, given that the final log meets the
 connection's rules under the host readings before the step (`hok`) and, if it
 ends, starts the record afresh (`hnext`). -/
-theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_quiet_tags {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message)) (E : List (Entry Message))
     (hxs : xs.map (·.ev) = E.map Ev.entry)
@@ -56,7 +56,7 @@ theorem hostReads_append_quiet_tags {L : List (HostEv Message)} {cs : Nat → Li
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1

@@ -56,16 +56,16 @@ appends a pure `Own` extension `ext` at time `t` that finishes `c` (`IncFinished
 + `AckDeadlinesOkCalls`), preserves `HostReads` / `owedState` / `pendingReports` /
 `NonDecreasing`, and leaves every other record `n ≠ nm` and every earlier incarnation
 in `pre` untouched! -/
-theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs)
+    (hR : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (how : owedState l = some OwedState.empty)
     (hpr : pendingReports l = some [])
     (hnd : NonDecreasing l)
     {t : Nat}
-    (ht_l : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest l ≤ t)
+    (ht_l : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest l ≤ t)
     (ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     {nm : Nat} (hnm : nm ∈ names (toHostLog l))
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
@@ -82,14 +82,14 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
         acksRx c.agreed (c.proto.take i) r tx = true) ∨
       t < r.t + ackDelayMs ∨ AckDeferredBelow l nm r) :
     ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
-      (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
+      (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Own e ∧ e.time = some t) ∧
       HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-        (fun n => if n = nm then pre ++ [c'] else cs n) ∧
+        (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
       owedState (l ++ ext) = some OwedState.empty ∧
       pendingReports (l ++ ext) = some [] ∧
       NonDecreasing (l ++ ext) ∧
       (∀ e ∈ toHostLog (l ++ ext), ∀ ta, e.time = some ta → ta ≤ t) ∧
-      (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
+      (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t ∧
       (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
       AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
       IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
@@ -104,11 +104,11 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
   -- Helper: prove the common `owedState`, `pendingReports`, `NonDecreasing`, `latest`, `ht_h'`, `names`
   -- facts for `l ++ ext` once we have `HostReads` and `ext` all at time `t`!
   have hlatest_app : ∀ (ext : List (CallsEv Msg)), (∀ e ∈ ext, e.time = some t) →
-      (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t := by
+      (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t := by
     intro ext hext
     have hgo : ∀ (xs : List (CallsEv Msg)),
         (∀ e ∈ xs, ∀ ta, e.time = some ta → ta ≤ t) →
-        (HostCalls.form Msg cfgOf secret tolPpm cfg).latest xs ≤ t := by
+        (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest xs ≤ t := by
       intro xs
       induction xs with
       | nil => intro _; exact Nat.zero_le _
@@ -127,7 +127,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     · rw [hext e h2] at hta; cases hta; exact Nat.le_refl _
   -- Helper for `IncFinishedCalls` on any ended `c'`!
   have hmk_fin : ∀ (l' : List (CallsEv Msg)) (c' : Inc Msg),
-      HostReads cfgOf secret tolPpm cfg (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) →
+      HostReads cfgOf secret tolPpm cfg (toHostLog l') (fun n => if n = nm then pre ++ [c'] else cs n) cookies →
       nm ∈ names (toHostLog l') →
       AckDeadlinesOkCalls l' nm c'.agreed c'.proto →
       FinishedAckOkCalls l' nm c'.agreed c'.proto →
@@ -163,14 +163,14 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       (timeWait c.agreed c.proto = true → twAnchor c.agreed c.proto + 2 * mslMs ≤ t → cause = .timeWaitDone) →
       CloseOk c.agreed c.proto t cause →
       ∃ (ext : List (CallsEv Msg)) (c' : Inc Msg),
-        (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e ∧ e.time = some t) ∧
+        (∀ e ∈ ext, (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Own e ∧ e.time = some t) ∧
         HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-          (fun n => if n = nm then pre ++ [c'] else cs n) ∧
+          (fun n => if n = nm then pre ++ [c'] else cs n) cookies ∧
         owedState (l ++ ext) = some OwedState.empty ∧
         pendingReports (l ++ ext) = some [] ∧
         NonDecreasing (l ++ ext) ∧
         (∀ e ∈ toHostLog (l ++ ext), ∀ ta, e.time = some ta → ta ≤ t) ∧
-        (HostCalls.form Msg cfgOf secret tolPpm cfg).latest (l ++ ext) ≤ t ∧
+        (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).latest (l ++ ext) ≤ t ∧
         (∀ n, n ∈ names (toHostLog (l ++ ext)) ↔ n ∈ names (toHostLog l)) ∧
         AckDeadlinesOkCalls (l ++ ext) nm c'.agreed c'.proto ∧
         IncFinishedCalls cfgOf secret tolPpm cfg (l ++ ext) nm c'
@@ -189,16 +189,18 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       unfold Conn.log c1 extendLast closeEv; simp [← List.append_assoc, entries_append, entries]
     have hproto1 : c1.proto = c.proto ++ [.closed t cause] := proto_extend c t cause
     have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg c1.agreed (entries c1.log) c1.start.isReopened
-        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
+        (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c)
+        (c.own.any Ev.isRebuilt) := by
       rw [hent1]
       exact endpointTraceUntimed_snoc_closed_normal net c.agreed (entries c.log) c.start.isReopened
         t cause (hc.elim Or.inl (Or.inr ∘ Or.inl))
-        (htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hnm (by rw [hcs]; simp))) hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
+        htr hno_obl hno_abort ht_tr (by rw [proj_snoc_closed]; exact hval1)
     have oldRead : c1.Ok cfgOf secret tolPpm cfg
         (hostStaleOffer (toHostLog l) cs nm c) (hostHandedOff (toHostLog l) cs nm c) := by
-      refine ⟨net, hnet, fun ev hev => ?_, htr1.withCookie _⟩
-      simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
-      rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
+      refine ⟨net, hnet, fun ev hev => ?_, ?_⟩
+      · simp only [c1, extendLast, List.mem_append, List.mem_singleton] at hev
+        rcases hev with h1 | rfl; exact hown_ok ev h1; trivial
+      · exact htr1.cookie_eq (by simp [c1, extendLast, closeEv, List.any_append, Ev.isRebuilt])
     have hre1 : IncReopens cfgOf secret tolPpm (pre ++ [c1]) := by
       apply incReopens_extendLast hnet hRec.2.1 hRec.2.2.1 hRec.2.2.2.1
       · rw [hproto1]; exact hval1
@@ -217,7 +219,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
     have complete1 := TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne
       (nm := nm) complete notHandoff
     have hR1 : HostReads cfgOf secret tolPpm cfg (toHostLog l ++ [HostEv.conn nm (closeTag t cause)])
-        (csSnoc cs nm pre c (closeEv t cause)) :=
+        (csSnoc cs nm pre c (closeEv t cause)) cookies :=
       hostReads_close hR hnm hcs (by rcases hc with rfl | rfl <;> decide)
         (by intro passive; rcases hc with rfl | rfl <;> simp) ht_h complete ordinary hok1 hre1
     have ht_h1 : ∀ e ∈ toHostLog l ++ [HostEv.conn nm (closeTag t cause)], ∀ ta, e.time = some ta → ta ≤ t := by
@@ -244,7 +246,7 @@ theorem finish_one_live_record {Secret : Type} {cfgOf : Secret → LocalConfig}
       simp [← List.append_assoc, entries_append, entries, proj, List.filterMap_append, Entry.event?]
     have ⟨hack1, hfinAck1⟩ := ackDeadlinesOkCalls_and_finishedAck_snoc_closed (cause := cause) hack hno_missed
     have hR2' : HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ ext))
-        (fun n => if n = nm then pre ++ [c2] else cs n) := by
+        (fun n => if n = nm then pre ++ [c2] else cs n) cookies := by
       rw [hhost_ext, ← hcs2_eq]; exact hR2
     refine ⟨ext, c2, ?_, hR2', ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro e he

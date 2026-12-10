@@ -196,8 +196,9 @@ theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Lis
     (hrec : ∀ n, recordAt cs1 pre n = recordAt cs2 pre n)
     (hts : ∀ n, tsForNewAt cs1 pre n = tsForNewAt cs2 pre n)
     (hard : ∀ n t passive, HardIcmpCloseOk cs1 pre n t passive → HardIcmpCloseOk cs2 pre n t passive)
-    {dropSynFin : Bool} :
-    EvOk cs1 pre e dropSynFin → EvOk cs2 pre e dropSynFin := by
+    (hkept : kept cs1 pre = kept cs2 pre)
+    {dropSynFin : Bool} {ck : Option Cookie.Keyed} :
+    EvOk cs1 pre e dropSynFin ck → EvOk cs2 pre e dropSynFin ck := by
   have hf : recordAt cs1 pre = recordAt cs2 pre := funext hrec
   have hheld : held cs1 pre = held cs2 pre := by unfold held; rw [hf]
   have hholds : Holds cs1 pre = Holds cs2 pre := by
@@ -218,8 +219,16 @@ theorem evOk_congr_listen {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : Lis
         | _ => exact id
       | _ => simp only [EvOk, hheld, hholds, hts]; exact id
     | _ => cases pair <;> simp only [EvOk, hheld, hholds, hts] <;> exact id
-  | cookie t a r => exact fun h => (evOk_cookie_none _ _ t a r _ h).elim
-  | cookieHeld t a => exact fun h => (evOk_cookieHeld_none _ _ t a _ h).elim
+  | cookie t a r =>
+    intro h
+    unfold EvOk at h ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7, h8⟩ := h
+    exact ⟨h1, h2, h3, h4, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h8⟩
+  | cookieHeld t a =>
+    intro h
+    unfold EvOk at h ⊢
+    obtain ⟨h1, h2, h3, h4, h5, h6, h7⟩ := h
+    exact ⟨h1, h2, h3, by rwa [← hheld], by rwa [← hheld], by rwa [← hkept], h7⟩
   | _ => simp only [EvOk, hheld, hholds, hts]; exact id
 
 /-! ## Pure `TcpProtoSpec` lemmas for `Listen + SYN` (`EndpointTraceUntimed`, `NoPending`, `receiveState`) -/

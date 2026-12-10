@@ -29,12 +29,12 @@ namespace TcpLayerTopCloseArriveTwRfc
 /-- Core `EndpointTraceUntimed` preservation for appending `.received x m` onto a
 live `TIME-WAIT` endpoint trace (`timeWait = true`, `una = nxt`, `finDone = true`).
 Works for both stay (`dropSilent`/`replyAck`/`process`) and `reset`! -/
-theorem endpoint_snoc_tw_core {Secret M : Type}
+theorem endpoint_snoc_tw_core {cookie : Bool} {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -62,7 +62,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
         | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a tr reopened)
       else x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff (cookie := cookie) := by
   have htw0 := htw
   unfold timeWait at htw0
   simp only [Bool.and_eq_true] at htw0
@@ -189,7 +189,7 @@ theorem endpoint_snoc_tw_core {Secret M : Type}
       rw [take_snoc_le_tw tr e (by omega)] at hso
       rw [take_snoc_le_tw tr e (by omega), take_snoc_le_tw tr e (by omega)] at hocc
       have hsamp' := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsamp
-      obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij hi hj hck hss hso hocc hsamp'
+      obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij hi hj (Or.inl rfl) hss hso hocc hsamp'
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction_tw tr e hnr hjlt], tk, rk,
         by rwa [getElem?_snoc_lt_tw hklt]⟩

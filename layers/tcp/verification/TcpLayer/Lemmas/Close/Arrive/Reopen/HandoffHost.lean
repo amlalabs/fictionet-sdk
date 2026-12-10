@@ -91,14 +91,14 @@ def handoff_slot_frame (l : List (CallsEv Msg)) (cs : Nat → List (Inc Msg))
 
 /-- Append the donor's report after the recipient SYN while the donor's own
 record still ends in its handoff close. -/
-theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_handoff_normal_report {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Msg)} {paired : Nat → List (Inc Msg)}
     {donor listener : Nat} {pre : List (Inc Msg)} {previous : Inc Msg}
     (rx : Rx) (more : RecvMore)
     (reads : HostReads cfgOf secret tolPpm cfg
       (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
-        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired)
+        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (named : donor ∈ names (toHostLog l))
     (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
@@ -108,7 +108,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     let closed := extendLast previous (closeEv rx.t .handOff)
     let reported := extendLast closed (.entry (.report rx.t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
-      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) ∧
+      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) cookies ∧
     NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened := by
   dsimp only
   rw [toHostLog_append, handoffEvents_log]
