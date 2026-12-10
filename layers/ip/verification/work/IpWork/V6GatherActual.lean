@@ -11,6 +11,7 @@ import FictionetLayerIpCounted.reasm_Reassembly_abandon
 open Aeneas Aeneas.Std Result Counted
 
 counted_work fictionet_proto_ip.Counted.ipv6.fragment_at
+counted_work fictionet_proto_ip.Counted.ipv6.ecn
 
 set_option autoImplicit false
 
@@ -97,18 +98,80 @@ theorem v6.gather_capacity_work
                       apply Bounded.ite_same
                       · intro _; exact Bounded.pure_le _ _
                       · intro _
-                        have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
-                        have hPlaceCount := reasm.Reassembly.place_count memoryMemoryInst
-                        have hMarkCount := reasm.Reassembly.mark_ecn_count memoryMemoryInst
-                        have hEndsCount := reasm.Reassembly.ends_count memoryMemoryInst
-                        have hFreeCount := reasm.Reassembly.free_count memoryMemoryInst
-                        have hAbandonCount := reasm.Reassembly.abandon_count memoryMemoryInst
-                        bound_walk_split
-                        bound_prep
-                        all_goals
-                          simp only [v6.gatherBound, v6.reassembledBound, maintenanceHostBound, v6.reportBound, Nat.mul_add]
+                        have hDataLen : data.length ≤ p.length := by
+                          first
+                          | exact Counted.len_le_index_range hData
+                          | exact Counted.len_le_index_range_from hData
+                          | exact Counted.len_le_index_range_to hData
+                        apply Bounded.bind_sub (hPlace r j start data _)
+                        · intro placed cp hPlaced
+                          have hpc := reasm.Reassembly.place_count memoryMemoryInst r j start data _ placed cp hPlaced
+                          rcases placed with ⟨placed, r1⟩
+                          change r1.count = r.count at hpc
+                          dsimp only
+                          apply Bounded.bind_sub (K₁ := 0)
+                          · cases placed <;> exact Bounded.pure _
+                          · intro b1 _ _
+                            apply Bounded.ite_same
+                            · intro _
+                              bound_walk_split
+                              bound_prep
+                              all_goals
+                                unfold v6.gatherBound
+                                try cost_norm
+                                scalar_tac
+                            · intro _
+                              apply Bounded.bind_sub (reasm.Reassembly.ends.work memoryMemoryInst r1 j _ _)
+                              · intro ended ce hEnded
+                                have hec := reasm.Reassembly.ends_count memoryMemoryInst r1 j _ _ ended ce hEnded
+                                rcases ended with ⟨b2, r2⟩
+                                change r2.count = r1.count at hec
+                                dsimp only
+                                apply Bounded.ite_same
+                                · intro _
+                                  apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv6.ecn.work _)
+                                  · intro code _ _
+                                    apply Bounded.bind_sub (reasm.Reassembly.mark_ecn.work memoryMemoryInst r2 j code)
+                                    · intro marked cm hMarked
+                                      have hmc := reasm.Reassembly.mark_ecn_count memoryMemoryInst r2 j code marked cm hMarked
+                                      rcases marked with ⟨b3, r3⟩
+                                      change r3.count = r2.count at hmc
+                                      dsimp only
+                                      apply Bounded.ite_same
+                                      · intro _
+                                        have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
+                                        bound_walk_split
+                                        bound_prep
+                                        all_goals
+                                          unfold v6.gatherBound
+                                          try cost_norm
+                                          try rw [hmc, hec, hpc, hSlotCount, hc]
+                                          try rw [hs, hv6, hr6]
+                                          scalar_tac
+                                      · intro _
+                                        bound_walk_split
+                                        bound_prep
+                                        all_goals unfold v6.gatherBound
+                                        all_goals scalar_tac
+                                    · unfold v6.gatherBound
+                                      try cost_norm
+                                      scalar_tac
+                                  · unfold v6.gatherBound
+                                    try cost_norm
+                                    scalar_tac
+                                · intro _
+                                  bound_walk_split
+                                  bound_prep
+                                  all_goals unfold v6.gatherBound
+                                  all_goals scalar_tac
+                              · unfold v6.gatherBound
+                                try cost_norm
+                                scalar_tac
+                        · unfold v6.gatherBound
+                          try cost_norm
                           scalar_tac
-                    · simp only [v6.gatherBound, v6.reassembledBound, maintenanceHostBound, v6.reportBound, Nat.mul_add]
+                    · unfold v6.gatherBound
+                      try cost_norm
                       scalar_tac
                   · unfold v6.gatherBound
                     omega
