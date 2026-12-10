@@ -2,6 +2,8 @@ import FictionetLayerLinkCounted.Link_owe_up
 import LinkLayer.Inv.State.Memory
 import CoreProofs.Lemmas.Loop.For
 import Library
+import LinkWork.Loops.AddressMaintenance
+import LinkLayer.Lemmas.Nd.Core.Lengths
 
 /-! # Work composition for scheduled table maintenance -/
 
@@ -64,6 +66,58 @@ theorem discovery.Link.timers_loop0_work
         have e := Library.ok_inj hi
         subst index
         exact (IH self limit).mono (by omega)
+    · bound_done
+
+theorem nd.Nd.drop_router_configured_work (self : ArrayNd) (router : U128) :
+    Bounded (nd.Nd.drop_router Mem self router) 10 := by
+  unfold nd.Nd.drop_router
+  apply Bounded.bind_tick
+  bound_ite
+  · exact Bounded.pure_le _ _
+  · apply Bounded.bind_storage
+    intro pair read
+    rcases pair with ⟨rows, back⟩
+    change Array.Insts.CoreConvertAsMutSlice.as_mut self.dests = ok (rows, back) at read
+    rw [array_as_mut_eq] at read
+    have eq := (Library.ok_pair_inj read).1
+    subst rows
+    dsimp only
+    have loop := nd.Nd.drop_router_loop_rounds_le router 0#usize self.dests.to_slice
+    have cost : (Slice.len self.dests.to_slice).val - (0#usize).val = 8 := by
+      simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.dests.property]
+      scalar_tac
+    rw [cost] at loop
+    bound_done
+
+theorem nd.Nd.routers_len_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.routers_len Mem self) 2 := by
+  unfold nd.Nd.routers_len
+  bound_done
+
+theorem discovery.Link.timers_loop2_work (self : ArrayNd) (now : U64) (at_ : Usize) :
+    Bounded (discovery.Link.timers_loop2 Mem self now at_)
+      (2 + (2 - at_.val) * (15 + elapsed.cost)) := by
+  generalize hk : 2 - at_.val = k
+  induction k using Nat.strong_induction_on generalizing self at_ with
+  | _ k ih =>
+    subst hk
+    rw [discovery.Link.timers_loop2]
+    apply Bounded.bind_dep (nd.Nd.routers_len_configured_work self)
+    intro count c run
+    have native := (nd.Nd.routers_len.erase Mem self count).mpr ⟨c, run⟩
+    rw [LinkLayerNdCore.routers_len_eq] at native
+    have e := Library.ok_inj native
+    subst count
+    bound_ite
+    · obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next at_ 2#usize (by scalar_tac)
+      have IH : ∀ self, Bounded (discovery.Link.timers_loop2 Mem self now next)
+          (2 + (2 - next.val) * (15 + elapsed.cost)) :=
+        fun self => ih _ (by scalar_tac) self next rfl
+      have remaining : 2 - at_.val = (2 - next.val) + 1 := by scalar_tac
+      rw [remaining, Nat.add_mul, Nat.one_mul]
+      have drop := nd.Nd.drop_router_configured_work
+      clear ih
+      bound_done
     · bound_done
 
 end fictionet_layer_link.Counted
