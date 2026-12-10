@@ -300,16 +300,6 @@ pub(crate) enum Arrived {
     Cookie,
 }
 
-/// Whether a host has written a cookie SYN,ACK since its cookie key was
-/// set.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum CookieSent {
-    /// None yet.
-    Never,
-    /// At least one, the last at `Tcp::cookie_sent_at`.
-    Sent,
-}
-
 /// The segment `prepare` chose: a reply the host owes or a row's segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prepared {
@@ -345,14 +335,9 @@ pub struct Tcp<M: Memory> {
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
     cookies: Option<cookie::CookieCodec>,
-    /// Whether a cookie SYN,ACK has been written since the key was set.
-    cookie_sent: CookieSent,
-    /// The host clock when the last cookie SYN,ACK was written, read only
-    /// when `cookie_sent` is [`CookieSent::Sent`]. Kept apart from that
-    /// state rather than as an `Option<u64>`, whose wider niche would make
-    /// the compiler lay it out ahead of `prepared` and move the fields
-    /// `prepare` and `emit` read.
-    cookie_sent_at: u64,
+    /// The host clock when the last cookie SYN,ACK was written since the key
+    /// was set, if one was.
+    cookie_sent_at: Option<u64>,
     /// The device IP MTU a SYN cookie is confirmed at: zero, except while
     /// `take_cookie_ack` takes a segment that may confirm one.
     cookie_ack_mtu: u32,
@@ -689,8 +674,7 @@ impl<M: Memory> Tcp<M> {
             owed_len: 0,
             key,
             cookies: None,
-            cookie_sent: CookieSent::Never,
-            cookie_sent_at: 0,
+            cookie_sent_at: None,
             cookie_ack_mtu: 0,
             generation: 0,
             turn: 0,
@@ -712,7 +696,7 @@ impl<M: Memory> Tcp<M> {
     #[cfg(not(feature = "trace"))]
     pub const fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
-        self.cookie_sent = CookieSent::Never;
+        self.cookie_sent_at = None;
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
@@ -720,7 +704,7 @@ impl<M: Memory> Tcp<M> {
     #[traced(host::set_cookie_key)]
     pub fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
-        self.cookie_sent = CookieSent::Never;
+        self.cookie_sent_at = None;
     }
 
     /// Advances the host's monotonic clock to at least `now`, read by
@@ -1589,14 +1573,14 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) -> Arrived {
+        if mtu == 0 {
+            return self.take_with_ce(network, bytes, syns, ce, now);
+        }
         if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
-            if matches!(self.cookie_sent, CookieSent::Never) {
+            if self.cookie_sent_at.is_none() {
                 return self.take_with_ce(network, bytes, syns, ce, now);
             }
             return self.take_cookie_ack(network, bytes, syns, ce, now, mtu);
-        }
-        if mtu == 0 {
-            return self.take_with_ce(network, bytes, syns, ce, now);
         }
         self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
     }
@@ -2441,8 +2425,7 @@ impl<M: Memory> Tcp<M> {
         };
         let written = segment::write(&owed.ends.network, &outgoing, &[], owed.wire_len(), out);
         if written && owed.syn_mss != 0 {
-            self.cookie_sent = CookieSent::Sent;
-            self.cookie_sent_at = self.clock;
+            self.cookie_sent_at = Some(self.clock);
         }
     }
 
