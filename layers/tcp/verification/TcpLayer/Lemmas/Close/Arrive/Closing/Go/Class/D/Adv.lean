@@ -147,7 +147,7 @@ local notation "NM" => slotRecordId at_ c
 row whose ACK covers our FIN closes, which `Go` excludes (`close_go_keep_any`: TIME-WAIT is
 entered only from CLOSING), so SND.UNA after the arrival (the lifted ACK, `adv_tail`) stays at
 or below our FIN (`fin_sent_iff`, `state_flags_snoc_process_open_nofin`). -/
-theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_lastAck_ofa [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) :
     lastAck inc.agreed (inc.proto ++ [.received X]) = true →
       ourFinAcked inc.agreed (inc.proto ++ [.received X]) = false := by
