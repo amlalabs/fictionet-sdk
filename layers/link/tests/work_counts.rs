@@ -103,3 +103,19 @@ fn address_table_work_at_two_sizes() {
         assert_eq!(count(|| link.set_receive_limit(1400)), ((), 0, 0));
     }
 }
+
+#[test]
+fn configured_broadcast_table_work_at_two_sizes() {
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let addresses: Vec<_> = (0..u32::try_from(size).expect("small table"))
+            .map(|i| 0x0a00_0001 + (i << 8))
+            .collect();
+        let broadcasts: Vec<_> = addresses.iter().map(|address| address | 255).collect();
+        assert_eq!(link.set_addresses(&addresses), size);
+        assert_eq!(
+            count(|| link.set_ipv4_broadcasts(&broadcasts)),
+            ((), size + 2, 1)
+        );
+    }
+}
