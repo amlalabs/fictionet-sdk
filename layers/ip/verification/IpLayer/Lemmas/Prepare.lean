@@ -49,20 +49,33 @@ theorem PrepareWantWakePost.late {ww now hnow ww1 : U64} (P : PrepareWantWakePos
   have hi1v' : i1.val = U64.max - 1 := by
     have h1 : (1#u64 : U64).val = 1 := rfl
     rw [hi1v.1, hmax64, h1]
-  split_ifs at hrun with hne hz hle'
-  · rw [heff, bind_ok, hi1, bind_ok] at hrun
-    split_ifs at hrun with hlt
-    · exfalso; have : (if now > hnow then now else hnow).val < i1.val := hlt; omega
-    · rw [ok.injEq] at hrun; rw [← hrun]; omega
-  · rw [heff, bind_ok] at hrun
-    split_ifs at hrun with hle'
-    · rw [ok.injEq] at hrun; rw [← hrun, hmax64]; omega
-    · rw [ok.injEq] at hrun
-      have : ¬ ww.val ≤ (if now > hnow then now else hnow).val := hle'
-      rw [← hrun]; omega
-  · rw [ok.injEq] at hrun
-    have : ww = core.num.U64.MAX := by simpa [bne] using hne
-    rw [← hrun, this, hmax64]; omega
+  rw [heff] at hrun
+  simp only [bind_ok, hi1] at hrun
+  generalize hE : (if now > hnow then now else hnow) = E at hrun hev
+  by_cases hne : (ww != core.num.U64.MAX) = true
+  · simp only [hne, ↓reduceIte] at hrun
+    by_cases hz : ww = 0#u64
+    · simp only [hz, ↓reduceIte] at hrun
+      by_cases hlt : E < i1
+      · exfalso
+        have : E.val < i1.val := hlt
+        omega
+      · simp only [hlt, ↓reduceIte, ok.injEq] at hrun
+        subst hrun
+        omega
+    · simp only [hz, ↓reduceIte] at hrun
+      by_cases hl : ww ≤ E
+      · simp only [hl, ↓reduceIte, ok.injEq] at hrun
+        subst hrun
+        rw [hmax64]; omega
+      · simp only [hl, ↓reduceIte, ok.injEq] at hrun
+        subst hrun
+        have : ¬ ww.val ≤ E.val := hl
+        omega
+  · simp only [hne, ↓reduceIte, ok.injEq, Bool.false_eq_true] at hrun
+    have hmx : ww = core.num.U64.MAX := by simpa [bne] using hne
+    subst hrun
+    rw [hmx, hmax64]; omega
 
 theorem prepare_want_wake_spec (ww now hnow : U64) :
     ∃ ww1 : U64, PrepareWantWakePost ww now hnow ww1 := by
