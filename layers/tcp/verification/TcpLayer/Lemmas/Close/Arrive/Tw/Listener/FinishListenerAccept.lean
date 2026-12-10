@@ -361,14 +361,13 @@ theorem finish_listener_reset_ack [noCookie : NoCookieKey cookieKey] {mem : memo
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_reset_ack_after_timeout now clock proto dg addresses network data syns decode segment admitted
       unicast advance find tick next slot listens noRst ackSet room clockAfter prior publicRun
-      reads rows notBefore due (seat := seat)
+      reads rows notBefore due
   exact finish_after_listener now clock _ clockBefore priorAt priorOnTime arrived related atTime onTime
 
 #print axioms finish_listener_reset_ack
