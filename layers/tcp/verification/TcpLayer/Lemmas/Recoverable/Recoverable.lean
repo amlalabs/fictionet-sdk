@@ -116,9 +116,9 @@ theorem hostChallengeThrottleOk_without_host_limit
 
 theorem unmatchedIcmpOk_of_recoverable
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : EndpointConfig} {l : List (CallsEv Msg)} {t : Nat}
-    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t) :
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg l := by
+    {cfg : EndpointConfig} {l : List (CallsEv Msg)} {t : Nat} {cookies : Option Cookie.Tag}
+    (h : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies := by
   obtain ⟨ext, -, -, -, -, -, -, safe, -⟩ := h
   intro i t e atEvent protocol pair quote reading reads
   have before := (List.getElem?_eq_some_iff.mp atEvent).1

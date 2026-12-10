@@ -620,7 +620,7 @@ of the log before it. An error about a connection's own packet goes to that
 connection (`HostForm.EvOk`), never aside. -/
 def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
-    (cookies : Option Cookie.Tag := none) : Prop :=
+    (cookies : Option Cookie.Tag) : Prop :=
   ∀ i t e, log[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
     ∀ p, icmpQuotedPair e = some p →
       ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs cookies →
@@ -665,12 +665,13 @@ go to that connection ("directing it to the connection that created the
 error"). -/
 theorem rfc9293_3_9_2_2_unmatched_with_tcb_rejected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     (pre : List (CallsEv Message)) (cs : Nat → List (Inc Message)) (t : Nat)
     (e : IcmpError Message) (p : Lookup.Pair Address)
-    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog pre) cs)
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog pre) cs cookies)
     (hp : p ∈ (held cs (toHostLog pre)).tcbs) (h6 : e.protocol = 6)
     (hq : icmpQuotedPair e = some p) :
-    ¬ UnmatchedIcmpOk cfgOf secret tolPpm cfg (pre ++ [.unmatchedIcmp t e]) := by
+    ¬ UnmatchedIcmpOk cfgOf secret tolPpm cfg (pre ++ [.unmatchedIcmp t e]) cookies := by
   intro h
   have hi : (pre ++ [CallsEv.unmatchedIcmp t e])[pre.length]? = some (.unmatchedIcmp t e) := by
     simp
@@ -720,7 +721,7 @@ challenge ACK of RFC 5961 §3.2 step 3 and §4.2 step 1 ("TCP MUST send an
 acknowledgment") is sent, unless the connection's own limit applies. -/
 def HostChallengeThrottleOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
-    (cookies : Option Cookie.Tag := none) : Prop :=
+    (cookies : Option Cookie.Tag) : Prop :=
   let hl := toHostLog log
   ∀ cs, HostReads cfgOf secret tolPpm cfg hl cs cookies →
     ∀ i nm x r m, hl[i]? = some (.conn nm x) → x.ev = .entry (.received r m) →
@@ -753,8 +754,9 @@ arrival withheld for the host's limit is rejected ("TCP MUST send an
 acknowledgment", RFC 5961 §3.2 step 3). -/
 theorem coldaudit_row7_host_withheld_below_host_count_rejected {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     (log : List (CallsEv Message)) (cs : Nat → List (Inc Message))
-    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore)
     (hi : (toHostLog log)[i]? = some (HostEv.conn nm x)) (hx : x.ev = Ev.entry (Entry.received r m))
     (hth : r.d.hostThrottled = true) (n ms : Nat)
@@ -766,7 +768,7 @@ theorem coldaudit_row7_host_withheld_below_host_count_rejected {Secret : Type}
           | some ty => decide (r.t < ty + ms)
           | none => false
         | none => false).length < n) :
-    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies := by
   intro h
   obtain ⟨n', ms', hlim', hcount⟩ := h cs hr i nm x r m hi hx hth
   rw [hlim] at hlim'
@@ -777,12 +779,13 @@ theorem coldaudit_row7_host_withheld_below_host_count_rejected {Secret : Type}
 withheld for one, whatever the log. -/
 theorem rfc5961_7_no_host_limit_no_host_withholding {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
+    {cookies : Option Cookie.Tag}
     (log : List (CallsEv Message)) (cs : Nat → List (Inc Message))
-    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (hr : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore)
     (hi : (toHostLog log)[i]? = some (HostEv.conn nm x)) (hx : x.ev = Ev.entry (Entry.received r m))
     (hth : r.d.hostThrottled = true) (hnone : (cfgOf secret).hostChallengeLimit = none) :
-    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+    ¬ HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies := by
   intro h
   obtain ⟨n', ms', hlim', -⟩ := h cs hr i nm x r m hi hx hth
   rw [hnone] at hlim'
@@ -983,17 +986,18 @@ theorem form_allowed_nil {cookies : Option Cookie.Tag} :
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
 /-- The empty log is `Finished`. -/
-theorem form_finished_nil : (form Message cfgOf secret tolPpm cfg).Finished [] := by
+theorem form_finished_nil {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Finished [] := by
   obtain ⟨cs, hreads, -, -⟩ := (HostForm.form_finished_nil :
-    (HostForm.form Message cfgOf secret tolPpm cfg).Finished [])
+    (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished [])
   exact ⟨⟨cs, hreads, fun _ hm => by simp [toHostLog, names] at hm,
     fun _ hm => by simp [toHostLog, names] at hm⟩, rfl, rfl, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
 /-- The empty log is `Recoverable` from time 0, matching
 `Machines.Calls.OnTimeAt.start`. -/
-theorem tcp_recoverable_empty :
-    (form Message cfgOf secret tolPpm cfg).Recoverable [] 0 := by
+theorem tcp_recoverable_empty {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Recoverable [] 0 := by
   refine ⟨[], ?_, ?_, form_finished_nil⟩
   · intro _ h; cases h
   · intro _ h; cases h
@@ -1188,14 +1192,14 @@ theorem nonDecreasing_append_const {l extra : List (CallsEv Message)} {t : Nat}
 `pendingReports l = some prs`, and `NonDecreasing l`, the call-layer log `l` is
 `Recoverable` from ANY time `t`: draining `st` and `prs` at `max t (latest l)`
 finishes the log via `Own` events. -/
-theorem recoverable_of_hostFinished {l : List (CallsEv Message)} {st : OwedState}
+theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (CallsEv Message)} {st : OwedState}
     {prs : List (Nat × Report)}
-    (hfin : (HostForm.form Message cfgOf secret tolPpm cfg).Finished (toHostLog l))
+    (hfin : (HostForm.form Message cfgOf secret tolPpm cfg cookies).Finished (toHostLog l))
     (hst : owedState l = some st) (hprs : pendingReports l = some prs)
-    (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
-    (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l) (t : Nat) :
-    (form Message cfgOf secret tolPpm cfg).Recoverable l t := by
-  let t' := max t ((form Message cfgOf secret tolPpm cfg).latest l)
+    (hnd : NonDecreasing l) (hicmp : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
+    (hch : HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies) (t : Nat) :
+    (form Message cfgOf secret tolPpm cfg cookies).Recoverable l t := by
+  let t' := max t ((form Message cfgOf secret tolPpm cfg cookies).latest l)
   let dr := drainAll (Message := Message) t' st prs
   refine ⟨dr, drainAll_own t' st prs, ?_, ?_⟩
   · intro e he ta hta

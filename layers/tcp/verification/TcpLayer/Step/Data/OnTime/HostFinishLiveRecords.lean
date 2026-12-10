@@ -217,7 +217,7 @@ theorem host_finish_live_records {Secret : Type}
     (hst : owedState l = some st)
     (hprs : pendingReports l = some prs)
     (hnd : NonDecreasing l)
-    (unmatched : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    (unmatched : UnmatchedIcmpOk cfgOf secret tolPpm cfg l none)
     (hostLimit : (cfgOf secret).hostChallengeLimit = none)
     (hle : (HostCalls.form Msg cfgOf secret tolPpm cfg).latest l ≤ t)
     (hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -279,7 +279,7 @@ theorem host_finish_live_records {Secret : Type}
     have hstep_own : ∀ e ∈ step, (HostCalls.form Msg cfgOf secret tolPpm cfg).Own e := by
       intro e he; obtain ⟨ent, hent, rfl⟩ := List.mem_map.mp he
       exact finishEntryToCalls_own (hvf ent hent)
-    have unmatched' : UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ step) := by
+    have unmatched' : UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ step) none := by
       apply unmatchedIcmpOk_append unmatched
       intro e member ti imp equal
       have owned := hstep_own e member
