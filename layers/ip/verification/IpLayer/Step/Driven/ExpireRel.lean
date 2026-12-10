@@ -35,7 +35,7 @@ theorem ip_expire_keeps
         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) ∧
       ∀ e ∈ es, QuietAt c e4 e6 g4 g6 e ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) := by
   obtain ⟨q, hrq⟩ := hrel
-  have hrunC := hrq.runsInit
+  have hrunC := hrq.runs
   have hrun := hrq.runsInit
   have hinv := hrq.inv
   have hinv6 := hrq.v6_entries

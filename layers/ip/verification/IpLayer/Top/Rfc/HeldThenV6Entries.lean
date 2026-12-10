@@ -293,7 +293,8 @@ theorem held_v4_onTime
   have above := hcomp.above
   have htm_c := hcomp.time
   have hown_c : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).Own ev_comp := ⟨below, above⟩
-  have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
+  have hrun_compC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrunC hstep_comp
+  have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   obtain ⟨hlog2, hno2⟩ := IpLayerRuns.onTime_extend hrun hrun_comp hlog' hno'
     (es := [ev_comp]) (fun e he => by simp only [List.mem_singleton] at he; subst he; exact htm_c)
   obtain ⟨ext, hown, hfrom, hfin⟩ :=
@@ -458,7 +459,8 @@ theorem heldThen_v6_entries
     unfold Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
     have hlt_idx : hd.idx < s.reasm.count := hd.idxLt
     simp only [hd.holdingEq, hlt_idx, ↓reduceIte, bind_ok, hslot_ok, hd.unitOk, hrel_ok]
-  have hrun_comp := Machines.Rfc.Runs.snoc hrun hstep_comp
+  have hrun_compC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrunC hstep_comp
+  have hrun_comp := runs_start_imp (fun _ h => h.1) hrun_compC
   have hnow_comp : s.host.now.val = r.latest (l ++ [ev_comp]) := by
     rw [latest_append, ← hnow_eq]
     rcases hcomp_tm with htn | hts
@@ -466,7 +468,8 @@ theorem heldThen_v6_entries
     · rw [latest_singleton_some _ _ _ hts, Nat.max_self]
   constructor
   · let ev_drop : Whole.Ev := .releaseHeld s.host.now.val hd.k
-    have hrun_drop := Machines.Rfc.Runs.snoc hrun hstep_drop
+    have hrun_dropC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrunC hstep_drop
+    have hrun_drop := runs_start_imp (fun _ h => h.1) hrun_dropC
     have hkept_drop := kept_step (xs := [.released]) hrun_drop hkept
       (by simp [Machines.Calls.tookBelow, Whole.whole, Machines.Rfc.ofSteps])
       (by simp [Machines.Calls.tookAbove, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps])

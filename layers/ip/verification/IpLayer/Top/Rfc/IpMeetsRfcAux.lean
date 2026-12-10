@@ -95,7 +95,7 @@ theorem ip_meets_rfc_aux
   · -- `arrive`
     intro s l h now b hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -174,7 +174,8 @@ theorem ip_meets_rfc_aux
             hkept_pre => hkept, hnow_pre => hnow_eq
           have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
             simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
-          have hrun1 := Machines.Rfc.Runs.snoc hrun hstep
+          have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrunC hstep
+          have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
           have hnot6_1 : ∀ t p0 g0 pos0 fld0, ev ≠ .frag6 t p0 g0 pos0 fld0 := by
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
           have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hinv6
@@ -197,7 +198,7 @@ theorem ip_meets_rfc_aux
                   · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
               obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
                 (fun k r hm _ => hinv.sound k r hm)
-                { runs := hrun1, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
+                { runs := hrun1C, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
                 (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                   (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
               refine ⟨es_c,
@@ -283,7 +284,7 @@ theorem ip_meets_rfc_aux
                 · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
             obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
               (fun k r hm _ => hinv.sound k r hm)
-              { runs := hrun1, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
+              { runs := hrun1C, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
               (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                 (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
             have hrel_core' : IpRelCore mem c e4 e6 g4 g6 ct s' (l ++ es_c)
@@ -377,7 +378,8 @@ theorem ip_meets_rfc_aux
           have hclk : r.clock l now = max (min now.val (U64.max - 1)) s.host.now.val := by
             simp only [Machines.Rfc.clock, Machines.callTime, r, hnow_eq]
           rw [hlc_ne] at hbel
-          have hrun1 := Machines.Rfc.Runs.snoc hrun hstep
+          have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrunC hstep
+          have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
             rw [latest_append, ← hnow_eq]
             rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
@@ -397,7 +399,7 @@ theorem ip_meets_rfc_aux
                   · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
               obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
                 (fun k r hm _ => hinv.sound k r hm)
-                { runs := hrun1, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
+                { runs := hrun1C, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
                 (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                   (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
               refine ⟨es_c,
@@ -488,7 +490,7 @@ theorem ip_meets_rfc_aux
                 · rw [hts, Option.some.injEq] at ht'; exact ht'.symm
             obtain ⟨es_c, q_c, hrel_c, hat_c, hon_c, -⟩ := IpRelPre.close (s := s') hrun
               (fun k r hm _ => hinv.sound k r hm)
-              { runs := hrun1, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
+              { runs := hrun1C, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
               (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                 (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
             have hrel_core' : IpRelCore mem c e4 e6 g4 g6 ct s' (l ++ es_c)
@@ -645,7 +647,7 @@ theorem ip_meets_rfc_aux
     obtain ⟨q, hrq⟩ := hrel
     cases qy' with
     | pathTooBig t =>
-      have hrunC := hrq.runsInit
+      have hrunC := hrq.runs
       have hrun := hrq.runsInit
       have hinv := hrq.inv
       have hinv6 := hrq.v6_entries
@@ -718,7 +720,7 @@ theorem ip_meets_rfc_aux
         ⟨q', hrelP⟩, hat_ev,
         onTime_of_runs mem c e4 e6 g4 g6 s s' l _ q q' hrun hinv hrun' hinv' _ hat_ev⟩
     | maxSizes qy =>
-      have hrunC := hrq.runsInit
+      have hrunC := hrq.runs
       have hrun := hrq.runsInit
       have hinv := hrq.inv
       have hinv6 := hrq.v6_entries
@@ -743,7 +745,7 @@ theorem ip_meets_rfc_aux
   · -- `pull`
     intro s l h now hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -757,7 +759,7 @@ theorem ip_meets_rfc_aux
   · -- `header`
     intro s l h rq hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -869,7 +871,7 @@ theorem ip_meets_rfc_aux
   · -- `want`
     intro s l h now rq hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -892,7 +894,7 @@ theorem ip_meets_rfc_aux
       obtain ⟨q, hrq⟩ := hrel'
       exact ⟨q, { hrq with kept := hrq.kept.deferred (fun _ => rfl) }⟩
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -960,7 +962,7 @@ theorem ip_meets_rfc_aux
     -- The call ends with the learned estimates aged to the clock (`IpRelPre.close`).
     obtain ⟨E1, q1, hrelA, hatA, honA, hq1eq⟩ := IpRelPre.close (s := P.s') hrun
       (fun k r hm _ => hinv.sound k r hm)
-      { runs := hrun1, inv := hinv1, v6_entries := hinv6_1, kept := by simpa using hkept1, now_eq := hnow1 }
+      { runs := hrun1C, inv := hinv1, v6_entries := hinv6_1, kept := by simpa using hkept1, now_eq := hnow1 }
       hat1 hmove
     have hinvP := hinv1
     have hq1owed : q1.owed = P.q'.owed := (congrArg (fun x : Whole.State => x.owed) hq1eq).trans rfl
@@ -1044,7 +1046,8 @@ theorem ip_meets_rfc_aux
           have hqr2 := hun.q_reasm_eq
           have hstep2 := hun.step
           have hinv2 := hun.inv
-          have hrun2 := Machines.Rfc.Runs.snoc hrun1 hstep2
+          have hrun2C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := Machines.Rfc.Runs.snoc hrun1C hstep2
+          have hrun2 := runs_start_imp (fun _ h => h.1) hrun2C
           have hkept2 := kept_step (xs := [.down (.request hd.requested), .unsent why]) hrun2 (by simpa using hkept1)
             (by simp [Machines.Calls.tookBelow, RfcFormIpReading.ipReading, Whole.whole, Machines.Rfc.ofSteps, ipSendRefusalOf_eq])
             (by simp [Machines.Calls.tookAbove, Whole.whole, Machines.Rfc.ofSteps])
@@ -1106,7 +1109,7 @@ theorem ip_meets_rfc_aux
   · -- `wake`
     intro s l h hrel
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     obtain ⟨w, hwk⟩ := wake_spec mem c e4 e6 g4 g6 s q hinv

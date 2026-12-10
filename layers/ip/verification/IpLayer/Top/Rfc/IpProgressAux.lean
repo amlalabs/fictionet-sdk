@@ -68,7 +68,7 @@ theorem ip_progress_aux
     intro s l h now s' hrel hprep
     dsimp only [m] at hprep
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -82,7 +82,7 @@ theorem ip_progress_aux
     intro s l h now s' s'' w hrel hprep _ hwake hw_ne_max hclk_half
     dsimp only [m] at hprep hwake
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -158,7 +158,8 @@ theorem ip_progress_aux
     have hw_lt_max : w.val < U64.max := by
       have h1 : w.val ≤ U64.max := by scalar_tac
       omega
-    have hrun1 := runs_append_list hrun hruns1
+    have hrun1C : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) _ _ _ := runs_append_list hrunC hruns1
+    have hrun1 := runs_start_imp (fun _ h => h.1) hrun1C
     have hlat1_le : r.latest (l ++ (ag ++ ds.map (Whole.Ev.outTooBig (max (min now.val (U64.max - 1)) s.host.now.val)) ++ es)) ≤
         r.clock l now := by
       rw [latest_append]
@@ -228,7 +229,7 @@ theorem ip_progress_aux
     intro s l h now hd s' out s'' out' hrel hprep hout_len hemit
     dsimp only [m] at hprep hemit
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
@@ -261,7 +262,7 @@ theorem ip_progress_aux
     intro s l h now hd s' why s'' hrel hprep hunsent
     dsimp only [m] at hprep hunsent
     obtain ⟨q, hrq⟩ := hrel
-    have hrunC := hrq.runsInit
+    have hrunC := hrq.runs
     have hrun := hrq.runsInit
     have hinv := hrq.inv
     have hinv6 := hrq.v6_entries
