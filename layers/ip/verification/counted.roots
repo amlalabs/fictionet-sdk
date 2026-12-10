@@ -14,6 +14,8 @@ fictionet_layer_ip.Host.holds6
 fictionet_layer_ip.Host.is_direct4
 fictionet_layer_ip.Host.join_group4
 fictionet_layer_ip.Host.join_group6
+fictionet_layer_ip.Host.leave_group4
+fictionet_layer_ip.Host.leave_group6
 fictionet_layer_ip.Host.link_parameters
 fictionet_layer_ip.Host.mtu6
 fictionet_layer_ip.Host.next_hop4_for
