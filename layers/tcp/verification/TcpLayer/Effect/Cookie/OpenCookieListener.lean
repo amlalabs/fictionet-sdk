@@ -296,6 +296,8 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
                   cases Library.ok_inj h
                   exact .vacant key bits slot state readEnds cookie route readIgn slotMut
                 | some listener =>
+                  obtain ⟨i1, readI1, h⟩ := Library.bind_ok_inv h
+                  cases Library.ok_inj readI1
                   obtain ⟨accepted, acceptSyn, h⟩ := Library.bind_ok_inv h
                   obtain ⟨free, room, h⟩ := Library.bind_ok_inv h
                   obtain ⟨ackOwed, readOwed, h⟩ := Library.bind_ok_inv h
@@ -403,6 +405,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, admitted, ?_⟩
     simp only [Bool.false_eq_true, ↓reduceIte]
     refine Library.bind_eq_ok.mpr ⟨_, slotMut, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, acceptSyn, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, room, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨cookieAckOwed _ _, (apply_ite ok _ _ _).symm, ?_⟩

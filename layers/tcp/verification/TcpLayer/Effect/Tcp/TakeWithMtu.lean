@@ -100,7 +100,7 @@ theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf 
   · have h20 : 20 ≤ bytes.length := by
       simp only [fictionet_proto_tcp.segment.FIXED_LEN, ge_iff_le] at len; scalar_tac
     obtain ⟨b13, hb13, -⟩ := TcpLayerScoreboard.ok_of_spec
-      (Slice.index_usize_spec bytes 13#usize (by simp only [Usize.ofNat_val_eq]; omega))
+      (Slice.index_usize_spec bytes 13#usize (by scalar_tac))
     simp only [len, ↓reduceIte, hb13, bind_ok, lift]
     split
     · cases hs : s.cookie_sent
