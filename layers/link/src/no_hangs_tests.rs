@@ -291,22 +291,46 @@ fn owed_arps(l: &Link<Arrays>) -> usize {
 fn rank_wake_helpers(pre: &RestFacts, l: &Link<Arrays>, now: u64, seen: &mut Seen, checked: bool) {
     let checked = checked && now < u64::MAX / 2;
     if pre.owed_up_len != 0 {
-        note(seen, checked, String::from("rank_wake: a due rest started owing up"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: a due rest started owing up"),
+        );
     }
     if !(pre.owed_len > 0 || pre.arp_due <= now || pre.due <= now) {
-        note(seen, checked, String::from("rank_wake: a due link with no reason"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: a due link with no reason"),
+        );
     }
     if pre.deferred_now && pre.now >= now {
-        note(seen, checked, String::from("rank_wake: a deferral at a clock not before now"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: a deferral at a clock not before now"),
+        );
     }
     if owed_arps(l) != pre.arps {
-        note(seen, checked, String::from("rank_wake: a rest changed the ARP replies owed"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: a rest changed the ARP replies owed"),
+        );
     }
     if l.owed_len != 0 {
-        note(seen, checked, String::from("rank_wake: a rest left a frame owed"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: a rest left a frame owed"),
+        );
     }
     if pre.arp_due <= now && pre.arp_due >= pre.next_arp.min(u64::MAX - 1) {
-        note(seen, checked, String::from("rank_wake: an ARP deadline by now not stale"));
+        note(
+            seen,
+            checked,
+            String::from("rank_wake: an ARP deadline by now not stale"),
+        );
     }
 }
 
