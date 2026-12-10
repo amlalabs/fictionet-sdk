@@ -220,7 +220,7 @@ theorem listen_room_or_rst_taken_plus
 
 /-- **Route 4 (unsent, due, R2) over the carried relation.** The R2 receipt of the due
 deferred tick installs a CLOSED, LISTEN or TIME-WAIT row; the arrival is then taken on it. -/
-theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_r2_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
