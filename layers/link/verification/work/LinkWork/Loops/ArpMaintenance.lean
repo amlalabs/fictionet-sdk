@@ -1,4 +1,5 @@
 import FictionetLayerLinkCounted.Link_fail_due_arp_loop
+import LinkWork.QueueUp
 import LinkLayer.Lemmas.Arp.Ring
 import CoreProofs.Lemmas.Loop.For
 import Library
@@ -10,17 +11,6 @@ open LinkLayerState
 set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
-
-theorem Link.up_capacity_configured_work (self : ArrayLink) :
-    Bounded (Link.up_capacity Mem self) 2 := by
-  unfold Link.up_capacity
-  bound_done
-
-theorem Link.queue_up_configured_work (self : ArrayLink) (item : OwedUp) (limit : Usize) :
-    Bounded (Link.queue_up Mem self item limit) 4 := by
-  unfold Link.queue_up
-  have cap := Link.up_capacity_configured_work self
-  bound_done
 
 theorem Link.fail_due_arp_loop_rounds_le (self : ArrayLink) (now : U64) (at_ : Usize) :
     Bounded (Link.fail_due_arp_loop Mem self now at_)

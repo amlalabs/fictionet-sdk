@@ -1,5 +1,5 @@
 import LinkWork.Loops.TimerWork
-import LinkWork.Loops.ArpMaintenance
+import LinkWork.QueueUp
 
 /-! # Configured address timer work and table length preservation -/
 
@@ -8,12 +8,6 @@ open LinkLayerState
 set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
-
-theorem Link.owe_up_configured_work (self : ArrayLink) (item : OwedUp) :
-    Bounded (Link.owe_up Mem self item) 5 := by
-  unfold Link.owe_up
-  have queue := Link.queue_up_configured_work self item self.upward_notices
-  bound_done
 
 theorem discovery.Link.dad_timer_configured_work (self : ArrayLink) (now : U64) (at_ : Usize) :
     Bounded (discovery.Link.dad_timer Mem self now at_) (9 + nd.dad_done.cost) := by

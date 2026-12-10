@@ -1,5 +1,5 @@
 import LinkWork.AddressSixCalls
-import LinkWork.Loops.DadWork
+import LinkWork.QueueUp
 
 /-! # Work of installing a configured IPv6 address -/
 
