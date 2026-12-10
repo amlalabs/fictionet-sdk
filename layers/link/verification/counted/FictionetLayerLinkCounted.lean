@@ -55,6 +55,7 @@ public import FictionetLayerLinkCounted.nd_Event
 public import FictionetLayerLinkCounted.nd_MAX_MULTICAST_SOLICIT
 public import FictionetLayerLinkCounted.nd_NO_DEST6
 public import FictionetLayerLinkCounted.nd_Nd_active_count_loop
+public import FictionetLayerLinkCounted.nd_Nd_any_router_loop
 public import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 public import FictionetLayerLinkCounted.nd_Nd_cache_len
 public import FictionetLayerLinkCounted.nd_Nd_draw
@@ -65,6 +66,7 @@ public import FictionetLayerLinkCounted.nd_Nd_is_router_loop
 public import FictionetLayerLinkCounted.nd_Nd_own_capacity
 public import FictionetLayerLinkCounted.nd_Nd_own_place
 public import FictionetLayerLinkCounted.nd_Nd_place_loop
+public import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
 public import FictionetLayerLinkCounted.nd_Nd_resolved
 public import FictionetLayerLinkCounted.nd_Nd_routers_len
 public import FictionetLayerLinkCounted.nd_Nd_victim_loop

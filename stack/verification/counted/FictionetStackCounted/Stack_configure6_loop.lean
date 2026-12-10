@@ -2,7 +2,14 @@
 module
 public import FictionetStack.Groups.Stack_configure6_loop
 public import FictionetLayerIpCounted.Ip_addrs_valid_loop0_loop0
+public import FictionetLayerIpCounted.routes_lookup6_loop
+public import FictionetLayerLinkCounted.Medium
 public import FictionetLayerLinkCounted.discovery_Link_report
+public import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
+public import FictionetStackCounted.AUX_GEN_BIT
+public import FictionetStackCounted.Stack_all_addresses_loop
+public import FictionetStackCounted.Stack_first_addresses
+public import FictionetStackCounted.rotl64
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -73,6 +80,109 @@ def Stack.configure6_loop
     Stack.configure6_loop a i link host1 i2
   else _root_.Counted.C.pure host
 partial_fixpoint
+
+def Stack.configure6 (self : Stack) :
+  C Stack
+  := counted_do
+  _root_.Counted.tick.{0}
+  let host ←
+    Stack.configure6_loop self.addrs6 self.addrs6_len self.link
+      { self.ip.host with v6_len := 0#usize } 0#usize
+  let (link, i) ←
+    if self.gateway6 != 0#u128
+    then _root_.Counted.C.pure (self.link, self.gateway6)
+    else
+      counted_do
+      let i1 ←
+        fictionet_layer_link.Counted.nd.Nd.default_router
+          fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+          self.link.nd
+      _root_.Counted.C.pure (self.link, i1)
+  let host1 ←
+    if host.icmp.len != 0#usize
+    then
+      fictionet_layer_ip.Counted.Host.revalidate_owed6
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        {
+          host
+            with
+            config := { host.config with gateway6 := i },
+            last6 := (0#u128, 0#u128, none),
+            last6_until := core.num.U64.MAX
+        } self.last_now
+    else
+      _root_.Counted.C.pure
+        {
+          host
+            with
+            config := { host.config with gateway6 := i },
+            last6 := (0#u128, 0#u128, none),
+            last6_until := core.num.U64.MAX
+        }
+  let p ←
+    Stack.first_addresses
+      {
+        self
+          with
+          generation := link.nd.generation,
+          link,
+          ip := { self.ip with host := host1 }
+      }
+  let a ←
+    Stack.all_addresses
+      {
+        self
+          with
+          generation := link.nd.generation,
+          sources := p,
+          link,
+          ip := { self.ip with host := host1 }
+      }
+  let s4 ←
+    _root_.Counted.lift (lift (core.num.Usize.saturating_sub host1.config.mtu
+      fictionet_layer_ip.v4.HEADER))
+  let b ←
+    fictionet_layer_link.Counted.Link.ipv6_disabled
+      fictionet_layer_link.memory.Arrays.Insts.Fictionet_layer_linkMemoryMemoryArrayU324ArrayNeighbour8ArrayOwn4ArrayNeighbour68ArrayRouter62ArrayDest68ArrayOwed8ArrayOwedUp32
+      link
+  let s6 ←
+    if b
+    then _root_.Counted.C.pure 0#usize
+    else
+      _root_.Counted.C.pure (core.num.Usize.saturating_sub host1.config.mtu
+        fictionet_layer_ip.v6.HEADER)
+  let (v4, v6) := p
+  let base ← config_gen_hash v4 v6 s4 s6
+  let gw4 ← _root_.Counted.lift (lift (core.convert.num.FromU64U32.from host1.config.gateway4))
+  let i1 ← rotl64 gw4 11#u32
+  let i2 ← _root_.Counted.lift (lift (UScalar.cast .U64 host1.config.gateway6))
+  let i3 ← rotl64 i2 23#u32
+  let i4 ← _root_.Counted.lift (lift (i1 ^^^ i3))
+  let i5 ← _root_.Counted.lift (host1.config.gateway6 >>> 64#i32)
+  let i6 ← _root_.Counted.lift (lift (UScalar.cast .U64 i5))
+  let i7 ← rotl64 i6 41#u32
+  let i8 ← _root_.Counted.lift (lift (i4 ^^^ i7))
+  let i9 ← rotl64 link.nd.generation 7#u32
+  let i10 ← _root_.Counted.lift (lift (i8 ^^^ i9))
+  let i11 ← addresses_hash a
+  let extra ← _root_.Counted.lift (lift (i10 ^^^ i11))
+  let i12 ← _root_.Counted.lift (lift (base ^^^ extra))
+  let i13 ← _root_.Counted.lift (lift (i12 ||| 1#u64))
+  let i14 ← AUX_GEN_BIT
+  let i15 ← _root_.Counted.lift (lift (~~~ i14))
+  let i16 ← _root_.Counted.lift (lift (i13 &&& i15))
+  _root_.Counted.C.pure
+    {
+      self
+        with
+        config_gen := i16,
+        generation := link.nd.generation,
+        sources := p,
+        addresses := a,
+        sizes := (s4, s6),
+        link,
+        ip := { self.ip with host := host1 }
+    }
 
 theorem Stack.configure6_loop.up
   (a : Array fictionet_layer_ip.Cidr6 8#usize) (i : Std.Usize)
@@ -161,5 +271,39 @@ theorem Stack.configure6_loop.erase
   61#usize)) (i1 : Std.Usize)  :
     Erases (fictionet_stack.Stack.configure6_loop a i link host i1) (Stack.configure6_loop a i link host i1) :=
   Erases.of (Stack.configure6_loop.up a i link host i1) (Stack.configure6_loop.down a i link host i1)
+
+theorem Stack.configure6.up (self : Stack)  :
+    Up (fictionet_stack.Stack.configure6 self) (Stack.configure6 self) := by
+  have := @fictionet_stack.Counted.Stack.configure6_loop.up
+  have := @fictionet_layer_link.Counted.nd.Nd.default_router.up
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6.up
+  have := @fictionet_stack.Counted.Stack.first_addresses.up
+  have := @fictionet_stack.Counted.Stack.all_addresses.up
+  have := @fictionet_layer_link.Counted.Link.ipv6_disabled.up
+  have := @fictionet_stack.Counted.config_gen_hash.up
+  have := @fictionet_stack.Counted.rotl64.up
+  have := @fictionet_stack.Counted.addresses_hash.up
+  have := @fictionet_stack.Counted.AUX_GEN_BIT.up
+  unfold fictionet_stack.Stack.configure6 Stack.configure6
+  count_walk
+
+theorem Stack.configure6.down (self : Stack)  :
+    Down (fictionet_stack.Stack.configure6 self) (Stack.configure6 self) := by
+  have := @fictionet_stack.Counted.Stack.configure6_loop.down
+  have := @fictionet_layer_link.Counted.nd.Nd.default_router.down
+  have := @fictionet_layer_ip.Counted.Host.revalidate_owed6.down
+  have := @fictionet_stack.Counted.Stack.first_addresses.down
+  have := @fictionet_stack.Counted.Stack.all_addresses.down
+  have := @fictionet_layer_link.Counted.Link.ipv6_disabled.down
+  have := @fictionet_stack.Counted.config_gen_hash.down
+  have := @fictionet_stack.Counted.rotl64.down
+  have := @fictionet_stack.Counted.addresses_hash.down
+  have := @fictionet_stack.Counted.AUX_GEN_BIT.down
+  unfold fictionet_stack.Stack.configure6 Stack.configure6
+  count_walk
+
+theorem Stack.configure6.erase (self : Stack)  :
+    Erases (fictionet_stack.Stack.configure6 self) (Stack.configure6 self) :=
+  Erases.of (Stack.configure6.up self) (Stack.configure6.down self)
 
 end fictionet_stack.Counted

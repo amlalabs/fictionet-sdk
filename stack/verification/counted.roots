@@ -1,6 +1,7 @@
 # The entrances whose counted twins `cargo xtask counted` writes, one full Lean name a line.
 fictionet_stack.Stack.all_addresses
 fictionet_stack.Stack.all_addresses_loop
+fictionet_stack.Stack.configure6
 fictionet_stack.Stack.configure6_loop
 fictionet_stack.Stack.configure_loop0
 fictionet_stack.Stack.configure_loop1
@@ -8,6 +9,7 @@ fictionet_stack.Stack.configure_loop2
 fictionet_stack.Stack.configure_loop3
 fictionet_stack.Stack.deliver_short_eth_loop
 fictionet_stack.Stack.drain_link_up_loop
+fictionet_stack.Stack.first_addresses
 fictionet_stack.addresses_hash
 fictionet_stack.addresses_hash_loop
 fictionet_stack.contains_addr6_loop
