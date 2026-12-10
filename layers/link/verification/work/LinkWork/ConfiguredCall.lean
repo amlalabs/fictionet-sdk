@@ -9,7 +9,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private def ipv4Work : Nat :=
+private noncomputable def ipv4Work : Nat :=
   13 + (1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost)))
 
 theorem Link.address4_configured_work (self : ArrayLink)
