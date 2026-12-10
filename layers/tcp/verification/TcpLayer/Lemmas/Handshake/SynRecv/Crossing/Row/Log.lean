@@ -239,6 +239,7 @@ theorem crossingKept_keptTo (F : CrossingLogFacts inc a' x rs) :
     intro h
     show NoPendingEndpointObligations tcpEndpointConfig a' (entries (crossingInc inc a' x m).log)
       inc.start.isReopened
+        ((crossingInc inc a' x m).own.any Ev.isRebuilt)
     rw [hent]
     have hS' : sndState a' (proj (entries inc.log)) = sndState inc.agreed inc.proto :=
       (TcpLayerTopAgreedSameBase.sndState_agreed_same _ _ _ hS).symm

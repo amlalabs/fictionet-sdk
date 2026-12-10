@@ -458,8 +458,9 @@ theorem idleRestart_step [noCookie : NoCookieKey cookieKey]
       rw [appendOwn_entries]; simp [entries]
     change NoPendingEndpointObligations tcpEndpointConfig (Inc.appendOwn inc [Ev.entry eIdle]).agreed
       (entries inc.log ++ [eIdle]) (Inc.appendOwn inc [Ev.entry eIdle]).start.isReopened
+      ((Inc.appendOwn inc [Ev.entry eIdle]).own.any Ev.isRebuilt)
     rw [← hent]
-    exact hno'
+    exact_flag hno'
   have hrm' := rowMatchesInc_after_idleRestart hRows hslot hrm four noTw noSs noSr mssBound hrun_clk hno_raw
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows i row back hmut restarted
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' i restarted :=

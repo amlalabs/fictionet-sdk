@@ -346,6 +346,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
     have htr_full := hstep htr_b hnpo_b
     change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (procInc inc (Entry.received x m :: es)).log) inc.start.isReopened
+        ((procInc inc (Entry.received x m :: es)).own.any Ev.isRebuilt)
     rw [procInc_entries]
     simpa only [es, x, openRx, List.cons_append, List.append_assoc] using htr_full.2
   -- Send-buffer & `sent_before` fields

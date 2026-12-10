@@ -141,7 +141,8 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
   have history : entries (extendMany inc [.entry entry]).log = entries inc.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
   change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened (inc.own.any Ev.isRebuilt) at pending
+    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened
+    ((extendMany inc [.entry entry]).own.any Ev.isRebuilt) at pending
   rw [history] at pending
   obtain ⟨position, clock, count, _⟩ :=
     TcpLayerTopTimersRtoRfc.arm_deferred_first_trace_count _ _ _ _ row armed s.built.plan tick

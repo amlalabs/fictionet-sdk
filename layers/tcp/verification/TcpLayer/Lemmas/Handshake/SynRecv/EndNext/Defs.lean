@@ -113,6 +113,7 @@ structure EndNextStep (mem : memory.Memory M Bf Rn Rw Ow)
     (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc)
   inc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries (endInc inc x m).log) inc.start.isReopened
+      (inc.own.any Ev.isRebuilt)
   inc1_syns_ws : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
     (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
       ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,

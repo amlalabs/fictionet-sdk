@@ -924,8 +924,9 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
         constructor <;> intro incompatible <;> cases incompatible
     · change NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
         (entries (incAfterReductionTail reported current).log) incPath.start.isReopened
+          ((incAfterReductionTail reported current).own.any Ev.isRebuilt)
       rw [reductionTailEntries]
-      exact nextPending
+      exact_flag (nextPending)
     · rw [reductionTailEntries]
       exact observed
   by_cases cut : min reduced.send_cold.path_mss.val pathCap <

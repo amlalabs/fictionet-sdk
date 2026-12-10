@@ -388,8 +388,9 @@ theorem passive_reset_closed_record [noCookie : NoCookieKey cookieKey] {config :
     rw [afterProto]
     exact TcpLayerTopHandshakeSynRecvToListen.pendingAbort_snoc_received _ _ _
   · change NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries after.log) inc.start.isReopened
+      (after.own.any Ev.isRebuilt)
     rw [afterLog]
-    exact noPending
+    exact_flag noPending
   · intro recoverable
     exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable
       recoverable reads named member ended reopenClean listenClean
