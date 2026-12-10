@@ -646,7 +646,8 @@ theorem ip_expire_spec
           split_ifs at hdl <;> omega
         unfold slotWake at hsw_le
         simp only [hne_max, ↓reduceIte] at hsw_le
-        have hgt := hndue (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
+        have hgt : eff.val < r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) :=
+          hndue (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
         omega
       rw [hearl] at hearl_le
       have hlt_max : eff.val < U64.max := heff_lt
