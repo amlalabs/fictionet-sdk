@@ -102,42 +102,62 @@ mod measure {
         seq::clock_at(now).max(h.clock)
     }
 
-    /// The flight's `retry_end` (SND.MAX when the path repair began), a
-    /// field private to `flight.rs`, read at its offset in the flight. The
-    /// offset is found once from a probe flight whose path repair ends at
-    /// a value no other field holds.
-    pub fn retry_end(f: &crate::flight::Flight<Vec<crate::Run>>) -> u64 {
-        use std::sync::OnceLock;
-        static OFFSET: OnceLock<usize> = OnceLock::new();
-        let at = *OFFSET.get_or_init(|| {
-            let base = 0x5151_0000_0000u64;
-            let end = base + 7777;
-            let mut probe = crate::flight::Flight::new(Some(vec![crate::Run::EMPTY; 8]));
-            probe.record(base, base + 9000, base);
-            probe.begin_retry(base, end, 536, false);
-            assert!(probe.has_retry(), "the probe repairs its path");
-            let size = std::mem::size_of_val(&probe);
-            let p = std::ptr::from_ref(&probe).cast::<u8>();
-            let hits: Vec<usize> = (0..=size - 8)
-                .step_by(8)
-                .filter(|&i| unsafe { std::ptr::read_unaligned(p.add(i).cast::<u64>()) } == end)
-                .collect();
-            assert_eq!(hits.len(), 1, "one field holds the probe's retry end");
-            hits[0]
-        });
-        unsafe { std::ptr::read_unaligned(std::ptr::from_ref(f).cast::<u8>().add(at).cast::<u64>()) }
+    /// A lower bound of the flight's `retry_end` (a field private to
+    /// `flight.rs`): where the walk over the packets left to repair ends
+    /// (`Flight::oversized` with an MSS of 0 answers every packet piece
+    /// from the cursor to `retry_end`).
+    pub fn retry_end_low(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u64 {
+        let una = c.incarnation.send.una;
+        let mut cursor = c.flight.retry_at().max(una);
+        while let Some(run) = c.flight.oversized(cursor, una, 0) {
+            if run.end <= cursor {
+                break;
+            }
+            cursor = run.end;
+        }
+        cursor
     }
 
-    /// The path repair still owed: the octets from the repair cursor
-    /// (`retry_at`, at least SND.UNA) to `retry_end`, and the FIN when it
-    /// is repaired apart.
-    pub fn repair(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
+    /// The path repair still owed, with `end` taken as the flight's
+    /// `retry_end`: the octets from the repair cursor (`retry_at`, at least
+    /// SND.UNA) to it, and the FIN when it is repaired apart. `retry_end`
+    /// changes only when a path repair begins (an ICMP input) or ends, so
+    /// within one move any fixed `end` reads the change of this part
+    /// exactly while the repair goes on.
+    pub fn repair(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, end: u64) -> u128 {
         if !c.flight.has_retry() {
             return 0;
         }
         let from = c.flight.retry_at().max(c.incarnation.send.una);
-        u128::from(retry_end(&c.flight).saturating_sub(from)).min(FLIGHT)
-            + u128::from(c.flight.retries_fin())
+        u128::from(end.saturating_sub(from)).min(FLIGHT) + u128::from(c.flight.retries_fin())
+    }
+
+    /// Per row, SND.MAX: at least `retry_end` (`Flight::assert_flights`).
+    pub fn caps(h: &Host) -> Vec<u64> {
+        (0..h.rows.count())
+            .map(|at| h.rows.row(at).map_or(0, |c| c.incarnation.send.max))
+            .collect()
+    }
+
+    /// Per row, `retry_end_low`: at most `retry_end`.
+    pub fn lows(h: &Host) -> Vec<u64> {
+        (0..h.rows.count())
+            .map(|at| h.rows.row(at).map_or(0, retry_end_low))
+            .collect()
+    }
+
+    /// Per row, whether it repairs its path.
+    pub fn retrying(h: &Host) -> Vec<bool> {
+        (0..h.rows.count())
+            .map(|at| h.rows.row(at).is_some_and(|c| c.flight.has_retry()))
+            .collect()
+    }
+
+    /// Per row, `repair` with `ends`.
+    pub fn repairs(h: &Host, ends: &[u64]) -> Vec<u128> {
+        (0..h.rows.count())
+            .map(|at| h.rows.row(at).map_or(0, |c| repair(c, ends[at])))
+            .collect()
     }
 
     fn reached(t: u64, clk: u64) -> u128 {
@@ -276,14 +296,14 @@ mod measure {
 
     /// `nhSilent now`: what silent moves at `now` can still do, per row
     /// and per owed reply. Its parts, summed.
-    pub fn silent_parts(h: &Host, now: u64) -> Vec<(&'static str, u128)> {
+    pub fn silent_parts(h: &Host, now: u64, ends: &[u64]) -> Vec<(&'static str, u128)> {
         let e = eff(h, now);
         let marks_now = h.deferred_at == e;
         let mut parts = Vec::new();
         let owed_deferred = marks_now && (h.deferred_mask & DEFERRED_OWED) != 0;
         parts.push(("owed", 2 * h.owed_len as u128));
         parts.push(("owed head", u128::from(h.owed_len > 0 && !owed_deferred)));
-        for c in rows(h) {
+        for (at, c) in (0..h.rows.count()).filter_map(|at| h.rows.row(at).map(|c| (at, c))) {
             let i = &c.incarnation;
             let cold = marks_now && deferred(c);
             parts.push(("deferral", u128::from(c.owes || !cold)));
@@ -316,7 +336,7 @@ mod measure {
                         Resend::No => 0,
                     },
                 ));
-                parts.push(("repair", repair(c)));
+                parts.push(("repair", repair(c, ends.get(at).copied().unwrap_or(i.send.max))));
                 parts.push(("ack", 2 * u128::from(i.ack_owed)));
                 parts.push((
                     "keep-alive",
@@ -336,8 +356,8 @@ mod measure {
         parts
     }
 
-    pub fn silent(h: &Host, now: u64) -> u128 {
-        silent_parts(h, now).iter().map(|p| p.1).sum()
+    pub fn silent(h: &Host, now: u64, ends: &[u64]) -> u128 {
+        silent_parts(h, now, ends).iter().map(|p| p.1).sum()
     }
 
     /// The flight bound the cursor part reads: SND.MAX - SND.UNA <= FLIGHT
@@ -352,8 +372,8 @@ mod measure {
             if !(u <= n && n <= m && u128::from(m - u) <= FLIGHT) {
                 return Some(format!("una {u} next {n} max {m} state {:?}", i.state));
             }
-            if c.flight.has_retry() && retry_end(&c.flight) > m {
-                return Some(format!("retry end {} past max {m}", retry_end(&c.flight)));
+            if c.flight.has_retry() && retry_end_low(c) > m {
+                return Some(format!("repair walk end {} past max {m}", retry_end_low(c)));
             }
         }
         None
@@ -451,8 +471,13 @@ fn poll(
             }
         }
         let work_before = measure::work(h);
-        let silent_before = measure::silent(h, now);
-        let parts_before = measure::silent_parts(h, now);
+        let caps = measure::caps(h);
+        let lows = measure::lows(h);
+        let retrying_before = measure::retrying(h);
+        let repair_caps = measure::repairs(h, &caps);
+        let repair_lows = measure::repairs(h, &lows);
+        let silent_before = measure::silent(h, now, &caps);
+        let parts_before = measure::silent_parts(h, now, &caps);
         let repairing = parts_before.iter().any(|p| p.0 == "repair" && p.1 > 0);
         let silent_move;
         match prepare(h, now) {
@@ -479,13 +504,41 @@ fn poll(
                             fictionet_interface_datagrams::SendRefusal::NoRoute,
                         );
                         check_work(&work_before, h, "unsent", seen, tag, now);
-                        check_silent(silent_before, &parts_before, h, now, "unsent", seen, tag);
+                        check_silent(
+                            &Before {
+                                silent: silent_before,
+                                parts: &parts_before,
+                                caps: &caps,
+                                retrying: &retrying_before,
+                                repair_caps: &repair_caps,
+                                repair_lows: &repair_lows,
+                            },
+                            h,
+                            now,
+                            "unsent",
+                            seen,
+                            tag,
+                        );
                         silent_move = true;
                     }
                     _ => {
                         Layer::deferred(h, now);
                         check_work(&work_before, h, "deferred", seen, tag, now);
-                        check_silent(silent_before, &parts_before, h, now, "deferred", seen, tag);
+                        check_silent(
+                            &Before {
+                                silent: silent_before,
+                                parts: &parts_before,
+                                caps: &caps,
+                                retrying: &retrying_before,
+                                repair_caps: &repair_caps,
+                                repair_lows: &repair_lows,
+                            },
+                            h,
+                            now,
+                            "deferred",
+                            seen,
+                            tag,
+                        );
                         silent_move = true;
                     }
                 }
@@ -563,7 +616,7 @@ fn poll(
 /// The state checks at every move: the silent measure is within `ticks`,
 /// and the flight bound the measure reads holds.
 fn check_state(h: &Host, now: u64, ticks: u64, seen: &mut Seen, tag: &str) {
-    let m = measure::silent(h, now);
+    let m = measure::silent(h, now, &measure::caps(h));
     if m > seen.silent_measure_max {
         seen.silent_measure_max = m;
     }
@@ -589,31 +642,50 @@ fn check_work(before: &[u128; 10], h: &Host, what: &str, seen: &mut Seen, tag: &
     seen.work_kept.push(format!("{tag}: {what} at {now}: work {before:?} -> {after:?}"));
 }
 
-/// Every silent move at one time lowers `nhSilent now`.
-fn check_silent(
-    before: u128,
-    parts_before: &[(&'static str, u128)],
-    h: &Host,
-    now: u64,
-    what: &str,
-    seen: &mut Seen,
-    tag: &str,
-) {
-    let after = measure::silent(h, now);
+/// What a silent move is checked against: `nhSilent now` before it, with
+/// each row's `retry_end` taken as its SND.MAX then (`caps`), and the
+/// path repair parts with that and with `measure::lows`.
+struct Before<'a> {
+    silent: u128,
+    parts: &'a [(&'static str, u128)],
+    caps: &'a [u64],
+    retrying: &'a [bool],
+    repair_caps: &'a [u128],
+    repair_lows: &'a [u128],
+}
+
+/// Every silent move at one time lowers `nhSilent now`. A row whose path
+/// repair goes on through the move keeps its `retry_end`, so its repair
+/// part is read exactly with SND.MAX before the move in its place; a row
+/// whose repair ended is counted before the move with the lower bound of
+/// its `retry_end`. A move never begins a repair.
+fn check_silent(b: &Before<'_>, h: &Host, now: u64, what: &str, seen: &mut Seen, tag: &str) {
+    let retrying = measure::retrying(h);
+    let mut before = b.silent;
+    for at in 0..retrying.len().min(b.retrying.len()) {
+        if retrying[at] && !b.retrying[at] {
+            seen.flight_bad.push(format!("{tag}: {what} at {now}: row {at} began a path repair"));
+        }
+        if b.retrying[at] && !retrying[at] {
+            before -= b.repair_caps[at] - b.repair_lows[at];
+        }
+    }
+    let after = measure::silent(h, now, b.caps);
     if after < before {
         return;
     }
-    let parts_after = measure::silent_parts(h, now);
-    let changed: Vec<String> = parts_before
+    let parts_after = measure::silent_parts(h, now, b.caps);
+    let changed: Vec<String> = b
+        .parts
         .iter()
         .zip(parts_after.iter())
-        .filter(|(a, b)| a.1 != b.1)
-        .map(|(a, b)| format!("{} {} -> {}", a.0, a.1, b.1))
+        .filter(|(x, y)| x.1 != y.1)
+        .map(|(x, y)| format!("{} {} -> {}", x.0, x.1, y.1))
         .collect();
     seen.silent_kept.push(format!(
         "{tag}: {what} at {now}: nhSilent {before} -> {after} ({}; parts {} -> {})",
         changed.join(", "),
-        parts_before.len(),
+        b.parts.len(),
         parts_after.len()
     ));
 }
