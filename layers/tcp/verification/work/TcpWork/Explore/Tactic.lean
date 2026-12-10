@@ -410,13 +410,10 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
 def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
     TacticM (MVarId × KVec) := do
   let δ ← g.withContext (deltaOf n t.getAppArgs)
-  let nr ← g.withContext do
-    let mut nr := 0
-    for d in (← getLCtx) do
-      if (← instantiateMVars d.type).isForall then nr := nr + 1
-    return nr
-  if n.toString.endsWith "_loop" then
-    throwError "explore: DEBUG call {n}, {nr} rules in context"
+  if (toString n).endsWith "_loop" then
+    let tys ← g.withContext do
+      return (← getLCtx).decls.toList.filterMap id |>.map (·.type)
+    throwError "explore: DEBUG call {n}, context {tys}"
   let mut g ← localRules g h
   if (← getEnv).contains (n ++ `keeps) then
     g ← g.withContext do
