@@ -388,6 +388,8 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
       let ht ← inferType (mkFVar h)
       let some (t1, _, _) ← runEq? lt | return none
       let some (t2, _, _) ← runEq? ht | return none
+      if d.userName == `ih then
+        throwError "explore: DEBUG {toString t1.getAppFn.constName?} {toString t2.getAppFn.constName?} {t1.getAppFn.ctorName} {t2.getAppFn.ctorName}"
       if t1.getAppFn.constName? == t2.getAppFn.constName? && t1.getAppFn.constName?.isSome then
         unless ← withReducible (isDefEq lt ht) do
           throwError "explore: DEBUG {t1.getAppFn} {t2.getAppFn} {t1.getAppNumArgs} {t2.getAppNumArgs}{indentExpr lt}{indentExpr ht}"
