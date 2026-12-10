@@ -34,6 +34,6 @@ theorem contains_addr6_work (addrs : Array fictionet_layer_ip.Cidr6 8#usize)
     Bounded (contains_addr6 addrs limit address) (2 + limit.val) := by
   unfold contains_addr6
   have scan := contains_addr6_loop_rounds_le
-  bound_done
+  bound_done_split
 
 end fictionet_stack.Counted
