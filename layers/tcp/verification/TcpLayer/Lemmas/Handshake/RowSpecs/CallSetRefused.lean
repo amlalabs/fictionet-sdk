@@ -116,14 +116,12 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
         pending_report_pullable := fun i r inc ha hnp => by
           rw [hrep]; exact hdue.pending_report_pullable i r inc ((hact_iff i r inc).mp ha) hnp }
 
-theorem tcpTopRel_of_rowsEquiv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (hRel : TcpTopRel mem laws config key cookieKey s l h) :
     TcpTopRel mem laws config key cookieKey s0 l h := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have heq0 := heq
   obtain ⟨ho, hos, hol, hk, ht, hp, hb, hrep, hadv, hdm, hda, hclk, hcnt, hrow, _⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
@@ -183,7 +181,7 @@ theorem tcpTopRel_of_rowsEquiv [noCookie : NoCookieKey cookieKey] {mem : memory.
 
 /-- `tcpTopRel_of_rowsEquiv` at a named witness: the relation, and `RowsInv`,
 `NotBeforeInv` and `DueInv` at the witness `cs` of `s`. -/
-theorem tcpTopRel_of_rowsEquiv_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem tcpTopRel_of_rowsEquiv_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)}
