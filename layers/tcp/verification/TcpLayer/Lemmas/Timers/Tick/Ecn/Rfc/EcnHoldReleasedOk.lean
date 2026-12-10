@@ -211,7 +211,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened := by
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened (cookie := cookie) := by
   obtain ⟨h1, h2, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened now.val .timerExpired htr hrm.no_pending_obl ht

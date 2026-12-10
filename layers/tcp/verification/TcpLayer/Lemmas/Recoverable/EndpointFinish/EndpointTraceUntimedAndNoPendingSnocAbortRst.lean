@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.EndpointTraceUntimedAndNoPendingSnocRec
 import TcpLayer.Lemmas.Handshake.UserTrace.RtoAtReactionSnocUser
 import TcpLayer.Lemmas.Recoverable.AbortSeg
 import TcpLayer.Lemmas.Recoverable.Extend
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
@@ -774,7 +775,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1453,7 +1454,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_hardIcmp
         [.report t (.icmp ie.ipv6 ie.type ie.code)]) reopened := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a (tr ++ [.icmp t ie])
     reopened t (.hardIcmp passive) (.icmp ie.ipv6 ie.type ie.code)
-    (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr hno ?_ ?_
+    (by intro h; cases h) (by rintro (h | h | h) <;> cases h) ?_ htr (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _) ?_ ?_
     (Or.inr ⟨_, _, _, rfl⟩)
   · intro code same
     have fields := Report.icmp.inj same
