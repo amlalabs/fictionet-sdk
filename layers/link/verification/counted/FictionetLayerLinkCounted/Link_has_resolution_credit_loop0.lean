@@ -112,7 +112,7 @@ def Link.has_resolution_credit
     let i3 ← _root_.Counted.lift (self.owed_up_len + pending)
     let i4 ← _root_.Counted.lift (i3 + reserve)
     let i5 ← Link.up_capacity memoryMemoryInst self
-    _root_.Counted.C.pure (i4 < i5)
+    _root_.Counted.C.pure (decide (i4 < i5))
   else _root_.Counted.C.pure false
 
 def discovery.Link.resolve6_now

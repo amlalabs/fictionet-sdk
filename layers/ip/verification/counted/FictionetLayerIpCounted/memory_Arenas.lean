@@ -96,7 +96,7 @@ def memory.Arenas.fit
                       _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
                         self.path_mtu6)
                     let i11 := Slice.len s9
-                    _root_.Counted.C.pure (i11 >= i10)
+                    _root_.Counted.C.pure (decide (i11 >= i10))
 
 theorem memory.Arenas.fit.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

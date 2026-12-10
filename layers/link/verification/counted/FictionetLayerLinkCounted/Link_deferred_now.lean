@@ -28,7 +28,7 @@ def Link.deferred_now
   _root_.Counted.tick.{0}
   match self.deferred with
   | When.Never => _root_.Counted.C.pure false
-  | When.At «at» => _root_.Counted.C.pure («at» = self.now)
+  | When.At «at» => _root_.Counted.C.pure (decide («at» = self.now))
 
 theorem Link.deferred_now.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

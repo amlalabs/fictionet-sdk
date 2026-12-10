@@ -35,7 +35,7 @@ def entropy.Stream.can_draw
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U128 n))
   let i2 ← _root_.Counted.lift (i + i1)
   let i3 ← entropy.KEYSTREAM_BYTES
-  _root_.Counted.C.pure (i2 <= i3)
+  _root_.Counted.C.pure (decide (i2 <= i3))
 
 theorem entropy.Stream.position.up
   {G : Type _} (GeneratorInst : entropy.Generator G) (self : entropy.Stream G)

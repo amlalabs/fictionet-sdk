@@ -42,7 +42,7 @@ def bound_to
       | fictionet_core.addresses.Address.V6 a1 =>
         let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a1))
         let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes d))
-        _root_.Counted.C.pure (i = i1)
+        _root_.Counted.C.pure (decide (i = i1))
 
 theorem bound_to.up
   (address : Option fictionet_core.addresses.Address)

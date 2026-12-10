@@ -51,7 +51,7 @@ def discovery.Link.drop_owed_na_loop
           _root_.Counted.C.pure false
         | fictionet_proto_link.ndp.Header.NeighborSolicitation _ => _root_.Counted.C.pure false
         | fictionet_proto_link.ndp.Header.NeighborAdvertisement _ _ _ target =>
-          _root_.Counted.C.pure (target = address)
+          _root_.Counted.C.pure (decide (target = address))
         | fictionet_proto_link.ndp.Header.Redirect _ _ => _root_.Counted.C.pure false
     if drop_it
     then

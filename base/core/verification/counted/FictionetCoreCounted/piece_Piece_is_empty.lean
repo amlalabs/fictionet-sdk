@@ -19,7 +19,7 @@ def piece.Piece.is_empty
   C Bool
   := counted_do
   _root_.Counted.tick.{0}
-  _root_.Counted.C.pure (self.start >= self.end)
+  _root_.Counted.C.pure (decide (self.start >= self.end))
 
 theorem piece.Piece.is_empty.up
   {B : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice
