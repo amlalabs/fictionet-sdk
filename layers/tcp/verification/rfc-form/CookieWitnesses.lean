@@ -314,9 +314,7 @@ theorem routed_open_rejected : ¬ CookieOpensOk (some tag) routedOpenLog (cs oth
   rw [show routedOpenLog[5 + 2]? =
       some (.conn 1 ⟨some pair, none, .entry (.received CookieTrace.ackTaken peerRecvMore)⟩)
       from rfl] at hack
-  simp only [Option.some.injEq, HostEv.conn.injEq, Tagged.mk.injEq, Ev.entry.injEq,
-    Entry.received.injEq, true_and] at hack
-  obtain ⟨rfl, rfl⟩ := hack
+  cases hack
   have route := congrArg Arrival.returnRoute harr
   revert route
   decide +kernel
