@@ -303,6 +303,8 @@ theorem open_cookie_listener_to_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
                   obtain ⟨ackOwed, readOwed, h⟩ := Library.bind_ok_inv h
                   cases Library.ok_inj (((apply_ite ok _ _ _).trans readOwed :
                     (ok (cookieAckOwed accepted free) : Result Bool) = ok ackOwed))
+                  obtain ⟨i3, readI3, h⟩ := Library.bind_ok_inv h
+                  cases Library.ok_inj readI3
                   obtain ⟨seatedRow, seatIss, h⟩ := Library.bind_ok_inv h
                   obtain ⟨sent, synAckEnd, h⟩ := Library.bind_ok_inv h
                   cases Library.ok_inj h
@@ -409,6 +411,7 @@ theorem open_cookie_listener_of_run {s s' : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     refine Library.bind_eq_ok.mpr ⟨_, acceptSyn, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, room, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨cookieAckOwed _ _, (apply_ite ok _ _ _).symm, ?_⟩
+    refine Library.bind_eq_ok.mpr ⟨_, rfl, ?_⟩
     refine Library.bind_eq_ok.mpr ⟨_, seatIss, ?_⟩
     exact Library.bind_eq_ok.mpr ⟨_, synAckEnd, rfl⟩
 
