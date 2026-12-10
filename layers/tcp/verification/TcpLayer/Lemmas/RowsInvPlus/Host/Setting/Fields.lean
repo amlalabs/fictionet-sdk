@@ -260,7 +260,8 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
     (hnow_ge : row.now.val ≤ row'.now.val)
     (huc : TcpLayerTopHandshakeUserTrace.IsStatusOrSetting uc ∨ uc = .release)
     (hagreed : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.user t uc]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.user t uc])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords lwE row' inc' := by
   have hpres := hstep.preserves
   have hnc : uc ≠ .close := huc.elim TcpLayerTopHandshakeStatusSet.ne_close_of_isStatusOrSetting
@@ -296,7 +297,7 @@ theorem rowRecords_of_rowStepOk {Bf Rn : Type}
       hkept.retry_since hpres.retrans_count hkept.first_handoff
       hagreed hlog (fun e he => by rw [List.mem_singleton] at he; subst he; exact hquiet_e)
       (fun hst => hpres.state ▸ hst) (by rw [hpres.congestion])
-      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old (fun hf => hpres.state ▸ hf)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old (fun hf => hpres.state ▸ hf)
         (by rw [hpres.agreed]) hstep.karn_eq (by rw [hpres.send]) (by rw [hpres.send])
         hagreed hlog (fun _ _ => nofun))
       (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old (fun hf => hpres.state ▸ hf) hpres.rtt

@@ -259,9 +259,9 @@ theorem seat_syn_iss_rowRecords {row seatedNow : conn.Conn Bf Rn} {inc : Inc Msg
           exact ⟨(fun hd => nomatch hd), fun _ => (hrec0.handoff_sync four0 huna_max0).2 hNoHandoff⟩
         syn_resent_timeout := fun hss => by
           rw [hSeatNowEq] at hss ⊢; exact hrec0.syn_resent_timeout hss
-        karn_unsampled := fun _ off i s n his hss hso hlen hne => by
+        karn_unsampled := fun _ off i s n his hck hss hso hlen hne => by
           rw [hSeatNowEq] at off
-          obtain ⟨act, -⟩ := hrec0.karn_unsampled four0 off i s n his hss hso hlen hne
+          obtain ⟨act, -⟩ := hrec0.karn_unsampled four0 off i s n his hck hss hso hlen hne
           refine ⟨by rw [hSeatNowEq]; exact act, fun y hy1 hy2 => ?_⟩
           rw [hSeatNowEq] at hy1 hy2
           dsimp only at hy1 hy2

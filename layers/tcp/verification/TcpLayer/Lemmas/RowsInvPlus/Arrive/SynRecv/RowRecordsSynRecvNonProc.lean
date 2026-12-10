@@ -170,7 +170,8 @@ theorem rowRecovery_synRecv_nonProc
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
-    (hnest : established inc.agreed inc.proto = false) :
+    (hnest : established inc.agreed inc.proto = false)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery (owing { row with now := eff } ak ow ch ece cm invAt) inc' := by
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
     show proj (entries inc'.log) = proj (entries inc.log) ++ [.received x]
@@ -282,7 +283,7 @@ theorem rowRecovery_synRecv_nonProc
     exact TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
   case karn_unsampled =>
-    exact TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
+    exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h0 => by cases h0)
   case rto_est_sync =>
     exact TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
@@ -539,9 +540,10 @@ theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry Msg))
 theorem karnUnsampled_snoc_quiet {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {tx : Tx} {more : SendMore} (old : KarnUnsampled row inc)
     (hq : QuietRst tx) (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     KarnUnsampled row inc' :=
-  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty old id rfl rfl rfl rfl hag hlog
+  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty (flag := flag) old id rfl rfl rfl rfl hag hlog
     (TcpLayerTopHandshakeSynRecvRstObs.segLen_quiet tx hq)
 
 theorem lastTextSendAt_snoc_quiet (tr : List (Entry Msg)) (tx : Tx) (more : SendMore)

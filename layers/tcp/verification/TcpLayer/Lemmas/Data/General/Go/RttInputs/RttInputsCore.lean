@@ -523,6 +523,7 @@ theorem once_rtt_karn
       UInt32.ofNat ack)
     (hsample : c.karn.active = true → c.karn.seq.val ≤ ack → ∃ r, optRtt = some r) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
@@ -530,7 +531,7 @@ theorem once_rtt_karn
       RttSamplingPossible inc.agreed (entries inc.log ++ [.received x m]) i (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r := by
-  intro i s n hi hs hss hso hy hposs
+  intro i s n hi hs hck hss hso hy hposs
   have htk : (entries inc.log ++ [Entry.received x m]).take (entries inc.log).length =
       entries inc.log := List.take_left' rfl
   have htk1 : proj ((entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1)) =
@@ -579,7 +580,7 @@ theorem once_rtt_karn
         (UInt32.ofNat yN).toNat with
       | none => simp
       | some d => simp
-    obtain ⟨act, below⟩ := hrec.karn_unsampled four off i s n hs hss hso hlen settled
+    obtain ⟨act, below⟩ := hrec.karn_unsampled four off i s n hs hck hss hso hlen settled
     obtain ⟨unaM, mMax, -⟩ := (hm.karn_sync four).1 act
     refine Or.inr (hsample act ?_)
     rcases Nat.lt_or_ge yN c.karn.seq.val with lt | ge
@@ -652,6 +653,7 @@ theorem once_rtt_open
       TsEchoRecent (entries inc.log ++ [.received x m]) (entries inc.log).length →
       ∃ r, optRtt = some r) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧
@@ -667,7 +669,7 @@ theorem once_rtt_open
       (hsample hst)
   | On =>
     have hts : tsOkNow inc.agreed inc.proto = true := by rw [tsNow]; simp [rxTsOn, hst]
-    intro i s n _ _ _ _ _ hposs
+    intro i s n _ _ _ _ _ _ hposs
     have htk1 : proj ((entries inc.log ++ [Entry.received x m]).take
         ((entries inc.log).length + 1)) = inc.proto ++ [Event.received x] := by
       rw [List.take_of_length_le (by simp)]

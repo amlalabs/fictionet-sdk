@@ -87,7 +87,8 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (∀ t n, e ≠ .wire (.pathMtuReduced t n) ∧ e ≠ .wire (.pathMtuConfirmed t n)) ∧
       e.event? = none ∧ (∀ t r, e ≠ .rtt t r) ∧ (∀ t, e ≠ .rttCleared t))
     (hnored : (row.state = .SynSent ∨ row.state = .SynReceived) → row.send.max = row.send.iss →
-      row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e) :
+      row.isn = .Due → ∀ e ∈ es, TcpLayerTopRowReads.NoRedEntry e)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) restarted inc' := by
   -- Extract exact field equalities from `restart_after_idle` (`idle_restart_spec` / `cubic_idle_restart_spec`).
   have hshape : ∃ c2 cc2,
@@ -182,7 +183,7 @@ theorem restart_after_idle_rowRecords {row restarted : conn.Conn Bf Rn} {inc inc
       (by rw [hrest_eq]) (by rw [hrest_eq]; exact hrv_eq) (by rw [hrest_eq]) (by rw [hrest_eq])
       (by rw [hrest_eq]) (by rw [hrest_eq]) hag hent (fun e he => (hquiet e he).1)
       (by rw [hrest_eq]; exact id) (by rw [hrest_eq]; exact hrec_eq)
-      (fun old => TcpLayerTopRowRecovery.karnUnsampled_frame old (by rw [hrest_eq]; exact id)
+      (fun old => TcpLayerTopRowRecovery.karnUnsampled_frame (flag := flag) old (by rw [hrest_eq]; exact id)
         (by rw [hrest_eq]) (fun _ => by rw [hrest_eq]) (Nat.le_of_eq (by rw [hrest_eq]))
         (Nat.le_of_eq (by rw [hrest_eq])) hag hent hno_sent)
       (fun hr hf => by
