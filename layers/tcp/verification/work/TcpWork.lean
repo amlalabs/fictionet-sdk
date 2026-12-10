@@ -78,5 +78,35 @@ import TcpWork.Calls.UserConnOpenActiveOnDevice
 import TcpWork.Calls.UserConnOpenActiveWithMtu
 import TcpWork.Calls.UserConnSeatIss
 import TcpWork.Calls.UserConnStartSending
+import TcpWork.RunSplit
+import TcpWork.RunTree
+import TcpWork.Calls.EmptySlice
+import TcpWork.Calls.FlightCountNonEmpty
+import TcpWork.Calls.FlightWriteParts
+import TcpWork.Calls.FlightShiftGroups
+import TcpWork.Calls.FlightLen
+import TcpWork.Calls.FlightFlightDiscardAckedGroups
+import TcpWork.Calls.FlightFlightReplaceGroups
+import TcpWork.Calls.FlightFlightReplacePacket
+import TcpWork.Calls.FlightFlightAppendGroup
+import TcpWork.Calls.FlightFlightRecordPacket
+import TcpWork.Calls.FlightFlightRecord
+import TcpWork.Calls.FlightFlightRepaired
+import TcpWork.Calls.FlightFlightRetransmitted
+import TcpWork.Calls.RingRingRunAt
+import TcpWork.Calls.OutputConnCopyText
+import TcpWork.Calls.OutputConnResendWaits
+import TcpWork.Calls.OutputConnBeginSyn
+import TcpWork.Calls.OutputConnWrite
+import TcpWork.Calls.TcpWriteReset
+import TcpWork.Calls.OutputConnSentFlight
+import TcpWork.Calls.OutputConnSent
+import TcpWork.Calls.RowsRead
+import TcpWork.Calls.TcpWriteChosen
+import TcpWork.Calls.TcpUnsentChosen
+import TcpWork.Calls.IcmpConnPathMtu
+import TcpWork.Calls.TcpTooLargeChosen
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalEmit
+import TcpWork.Calls.TcpInstsFictionetCoreLayerLayerNoUnitIpSendU32TupleSendRefusalUnsent
 
 /-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/
