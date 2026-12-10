@@ -40,10 +40,9 @@ theorem reasm.Reassembly.new_loop_rounds_le
       have hceil : ∀ q, core.num.Usize.div_ceil dataMax 8#usize = ok q →
           q.val ≤ dataMax.val := by
         intro q hq
-        obtain ⟨v, hv, _, hhi⟩ := ok_of_spec
-          (core.num.Usize.div_ceil.spec_bounds dataMax 8#usize (by scalar_tac))
-        have he := ok.inj (hq.symm.trans hv)
-        subst v
+        have hs := core.num.Usize.div_ceil.spec_bounds dataMax 8#usize (by scalar_tac)
+        rw [hq, WP.spec_ok] at hs
+        have hhi := hs.2
         scalar_tac
       clear ih
       bound_done
