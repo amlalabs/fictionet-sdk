@@ -2,7 +2,7 @@ import TcpWork.Loops.AssembleLostEdgeLoop
 
 /-! # Work of `assemble.lost_edge`
 
-One round a run of the table, from the last down. -/
+One step, then at most one round a run below `len`. -/
 
 open Aeneas Aeneas.Std Result Counted
 
