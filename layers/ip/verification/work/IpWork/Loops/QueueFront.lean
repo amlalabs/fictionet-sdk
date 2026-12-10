@@ -19,13 +19,13 @@ theorem icmp.Icmp.pop_len_positive
     (positive : 0 < self.len.val) (run : (icmp.Icmp.pop mem self).run = ok (next, c)) :
     next.len.val + 1 = self.len.val := by
   unfold icmp.Icmp.pop at run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   have nonzero : self.len ≠ 0#usize := by scalar_tac
   rw [ite_eq_right nonzero] at run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   split at run <;>
-    obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run <;>
-    obtain ⟨_, _, _, hn, run, -⟩ := Counted.run_bind_inv run <;>
+    obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run <;>
+    obtain ⟨_, _, _, hn, run, -⟩ := Counted.run_bind_inv_explicit run <;>
     have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hn) <;>
     rw [(Counted.run_pure_ok run).1] <;> dsimp only <;> scalar_tac
 

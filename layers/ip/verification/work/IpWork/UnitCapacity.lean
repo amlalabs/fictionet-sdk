@@ -28,19 +28,19 @@ theorem reasm.Reassembly.unit_capacity
     (h : (reasm.Reassembly.unit memoryMemoryInst self «at»).run = ok (out, c)) :
     out.length ≤ N := by
   unfold reasm.Reassembly.unit at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  dsimp only at h
-  split at h <;> simp only [Counted.c_pure_bind] at h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  try dsimp only at h
+  split at h <;> simp only [Counted.c_pure_bind_value] at h
   all_goals
-    obtain ⟨bytes, _, _, hb, h, -⟩ := Counted.run_bind_inv h
+    obtain ⟨bytes, _, _, hb, h, -⟩ := Counted.run_bind_inv_explicit h
     have hLen := hSize bytes (Counted.run_storage_ok hb)
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     have hi := Counted.run_lift_ok h
     have hv := Counted.len_index_range hi
     omega

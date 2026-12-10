@@ -20,14 +20,14 @@ theorem icmp.Icmp.move_message_len
     (run : (icmp.Icmp.move_message mem self src dst).run = ok (next, c)) :
     next.len = self.len := by
   unfold icmp.Icmp.move_message at run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨⟨_, _⟩, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
-  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨⟨_, _⟩, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
+  obtain ⟨_, _, _, -, run, -⟩ := Counted.run_bind_inv_explicit run
   rw [(Counted.run_pure_ok run).1]
 
 theorem icmp.Icmp.drop_to_loop_rounds_le

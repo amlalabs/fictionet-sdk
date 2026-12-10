@@ -27,17 +27,17 @@ theorem icmp.Icmp.slot_length
     (h : (icmp.Icmp.slot memoryMemoryInst self).run = ok ((some s, back), cost)) :
     s.length = self.size.val := by
   unfold icmp.Icmp.slot at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   split at h
   · have he := (Counted.run_pure_ok h).1
     simp only [Prod.mk.injEq] at he
     exact False.elim (by cases he.1)
-  · obtain ⟨start, _, _, _, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨pair, _, _, _, h, -⟩ := Counted.run_bind_inv h
+  · obtain ⟨start, _, _, _, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨pair, _, _, _, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases pair with ⟨bytes, write⟩
-    obtain ⟨stop, _, _, hs, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨pair, _, _, hv, h, -⟩ := Counted.run_bind_inv h
+    obtain ⟨stop, _, _, hs, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨pair, _, _, hv, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases pair with ⟨view, restore⟩
     have he := (Counted.run_pure_ok h).1
     simp only [Prod.mk.injEq, Option.some.injEq] at he

@@ -39,8 +39,8 @@ theorem icmp.Icmp.reroute4_loop_len
       clear ih
       repeat first
       | exact recurse _ _ _ (Counted.run_lift_ok (by assumption)) hRun
-      | obtain ⟨_, _, _, hr, hRun, -⟩ := Counted.run_bind_inv hRun
-      | simp only [Counted.c_pure_bind] at hRun
+      | obtain ⟨_, _, _, hr, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
+      | simp only [Counted.c_pure_bind_value] at hRun
       | split at hRun
     · rw [(Counted.run_pure_ok hRun).1]
       rfl
@@ -53,8 +53,8 @@ theorem icmp.Icmp.reroute4_len
     (hRun : (icmp.Icmp.reroute4 mem self source destination tos gateway).run =
       ok (out, cost)) : out.len = self.len := by
   unfold icmp.Icmp.reroute4 at hRun
-  obtain ⟨_, _, _, -, hRun, -⟩ := Counted.run_bind_inv hRun
-  obtain ⟨result, c, _, hLoop, hRun, -⟩ := Counted.run_bind_inv hRun
+  obtain ⟨_, _, _, -, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
+  obtain ⟨result, c, _, hLoop, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
   have hf := icmp.Icmp.reroute4_loop_len mem self source destination tos gateway
     0#usize result c hLoop
   rcases result with ⟨queue, rest⟩

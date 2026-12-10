@@ -26,13 +26,13 @@ theorem icmp.put16_length (out : Slice U8) (j : Usize) (value : U16)
     (h : (icmp.put16 out j value).run = ok (out', c)) :
     out'.length = out.length := by
   unfold icmp.put16 at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨pair, _, _, hi, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨pair, _, _, hi, h, -⟩ := Counted.run_bind_inv_explicit h
   rcases pair with ⟨view, back⟩
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   rw [(Counted.run_pure_ok h).1]
   exact (Counted.len_index_mut_range (Counted.run_lift_ok hi)).2.2 _
 

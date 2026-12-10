@@ -30,10 +30,10 @@ theorem Host.set_now_sizes
     (h : (Host.set_now memoryMemoryInst self now).run = ok (s', cost)) :
     s'.v6_len = self.v6_len ∧ s'.routes6_len = self.routes6_len := by
   unfold Host.set_now at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  dsimp only at h
-  split at h <;> simp only [Counted.c_pure_bind] at h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  try dsimp only at h
+  split at h <;> simp only [Counted.c_pure_bind_value] at h
   all_goals
     split at h <;> rw [(Counted.run_pure_ok h).1] <;> exact ⟨rfl, rfl⟩
 
