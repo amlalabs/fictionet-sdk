@@ -21,8 +21,19 @@ namespace TcpLayerNoHangs
 
 private theorem plan_again_no_syn (fin : Bool) (t : U64) :
     ((TcpEffect.planAgainFlags fin t &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
-  cases fin <;> simp only [TcpEffect.planAgainFlags, TcpEffect.planAgainBaseFlags] <;> split <;>
-    rewrite [arrive.SYN_eq, arrive.FIN_eq, arrive.ACK_eq, arrive.PSH_eq] <;> decide
+  cases fin <;> simp only [TcpEffect.planAgainFlags, TcpEffect.planAgainBaseFlags] <;> split
+  all_goals (try rewrite [arrive.PSH_eq])
+  all_goals (rewrite [arrive.SYN_eq, arrive.FIN_eq, arrive.ACK_eq]; decide)
+
+private theorem plan_again_flags_no_syn {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {self : conn.Conn B E} {start text : U64} {out : output.Plan}
+    (h : output.Conn.plan_again iR iM eR eM self start text = ok out) :
+    ((out.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
+  cases TcpEffect.plan_again_to_run iR iM eR eM h with
+  | not_sent _ => exact plan_again_no_syn false text
+  | sent _ _ => exact plan_again_no_syn _ text
 
 theorem lost_plan_facts {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -91,10 +102,7 @@ theorem lost_plan_facts {B E : Type}
       have hfb : frm.val ≤ hs.val := by
         match (TcpEffect.runs_first_hole_effect _ _ _ _ _ _).mp hhole with
         | .mk (hole := hhole') .. => exact (TcpLayerSegmentOut.first_hole_bounds _ _ _ _ _ _ hhole').1
-      have noSyn : ((built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) &&& arrive.SYN) = 0#u8 := by
-        cases TcpEffect.plan_again_to_run iR iM eR eM hp1 with
-        | not_sent _ => exact plan_again_no_syn false text
-        | sent _ _ => exact plan_again_no_syn _ text
+      have noSyn := plan_again_flags_no_syn iR iM eR eM hp1
       simp only [conn.Conn.send, conn.Conn.agreed] at hpl
       rw [sendEq] at hpl
       rw [sendEq, coldEq] at hfrm_v
