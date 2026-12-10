@@ -56,8 +56,9 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
   Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash24_total k0 k1 m)).symm.trans h)
 
 /-- The cookie tag of a host's cookie key: the low 32 bits of SipHash-2-4
-over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). -/
-noncomputable def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
+over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). Irreducible:
+statements read it as the tag function of the key, not as SipHash. -/
+@[irreducible] noncomputable def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
   fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
