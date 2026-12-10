@@ -491,7 +491,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨dr ++ ext_live, ?_, ?_, ?_⟩
   · intro e he
     rcases List.mem_append.mp he with h1 | h2
-    · exact drainAll_own t ost prs e h1
+    · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key) (tolPpm := 0)
+        (cfg := tcpEndpointConfig) t ost prs e h1
     · exact (hext_own e h2).1
   · intro e he ta hta
     change e.time = some ta at hta
@@ -506,7 +507,8 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
       intro e mem when feedback eq
       have owned : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e := by
         rcases List.mem_append.mp mem with drained | generated
-        · exact drainAll_own t ost prs e drained
+        · exact drainAll_own (cfgOf := tcpLocalConfigOf config.receive_bytes) (secret := key) (tolPpm := 0)
+            (cfg := tcpEndpointConfig) t ost prs e drained
         · exact (hext_own e generated).1
       subst e
       cases owned.1
