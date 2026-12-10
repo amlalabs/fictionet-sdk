@@ -32,7 +32,7 @@ theorem v4.timed_out_capacity_work
   (gathered : reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  («at» : Std.Usize) (_now : Std.U64) (N : Nat)
+  («at» : Std.Usize) (now : Std.U64) (N : Nat)
   (hSize : ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref gathered.memory = ok bytes → bytes.length ≤ N) :
     Bounded (v4.timed_out memoryMemoryInst host gathered «at» now)
       (100000 + 2000 * N + 1000 * host.icmp.size.val + 100 * host.v4_len.val + 100 * host.routes4_len.val +
