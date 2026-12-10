@@ -40,6 +40,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.RtoStrict
 import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,6 +52,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvGoCong
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopFrame (Fld rowMatchesInc_field)
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -115,6 +118,8 @@ structure SynRecvGoCongNative (c c' : conn.Conn Bf Rn) : Prop where
   ssthresh_le : c'.congestion.ssthresh.val ≤ c.congestion.ssthresh.val
 
 section AckStage
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoAdvCong (CcKeep open_ack_step)
 open TcpLayerTopDataGeneralGoAdvCongCc (CubicShape cc_step_mss prevAfter_zero)
@@ -284,7 +289,7 @@ theorem iss_max_le_of_no_text {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf R
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hft : HasFourTuple c.state) (hlen : c.send_buffer.len = 0#usize)
     (hui : c.send.una = c.send.iss) :
     c.send.max.val ≤ c.send.iss.val + 2 := by
@@ -306,7 +311,7 @@ theorem fw1_iss_max_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hfw1 : c.state = .FinWait1) (hui : c.send.una = c.send.iss) :
     c.send.max.val ≤ c.send.iss.val + 2 := by
@@ -351,6 +356,8 @@ private theorem caSum_zero_of_first (a : Agreed) (tr : List (Entry Msg)) (i : Na
 
 /-- **`cong_sync` of the processed row whose ACK first acknowledges our SYN** (RFC 5681
 section 3.1, RFC 6675 section 5.1): a SYN-RECEIVED row, or a FIN-WAIT-1 row a CLOSE in
+
+variable {cookieKey : Option TcpCookieKey}
 SYN-RECEIVED left (SND.UNA = ISS, our FIN possibly still outstanding after the ACK). The old
 log is not established, so it holds no congestion record (`noCong`) and no loss (`noLoss`):
 no duplicate ACK is counted, no recovery latched, no loss episode or previous loss window, and

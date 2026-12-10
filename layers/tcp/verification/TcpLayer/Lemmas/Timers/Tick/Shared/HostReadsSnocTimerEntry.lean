@@ -40,12 +40,14 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersTickShared
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 /-- Clean wrapper around `TcpLayerTopRecoverable.hostReads_snoc` for any non-OPEN, non-TxRx
 timer/aux/close entry `e` (excluding `.toListenTimeout`, which uses `hostReads_snoc_reincarnate`). -/
 theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} (optPair : Option (Lookup.Pair AddressesRoutes.Address)) (e : Entry Msg)
@@ -71,7 +73,7 @@ theorem hostReads_snoc_timer_entry {Secret : Type} {cfgOf : Secret → LocalConf
         (csSnoc cs nm pre c (.entry e)) nm (extendLast c (.entry e)))) :
     HostReads cfgOf secret tolPpm cfg
       (L ++ [HostEv.conn nm ⟨optPair, none, .entry e⟩])
-      (csSnoc cs nm pre c (.entry e)) := by
+      (csSnoc cs nm pre c (.entry e)) cookies := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1

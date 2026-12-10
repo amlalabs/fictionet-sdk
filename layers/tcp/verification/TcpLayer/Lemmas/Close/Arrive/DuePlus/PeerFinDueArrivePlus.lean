@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -84,7 +85,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section UnifiedDueTick
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
@@ -93,21 +98,21 @@ discharging `closed = true` automatically via `recordsInv_out_gone` and asking f
 preservation only when `closed = false`. -/
 theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {guard : conn.Conn Bf Rn → U64 → Prop}
-    (plain : SelectedTickReceipt laws config key guard)
+    (plain : SelectedTickReceipt laws config key cookieKey guard)
     (keepRecords : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
       (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      RowsInvPlus mem laws config key cookieKey s cs l →
       SlotSome mem s i r → guard r s.clock →
       Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key s l h i r s.clock false s' →
-      TcpTopRel mem laws config key s' (l ++ es) h →
+      TickRowOut mem laws config key cookieKey s l h i r s.clock false s' →
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' →
-      RowsInv mem laws config key s' cs' (l ++ es) →
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
       RecordsInv laws s' cs') :
-    SelectedTickPlusReceipt laws config key guard := by
+    SelectedTickPlusReceipt laws config key cookieKey guard := by
   intro s s' cs l h i r closed rel reads rowsPlus nb due present hg htick
   obtain ⟨out, es, kept, atNow, own, cs', reads', rows', nb', due', off, onTime'⟩ :=
     plain s s' cs l h i r closed rel reads rowsPlus.1 nb due present hg htick
@@ -127,40 +132,42 @@ theorem selectedTickPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : m
 preservation only on non-closing (`closed = false`) deferred-RTO backoff steps. -/
 theorem tickDeferredPlusReceipt_of_plain {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize}
-    (plain : TickDeferredReceipt laws config key)
+    (plain : TickDeferredReceipt laws config key cookieKey)
     (keepUnheld : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
       (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      RowsInvPlus mem laws config key cookieKey s cs l →
       SlotSome mem s i r → TickDeferredDue r s.clock →
       Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key s l h i r s.clock false s' →
-      TcpTopRel mem laws config key s' (l ++ es) h →
+      TickRowOut mem laws config key cookieKey s l h i r s.clock false s' →
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' →
-      RowsInv mem laws config key s' cs' (l ++ es) →
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
       RecordsInv laws s' cs')
     (keepHeldExpiry : ∀ (s s' : Tcp M Bf Rn Rw Ow) (cs cs' : Nat → List (Inc Msg))
       (l es : List (CallsEv Msg)) (h : List LayerEv) (i : Usize) (r : conn.Conn Bf Rn),
-      TcpTopRel mem laws config key s l h →
-      RowsInvPlus mem laws config key s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      RowsInvPlus mem laws config key cookieKey s cs l →
       SlotSome mem s i r → TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock →
       Tcp.tick_row_for_take mem s i s.clock = ok (false, s') →
-      TickRowOut mem laws config key s l h i r s.clock false s' →
-      TcpTopRel mem laws config key s' (l ++ es) h →
+      TickRowOut mem laws config key cookieKey s l h i r s.clock false s' →
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' →
-      RowsInv mem laws config key s' cs' (l ++ es) →
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) →
       (∀ n, n ≠ slotRecordId i r → cs' n = cs n) →
       RecordsInv laws s' cs') :
-    TickDeferredPlusReceipt laws config key where
+    TickDeferredPlusReceipt laws config key cookieKey where
   unheld := selectedTickPlusReceipt_of_plain plain.unheld keepUnheld
   heldExpiry := selectedTickPlusReceipt_of_plain plain.heldExpiry keepHeldExpiry
 
 end UnifiedDueTick
 
 section ClosingDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -173,9 +180,9 @@ theorem lastAck_due_tick_plus
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l)
     (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i row)
@@ -191,16 +198,16 @@ theorem lastAck_due_tick_plus
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopInvPlus mem laws config key after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' ∧
-      RowsInvPlus mem laws config key after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key).Own e) ∧
-      (tcpHostForm config.receive_bytes key).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val :=
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val :=
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max rel present state
   closing_due_tick_plus now rel reads rowsPlus notBefore dueBefore present (.inr state) hwake
     (fun hnot => absurd hlt hnot)
@@ -209,23 +216,25 @@ end ClosingDuePlus
 
 section PeerFinDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Post-kept-tick peer-`<FIN>` continuation carrying `TcpTopInvPlus` and `RowsInvPlus`
 on the post-tick host (`PeerFinKeptArm` upgraded to `RowsInvPlus`). -/
 def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
-    TcpTopInvPlus mem laws config key s l h →
-    SelectedCloseArrival mem laws config key s l b i row true →
+    TcpTopInvPlus mem laws config key cookieKey s l h →
+    SelectedCloseArrival mem laws config key cookieKey s l b i row true →
     IsOpenDataState row.state →
     DestinationUnicast b →
-    TcpTopRel mem laws config key { s with rows := rows } l h →
+    TcpTopRel mem laws config key cookieKey { s with rows := rows } l h →
     (∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -248,18 +257,18 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i →
     SlotSome mem after i current →
     current.state = row.state →
-    TcpTopInvPlus mem laws config key after (l ++ events) h →
+    TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs →
-    RowsInvPlus mem laws config key after cs (l ++ events) →
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
+    RowsInvPlus mem laws config key cookieKey after cs (l ++ events) →
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
-    (tcpHostForm config.receive_bytes key).At
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events →
-    OnTime (tcpHostForm config.receive_bytes key) l events
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val →
-    ArriveObl mem laws config key s l h now b
+    ArriveObl mem laws config key cookieKey s l h now b
 
 /-- **Full due peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTopInvPlus` and
@@ -270,16 +279,16 @@ theorem peerFin_due_arrive_plus
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (deferredControl : PeerFinDeferredControl mem laws config key)
-    (kept : PeerFinKeptPlusArm mem laws config key)
+    (kept : PeerFinKeptPlusArm mem laws config key cookieKey)
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key) :
-    ArriveObl mem laws config key s l h now b := by
+      TickDeferredPlusReceipt laws config key cookieKey) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have rel := relPlus.toRel
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, true, selected.target, .inr ⟨openRow, rfl⟩⟩

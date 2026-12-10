@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Icmp.NoReduce.PmtuCmssPos
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Row.Path.Native.CapAfterWrite
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A path-MTU reduction that arms the retry
 
@@ -26,6 +27,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -36,8 +39,8 @@ SND.MAX, and the learned path is cut below the configured path. -/
 theorem armed_path_facts {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row reduced : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {room : Nat} {mtu : U32} {total ihl : U16}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ row)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (pathCong : RowPathCong row inc) (four : HasFourTuple row.state)
@@ -183,8 +186,8 @@ it (`armed_path_facts`). -/
 theorem armed_path_cut {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {row reduced : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {mtu : U32} {total ihl : U16}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ row)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (pathCong : RowPathCong row inc) (four : HasFourTuple row.state)

@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,7 +52,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersFinished
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Main
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -63,22 +68,22 @@ theorem prepare_none_finished_of_rel
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hpull : (tcpTakes mem).pull s' now = ok (.Nothing, s''))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_max : w.val = U64.max)
-    (hrec : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key).latest (l ++ es))) :
-    (tcpHostForm config.receive_bytes key).Finished (l ++ es) := by
+    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es))) :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Finished (l ++ es) := by
   obtain ⟨cs', hR', hRows', hNB', hDue'⟩ := hRel'.witness
   have hw_far : w = seq.FAR :=
     UScalar.eq_of_val_eq (hw_max.trans u64_max_eq_far)
   have hno_def := TcpLayerTopTimersWakeStep.wake_far_no_deferred mem hRows' hRel'.host_queue
     (hw_far ▸ hwake)
   obtain ⟨howed0, hslots⟩ := wake_far_facts mem now w hRel hprep hRows' hNB' hDue' hwake hw_max hno_def
-  have hrec_clk : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es) s'.clock.val := by
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es) s'.clock.val := by
     rw [hRel'.clock_inv.clock_eq]; exact hrec
   obtain ⟨hack_all, hfin_closed, _⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hRel'.clock_inv hR' hRows' (Nat.le_refl _) hrec_clk
@@ -366,9 +371,9 @@ finished continuations from the actual post-prepare relation. -/
 theorem prepare_none_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
-    (kept : TcpTopRel mem laws config key after (l ++ es) h)
+    (kept : TcpTopRel mem laws config key cookieKey after (l ++ es) h)
     (timed : let r := tcpHostForm config.receive_bytes key
       OnTime r l es (r.clock l now) (r.clock l now)) :
     let m := tcpTakes mem

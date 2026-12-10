@@ -25,6 +25,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Message : Type}
 
 /-! ## Connection logs -/
@@ -38,7 +40,7 @@ theorem entries_append (a b : List (Ev Message)) : entries (a ++ b) = entries a 
 theorem subLog_length_last {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat} {pre : List (Inc Message)} {inc : Inc Message}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (last : cs nm = pre ++ [inc]) :
     (subLog nm log).length = total pre + inc.own.length := by
   have events := congrArg List.length (reads.1 nm named).ownEvents

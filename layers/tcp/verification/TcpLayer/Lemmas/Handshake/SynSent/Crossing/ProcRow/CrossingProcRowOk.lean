@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,6 +52,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingProcRow
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The per-slot clauses -/
 
@@ -70,7 +73,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {bytes : Slice U8} {v : U64}
     -- the relation before the arrival, at the SYN-SENT row's slot
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
@@ -94,7 +97,7 @@ theorem crossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) after (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m])
       at_ after (crossingInc inc a' x m) := by
   ------------------------------------------------------------------

@@ -13,6 +13,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -24,6 +25,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataKept
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Frozen `Kept`, `At`, `NonDecreasing`, `owedQueue`, and `OnTime` helpers for Phase 2 (`Data`)
 
@@ -53,7 +56,7 @@ private theorem forall2_append {α β : Type} {R : α → β → Prop}
 
 theorem latest_le_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (now : U64) :
-    (tcpHostForm receiveBytes key).latest l ≤ (tcpHostForm receiveBytes key).clock l now :=
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now :=
   Nat.le_max_right _ _
 
 theorem latest_append_eq {E B U W D : Type} (r : Rfc E B U W D) (l es : List E) :
@@ -66,13 +69,13 @@ theorem latest_append_eq {E B U W D : Type} (r : Rfc E B U W D) (l es : List E) 
 theorem time_le_latest_of_mem {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {e : CallsEv Msg} {te : Nat}
     (he : e ∈ l) (ht : e.time = some te) :
-    te ≤ (tcpHostForm receiveBytes key).latest l :=
+    te ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l :=
   HostCalls.latest_ge_of_mem he ht
 
 theorem time_le_clock_of_mem {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {e : CallsEv Msg} {te : Nat} (now : U64)
     (he : e ∈ l) (ht : e.time = some te) :
-    te ≤ (tcpHostForm receiveBytes key).clock l now :=
+    te ≤ (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now :=
   Nat.le_trans (time_le_latest_of_mem he ht) (latest_le_clock l now)
 
 theorem nonDecreasing_snoc {Message : Type} {l : List (CallsEv Message)} {ev : CallsEv Message} {t : Nat}
@@ -91,8 +94,8 @@ theorem nonDecreasing_snoc {Message : Type} {l : List (CallsEv Message)} {ev : C
 theorem nonDecreasing_append_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {t : Nat}
     (hnd : NonDecreasing l)
-    (hle : (tcpHostForm receiveBytes key).latest l ≤ t)
-    (hat : (tcpHostForm receiveBytes key).At t es) :
+    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hat : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t es) :
     NonDecreasing (l ++ es) := by
   unfold NonDecreasing at hnd ⊢
   rw [List.pairwise_append]
@@ -112,11 +115,11 @@ theorem nonDecreasing_append_at {receiveBytes : Usize} {key : Std.Array U8 32#us
 
 theorem latest_snoc_at {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {ev : CallsEv Msg} {t : Nat}
-    (hle : (tcpHostForm receiveBytes key).latest l ≤ t)
+    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t)
     (ht : ev.time = some t) :
-    (tcpHostForm receiveBytes key).latest (l ++ [ev]) = t := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) = t := by
   rw [latest_append_eq]
-  have h1 : (tcpHostForm receiveBytes key).latest [ev] = t := by
+  have h1 : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest [ev] = t := by
     simp [Rfc.latest, tcpHostForm, HostCalls.form, ht]
   rw [h1]
   exact Nat.max_eq_right hle
@@ -186,9 +189,9 @@ theorem kept_step {E B U W D Bl Ab Rq Ur Rd Rf Q A N : Type}
 private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Usize}
     {key : Std.Array U8 32#usize} {l ext : List (CallsEv Msg)}
     (t : Nat) (ask : Above) (why : CallError)
-    (h : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (l ++ ext)) :
+    (h : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (l ++ ext) (tcpCookieTags cookieKey)) :
     UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
-      (l ++ [.hostRefused t ask why] ++ ext) := by
+      (l ++ [.hostRefused t ask why] ++ ext) (tcpCookieTags cookieKey) := by
   intro i ti e he hp pair hpair cs hreads
   by_cases hleft : i < l.length
   · rw [List.getElem?_append_left (by simp; omega), List.getElem?_append_left hleft] at he
@@ -220,23 +223,23 @@ private theorem unmatchedIcmpOk_insert_refusal {receiveBytes : Usize}
 
 theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (now : U64) (q : HostQ) (err : fictionet_interface_streams.tcp.TcpError)
     (why : CallError) (out' : List U8) (nm : Nat)
     (herr : tcpErrorMatches err why)
     (hask_call : ∃ c, tcpReading.above (ups h) (.call q) = .call nm c) :
-    let t := (tcpHostForm receiveBytes key).clock l now
+    let t := (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
-    (tcpHostForm receiveBytes key).At t [ev] := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t [ev] := by
   intro t ev
   obtain ⟨c, hc⟩ := hask_call
   have hnd : NonDecreasing (l ++ [ev]) :=
     nonDecreasing_snoc hk.allowed.2.2.2.1 (fun e he te ht => time_le_clock_of_mem now he ht) (fun _ ht => by cases ht; rfl)
   obtain ⟨st0, hst0⟩ := hk.allowed.2.1
   obtain ⟨prs0, hprs0⟩ := hk.allowed.2.2.1
-  have hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ [ev]) := by
+  have hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ [ev]) := by
     have hto : toHostLog (l ++ [ev]) = toHostLog l := by
       rw [toHostLog_append]; simp [ev, toHostLog]
     refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
@@ -265,17 +268,17 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
 
 theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (q : HostQ) (nm : Nat) (call : UserCall)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError) (out' : List U8)
     (herr : tcpErrorMatches err why)
     (hask : tcpReading.above (ups h) (.call q) = .call nm call.toAsk)
-    (hallowed : (tcpHostForm receiveBytes key).Allowed
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed
       (l ++ [.host (.conn nm ⟨none, none, .entry (.refused t call why)⟩)])) :
     let ev : CallsEv Msg := .host (.conn nm ⟨none, none, .entry (.refused t call why)⟩)
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
-    (tcpHostForm receiveBytes key).At t [ev] := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t [ev] := by
   intro ev
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
@@ -297,15 +300,15 @@ theorem kept_snoc_call_refused {receiveBytes : Usize} {key : Std.Array U8 32#usi
 
 theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (urgent : Bool)
     (data : Slice U8) (out' : List U8)
-    (hallowed : (tcpHostForm receiveBytes key).Allowed
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed
       (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.send (tcpOcts data.val) urgent false))⟩)])) :
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.send (tcpOcts data.val) urgent false))⟩)
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (.Taken, out'))]) ∧
-    (tcpHostForm receiveBytes key).At t [ev] := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t [ev] := by
   intro ev
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
@@ -327,15 +330,15 @@ theorem kept_snoc_call_send {receiveBytes : Usize} {key : Std.Array U8 32#usize}
 
 theorem kept_snoc_call_receive {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (t : Nat) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (data : Slice U8) (out' : List U8) (n : Usize)
-    (hallowed : (tcpHostForm receiveBytes key).Allowed
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed
       (l ++ [.host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.take n.val))))⟩)])) :
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry (.user t (.receive (tcpOcts (out'.take n.val))))⟩)
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [ev])
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
       (h ++ [.above (.call (.ReceiveRead nm count, data)), .up (.answer (.Received n, out'))]) ∧
-    (tcpHostForm receiveBytes key).At t [ev] := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).At t [ev] := by
   intro ev
   refine ⟨kept_step hk hallowed ?_ ?_ ?_ ?_, ?_⟩
   · simp [tcpHostForm, HostCalls.form, CallsEv.below, HostEv.below, Tagged.below,
@@ -357,17 +360,17 @@ theorem kept_snoc_call_receive {receiveBytes : Usize} {key : Std.Array U8 32#usi
 
 theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l burst : List (CallsEv Msg)} {h : List LayerEv}
-    (hk : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hk : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (b : Bl) (nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment p.remoteSocket.address p.localSocket.address (x.input m)))
-    (hburst_below : burst.flatMap (tcpHostForm receiveBytes key).below = [])
-    (hburst_above : burst.flatMap (tcpHostForm receiveBytes key).above = [])
-    (hburst_up : burst.flatMap (tcpHostForm receiveBytes key).up = [])
-    (hburst_down : burst.flatMap (tcpHostForm receiveBytes key).down = [])
-    (hallowed : (tcpHostForm receiveBytes key).Allowed
+    (hburst_below : burst.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below = [])
+    (hburst_above : burst.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above = [])
+    (hburst_up : burst.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up = [])
+    (hburst_down : burst.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down = [])
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed
       (l ++ (.host (.conn nm ⟨some p, none, .entry (.received x m)⟩) :: burst))) :
-    Kept (tcpHostForm receiveBytes key) tcpReading
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading
       (l ++ (.host (.conn nm ⟨some p, none, .entry (.received x m)⟩) :: burst))
       (h ++ [.below b]) := by
   refine kept_step hk hallowed ?_ ?_ ?_ ?_
@@ -393,7 +396,7 @@ theorem kept_snoc_arrive_burst {receiveBytes : Usize} {key : Std.Array U8 32#usi
 
 theorem onTime_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} (now : U64) (ask : Above) (why : CallError) :
-    let r := tcpHostForm receiveBytes key
+    let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.hostRefused t ask why] t t := by
   intro r t hrec

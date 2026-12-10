@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,6 +43,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRecv
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -56,7 +59,7 @@ theorem receive_taken
     {cs : Nat → List (Inc Msg)} {now1 : U64} {s2 : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {last : Inc Msg}
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {out' : List U8}
-    (C : LiveReceive mem laws config key s l h now nm count data cs now1 s2 row init last ans out')
+    (C : LiveReceive mem laws config key cookieKey s l h now nm count data cs now1 s2 row init last ans out')
     {s1 : Tcp M Bf Rn Rw Ow} {ra rb : Slice U8}
     (hclosing : ¬ (row.recv_buffer.len.val = 0 ∧
       (row.recv.fin = true ∨ row.state = .Closing ∨ row.state = .LastAck ∨ row.state = .TimeWait)))
@@ -85,12 +88,12 @@ theorem receive_taken
       (row.state ≠ .Closed → row.recv.edge.val - row.recv.next.val ≤ 1073741824) ∧
       (row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 →
         row.agreed.receive_shift.val ≤ 14 ∧ row.recv.next.val ≤ seq.LIMIT.val - 2)) :
-    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key s cs l h now
+    TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now
       (.ReceiveRead nm count, data) := by
   obtain ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
     hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
     h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck'⟩ := C
-  set t : Nat := (tcpHostForm config.receive_bytes key).clock l now
+  set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   set now' : U64 := if now1 > row.now then now1 else row.now
   set row0 : conn.Conn Bf Rn := { row with now := now' }
   have hicmp := hrel.kept.allowed.2.2.2.2.1

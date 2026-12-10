@@ -104,6 +104,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.PathRetry.Unacked
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -141,7 +142,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -150,9 +155,9 @@ as `TakenArriveOblPlus`, discharging host step, `SavedEst`, `RowPathCong`, and `
 theorem arrive_synSent_synAck_bare_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -160,7 +165,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) :
+      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) :
     TakenArriveOblPlus mem laws config key s l h now b := by
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
@@ -687,9 +692,9 @@ theorem arrive_synSent_synAck_bare_taken_plus
 theorem arrive_synSent_synAck_bare_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (H : TcpTopInvPlus mem laws config key s l h) (target : TargetsRow mem s b at_ row hasFin)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (state : row.state = .SynSent) (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (controls : ∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -697,8 +702,8 @@ theorem arrive_synSent_synAck_bare_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) :
-    ArriveOblPlus mem laws config key s l h now b :=
+      SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
   arriveOblPlus_of_takenArriveOblPlus
     (arrive_synSent_synAck_bare_taken_plus H target state sent quiet controls)
 
@@ -706,7 +711,7 @@ theorem arrive_synSent_synAck_bare_plus
 whenever the reset ring has room (`s.owed_len.val < cap`). -/
 theorem arrive_synSent_process_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -722,9 +727,9 @@ theorem arrive_synSent_process_taken_plus
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (sent : row.send.iss.val < row.send.max.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
-    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key).clock l now)
+    (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
@@ -742,7 +747,7 @@ theorem arrive_synSent_process_taken_plus
     by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · exact arrive_synSent_zeroMss_synAck_taken_plus H target state sent quiet
         (controls (fun _ d => SynSentZeroSynAckGuard laws s
-            ((tcpHostForm config.receive_bytes key).clock l now) row d)
+            ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d)
           ⟨ackSet, noRst, synSet, acceptable ackSet, mssRead, room⟩)
     · exact arrive_synSent_zeroMss_bare_taken_plus H target state sent quiet
         (controls (fun _ d => SynSentZeroBareGuard laws s row d)
@@ -754,12 +759,12 @@ theorem arrive_synSent_process_taken_plus
       · exact TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk synSentFactsOk_of_records
           synAckReactOk H target state sent quiet
           (controls (fun bs d => SynSentSynAckTextGuard mem
-              ((tcpHostForm config.receive_bytes key).clock l now) row d bs)
+              ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d bs)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
               fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩)
       · exact arrive_synSent_synAck_bare_taken_plus H target state sent quiet
           (controls (fun bs d => SynSentSynAckBareGuard mem
-              ((tcpHostForm config.receive_bytes key).clock l now) row d bs)
+              ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d bs)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
               fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact Bool.eq_false_iff.mpr text⟩)
     · exact arrive_synSent_crossing_taken_plus H target state sent quiet

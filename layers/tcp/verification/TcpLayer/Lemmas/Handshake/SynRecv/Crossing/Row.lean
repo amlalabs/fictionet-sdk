@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Fields.FSndSync
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: the per-slot clauses of the final row
 
@@ -40,6 +41,8 @@ arrival at its slot and that row's match. The row owes its ACK, which
 discharges the `DueInv` clauses; the send side, the timers and the idle
 state stay; the receive window shift turns on with window scaling (RFC 7323
 section 2.2: Rcv.Wind.Shift is the one our SYN offered).
+
+variable {cookieKey : Option TcpCookieKey}
 -/
 
 open Aeneas Aeneas.Std Result
@@ -57,6 +60,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `ProcRowOk` of the row the crossing SYN,ACK leaves on the SYN-RECEIVED row
@@ -66,7 +71,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {a' : Agreed} {x : Rx} {m : RecvMore} {eff : U64} {k : Took}
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hHoldClock : EcnHoldClock row s.clock)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
@@ -79,7 +84,7 @@ theorem finalRow_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row)
       (finalRow row eff k) (crossingInc inc a' x m)) :
-    ProcRowOk mem laws config key s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
+    ProcRowOk mem laws config key cookieKey s' (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_
       (finalRow row eff k) (crossingInc inc a' x m) := by
   have hst := F.state
   have hft : HasFourTuple row.state := by rw [hst]; trivial

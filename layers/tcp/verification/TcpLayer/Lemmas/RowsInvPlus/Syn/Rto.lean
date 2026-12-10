@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `SynSentFresh` across the retransmission timeout of a SYN-SENT row
 
@@ -63,7 +64,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusSynRto
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -89,7 +94,7 @@ theorem synSentFresh_after_rto
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (slot : SlotInv laws config key cookieKey cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick bR bM eR eM r clk = ok row)
     (old : r.state = .SynSent → SynSentFresh r inc) :

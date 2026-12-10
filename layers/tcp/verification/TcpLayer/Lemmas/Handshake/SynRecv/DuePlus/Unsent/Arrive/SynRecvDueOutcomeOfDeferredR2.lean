@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,6 +73,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The SYN retry reaches R2 exactly when the selected row already has at least
@@ -81,7 +84,7 @@ theorem synRecv_r2_hit_iff
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived) :
     RtoR2Hit row eff ↔
       3 ≤ row.retrans.retransmissions.val ∧ row.retrans.retry_since.val + 180000 ≤ eff.val := by
@@ -143,7 +146,7 @@ theorem synRecv_unsent_user_timeout_far
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs l) (nb : NotBeforeInv mem laws s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (nb : NotBeforeInv mem laws s cs l)
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (empty : row.send.una = row.send.max) : row.user_timeout_at = seq.FAR := by
   have four : HasFourTuple row.state := by rw [state]; trivial

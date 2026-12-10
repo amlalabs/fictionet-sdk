@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-!
 # The R1 facts of a row across the native retransmission timeout
@@ -60,6 +61,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowRecovery
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -236,7 +239,7 @@ theorem R1Row.tick_rto {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {clk : U64} {ro ao : Bool}
     {slot : Usize} {row row1 : conn.Conn Bf Rn} {inc : Inc Msg} {lcfg : LocalConfig}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecovery row inc)
     (hbr : TcpLayerTopTimersTickRtoShape.TickRtoBackoff row clk)

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Reads
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -199,7 +204,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : SynRecvEnv lwB lwE c inc.agreed inc.proto rs0)
@@ -247,7 +252,7 @@ theorem go_reads_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm
-        (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) := by
+        (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) (tcpCookieTags cookieKey) := by
   have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
   rw [hnet] at hnet'
@@ -369,11 +374,11 @@ def SynRecvGoStepSyn : Prop :=
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' twOffers : Bool},
-    SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ row →
@@ -435,10 +440,10 @@ def SynRecvGoStepSyn : Prop :=
     seg.header.flags.syn = true →
     ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
-      ProcOut mem laws config key
+      ProcOut mem laws config key cookieKey
         ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed })
-        cs l ((tcpHostForm config.receive_bytes key).clock l now) at_ row c' init inc
+        cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp) segIn.ip rest inc' urg
 

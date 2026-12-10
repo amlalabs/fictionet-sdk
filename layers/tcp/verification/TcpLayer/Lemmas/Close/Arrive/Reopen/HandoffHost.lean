@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Host.ReadsFinish
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -11,6 +12,10 @@ open TcpLayerTopRecoverable TcpLayerTopInv TcpLayerTopCloseArriveReopen
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The wire close queues a normal report and the original SYN starts the
 listener's incarnation. -/
@@ -95,7 +100,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     (rx : Rx) (more : RecvMore)
     (reads : HostReads cfgOf secret tolPpm cfg
       (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
-        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired)
+        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (named : donor ∈ names (toHostLog l))
     (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
@@ -105,7 +110,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     let closed := extendLast previous (closeEv rx.t .handOff)
     let reported := extendLast closed (.entry (.report rx.t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
-      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) ∧
+      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) cookies ∧
     NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened := by
   dsimp only
   rw [toHostLog_append, handoffEvents_log]
@@ -139,7 +144,7 @@ normal close report. The accepted listener is ready without a deferred mark. -/
 theorem handoff_host_queue
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     (before : HostQueueInv mem laws host l)
     (donorSlot : SlotSome mem host donor previous)
     (listenerSlot : SlotSome mem host listener next)

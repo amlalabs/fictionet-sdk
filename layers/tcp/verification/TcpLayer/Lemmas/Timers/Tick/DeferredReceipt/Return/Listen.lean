@@ -86,6 +86,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the return-to-LISTEN branch -/
 
@@ -133,11 +134,11 @@ open TcpLayerTopTimersTickReturnListenStep (listenOf passiveReturnAbandon retLis
 open TcpLayerTopTimersTickReturnListenLog (listenAfter)
 open TcpLayerTopTimersTickEcnShape (TickEcnRelease cong_clean_of_row ended_of_nextStart_listen)
 open TcpLayerTopTimersTickEcnRfc (ecn_release_deadlines)
-open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred
-  DeferredDeadlineDue backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
+open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferredDue TickHeldDeferred cookieKey
+  DeferredDeadlineDue cookieKey backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
-  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
+  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff cookieKey)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)
@@ -146,7 +147,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
+variable {cookieKey : Option TcpCookieKey}
+
 section UnifiedBranches
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -176,9 +181,9 @@ theorem deferred_return_listen_branch
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI ready rowRto row1 : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} {back : Option (conn.Conn Bf Rn) → Rw}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now) (hslot : SlotSome mem s at_ row)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -207,8 +212,8 @@ theorem deferred_return_listen_branch
     (hr2 : RtoR2Hit row now)
     (hinputs : DeferredHostInputs mem s cs)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now ∧
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+    TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     DeferredR2Installed mem s' at_ row now closed := by
   have armed : row.timers.retransmit ≠ seq.FAR := fun h0 => by
     rw [h0] at hretFar; exact Nat.lt_irrefl _ hretFar
@@ -277,7 +282,7 @@ theorem deferred_return_listen_branch
   have hfreshReady : r1Fresh ready = fresh := by
     unfold r1Fresh; rw [rr.retrans, rr.settings]; rfl
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key).latest l = t := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t := by
     dsimp only [t]; rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
     dsimp only [t]; rw [← hnow]; exact hci.host_time_le
@@ -434,7 +439,7 @@ theorem deferred_return_listen_branch
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l ++ ((TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
         (passiveReturnAbandon row)).map (TcpLayerTopTimersTickReads.tickTag p)).map (HostEv.conn nm))
-      (csEnd cs nm pre endedRecord [listenAfter inc]) := by
+      (csEnd cs nm pre endedRecord [listenAfter inc]) (tcpCookieTags cookieKey) := by
     have quietAll : ∀ e ∈ Esplit ++ [lastEntry], TcpLayerTopTimersTickReads.QuietEntry e := by
       intro e he
       rw [splitEq] at he
@@ -549,7 +554,7 @@ theorem deferred_return_listen_branch
     rcases named with old | added
     · exact old
     · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns added; exact hm.in_names
-  have temporal : OnTime (tcpHostForm config.receive_bytes key) l suffix t t := by
+  have temporal : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l suffix t t := by
     intro recoverable
     have clockBound : s.clock.val ≤ t := by rw [hnow]
     obtain ⟨oldDeadlines, _, oldFresh⟩ :=
@@ -601,8 +606,8 @@ theorem deferred_return_listen_branch
         · right; exact timedEnded
         · right; exact emptyTimed
       · left; exact ⟨namesKept n named, by rw [← otherRecords n same]; exact member, oldNotOwned⟩
-  have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes key) htime
-  have hownEs : ∀ e ∈ suffix, (tcpHostForm config.receive_bytes key).Own e :=
+  have hatNow := TcpLayerTopTimersTickShared.at_of_time_list (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) htime
+  have hownEs : ∀ e ∈ suffix, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
     fun e he => ⟨(hsilent e he).1, (hsilent e he).2.1⟩
   have hslot' : SlotSome mem (raiseFlags R { s with rows := back (some R) }) at_ R := hslot0
   have keep := keep_pair_of_gone (closed := false) hslot

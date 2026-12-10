@@ -32,6 +32,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +49,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveDueClose
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 2: a data arrival whose due tick closes the open row
 
@@ -155,9 +158,9 @@ theorem arrive_data_transport
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key s l h) (target : TargetsRow mem s b i row hasFin)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
     _, _, _, _, _⟩ := target
   subst b
@@ -174,7 +177,7 @@ theorem arrive_data_transport
   | true =>
       obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-          time ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         intro event member time recorded
         have before := rel.clock_inv.host_time_le event member time recorded
         rw [rel.clock_inv.clock_eq] at before
@@ -196,6 +199,8 @@ theorem arrive_data_transport
 
 section Arms
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
 
@@ -210,12 +215,12 @@ def DataKeptArm : Prop :=
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {rows : Rw} {after : Tcp M Bf Rn Rw Ow} {current : conn.Conn Bf Rn}
     {events : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)},
-    TcpTopRel mem laws config key s l h →
+    TcpTopRel mem laws config key cookieKey s l h →
     TargetsRow mem s b i row false →
     IsOpenDataState row.state →
     (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
     DestinationUnicast b →
-    TcpTopRel mem laws config key { s with rows := rows } l h →
+    TcpTopRel mem laws config key cookieKey { s with rows := rows } l h →
     (∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -238,18 +243,18 @@ def DataKeptArm : Prop :=
     TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after i →
     SlotSome mem after i current →
     current.state = row.state →
-    TcpTopRel mem laws config key after (l ++ events) h →
+    TcpTopRel mem laws config key cookieKey after (l ++ events) h →
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs →
-    RowsInv mem laws config key after cs (l ++ events) →
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey after cs (l ++ events) →
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
-    (tcpHostForm config.receive_bytes key).At
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events →
-    OnTime (tcpHostForm config.receive_bytes key) l events
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val →
-    ArriveObl mem laws config key s l h now b
+    ArriveObl mem laws config key cookieKey s l h now b
 
 end Arms
 

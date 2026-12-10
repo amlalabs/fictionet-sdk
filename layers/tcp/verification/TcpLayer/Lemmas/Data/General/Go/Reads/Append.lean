@@ -51,6 +51,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReadsAppend
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-! ## `extendOwn` and the record's logs -/
@@ -158,7 +160,7 @@ the events (`hok`, `hre`). No event is a hand-off close: the log stays live. -/
 theorem hostReads_append_live {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {xs : List (Tagged Message)} (hxs : xs ≠ [])
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -183,7 +185,7 @@ theorem hostReads_append_live {Secret : Type}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) := by
+      (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) cookies := by
   have hupd : Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)]) =
       fun n => if n = nm then pre ++ [extendOwn c (xs.map Tagged.ev)] else cs n := by
     funext n; simp [Function.update_apply]

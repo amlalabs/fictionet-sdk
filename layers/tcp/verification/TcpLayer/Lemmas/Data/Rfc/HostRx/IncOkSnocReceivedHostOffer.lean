@@ -20,6 +20,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataRfcHostRx
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-- Read a received packet under the host observations of the grown log. A
@@ -32,7 +34,7 @@ theorem incOk_snoc_received_host_offer {Secret : Type} {cfgOf : Secret → Local
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
     {anyOffer : Nat → List (Option Bool)}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (named : nm ∈ names log) (records : cs nm = init ++ [last])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (fresh : extendLast last (.entry (.received x m)) ∉ init)

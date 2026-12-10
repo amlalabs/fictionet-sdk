@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,6 +44,8 @@ open TcpLayerTopHandshakeSynSentDropSpec (crossingSynAck_false_of_peerSyn_none p
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -160,9 +163,9 @@ theorem synSent_drop_step_rel_of_tcb
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -186,7 +189,7 @@ theorem synSent_drop_step_rel_of_tcb
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -217,11 +220,11 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -261,9 +264,9 @@ theorem synSent_drop_step_rel
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -286,7 +289,7 @@ theorem synSent_drop_step_rel
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -317,11 +320,11 @@ theorem synSent_drop_step_rel
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
   synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0

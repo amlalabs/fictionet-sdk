@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Output.PlanAck
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -54,7 +55,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
+variable {cookieKey : Option TcpCookieKey}
+
 section WalkFacts
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -109,9 +114,9 @@ theorem offer_planned_nothing_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (now : U64) (relation : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
@@ -128,14 +133,14 @@ theorem offer_planned_nothing_records
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let after := { s with rows := back (some { row with owes := false }), clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
-    TcpTopRel mem laws config key after (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
-    RowsInv mem laws config key after cs (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey after cs (l ++ es) ∧
     NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
   dsimp only
   have call := (offer_of_not_due mem now mutable notDue).trans
     (offer_tail_planned_nothing mem now owes noReset seated nothing)
@@ -292,9 +297,9 @@ theorem offer_denied_ack_records
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row checked : conn.Conn Bf Rn}
     {back : Option (conn.Conn Bf Rn) → Rw}
-    (now : U64) (relation : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (now : U64) (relation : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
@@ -335,14 +340,14 @@ theorem offer_denied_ack_records
       built := built
       clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
-    TcpTopRel mem laws config key after (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs ∧
-    RowsInv mem laws config key after cs (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey after cs (l ++ es) ∧
     NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
   dsimp only
   have rowClock : row.now.val ≤ (effNow s now).val := by
     have bounded := relation.clock_inv.row_now_le i row slot
@@ -419,9 +424,9 @@ theorem offer_denied_ack_records
   have adviceForward : (stepped s now).advice_owed = true → after.advice_owed = true := by
     unfold after stepped
     split <;> exact id
-  have newSlot (invariant : SlotInv laws config key cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) (stepped s now).clock
+  have newSlot (invariant : SlotInv laws config key cookieKey cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) (stepped s now).clock
       (stepped s now).reports_owed (stepped s now).advice_owed i row) :
-      SlotInv laws config key cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
+      SlotInv laws config key cookieKey cs (l ++ (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) after.clock after.reports_owed after.advice_owed i nextRow := by
     have transported := slotInv_denied_ack_selected mem invariant owes four (effNow s now) wake
       (by rw [nextClock]) whenReached whenNotReached
     dsimp only at transported

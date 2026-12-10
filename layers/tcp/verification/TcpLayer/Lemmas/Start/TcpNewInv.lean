@@ -30,6 +30,7 @@ import TcpLayer.Effect.Conn.ReportsEmpty
 import TcpLayer.Effect.Conn.RetransLimitsDefault
 import TcpLayer.Effect.Conn.SettingsDefault
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,6 +42,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStart
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv add_ok)
 
@@ -64,7 +67,7 @@ theorem tcp_new_inv_with_planning_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
@@ -141,7 +144,7 @@ theorem tcp_new_inv_with_planning_flight
                   intro i row hslot
                   exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
                 case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
-                case cookies_none => rfl
+                case cookie_key_sync => rfl
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
@@ -301,7 +304,7 @@ theorem tcp_new_inv_with_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] ∧
       RowsFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   obtain ⟨host, flight⟩ :=
     tcp_new_inv_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
@@ -327,7 +330,7 @@ theorem tcp_new_inv
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key s₀ [] [] := by
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] := by
   obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
   exact host
 

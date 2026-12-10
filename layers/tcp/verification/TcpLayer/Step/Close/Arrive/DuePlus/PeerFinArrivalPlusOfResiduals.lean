@@ -85,6 +85,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -133,7 +134,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PeerFinDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -143,7 +148,7 @@ uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCoun
 `unaIssCrossingOffers`, and the `RowRecords` premise of `PeerFinGoPlusStep` directly. -/
 theorem peerFinKeptPlus_of_goPlus
     (goPlus : PeerFinGoPlusStep) :
-    PeerFinKeptPlusArm mem laws config key := by
+    PeerFinKeptPlusArm mem laws config key cookieKey := by
   intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1
     _ selected openRow unicast relS observed targetS publicRun
     hstep htick frame curSlot curState relPlus1 reads1 rowsPlus1 nb1 due1 at1 on1
@@ -163,8 +168,8 @@ theorem peerFinKeptPlus_of_goPlus
       decoded.fields.source_port decoded.fields.destination_port = ok (some i) :=
     TcpLayerTopDataTake.find_for_congr mem start _ net _ _ rfl (fun _ => rfl) _ hfind
   have hclk1 : after1.clock = now1 := frame.clock.trans (by rw [hstepped])
-  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes key).clock l now := by
-    show (effNow start now).val = (tcpHostForm config.receive_bytes key).clock l now
+  have hnow1_t : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    show (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     rw [effNow_val]
     unfold Machines.Rfc.clock
     rw [← relS.clock_inv.clock_eq]
@@ -289,13 +294,13 @@ theorem peerFinKeptPlus_of_goPlus
       simp [hng]
   -- Extract segment, record, and `RowRecords` facts on `(after1, cs1, L1, cT0)`
   let L1 : List (CallsEv Msg) := l ++ events
-  have hL1 : (tcpHostForm config.receive_bytes key).clock L1 now1 = now1.val := by
-    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes key).latest L1 :=
+  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 = now1.val := by
+    have hclock : after1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L1 :=
       rel1.clock_inv.clock_eq
     unfold Machines.Rfc.clock
     rw [← hclock, hclk1]
     exact TcpLayerStepClock.max_callTime_self _
-  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
+  have hnow0 : cT0.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
     rw [hL1, hnow1]
   have hwf1 := TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv rows1 curSlot
   obtain ⟨inc, hlast, hmatch, _⟩ := ((rows1.slot_wf i cT0 curSlot).connected h4t1).matched
@@ -398,15 +403,15 @@ theorem peerFinKeptPlus_of_goPlus
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hce' hrun hcT0_far
   have finish : ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
-      TcpTopRel mem laws config key afterF (L1 ++ es') (h ++ [.below b]) →
-      (tcpHostForm config.receive_bytes key).At now1.val es' →
-      OnTime (tcpHostForm config.receive_bytes key) L1 es' now1.val now1.val →
-      ArriveObl mem laws config key s l h now b := by
+      TcpTopRel mem laws config key cookieKey afterF (L1 ++ es') (h ++ [.below b]) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now1.val es' →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L1 es' now1.val now1.val →
+      ArriveObl mem laws config key cookieKey s l h now b := by
     intro afterF es' htake hrelF hatF honF
     refine ⟨.Done, afterF, publicRun _ _ htake, trivial,
       Or.inl ⟨events ++ es', ?_, ?_, ?_, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
     · exact (by simpa only [L1, List.append_assoc] using hrelF :
-        TcpTopRel mem laws config key afterF (l ++ (events ++ es')) (h ++ [.below b]))
+        TcpTopRel mem laws config key cookieKey afterF (l ++ (events ++ es')) (h ++ [.below b]))
     · intro ev hev te hte
       rcases List.mem_append.mp hev with hm | hm
       · exact (at1 ev hm te hte).trans hnow1_t
@@ -618,7 +623,7 @@ theorem peerFinKeptPlus_of_goPlus
         | false =>
           have := rel1.host_queue.reports_owed_sound hro i cT0 curSlot
           rw [hp] at this; cases this
-    have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key).clock L1 now1 := by
+    have hclk' : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 := by
       rw [hL1]; exact congrArg UScalar.val hclk1
     have hother' : ∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after1.rows j := by
@@ -658,7 +663,7 @@ theorem peerFinKeptPlus_of_goPlus
     let esP : List (CallsEv Msg) := procEv (slotRecordId i cT0) inc.pair
       (TcpLayerTopDataGeneralRx.openRx cT0 cT0.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
       rest
-    have relA : TcpTopRel mem laws config key afterP (L1 ++ esP) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key cookieKey afterP (L1 ++ esP) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS'
     rw [hL1] at atS' onS'
     exact finish afterP esP htake relA atS' onS'
@@ -669,7 +674,7 @@ theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual)
     (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
     (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep) :
-    PeerFinKeptPlusArm mem laws config key :=
+    PeerFinKeptPlusArm mem laws config key cookieKey :=
   peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin)
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
@@ -686,13 +691,13 @@ theorem peerFin_arrival_plus_of_residuals
     (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
     (deferredControl : PeerFinDeferredControl mem laws config key)
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key) :
-    ArriveObl mem laws config key s l h now b :=
+      TickDeferredPlusReceipt laws config key cookieKey) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.GoBack.Emit
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,6 +35,8 @@ open TcpLayerTopRowEmitRecords
 set_option autoImplicit false
 
 namespace TcpLayerTopStreamGoBack
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -56,17 +59,19 @@ extends the go-back cover (`GoBackCover`) and takes positions off the owed range
 
 /-- **The scoreboard is empty** after a timeout with no SACK since. -/
 theorem emit_board_empty
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (nosack : NoSackSinceRto inc.agreed (entries inc.log)) :
     row.sacked.len.val = 0 :=
   row_board_empty C.hRowsP.1 C.hslot C.hfour (C.hRowsP.sack C.hslot (by rw [C.hcs_nm]; simp)) nosack
 
 /-- **`EmitStreamOblResidual.timResend_new` at the emit** (RFC 2018 section 5.1, RFC 6675
 section 5.1): after a timeout with data outstanding and no SACK since, a data segment that
+
+variable {cookieKey : Option TcpCookieKey}
 sends its first octet again starts at SND.NXT, with every position from SND.UNA to it taken by
 a stream send after the timeout (`GoBackCover`), or at SND.UNA with nothing below it. -/
 theorem emit_timResend_new
-    (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+    (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc)
     (htext_acked : 0 < s'.built.plan.text.val → row.send.iss.val < row.send.una.val) :
     let a := inc.agreed

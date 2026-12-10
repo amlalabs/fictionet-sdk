@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Effect.Seq.Reached
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,6 +60,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersBurstHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -68,7 +71,7 @@ theorem prepare_emit_retransmit_armed
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {i : Usize}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row i)
     (len : out.length = hd.len.val)
@@ -98,7 +101,7 @@ theorem prepare_unsent_retransmit_armed
     {s s' s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {i : Usize} {why : fictionet_interface_datagrams.SendRefusal}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row i)
     (occupied : 0 < s'.built.plan.text.val ∨
@@ -281,19 +284,23 @@ end TcpLayerTopTimersBurstHost
 
 namespace TcpLayerTopTimersProgressWrap
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopTimersPlan (planOf_total)
 open TcpLayerTopTimersQuiet (progress_clause4_quiet)
 open TcpLayerTopTimersBurstHost
 
 section ProgressStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
 
 abbrev TimerProgress : Prop :=
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopRel mem laws config key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey
     ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
       (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
@@ -320,9 +327,9 @@ abbrev TimerProgress : Prop :=
 /-- Assemble timer progress using preservation of the host relation across preparation. -/
 theorem progress_step_of_prepare_step
     (hprep_rel : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
-      TcpTopRel mem laws config key s l h →
+      TcpTopRel mem laws config key cookieKey s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
-        TcpTopRel mem laws config key s' (l ++ es) h) :
+        TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
     TimerProgress mem laws config key := by
   refine ⟨rank, retryBurst mem,
     fun now _ hRel hpull => progress_clause1 now hRel hpull,
@@ -360,16 +367,16 @@ theorem progress_step_of_prepare_step
 progress proof, including the preparation scheduled at the next wake. -/
 theorem progress_step_of_offers
     (offer : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
-      TcpTopRel mem laws config key s l h →
+      TcpTopRel mem laws config key cookieKey s l h →
       ∀ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →
       ∀ asked current prior i, (asked = TcpLayerStepClock.clockAt now ∨ asked = effNow s now) →
-      TcpTopRel mem laws config key current (l ++ prior) h → i < count →
+      TcpTopRel mem laws config key cookieKey current (l ++ prior) h → i < count →
       ∃ length after events, Tcp.offer mem current i asked = ok (length, after) ∧
-        TcpTopRel mem laws config key after ((l ++ prior) ++ events) h ∧
-        (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) events ∧
-        OnTime (tcpHostForm config.receive_bytes key) (l ++ prior) events
-          ((tcpHostForm config.receive_bytes key).clock l now)
-          ((tcpHostForm config.receive_bytes key).clock l now)) :
+        TcpTopRel mem laws config key cookieKey after ((l ++ prior) ++ events) h ∧
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events ∧
+        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ prior) events
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
     TimerProgress mem laws config key :=
   progress_step_of_prepare_step mem laws config key (by
     intro s l h now rel

@@ -58,6 +58,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeSynRecvDuePlus: RowRecords across a SYN-RECEIVED RTO backoff -/
 
@@ -87,6 +88,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 3: `RowRecords` across a `SYN-RECEIVED` RTO backoff -/
 
@@ -135,7 +138,7 @@ private theorem rto_backoff_extra_fields
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row rowI r2 row1 : conn.Conn Bf Rn} {a' : Bool} {at' pt' wt' : U64}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (hbr : TickRtoBackoff row clk)
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept
       ({ ({ row with now := clk } : conn.Conn Bf Rn) with owes := true } : conn.Conn Bf Rn)
@@ -209,7 +212,7 @@ theorem rowRecords_synRecv_rto_backoff
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {slot : Usize}
     {row row1 : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (hinv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId slot row) row inc)
     (old : RowRecords (runsLaw laws) row inc)
     (hsr : row.state = .SynReceived)

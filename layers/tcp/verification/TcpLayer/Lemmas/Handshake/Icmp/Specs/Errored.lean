@@ -25,6 +25,7 @@ import DatagramsInterface.Effect.ErroredMessage
 import DatagramsInterface.Effect.ErroredOriginalHeader
 import DatagramsInterface.Lemmas.Read
 import TcpLayer.Effect.Tcp.Report
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 ICMP per-function `*_spec` lemmas, quoted-header bridge, and 2-event `HostReads`
 
@@ -84,6 +85,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpSpecs
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## `Usize` cast & `octet` / `ErroredSharedASliceU8` specs -/
 
@@ -184,12 +187,12 @@ theorem icmp_quote_pair_of_short_original {M : Type} (e : IcmpError M)
 
 theorem append_unmatched_tcp_error {l : List (CallsEv Msg)} {receiveBytes : Usize}
     {key : Std.Array U8 32#usize} (t : Nat) (e : IcmpError Msg)
-    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig l)
+    (before : UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (unmatched : e.protocol = 6 → ∀ pair, icmpQuotedPair e = some pair →
-      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      ∀ cs, HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
         pair ∉ (held cs (toHostLog l)).tcbs) :
     UnmatchedIcmpOk (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig
-      (l ++ [.unmatchedIcmp t e]) := by
+      (l ++ [.unmatchedIcmp t e]) (tcpCookieTags cookieKey) := by
   apply unmatchedIcmpOk_append_iff.mpr
   refine ⟨before, ?_⟩
   intro i t' e' member protocol pair quote cs reads

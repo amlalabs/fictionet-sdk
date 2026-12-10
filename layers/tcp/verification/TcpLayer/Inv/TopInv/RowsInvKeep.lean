@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `RowsInv` frame for a step that gives no name
 
@@ -18,15 +19,17 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-    (h : RowsInv mem laws config key s cs l)
+    (h : RowsInv mem laws config key cookieKey s cs l)
     (named : ∀ i g, tcpNameId { row := i, generation := g } ∈ names (toHostLog l') →
       tcpNameId { row := i, generation := g } ∈ names (toHostLog l))
-    (body : RowsBody mem laws config key s' cs' l')
+    (body : RowsBody mem laws config key cookieKey s' cs' l')
     (gen : s'.generation = s.generation := by first | rfl | assumption)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l') := by
       first | exact h.handOffs_complete | assumption)
@@ -34,7 +37,7 @@ theorem RowsInv.keep {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       row.reopen.from_tw = true → hostHandedOff (toHostLog l') cs' (slotRecordId i row) inc = true := by
         first | exact h.handoff_recipient | assumption)
     (floor : HandoffIsnFloor mem laws s' cs' l' := by first | exact h.handoff_isn_floor | assumption) :
-    RowsInv mem laws config key s' cs' l' :=
+    RowsInv mem laws config key cookieKey s' cs' l' :=
   { body with
     gen_mono := fun i g hg => by rw [gen]; exact h.gen_mono i g (named i g hg)
     handOffs_complete := complete
@@ -46,16 +49,16 @@ when record histories and the active row's handoff fields are preserved. -/
 theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-    {suffix : List (HostEv Msg)} (h : RowsInv mem laws config key s cs l)
+    {suffix : List (HostEv Msg)} (h : RowsInv mem laws config key cookieKey s cs l)
     (namesBack : ∀ n, n ∈ names (toHostLog l') → n ∈ names (toHostLog l))
-    (body : RowsBody mem laws config key s' cs l')
+    (body : RowsBody mem laws config key cookieKey s' cs l')
     (activeBack : ∀ i row inc, ActiveRowInc mem laws s' cs l' i row inc →
       ∃ old, ActiveRowInc mem laws s cs l i old inc ∧
         slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
     (appended : toHostLog l' = toHostLog l ++ suffix)
     (noHandoff : ∀ n x t, HostEv.conn n x ∈ suffix → x.ev ≠ .entry (.wire (.closed t .handOff)))
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
-    RowsInv mem laws config key s' cs l' :=
+    RowsInv mem laws config key cookieKey s' cs l' :=
   h.keep (fun _ _ named => namesBack _ named) body (gen := gen)
     (complete := appended.symm ▸ TcpLayerTopFrameToListen.handOffsComplete_append_safe
       h.handOffs_complete noHandoff)
@@ -85,12 +88,12 @@ theorem RowsInv.keep_of_host_append {mem : memory.Memory M Bf Rn Rw Ow}
 theorem RowsInv.keep_same_history {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsInv mem laws config key s cs l) (body : RowsBody mem laws config key s' cs l)
+    (h : RowsInv mem laws config key cookieKey s cs l) (body : RowsBody mem laws config key cookieKey s' cs l)
     (activeBack : ∀ i row inc, ActiveRowInc mem laws s' cs l i row inc →
       ∃ old, ActiveRowInc mem laws s cs l i old inc ∧
         slotRecordId i row = slotRecordId i old ∧ row.reopen = old.reopen)
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
-    RowsInv mem laws config key s' cs l :=
+    RowsInv mem laws config key cookieKey s' cs l :=
   h.keep_of_host_append (suffix := []) (fun _ named => named) body activeBack
     (by rw [List.append_nil]) (fun _ _ _ gone => nomatch gone) gen
 
@@ -99,7 +102,7 @@ theorem RowsInv.fresh_name_handoff_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {tg : Tagged Msg}
-    (h : RowsInv mem laws config key s cs l)
+    (h : RowsInv mem laws config key cookieKey s cs l)
     (fresh : nm ∉ names (toHostLog l))
     (grown : toHostLog l' = toHostLog l ++ [.conn nm tg])
     (ordinary : ∀ t, tg.ev ≠ .entry (.wire (.closed t .handOff)))

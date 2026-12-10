@@ -97,6 +97,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowClauses.Frame
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -119,6 +120,8 @@ open TcpLayerTopDataProcBurst (optEntry optCwnd)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoStep
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The producer of `SynRecvGoStep` -/
 
@@ -328,7 +331,7 @@ theorem synRecvGoStep_of (withSyn : SynRecvGoStepSyn) :
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ eff.val := by
       intro ev hev te hte
       have h1 := hRel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
     -- The old row's log, reads and receive premises.

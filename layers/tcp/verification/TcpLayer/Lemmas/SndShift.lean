@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Row.Reads.ClosingNoTextOfNotClosing
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Snd.Wind.Shift in force on a synchronized row (`TcpLayerTopSndShift`)
 
@@ -39,6 +40,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopSndShift
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Snd.Wind.Shift in force on a synchronized row** is the row's send
@@ -55,7 +58,7 @@ theorem snd_shift_now {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)
@@ -129,7 +132,7 @@ theorem snd_shift_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn Bf Rn}
     {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hlast : (cs nm).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (hft : HasFourTuple c.state) (hnss : c.state ≠ .SynSent)

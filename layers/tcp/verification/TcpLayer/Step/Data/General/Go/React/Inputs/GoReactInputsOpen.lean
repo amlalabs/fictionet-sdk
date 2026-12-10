@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Data.General.Go.Adv.React.ProcOutOfAdv
 import TcpLayer.Lemmas.Data.General.Go.React.Inputs.AdvReactionOkOpenAll
 import TcpLayer.Lemmas.Data.General.Go.React.SameAckTailKarn
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,6 +39,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil)
 open TcpLayerTopDataGeneralGoAckInputs (old_ack_deadlines)
@@ -45,6 +48,8 @@ open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs AdvReactionRest adv_reaction_ok_open)
 
 section Reactions
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -81,9 +86,9 @@ theorem go_react_inputs_open {mem : memory.Memory M Bf Rn Rw Ow}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} (net : Network)
     {xOf : List UInt32 → Rx} {m : RecvMore} {optRtt : Option Nat} {nw : congestion.Congestion}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c) (hcl : c.state ≠ .Closed)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -102,11 +107,11 @@ theorem go_react_inputs_open {mem : memory.Memory M Bf Rn Rw Ow}
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : ∀ q (optUrg : Option Nat), AdvReactionRest inc.agreed (entries inc.log) (xOf q) m
       optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
-    ((tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r) ∧

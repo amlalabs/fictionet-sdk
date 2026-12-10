@@ -23,15 +23,20 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Message : Type}
 
 section OnTimeHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -57,11 +62,11 @@ directly from `TcpTopRel` + `Recoverable l t` via `RfcFormTcpUniq`! -/
 theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (ht : s.clock.val ≤ t)
-    (hrec : (tcpHostForm config.receive_bytes key).Recoverable l t) :
+    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t) :
     (∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm, AckDeadlinesOkCalls l nm c.agreed c.proto) ∧
     (∀ nm ∈ names (toHostLog l), ∀ c ∈ cs nm, ¬ ActiveRowOwns mem laws s l nm c →
       FinishedAckOkCalls l nm c.agreed c.proto) ∧
@@ -74,8 +79,8 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
         t < r.t + ackDelayMs ∨ AckDeferredBelow l (slotRecordId i row) r) := by
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=
     fun e he ta hta => Nat.le_trans (hClk.host_time_le e he ta hta) ht
-  have hrec_lat : (tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l) :=
+  have hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_mono_le (by rw [← hClk.clock_eq]; exact ht) hrec
   refine ⟨?_, ?_, ?_⟩
   · intro nm hnm c hc
@@ -95,23 +100,23 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
 theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
-    (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hRows' : RowsInv mem laws config key s' cs (l ++ es))
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows' : RowsInv mem laws config key cookieKey s' cs (l ++ es))
     (hsame_host : toHostLog (l ++ es) = toHostLog l)
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es)) :
-    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+      (l ++ es) (tcpCookieTags cookieKey)) :
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=
     fun e he ta hta => Nat.le_trans (hClk.host_time_le e he ta hta) ht
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs := by rwa [hsame_host]
+      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) := by rwa [hsame_host]
   have hack_all : ∀ nm ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs nm,
       AckDeadlinesOkCalls (l ++ es) nm c.agreed c.proto := by
     intro nm hnm c hc

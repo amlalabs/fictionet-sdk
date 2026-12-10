@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,6 +54,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveLastAckFinish
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 open TcpLayerTopHandshakeTakeRow (TakeOut)
@@ -159,7 +162,7 @@ theorem lastAck_close_take_general
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -167,15 +170,15 @@ theorem lastAck_close_take_general
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ row.now.val)
-    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -241,10 +244,10 @@ theorem lastAck_close_take_general
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
     (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key
+      TcpTopRel mem laws config key cookieKey
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro _
@@ -276,7 +279,7 @@ theorem lastAck_close_take_general_from_source
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -284,15 +287,15 @@ theorem lastAck_close_take_general_from_source
     {cs : Nat → List (Inc Msg)} {pre : List (Inc Msg)} {inc : Inc Msg}
     {segSpec : TcpProtoSpec.Segment} {x : Rx} {rs : ReceiveState}
     {rsE : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (hcs_eq : cs (slotRecordId i row) = pre ++ [inc])
     (hla : row.state = conn.State.LastAck)
     (hclk_le : s.clock.val ≤ row.now.val)
-    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow1_clk : row.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb_eq : b = .Upward (.Transport proto dg))
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
@@ -365,10 +368,10 @@ theorem lastAck_close_take_general_from_source
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key
+      TcpTopRel mem laws config key cookieKey
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r

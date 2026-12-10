@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Host
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the row-level half of the host step
 
@@ -61,6 +62,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstOut
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The host events after the `<SYN,ACK>`'s: its reactions on record `nm`. -/
 def synAckRest (nm t : Nat) (rtt : Option Nat) (cg : CongestionVars) : List (CallsEv Msg) :=
   (estTail Msg t rtt cg none).map (reactCall nm)
@@ -77,7 +80,7 @@ theorem synAck_procOut
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : slotRecordId at_ row ∈ names (toHostLog l))
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hstart : inc.start = .fresh ∨ inc.start = .listen)
@@ -105,14 +108,14 @@ theorem synAck_procOut
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val))
     (hreports : after.reports = row.reports)
     (hadvice : after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
-    (hok : ProcRowOk mem laws config key s'
+    (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         synAckRest (slotRecordId at_ row) x.t rtt cg)
       at_ after (synAckInc inc a' x m rtt cg none))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
       ∃ r, rtt = some r) :
-    TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l t at_ row after init inc x m
+    TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
   time := hxt
   rest_internal := by

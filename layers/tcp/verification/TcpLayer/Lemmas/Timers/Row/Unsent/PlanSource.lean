@@ -37,6 +37,7 @@ import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowUnsent: the plan source through the offer and the choose loops, and prepare_row_buf_bound -/
 
@@ -54,7 +55,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Section4B_UnsentRel
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerTopFrame
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
 local notation "net⟦" n "⟧" => (match n with
@@ -592,7 +597,7 @@ theorem prepare_row_buf_bound {mem : memory.Memory M Bf Rn Rw Ow}
     (at_ : Usize) {row : conn.Conn Bf Rn}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hslot : SlotSome mem s' at_ row) :
     s'.built.plan.text.val = 0 ∨
       (row.send.una.val ≤ s'.built.plan.seq.val ∧

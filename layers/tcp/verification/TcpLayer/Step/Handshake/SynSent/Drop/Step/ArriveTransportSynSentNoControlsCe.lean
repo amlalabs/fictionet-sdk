@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +49,8 @@ open TcpLayerTopHandshakeSynSentDropSpec (crossingSynAck_false_of_peerSyn_none p
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentDropStep
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -183,9 +186,9 @@ theorem take_general_synSent_drop_step_rel
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -208,7 +211,7 @@ theorem take_general_synSent_drop_step_rel
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -231,12 +234,12 @@ theorem take_general_synSent_drop_step_rel
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     ∃ s', Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s') ∧
-    TcpTopRel mem laws config key s'  (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s'  (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
@@ -279,9 +282,9 @@ theorem arrive_transport_synSent_no_controls_ce
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -304,7 +307,7 @@ theorem arrive_transport_synSent_no_controls_ce
       else ActionOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
     (hce : x.d.ceHonored = false) (hiw : x.d.inWindow = x.seg.isSyn)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -335,7 +338,7 @@ theorem arrive_transport_synSent_no_controls_ce
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsy : syns_of dg = ok sy)
     (hce_wire : ce_of net dg = ok true) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨s', htake, hrel', hat, htime⟩ := take_general_synSent_drop_step_rel
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw

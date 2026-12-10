@@ -44,6 +44,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Lemmas.PathRetry.Empty
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,6 +67,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 2: Virtual seating on `base` and `arrive_row_with` for unsent bare `<SYN>` -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -75,9 +78,9 @@ private theorem rel_invs_of_slot_update_in_cs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
@@ -96,17 +99,17 @@ private theorem rel_invs_of_slot_update_in_cs
     (hrmi : ∀ inc, inc ∈ cs (slotRecordId at_ row) →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
-    (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s.clock s.reports_owed
+    (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s.clock s.reports_owed
       s.advice_owed at_ row →
-      TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed
+      TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s'.clock s'.reports_owed
         s'.advice_owed at_ row')
     (hdtw : ∀ da, TcpLayerTopInv.DeferredTwLive da row → row'.state ≠ .Closed →
       (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 →
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step) :
-    TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+    TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
   have hall : ∀ j r, SlotSome mem s' j r →
-      TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed
+      TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s'.clock s'.reports_owed
         s'.advice_owed j r := by
     intro j r hs
     by_cases hji : j = at_
@@ -163,7 +166,7 @@ private theorem rel_invs_of_slot_update_in_cs
         rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ hm => hm⟩
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' l := by
     refine hci.frame [.rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
@@ -251,7 +254,7 @@ private theorem rel_invs_of_slot_update_in_cs
     · obtain ⟨cnt, hcnt, hlt, hread⟩ := hs
       rw [hup.other j selected] at hread
       exact ⟨r, ⟨⟨cnt, hup.count.symm.trans hcnt, hlt, hread⟩, active⟩, rfl, rfl⟩
-  have hRows' : RowsInv mem laws config key s' cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs l :=
     (hRows.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
@@ -308,9 +311,9 @@ theorem seat_unsent_synSent_on_base
     {at_ : Usize} {row : conn.Conn Bf Rn}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {bytes : Slice U8}
     {net : fictionet_proto_tcp.segment.Network} {ce : Bool} {nativeClock : U64}
-    (baseRel : TcpTopRel mem laws config key base l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key base cs l)
+    (baseRel : TcpTopRel mem laws config key cookieKey base l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey base cs l)
     (notBefore : NotBeforeInv mem laws base cs l)
     (due : DueInv mem laws base cs l)
     (slot : SlotSome mem base at_ row)
@@ -325,7 +328,7 @@ theorem seat_unsent_synSent_on_base
       lastReductionOffset inc.agreed (entries inc.log) = none)
     (clockAt : nativeClock.val ≤ base.clock.val) :
     ∃ baseSeated rowSeat,
-      SeatedUnsentBase mem laws config key base baseSeated cs l h at_ row rowSeat
+      SeatedUnsentBase mem laws config key cookieKey base baseSeated cs l h at_ row rowSeat
         decoded sg bytes net ce nativeClock := by
   let stepped : conn.Conn Bf Rn := { row with now := nativeClock }
   have hwakeFalse : seq.reached stepped.incarnation.timers.wake nativeClock = ok false :=

@@ -2,6 +2,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Close.Arrive.Fin.AckRfc
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Data.Send.AckedStreamOffsetEqUna
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The acknowledged count of an open row's log
 
@@ -23,6 +24,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralEnvTrace
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -81,8 +84,8 @@ theorem acked_of_match {Bf Rn : Type}
 
 /-- **Once our SYN is acknowledged, the log counts SND.UNA - ISS - 1 octets acknowledged.** -/
 theorem acked_of_slot
-    (hRows : RowsInv mem laws config key s cs l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hslot : SlotSome mem s i row)
     (hst : row.state = .Established ∨ row.state = .FinWait1 ∨ row.state = .FinWait2 ∨
       row.state = .CloseWait ∨ row.state = .Closing ∨ row.state = .LastAck)

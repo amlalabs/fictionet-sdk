@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Frame.Host.Due
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.WalkRow
 import TcpLayer.Lemmas.Frame.Rows.Same
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 
@@ -72,7 +73,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section StepClockAndUnblocked
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -172,11 +177,11 @@ theorem tcpWitness_congr {a b : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)}
     (hrows_eq : b.rows = a.rows) (hclk_eq : b.clock = a.clock)
     (_hrep_eq : b.reports_owed = a.reports_owed)
-    (hRows : RowsInvPlus mem laws config key a cs l)
+    (hRows : RowsInvPlus mem laws config key cookieKey a cs l)
     (hnb : NotBeforeInv mem laws a cs l)
     (hdue : DueInv mem laws a cs l)
     (hs'_gen : b.generation = a.generation := by first | rfl | assumption) :
-    RowsInvPlus mem laws config key b cs l ∧
+    RowsInvPlus mem laws config key cookieKey b cs l ∧
     NotBeforeInv mem laws b cs l ∧
     DueInv mem laws b cs l := by
   have hslot : ∀ i r, SlotSome mem b i r ↔ SlotSome mem a i r := fun i r => by
@@ -232,20 +237,20 @@ theorem rmi_same_host_local {Bf' Rn' : Type}
 while advancing `clock` monotonically. -/
 theorem recordsStep_same_host_same_rows
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l)
     (hrows_eq : s'.rows = s.rows)
     (hclk_le : s.clock.val ≤ s'.clock.val)
     (_hrep_eq : s'.reports_owed = s.reports_owed)
     (hsame : toHostLog (l ++ es) = toHostLog l)
-    (hrec_back : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key).latest (l ++ es)) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l))
+    (hrec_back : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
-    RecordsStep mem laws config key s cs s' (l ++ es) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
   have hslot_iff : ∀ i row, SlotSome mem s' i row ↔ SlotSome mem s i row := fun i row => by
     unfold SlotSome; rw [hrows_eq]
   have hact_back : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ es) i row inc →
@@ -345,15 +350,15 @@ theorem recordsInv_clear_deferred {s : Tcp M Bf Rn Rw Ow} {t' : Rw} {b : Bool}
 at the same witness `cs`. -/
 theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hrows : RowsInvPlus mem laws config key s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hdue : DueInv mem laws s cs l) :
     ∃ s', Tcp.clear_deferred mem s = ok s' ∧
-      TcpTopInvPlus mem laws config key s' l h ∧
-      RowsInvPlus mem laws config key s' cs l ∧
+      TcpTopInvPlus mem laws config key cookieKey s' l h ∧
+      RowsInvPlus mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧
       DueInv mem laws s' cs l := by
   open TcpLayerTopTimersDeferred in
@@ -368,7 +373,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
   set b := ((s.deferred_mask &&& DEFERRED_ROWS) != 0#u8) with hbdef
   have hRec' : RecordsInv laws (cleared s t') cs := recordsInv_clear_deferred hiff hrows.2
   obtain ⟨n0, hn0, hcfg⟩ := hrows.1.count_ok
-  have hRows' : RowsInv mem laws config key (cleared s t') cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey (cleared s t') cs l :=
     (hrows.1.keep_same_history
     { count_ok := ⟨n0, by
           show mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t' = ok n0
@@ -553,7 +558,7 @@ theorem clear_deferred_keeps_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (Calls
         obtain ⟨row, hrow, rfl⟩ := active_back (b := b) hiff ha
         rw [walkRow_reports]
         exact hdue.pending_report_pullable i row inc hrow hnp }
-  have hPlus : TcpTopInvPlus mem laws config key (cleared s t') l h :=
+  have hPlus : TcpTopInvPlus mem laws config key cookieKey (cleared s t') l h :=
     ⟨hRel0.kept, hRel0.clock_inv, hRel0.host_queue,
       ⟨cs, hreads, ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel0.no_wire_close, hRel0.no_rtt_cleared, hRel0.open_first⟩
   exact ⟨cleared s t', hcd, hPlus, ⟨hRows', hRec'⟩, hnb', hdue'⟩

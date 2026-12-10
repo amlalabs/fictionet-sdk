@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.Proc.Burst.ProcRxReactBurstOk
 import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,6 +48,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoAdvReact
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGo TcpLayerTopDataGeneralGoReact
 open TcpLayerTopDataGeneralGoReads (reactTag)
@@ -152,6 +155,8 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
     (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r)
 
 section SliceTrace
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -286,7 +291,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
 #print axioms go_slice_trace_open_compatible
 
 /-- The open-row trace proof when any crossing options have already settled. -/
-abbrev go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+abbrev go_slice_trace_open (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {nm : Nat} {c : conn.Conn B E} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore}
@@ -363,7 +368,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rw [hest] at h; exact h
-  exact go_slice_trace_open rb key net lwB lwE env hm hsettled
+  exact go_slice_trace_open rb key cookieKey net lwB lwE env hm hsettled
     (fun h => by rw [hnla] at h; cases h) htr hrecv hact hsyn hchallenge hurg_ok hurg_new hports
     htime hlocal hret hreact
 
@@ -372,6 +377,8 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
 end SliceTrace
 
 section SliceReads
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -410,7 +417,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     {c : conn.Conn B E} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (hntw : timeWait inc.agreed inc.proto = false)
@@ -459,7 +466,7 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
-      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) ∧
+      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
   dsimp only
@@ -512,7 +519,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
@@ -560,7 +567,7 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
-      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) ∧
+      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened :=
   go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
@@ -571,13 +578,13 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
 #print axioms go_slice_reads_open_compatible
 
 /-- Host readback when any crossing options have already settled. -/
-abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
@@ -601,7 +608,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (hcs : cs nm = init ++ [inc])
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs0)
@@ -648,7 +655,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
-      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) ∧
+      (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
   have hft : HasFourTuple c.state := by rcases hest with h | h <;> rw [h] <;> trivial
@@ -661,7 +668,7 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
     rcases hest with he | he <;> rw [he] at h <;> exact h
-  exact go_slice_reads_open rb key net lwB lwE hR complete hcs env hm
+  exact go_slice_reads_open rb key cookieKey net lwB lwE hR complete hcs env hm
     ((hm.agreed_sync hft hnss).2.2.2.2.2 hestL) (fun h => by rw [hnla] at h; cases h) hnet hrecv
     hact hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
 
@@ -670,6 +677,8 @@ theorem go_slice_reads_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
 end SliceReads
 
 section SliceOut
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataProcText TcpLayerTopDataGeneralGoTextSpec TcpLayerTopDataGeneralGoTextRecv
 open TcpLayerTopDataGeneralGoLog (procInc)
@@ -693,18 +702,18 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {rs : List (Entry Msg)}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hxt : x.t = c.now.val) (hsyn : x.seg.header.flags.syn = false)
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -713,7 +722,7 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m ::
         advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs (slotRecordId at_ c)
-        (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])))
+        (init ++ [procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs))])) (tcpCookieTags cookieKey))
     (gen : c'.generation = c.generation) (ends : c'.ends = c.ends)
     (not_closed : c'.state ≠ .Closed) (not_listen : c'.state ≠ .Listen)
     (clk : c'.now = c.now)
@@ -733,9 +742,9 @@ theorem procOut_of_adv {mem : memory.Memory M Bf Rn Rw Ow}
       advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
-      ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now)
+    ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg := by
   intro es rest inc' l' hok est
   have hmem : inc ∈ cs (slotRecordId at_ c) := by

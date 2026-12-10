@@ -41,6 +41,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeListenSynTrace
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 open TcpLayerTopFrameToListen (handOffsOk_append_non_handoff)
 open TcpLayerTopRecoverable (subLog_getElem_of_conn)
@@ -114,7 +116,7 @@ theorem entry_before_last_listen {M : Type} {log : List (HostEv M)} {nm i : Nat}
 theorem hostReads_snoc_listen_syn {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (bound : conn.Bound)
     (pair' : Lookup.Pair AddressesRoutes.Address) (agreed' : Agreed)
     (rx : Rx) (more : RecvMore) (init : List (Inc Msg)) (inc : Inc Msg)
@@ -140,7 +142,7 @@ theorem hostReads_snoc_listen_syn {Secret : Type}
     (huniq_tcb : ∀ nm', nm' ≠ nm → pair' ∉ (recordAt cs log nm').tcbs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm ⟨some pair', none, .entry (.received rx more)⟩])
       (fun n => if n = nm then init ++ [{ inc with
-        pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) := by
+        pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }] else cs n) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, oldCookies⟩ := hreads
   let x : Tagged Msg := ⟨some pair', none, .entry (.received rx more)⟩
   let inc' : Inc Msg := { inc with pair := pair', agreed := agreed', own := inc.own ++ [x.ev] }

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Rst.Rfc.ValidTraceUntimedSnocReplyRst
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The reset a SYN-RECEIVED row owes for a bad ACK, as the host queues it
 
@@ -53,6 +54,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvArmRstItem
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A TOS with the ECN bits cleared carries no ECN codepoint. -/
 theorem tos_mask_mod4 (v : U8) : (v &&& 252#u8).val % 4 = 0 := by
@@ -236,7 +239,7 @@ theorem resetTsval_ok {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row c : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {dp sp : UInt16} {t : Nat}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ row)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ row)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (four : HasFourTuple row.state) (hnss : row.state ≠ .SynSent)
     (hnet : network inc.pair = some net)

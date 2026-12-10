@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.TakeOwed
 import TcpLayer.Effect.Tcp.WriteReset
 import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 
@@ -42,9 +43,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 2: Queued & Pending `.Reset` Lifecycle (`offer_reset`, `prepare`, `emit`, `unsent`, `deferred`) -/
 
 section ResetLifecycle
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -226,7 +231,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
 theorem pop_owed_host_queue_and_clock
     {s s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (ev : CallsEv Msg) (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hs''_rows : s''.rows = s.rows)
     (hs''_clk : s''.clock = effNow s now)
     (hs''_key : s''.key = s.key)
@@ -247,7 +252,7 @@ theorem pop_owed_host_queue_and_clock
     (hev_host : toHostLog [ev] = [])
     (hev_rep : ∀ prs, reportsStep prs ev = some prs)
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption) :
-    ClockInv mem laws config.receive_bytes key s'' (l ++ [ev]) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
   have hci := hRel.clock_inv
   have hq := hRel.host_queue

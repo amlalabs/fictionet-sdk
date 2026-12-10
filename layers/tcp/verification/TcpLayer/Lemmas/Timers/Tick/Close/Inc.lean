@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseInc`): the record's last log after a closing tick
 
@@ -53,6 +54,8 @@ open TcpLayerTopHandshakeReclaim (ended_snoc_closed owedReplies_snoc_closed
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseInc
+
+variable {cookieKey : Option TcpCookieKey}
 
 theorem entries_map_entry {M : Type} : ∀ E : List (Entry M), entries (E.map Ev.entry) = E
   | [] => rfl
@@ -95,6 +98,8 @@ theorem incFacts_of_close {inc terminal : Inc Msg} {t : Nat} {cause : CloseCause
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The record's last log after a closing tick.** -/
@@ -102,7 +107,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)} {cause : CloseCause}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = pre ++ [inc])
     (hp : p = inc.pair)
@@ -110,7 +115,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (hls : Uniq.AllListenStartClean (cs nm))
     (hws : Uniq.SynsWsConsistent inc.proto)
     (hne_end : ended inc.proto = false)
-    (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
+    (hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t)
     (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hE : ∀ e ∈ E, CloseEntry t e)
     (hproj : proj E = [.closed t cause])
@@ -128,8 +133,8 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (notHandOff : cause ≠ .handOff) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) ∧
-    ClosedIncOk config key (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
+        (toHostLog (l ++ E.map (closeEv nm p))) (csAppend cs nm pre inc (E.map Ev.entry)) (tcpCookieTags cookieKey) ∧
+    ClosedIncOk config key cookieKey (l ++ E.map (closeEv nm p)) nm (extendMany inc (E.map Ev.entry)) ∧
       (∀ y m, ((extendMany inc (E.map Ev.entry)).start = .reopened ∧
         (extendMany inc (E.map Ev.entry)).carried.getLast? = some (.entry (.received y m))) →
       y.d.queued = [] ∧ y.seg.header.flags.fin = false) ∧
@@ -204,7 +209,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   · rw [hent]
     exact hact
   · intro hrec
-    have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key).Own e :=
+    have hown_es : ∀ e ∈ E.map (closeEv nm p), (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
     have hrec0 := recoverable_back_list (E.map (closeEv nm p)) l hown_es hframe.2.2.2.2.1
       (le_of_eq hlat) hrec

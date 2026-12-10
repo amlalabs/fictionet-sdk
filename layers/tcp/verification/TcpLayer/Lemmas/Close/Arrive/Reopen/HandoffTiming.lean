@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Frame.Host.Due
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -11,6 +12,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveReopen
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {host final : Tcp M B E R O} {donor listener : Usize}
   {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -20,7 +23,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 
 private theorem changedTiming_closed_slot
     {config : memory.Config} {key : Array U8 32#usize} {inc : Inc Msg}
-    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
+    (slot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed) :
     ChangedNotBefore mem laws final after lf donor closed inc ∧
       ChangedDue mem laws final after lf donor closed inc :=
@@ -79,7 +82,7 @@ theorem AcceptedHandoff.timing_after
       previous next closed prepared accepted)
     (before : NotBeforeInv mem laws host cs l) (due : DueInv mem laws host cs l)
     {config : memory.Config} {key : Array U8 32#usize}
-    (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key after lf
+    (closedSlot : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     {events : List (CallsEv Msg)} {close receive report : Tagged Msg}
     (append : lf = l ++ events)

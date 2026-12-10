@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The entries of a timer tick keep the host reading
 
@@ -61,6 +62,10 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickReads
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Message : Type}
 
@@ -162,6 +167,10 @@ theorem tcbs_extendMany_sub (pre : List (Inc Message)) (c : Inc Message)
 /-! ## The step -/
 
 section Step
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -277,7 +286,7 @@ keeps the host reading with `c` extended by `E`, given that the final log
 meets the connection's rules (`hok`, `hre`) and, if it ends, starts the
 record afresh (`hnext`). -/
 theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -291,7 +300,7 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   subst hp
   -- the protocol events of `E` send and receive no segment
   have hEnt := nonTxRx_of_quiet hok hEq
@@ -372,6 +381,10 @@ end Step
 /-! ## The reopen rules of the extended logs -/
 
 section Step
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -462,7 +475,7 @@ the host reading before the step; it asks that no entry return the
 connection to LISTEN on a timeout (`hEl`). -/
 theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc TcpLayerTopInv.Msg)} {c : Inc TcpLayerTopInv.Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry TcpLayerTopInv.Msg))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -476,7 +489,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
@@ -513,7 +526,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
 host incarnation. The endpoint projection stays unchanged. -/
 theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
-    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs)
+    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs cookies)
     (named : nm ∈ names L) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -527,7 +540,7 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     let after := extendMany c [.entry entry]
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
-      (csAppend cs nm pre c [.entry entry]) ∧
+      (csAppend cs nm pre c [.entry entry]) cookies ∧
     NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
   dsimp only
@@ -592,8 +605,8 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     {l : List (CallsEv TcpLayerTopInv.Msg)} {h : List TcpLayerTopInv.LayerEv}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
     {c : Inc TcpLayerTopInv.Msg}
-    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
-    (reads : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (kept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (reads : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (calls : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
@@ -607,9 +620,9 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ [event]) h ∧
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
     HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
-      (csAppend cs nm pre c [.entry entry]) ∧
+      (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
   dsimp only

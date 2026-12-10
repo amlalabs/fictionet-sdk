@@ -54,6 +54,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 
 import TcpLayer.Effect.Arrive.ArriveAckWith
+import TcpLayer.Lemmas.Cookie.Tag
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -101,7 +102,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DischargedSubObligations
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -112,7 +117,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem advKept_iss_lt_una {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {sg : arrive.Seg}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hk : TcpLayerTopDataGeneralGoTakesText.AdvKept c sg)
     (hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg) :
@@ -127,12 +132,12 @@ theorem advKept_iss_lt_una {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
 theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
     (hiu : c.send.iss.val < c.send.una.val) :
     core.num.U64.saturating_add c.now (TcpEffect.rtoMs c) ≠ seq.FAR →
@@ -157,7 +162,7 @@ theorem same_ack_rtimer_armed_of_finite {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -383,7 +388,7 @@ read directly from `RowMatchesInc.crossing_offers`. -/
 theorem open_data_crossingAckCompatible {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hst : IsOpenDataState c.state)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -415,16 +420,16 @@ def OtherGoKeptStepOf
       {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
       {ack : U64},
       slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s at_ c →
       IsOpenDataState c.state →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       RowRecords (runsLaw laws) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
-      c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+      c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       Received net bts (.accept arv.segment) →
       (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded)) →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -458,7 +463,7 @@ def OtherGoKeptStepOf
       -- SACK is off or the segment carries none (`TcpLayerTopCloseArriveClosingGo.runSack_arg`)
       ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
         (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
-      s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+      s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
       s'.key = s.key → s'.turn = s.turn →
       s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -470,8 +475,8 @@ def OtherGoKeptStepOf
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- A step proved for the wider FIN premise `KeptFinStepOk` holds for `FinOk`. -/
@@ -586,7 +591,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {arv : Arrival} {sg : arrive.Seg} {ack : U64} {nm : Nat}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hst : IsOpenDataState c.state)
     (geom : EstJoinGeomCase) (geomFw1 : Fw1JoinGeomCase) (geomFw2 : Fw2JoinGeomCase)

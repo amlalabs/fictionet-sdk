@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,7 +102,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataCloseDueCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 section LastAckClosed
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -116,11 +121,11 @@ FIN without requiring `¬ (row.timers.wake ≤ arrivalClock s now ∧ ...)`, usi
 theorem lastAck_finAckedLog_of_run
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool)
-    (rel : TcpTopRel mem laws config key s l h)
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck)
     (cs : Nat → List (Inc Msg)) (inc : Inc Msg)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -361,6 +366,8 @@ theorem lastAck_finAckedLog_of_run
 end LastAckClosed
 
 section DataStillDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

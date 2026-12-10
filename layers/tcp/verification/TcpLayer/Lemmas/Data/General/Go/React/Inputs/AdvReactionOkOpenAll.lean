@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Tick.Trace.CongestionNowNoneOfNotEstablished
 import TcpLayer.Lemmas.RouteFree
 import TcpLayer.Lemmas.Row.Path
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,12 +47,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReactInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep reactionStep_nil)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoAdvCong (OpenAck headEs AdvReactionRest adv_reaction_ok_open)
 
 section Cap
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The receive reactions for the Go inputs (`TcpLayerTopDataGeneralGoReactInputs`)
 
@@ -223,8 +228,8 @@ theorem routes_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc) :
     returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none :=
@@ -236,6 +241,8 @@ theorem routes_of_rel {mem : memory.Memory M Bf Rn Rw Ow}
 end Cap
 
 section Repair
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoAdvCong
 open TcpLayerTopDataGeneralGoSameAckCong (get_at_arrival get_after_arrival index_split)
@@ -523,6 +530,8 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
 end Repair
 
 section Reactions
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The receive reactions -/
 

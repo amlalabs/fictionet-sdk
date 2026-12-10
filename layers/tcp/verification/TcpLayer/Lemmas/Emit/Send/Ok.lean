@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Emit.Send.Header
 import TcpLayer.Lemmas.Emit.Send.Urg.Clause
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: `SendOk` for the segment a row emits
 
@@ -52,6 +53,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendOk
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -61,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 theorem sendOk_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     SendOk (rowNet row.ends.network) (tcpLocalConfigOf config.receive_bytes key)
       inc.agreed inc.proto (emitTx s' row inc hd out' seg) := by
   refine ⟨C.hencs, ?rules, ?pathMtu, ?maxLen, ?mmsS, ?segSize⟩

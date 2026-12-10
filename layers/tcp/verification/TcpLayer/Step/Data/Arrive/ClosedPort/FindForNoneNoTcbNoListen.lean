@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Dispatch.FindDispatchRfc
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,6 +36,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveClosedPort
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj bind_ok_inv add_ok)
 open TcpLayerAcceptable (ok_of_spec)
@@ -154,8 +157,8 @@ theorem find_for_none_no_tcb_no_listen
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (net : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of net sp dp = ok ends)
     (hfind : Tcp.find_for mem s net sp dp = ok none) :

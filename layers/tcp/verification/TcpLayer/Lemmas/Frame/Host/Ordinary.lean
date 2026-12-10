@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Frame.Host
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A slot step's events hold no hand-off close, read from the record's protocol log
 
@@ -22,6 +23,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrameHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
@@ -31,9 +34,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The record's new last log is the old one with the step's own events appended. -/
 theorem own_append
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs') :
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey)) :
     inc2.own = inc.own ++ (subLog (slotRecordId at_ row) (toHostLog evs)).map Tagged.ev := by
   have hread := hR.1 _ H.match0.in_names
   have hgrown := hR'.1 _ ((names_after H _).mpr H.match0.in_names)
@@ -59,9 +62,9 @@ private theorem entry_mem_entries {Message : Type} {e : Entry Message} :
 /-- The step's events hold no hand-off close when the protocol log gained none. -/
 theorem ordinary_of_proto_append
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) cs')
+      (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey))
     {added : List Event} (grown : inc2.proto = inc.proto ++ added)
     (safe : ∀ u, Event.closed u .handOff ∉ added) :
     ∀ n x t, HostEv.conn n x ∈ toHostLog evs → x.ev ≠ .entry (.wire (.closed t .handOff)) := by

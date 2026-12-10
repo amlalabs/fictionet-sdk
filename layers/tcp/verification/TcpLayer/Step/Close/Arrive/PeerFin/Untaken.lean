@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopCloseArrivePeerFinUntaken: a peer FIN the run leaves untaken
 
@@ -117,6 +118,8 @@ open TcpLayerTopCloseArrivePeerFinInputs (PeerFinUntakenStep PeerFinUntakenCase)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinUntaken
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -215,8 +218,8 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
       arrive.Seg → U64 → Prop),
       OtherGoKeptStepOf S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        ProcOut mem laws config key cookieKey s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg :=
     fun S step hS => step hS hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec
       hsg hbts harv hrep hdisc hceF hceB hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk

@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Effect.Tcp.EarliestDeferred
 import TcpLayer.Effect.Tcp.EarliestDeferredLoop
 import TcpLayer.Effect.Tcp.EarliestNearMax
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,7 +45,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersWakeStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DeferredWalk
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -669,7 +674,7 @@ theorem earliest_deferred_spec
 theorem wake_far_no_deferred
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l) (queue : HostQueueInv mem laws s l)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (queue : HostQueueInv mem laws s l)
     (wake : (tcpTakes mem).LayerInst.wake s = ok seq.FAR) :
     ∀ i row, SlotSome mem s i row → (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
   intro i row slot
@@ -724,21 +729,21 @@ with `t ≤ timers.ack`. -/
 theorem recoverable_of_rel_due_at_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hDue : DueInv mem laws s cs l)
     (ht : s.clock.val ≤ t)
-    (hrec_lat : (tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l))
+    (hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hrows_ok : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
       (CallsEv.deferred s.clock.val (slotRecordId i row) ∈ l) ∨
       ((row.incarnation.state ≠ .Closed → row.incarnation.state ≠ .Listen → row.incarnation.state ≠ .SynSent →
           ¬ (row.incarnation.ack_owed = true ∧ row.owes = true)) ∧
        (row.incarnation.timers.ack ≠ seq.FAR → t ≤ row.incarnation.timers.ack.val))) :
-    (tcpHostForm config.receive_bytes key).Recoverable l t := by
-  have hrec_clk : (tcpHostForm config.receive_bytes key).Recoverable l s.clock.val := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

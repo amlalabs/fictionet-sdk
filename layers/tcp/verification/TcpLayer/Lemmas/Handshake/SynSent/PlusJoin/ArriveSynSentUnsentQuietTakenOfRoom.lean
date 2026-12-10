@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.ZeroMss
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynSentSteps.ArriveSynSentQuietPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,6 +50,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 5: Unified quiet unsent `SYN-SENT` dispatchers -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -57,7 +60,7 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -73,7 +76,7 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
       ok (some slot))
     (selected : SlotSome mem s slot row) (state : row.state = .SynSent)
     (notSent : row.send.max.val ≤ row.send.iss.val)
-    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR)) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now
       (.Upward (.Transport proto dg)) := by
@@ -107,14 +110,14 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
   by_cases rst : ((decoded.fields.flags &&& arrive.RST) != 0#u8) = true
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
           dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
         ⟨.inr rst, fun _ ack _ => by rw [invalidAck ack, Bool.true_or, rst]⟩)
   have noRst := Bool.eq_false_iff.mpr rst
   by_cases ack : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inl rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
           dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .replyRst)
         ⟨⟨ack, noRst, fun n _ => by rw [invalidAck n, Bool.true_or]⟩, room⟩)
   have noAck := Bool.eq_false_iff.mpr ack
@@ -131,7 +134,7 @@ theorem arrive_synSent_unsent_quiet_taken_of_room
         (sameDecoded ⟨noAck, noRst, syn, v, mssRead, zero⟩)
   · exact TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
       (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key).clock l now) row
+        SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
           dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
         ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩)
 

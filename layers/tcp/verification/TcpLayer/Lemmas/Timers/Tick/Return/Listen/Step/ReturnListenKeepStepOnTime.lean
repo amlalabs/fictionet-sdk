@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -86,7 +87,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnListenStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -247,11 +252,11 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
     {clk : U64}
     {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hold : SlotInv laws config key cs l clk ro ao at_ row)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hold : SlotInv laws config key cookieKey cs l clk ro ao at_ row)
     (hclk : clk = now)
-    (hlat : (tcpHostForm config.receive_bytes key).latest l = now.val)
+    (hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val)
     (hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val)
     (noWire : NoWireClose (toHostLog l))
     (hst : row.state = .SynReceived)
@@ -283,7 +288,7 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
           (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
           (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
-        ClosedIncOk config key (l ++ retListenEvs at_ row now fresh) (slotRecordId at_ row)
+        ClosedIncOk config key cookieKey (l ++ retListenEvs at_ row now fresh) (slotRecordId at_ row)
           (TcpLayerTopTimersTickReturnEnded.endIncListen inc now.val fresh (passiveReturnAbandon row)) ∧
         TcpLayerTopTimersTickFrameRe.IncFacts
           (TcpLayerTopTimersTickReturnEnded.endIncListen inc now.val fresh (passiveReturnAbandon row)) := by
@@ -347,10 +352,10 @@ theorem listen_record {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l :
 theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row rowI : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {rs : conn.ReopenState} {cm : U8}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hdueBefore : DueInv mem laws s cs l)
     (hnow : s.clock = now)
@@ -369,18 +374,18 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
       row.timers.retransmit.val < seq.FAR.val)
     (hsyn_pa : HasFourTuple row.state → row.send.una = row.send.iss →
       ¬ (row.send.window = 0#u64 ∧ row.probe_answered = conn.Answered.Yes)) :
-    (TcpTopRel mem laws config key
+    (TcpTopRel mem laws config key cookieKey
         (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) })
         (l ++ retListenEvs at_ row now (r1Fresh rowI)) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val (retListenEvs at_ row now (r1Fresh rowI)) ∧
-      (∀ e ∈ retListenEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val (retListenEvs at_ row now (r1Fresh rowI)) ∧
+      (∀ e ∈ retListenEvs at_ row now (r1Fresh rowI), (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       ∃ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retListenEvs at_ row now (r1Fresh rowI))) cs' ∧
-      RowsInv mem laws config key (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ retListenEvs at_ row now (r1Fresh rowI))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       NotBeforeInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       DueInv mem laws (raiseFlags (listenOf rowI rs cm) { s with rows := back (some (listenOf rowI rs cm)) }) cs' (l ++ retListenEvs at_ row now (r1Fresh rowI)) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l (retListenEvs at_ row now (r1Fresh rowI)) now.val now.val := by
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (retListenEvs at_ row now (r1Fresh rowI)) now.val now.val := by
   obtain ⟨kao, kaf, ackOwed, ackAt, idleDeadlines, -, rfl⟩ := idleKept_eq hk
   rcases idleDeadlines with ⟨ka, ut, it, wt⟩
   set nm := slotRecordId at_ row with hnm_def
@@ -398,7 +403,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have hop : row.opened = conn.Opened.Passive :=
     ((TcpLayerReturnsToListen.returnsToListen_iff row).mp hback).1
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key).latest l = t := by rw [← hci.clock_eq, hnow]
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t := by rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := by
     rw [ht_def, ← hnow]; exact hci.host_time_le
   have hle : row.now.val ≤ now.val := by rw [← hnow]; exact hci.row_now_le at_ row hslot
@@ -495,7 +500,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l ++ ((TcpLayerTopTimersTickReturnEnded.retListenAll t fresh
         (passiveReturnAbandon row)).map (TcpLayerTopTimersTickReads.tickTag p)).map (HostEv.conn nm))
-      (csEnd cs nm pre endedRecord [listenAfter inc]) := by
+      (csEnd cs nm pre endedRecord [listenAfter inc]) (tcpCookieTags cookieKey) := by
     have quietAll : ∀ e ∈ Esplit ++ [lastEntry], TcpLayerTopTimersTickReads.QuietEntry e := by
       intro e he
       rw [splitEq] at he
@@ -604,7 +609,7 @@ theorem return_listen_keep_step_onTime {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     · exact old
     · obtain rfl := TcpLayerTopTimersTickFrameLog.names_conns added
       exact hm.in_names
-  have temporal : OnTime (tcpHostForm config.receive_bytes key) l suffix t t := by
+  have temporal : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l suffix t t := by
     intro recoverable
     have clockBound : s.clock.val ≤ t := by rw [hnow]
     obtain ⟨oldDeadlines, _, oldFresh⟩ :=

@@ -70,6 +70,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -113,7 +114,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ClassifierPlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -258,6 +263,8 @@ theorem challenge_answered_of_available
 end ClassifierPlus
 
 section CoreSteps
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -629,6 +636,8 @@ theorem retransmit_far_of_wake {Bf Rn : Type} {row : conn.Conn Bf Rn} {now : U64
 
 section UnifiedOpenStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -649,9 +658,9 @@ def OpenGoRowRecords : Prop :=
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {ceHon : Bool} {q : List UInt32} {samp : Option UInt32}
     {rest : List (CallsEv Msg)} {urg : Option Nat},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → IsCloseOrOpenState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
@@ -684,14 +693,16 @@ def OpenGoRowRecords : Prop :=
     TcpSegmentRfc.Rep decoded.options arv.segment.options →
     ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
-    ProcOut mem laws config key s' cs l
-      ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+    ProcOut mem laws config key cookieKey s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
       (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg →
     RowRecords (runsLaw laws) c' inc' ∧ OrphanDeadlineStep c c' inc inc'
 
 end UnifiedOpenStep
 
 section ClosingTickSecondLookup
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -726,16 +737,16 @@ theorem tcpObsEq_trans {a b c : Tcp M Bf Rn Rw Ow}
 theorem compose_arriveOblPlus_after_events
     {s sg sf : Tcp M Bf Rn Rw Ow} {l events suffix : List (CallsEv Msg)} {h : List LayerEv}
     (now clock : U64) (b : Bl)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } sg)
-    (related : TcpTopInvPlus mem laws config key sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
-    (atTime : (tcpHostForm config.receive_bytes key).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val) :
-    ArriveOblPlus mem laws config key s l h now b := by
-  have relatedSf : TcpTopInvPlus mem laws config key sf (l ++ (events ++ suffix))
+    (related : TcpTopInvPlus mem laws config key cookieKey sg (l ++ events ++ suffix) (h ++ .below b :: answer .Done))
+    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have relatedSf : TcpTopInvPlus mem laws config key cookieKey sf (l ++ (events ++ suffix))
       (h ++ .below b :: answer .Done) := by
     simpa only [List.append_assoc] using
       TcpLayerFlow.tcpTopInvPlus_with_flows (tcpTopInvPlus_of_obsEq obs related) sf.flows
@@ -755,26 +766,26 @@ theorem compose_arriveOblPlus_after_events
 theorem finish_open_due_untaken_plus
     {s after sf : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (control : (tcpHostForm config.receive_bytes key).controlOnly l
+    (control : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record b)))
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))
     {f : TcpLayerTopInv.FlowTable} (obs : TcpObsEq mem { sf with flows := f } after)
-    (kept : TcpTopInvPlus mem laws config key after (l ++ events) h)
-    (atTime : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) events)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key) l events
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now)) :
-    ArriveOblPlus mem laws config key s l h now b := by
+    (kept : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h)
+    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have positive : 0 < s.owed_len.val := by
     have cap := rel.clock_inv.owed_cap_pos
     rw [full, Slice.len_val]
     exact cap
-  have offered : TcpTopInvPlus mem laws config key after (l ++ events) (h ++ [.offered b]) := by
-    have hKept : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ events) (h ++ [.offered b]) := by
+  have offered : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) (h ++ [.offered b]) := by
+    have hKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ events) (h ++ [.offered b]) := by
       refine ⟨kept.kept.allowed, ?_, ?_, ?_, ?_⟩
       · simpa [tookBelow_append, tookBelow] using kept.kept.below
       · simpa [tookAbove_append, tookAbove] using kept.kept.above
@@ -789,6 +800,8 @@ end ClosingTickSecondLookup
 
 section ResidualsAndEntry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -802,7 +815,7 @@ records (`fourTuple_deferred_controlOnly_of_plus`); the prepare step, the tick c
 deferred tick receipt and the quiet / peer-FIN Go steps are parameters of
 `arrive_openData_plus`, supplied by the top theorem's own inputs. -/
 structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
   goRecords : OpenGoRowRecords
 
 end ResidualsAndEntry

@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Alive.Heard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,7 +81,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoReplies
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Stage
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -359,6 +364,8 @@ end Stage
 
 section Fields
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -464,6 +471,8 @@ SND.UNA = ISS after the arrival it was ISS before (the ACK stage keeps ISS
 and moves SND.UNA only up), and the old row's probes are unanswered; the ACK
 stage marks them answered only after a probe was seen (`zwp_acked`, RFC 9293
 section 3.8.6.1), which a row with SND.UNA = ISS has not (`hunseen`). -/
+
+variable {cookieKey : Option TcpCookieKey}
 theorem close_go_syn_probe_unanswered (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc inc' : Inc Msg}
@@ -526,6 +535,8 @@ end Fields
 
 section Alive
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGoProcProbe (ProbeSync zwp_of_probeSync)
 
 /-! ## `alive_sync` -/
@@ -550,8 +561,8 @@ theorem close_go_alive_sync {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {reply : arrive.Reply} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -674,6 +685,8 @@ end Alive
 
 section NoPending
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralGo (segRel_of_take connectionPortsOk_snoc_rx)
 open TcpLayerTopDataGeneralGoReact (Reaction ReactionStep)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
@@ -697,16 +710,16 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hst : c.state = .CloseWait ∨ c.state = .Closing ∨ c.state = .LastAck)
     (hrfin : c.recv.fin = true)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hnet : network inc.pair = some net)
     (hloc : m.localAddress = inc.pair.localSocket.address)
     (hdst : arv.segment.header.dstPort = inc.pair.localSocket.port)
@@ -752,7 +765,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega

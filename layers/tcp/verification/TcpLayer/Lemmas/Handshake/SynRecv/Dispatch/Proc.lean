@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The process arm of the SYN-RECEIVED arrival, as a statement
 
@@ -58,6 +59,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvDispatchProc
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The process arm of the SYN-RECEIVED arrival (see the module comment). -/
 def SynRecvProcArm : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
@@ -73,11 +76,11 @@ def SynRecvProcArm : Prop :=
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ row →
@@ -140,7 +143,7 @@ def SynRecvProcArm : Prop :=
       (step = .Go → reply = .None)) →
     -- the segment as the row reads it
     TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 /-- The processed SYN-RECEIVED decision uses the native receive-window CE guard. -/
 theorem recvOk_go_sr {B E : Type}

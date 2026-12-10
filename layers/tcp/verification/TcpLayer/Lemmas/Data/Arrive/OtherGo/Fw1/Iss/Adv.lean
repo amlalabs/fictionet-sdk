@@ -104,6 +104,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # FIN-WAIT-1 at SND.UNA = ISS, the ACK of our SYN (`TcpLayerTopDataArriveOtherGoFw1IssAdv`)
 
@@ -143,6 +144,8 @@ open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFw1IssAdv
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, or of our SYN and FIN**
 (`Fw1IssAdvSlice`): the row is `AdvKept` through `IssAdv`; the peer's FIN is not taken
@@ -396,7 +399,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -624,7 +627,7 @@ theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
           have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
             intro ev hev te hte
             have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
               rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
             rw [hnow]; omega
           exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

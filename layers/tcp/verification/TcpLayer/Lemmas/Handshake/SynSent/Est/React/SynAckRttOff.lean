@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Rto.Specs
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,6 +54,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstReact
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
@@ -136,7 +139,7 @@ record's last log. -/
 theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l)
+    (H : TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l)
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
     (list : cs (slotRecordId at_ row) = init ++ [inc]) :
@@ -285,6 +288,8 @@ theorem synAck_smss_le_cap {Bf Rn : Type}
   omega
 
 section RttOff
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -618,6 +623,8 @@ end RttOff
 
 section RttOn
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample)
@@ -632,6 +639,8 @@ variable {Bf Rn : Type}
 data-phase estimator observed with the timestamp sample when `synAckSample`
 takes one (the TSval `tv` less the TSecr, RFC 7323 section 4.1, RFC 6298
 section 2), unchanged otherwise. -/
+
+variable {cookieKey : Option TcpCookieKey}
 theorem synAck_sample_on
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}
@@ -733,6 +742,8 @@ theorem synAck_sample_on
 end RttOn
 
 section BareRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)

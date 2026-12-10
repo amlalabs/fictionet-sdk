@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Segment.Out.PlanOk
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Facts.SentCursorTimeout
 import TcpLayer.Lemmas.Frame.Reads.KeptTo
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The path retry of a row across the emit of its prepared segment
 
@@ -46,6 +47,8 @@ set_option autoImplicit false
 
 namespace TcpLayerPathRetry
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -73,7 +76,7 @@ theorem RowRetry.after_emit_row
     {at_ : Usize} {nm nm' : Nat} {row after : conn.Conn Bf Rn} {built : output.Built}
     {len : Usize} {now : U64} {init : List (Inc Msg)} {inc : Inc Msg} {tx : Tx}
     {more : SendMore}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ row)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ row)
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (reads : TcpLayerTopRowReads.RowReads row inc)
     (flags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row built.plan)

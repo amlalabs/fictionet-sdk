@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,6 +42,8 @@ open TcpLayerTopCloseArriveClosingLastAck (step_now openEnv_now)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGo
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 
@@ -180,16 +183,16 @@ def CloseGoStep : Prop :=
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l → NotBeforeInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ c →
     (c.state = .Closing ∨ c.state = .LastAck) →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     TcpLayerTopDataGeneralClassify.OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -218,7 +221,7 @@ def CloseGoStep : Prop :=
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce =
         ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -233,8 +236,8 @@ def CloseGoStep : Prop :=
     ((sack = decoded.options.sack ∧ sack_len = decoded.options.sack_len) ∨
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ decoded.options.sack_len = 0#u8))) →
     ∃ ceHon q samp rest inc' urg,
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- The sack blocks and CE mark `arrive_open_with` hands the open-row arrival. -/

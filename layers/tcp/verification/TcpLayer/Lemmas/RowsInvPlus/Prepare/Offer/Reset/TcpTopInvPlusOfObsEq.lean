@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.OweWithTs
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,7 +42,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ResetLifecycle
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -51,8 +56,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem tcpTopInvPlus_of_obsEq {a b : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpLayerTopDataGeneralDefs.TcpObsEq mem a b)
-    (H : TcpTopInvPlus mem laws config key b l h) :
-    TcpTopInvPlus mem laws config key a l h := by
+    (H : TcpTopInvPlus mem laws config key cookieKey b l h) :
+    TcpTopInvPlus mem laws config key cookieKey a l h := by
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := H.witness
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     TcpLayerTopRowsInvPlusSteps.tcpTopRel_of_obsEq_with_records_plus hobs H.toRel hR hRows hNB hDue

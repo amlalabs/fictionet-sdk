@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentAckStep
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,7 +77,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section TouchedFields
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row's ECN state after the emit of a prepared row -/
 
@@ -354,7 +359,7 @@ theorem prepared_new_text_has_syn_ack
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {built : output.Built} {len : Usize} {net : Network} {cfg : LocalConfig}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ row)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -673,6 +678,8 @@ theorem planFin_bit0 {f : U8}
 /-- A sent segment moves the data end, counted from ISS + 1 at least, by at most the new data
 octets it carries (the marker clause of `RowMatchesInc.ecn_sync` across a send, RFC 3168
 section 6.1.2). Natively `Conn::sent` (src/output.rs) moves SND.MAX to cover the segment's end
+
+variable {cookieKey : Option TcpCookieKey}
 (`SentCursor.max_val`) and records a FIN at its sequence number (`SentPost.fin_eq`). The plan
 starts at or before SND.MAX (`hseq`, `PlanFacts.seq_le_max`); a SYN plan is at ISS with no text
 (`hsyn`, `PlanFlagFacts.syn_at_iss`); once our FIN is sent a segment ends at or before SND.MAX, or

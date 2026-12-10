@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Data.Proc.Burst.DuplicateLossObservations
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,7 +56,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClasses
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
@@ -114,6 +119,8 @@ theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
 open TcpLayerTopDataGeneralGoReact (lossSuffix lossSuffix_reaction lossSuffix_nortt) in
 /-- **Class E3 at a SACK entry** on an ACK of nothing new that is no third duplicate ACK (RFC 6675
 section 5): as `classE3_third_out`, with the entry's loss reaction (`classE3_sack_step`,
+
+variable {cookieKey : Option TcpCookieKey}
 `classE3_sack_cong`, `classE3_sack_ecn`) and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) (hretx : RetxArmed c' s'.clock) :

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.PhaseSelect
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Phases.PrepareStep
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,10 +56,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
 
 section Producers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -84,10 +89,10 @@ theorem dataQuietOther_live
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -99,13 +104,13 @@ theorem dataQuietOther_live
         (if ce then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-        TcpTopRel mem laws config key base (l ++ prelude) h →
+        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
         (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
   intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce hroute rel hclk htarg hst hnotDue
@@ -133,10 +138,10 @@ theorem dataQuietOther_live
 and `effNow base effective = effNow s now` internally). -/
 theorem dataArrive_of_due_and_go
     (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key s l h now b)
+      ArriveObl mem laws config key cookieKey s l h now b)
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -151,7 +156,7 @@ theorem dataArrive_of_due_and_go
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
-    DataArrive mem laws config key := by
+    DataArrive mem laws config key cookieKey := by
   intro s l h now b rel phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
   by_cases hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val

@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Row.Unsent.PlanSource
 import TcpLayer.Lemmas.Timers.Row.Unsent.PrepareOrigin
 import TcpLayer.Lemmas.Timers.Row.Unsent.WriteTotal
 import TcpLayer.Effect.Tcp.UnsentChosen
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowUnsent: the unsent row is written -/
 
@@ -59,7 +60,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Section4B_UnsentRel
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerTopFrame
 open TcpLayerTopFrameHost
 open TcpLayerTopFrameHostRows
@@ -75,10 +80,10 @@ theorem unsent_row_written {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (f : Nr) :
     ∃ (row after row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8)
       (out' : Slice U8) (seg : TcpProtoSpec.Segment) (endSeq : U64) (s'' : Tcp M Bf Rn Rw Ow),

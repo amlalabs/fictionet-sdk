@@ -12,6 +12,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeHostLog
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 theorem current_append_own_extend_le {M : Type} (init : List (Inc M)) (inc : Inc M) (events : List (Ev M))
     {k : Nat} (hk : k ≤ totalOwn (init ++ [inc])) :
     current (init ++ [{ inc with own := inc.own ++ events }]) k =
@@ -97,7 +99,7 @@ theorem hardIcmpKey_current_snoc_own_extend_le {M : Type}
 theorem hostReads_snoc_existing_conn {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x : Tagged M) (init : List (Inc M)) (inc : Inc M)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [inc])
@@ -127,7 +129,7 @@ theorem hostReads_snoc_existing_conn {Secret M : Type}
     (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
-      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) := by
+      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x.ev] }] else cs n) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n

@@ -22,6 +22,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Secret Message : Type} {cfgOf : Secret → LocalConfig}
   {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
 
@@ -83,7 +85,7 @@ The completed handoff will use the recipient as the very next host event. -/
 theorem hostReads_snoc_handoff_donor
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {donor : Nat} {pre : List (Inc Message)} {inc : Inc Message} {t : Nat}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (named : donor ∈ names log) (record : cs donor = pre ++ [inc])
     (listening : ∃ listener ∈ (held cs log).listening, listener.takes inc.pair)
@@ -96,7 +98,7 @@ theorem hostReads_snoc_handoff_donor
     (timeWaitNow : timeWait inc.agreed inc.proto = true)
     (beforeDeadline : t < twAnchor inc.agreed inc.proto + 2 * mslMs) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor (closeTag t .handOff)])
-      (csSnoc cs donor pre inc (.entry (.wire (.closed t .handOff)))) := by
+      (csSnoc cs donor pre inc (.entry (.wire (.closed t .handOff)))) cookies := by
   let x : Tagged Message := closeTag t .handOff
   let closed := extendLast inc x.ev
   have history := reads.1 donor named
@@ -164,7 +166,7 @@ theorem handoff_recipient_dispatch
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {donor listener : Nat} {pre : List (Inc Message)} {inc : Inc Message}
     {waiting : Lookup.Awaits AddressesRoutes.Address} (rx : Rx) (more : RecvMore)
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (record : cs donor = pre ++ [inc]) (different : listener ≠ donor)
     (donorPair : inc.pair ∈ (recordAt cs log donor).tcbs)
@@ -227,7 +229,7 @@ theorem handoff_prefix_record {log : List (HostEv Message)}
     {cs final : Nat → List (Inc Message)} {donor listener : Nat}
     {donorPre listenerPre : List (Inc Message)} {previous waiting : Inc Message}
     {donorEvents : List (Ev Message)} {receive : Ev Message} {agreed : Agreed} {bound : fictionet_layer_tcp.conn.Bound}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (donorRecord : cs donor = donorPre ++ [previous])
     (listenerRecord : cs listener = listenerPre ++ [waiting])
@@ -266,7 +268,7 @@ theorem handoff_pair_receipt
     {donor listener : Nat} {donorPre listenerPre : List (Inc Message)}
     {previous waiting : Inc Message} {agreed : Agreed}
     (rx : Rx) (more : RecvMore) (bound : fictionet_layer_tcp.conn.Bound)
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (donorRecord : cs donor = donorPre ++ [previous])
     (listenerRecord : cs listener = listenerPre ++ [waiting])
@@ -348,7 +350,7 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
     {inc : Inc TcpLayerTopInv.Msg} {rx : Rx} {more : RecvMore}
     {pair : Lookup.Pair AddressesRoutes.Address} {agreed : Agreed}
     (bound : fictionet_layer_tcp.conn.Bound)
-    (reads : HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag]) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag]) cs cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (named : listener ∈ names (log ++ [.conn donor tag]))
     (record : cs listener = init ++ [inc])
@@ -376,7 +378,7 @@ theorem hostReads_snoc_handoff_listener {Secret : Type} {cfgOf : Secret → Loca
     (∃ receipt : HostHandoffAtOffset (log ++ [.conn donor tag, .conn listener received])
         records listener (total init) opened,
       receipt.index = log.length) →
-    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag, .conn listener received]) records := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor tag, .conn listener received]) records cookies := by
   dsimp only
   rintro ⟨receipt, boundary⟩
   let opened : Inc TcpLayerTopInv.Msg := { inc with
@@ -411,7 +413,7 @@ theorem handoff_prior_donor_current {log : List (HostEv Message)}
     {cs final : Nat → List (Inc Message)} {donor listener : Nat}
     {donorPre listenerPre : List (Inc Message)} {previous waiting opened : Inc Message}
     {donorEvents : List (Ev Message)} {bound : fictionet_layer_tcp.conn.Bound}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (donorNamed : donor ∈ names log) (listenerNamed : listener ∈ names log)
     (donorRecord : cs donor = donorPre ++ [previous])
     (listenerRecord : cs listener = listenerPre ++ [waiting])
@@ -444,7 +446,7 @@ currently waiting for a SYN on the selected listener. -/
 theorem handoff_prior_listener_index {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {listener : Nat}
     {listenerPre : List (Inc Message)} {waiting : Inc Message} {bound : fictionet_layer_tcp.conn.Bound}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (listenerNamed : listener ∈ names log) (records : cs listener = listenerPre ++ [waiting])
     (listenerEntries : ∀ e ∈ entries waiting.log, TcpLayerTopHandshakeListenSynTrace.ListenEntryOk bound e)
     {i n t : Nat} {tag receive : Tagged Message}
@@ -469,7 +471,7 @@ theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig
     {donor listener : Nat} {donorPre listenerPre : List (Inc TcpLayerTopInv.Msg)}
     {previous waiting : Inc TcpLayerTopInv.Msg} {rx : Rx} {more : RecvMore} {agreed : Agreed}
     {bound : fictionet_layer_tcp.conn.Bound} {address : Lookup.Awaits AddressesRoutes.Address}
-    (reads : HostReads cfgOf secret tolPpm cfg (TcpProtoSpec.HostCalls.toHostLog l) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (TcpProtoSpec.HostCalls.toHostLog l) cs cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (TcpProtoSpec.HostCalls.toHostLog l))
     (donorNamed : donor ∈ names (TcpProtoSpec.HostCalls.toHostLog l))
     (listenerNamed : listener ∈ names (TcpProtoSpec.HostCalls.toHostLog l))
@@ -500,8 +502,8 @@ theorem hostReads_finish_handoff {Secret : Type} {cfgOf : Secret → LocalConfig
       pair := previous.pair, agreed := agreed, own := waiting.own ++ [received.ev] }
     let afterDonor := csSnoc cs donor donorPre previous close.ev
     let final := fun n => if n = listener then listenerPre ++ [opened] else afterDonor n
-    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close]) afterDonor →
-    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close, .conn listener received]) final := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close]) afterDonor cookies →
+    HostReads cfgOf secret tolPpm cfg (log ++ [.conn donor close, .conn listener received]) final cookies := by
   dsimp only
   intro mid
   obtain ⟨quiet, unaddressed, entriesOk, noPair⟩ := clean

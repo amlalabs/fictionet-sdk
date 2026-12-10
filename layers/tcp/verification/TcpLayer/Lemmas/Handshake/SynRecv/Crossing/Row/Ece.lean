@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED crossing SYN,ACK keeps the ECN-Echo bit
 
@@ -45,6 +46,8 @@ segment that is processed. The run of `arrive_open_general_with` marks the
 crossing SYN,ACK `Arrived` only where it answers it with an ACK and returns:
 outside the window (the acceptability check) or at the SYN check (RFC 9293
 section 3.10.7.4, RFC 5961 sections 4.2 and 7). Both return before the CE
+
+variable {cookieKey : Option TcpCookieKey}
 mark, so the row's ECN state is the one it had (`crossing_run_ecn`).
 
 `synRecvCrossing_procRowOk_of_run`: `synRecvCrossing_procRowOk` with that
@@ -72,7 +75,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowEce
 
+variable {cookieKey : Option TcpCookieKey}
+
 section native
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -201,10 +208,10 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
     {a' : Agreed}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -235,7 +242,7 @@ theorem synRecvCrossing_procRowOk_of_run {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
-    ProcRowOk mem laws config key
+    ProcRowOk mem laws config key cookieKey
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair

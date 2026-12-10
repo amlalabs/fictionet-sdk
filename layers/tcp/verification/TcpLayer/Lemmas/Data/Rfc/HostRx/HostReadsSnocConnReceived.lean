@@ -13,6 +13,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRfcHostRx
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 theorem hostReads_snoc_conn_received {Secret : Type}
@@ -20,7 +22,7 @@ theorem hostReads_snoc_conn_received {Secret : Type}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -43,7 +45,7 @@ theorem hostReads_snoc_conn_received {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.received x m)] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   exact hostReads_snoc_conn_received_of_tcb hreads hmem hcs_nm hend (.inl hph) htime
     hfits hno_reopen_act hreopen hdispatch complete afterOk
 

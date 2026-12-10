@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitRowWireSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit from nothing outstanding: the R1 mark
 
@@ -61,6 +62,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitRetransFreshR1
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -71,7 +74,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- With nothing outstanding, SND.UNA is not outstanding in the specification's send state. -/
 theorem una_not_outstanding
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) :
     outstanding (sndState inc.agreed inc.proto) (UInt32.ofNat row.send.una.val) = false := by
   have hiu := C.ready.iss_una
@@ -89,7 +92,7 @@ theorem una_not_outstanding
 
 /-- After the send, SND.UNA of the specification's send state, once ISS is chosen, is the row's. -/
 theorem una_after
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     (sndState inc.agreed (inc.proto ++ [.sent (emitTx s' row inc hd out' seg)])).iss.isSome = true →
       (sndState inc.agreed (inc.proto ++ [.sent (emitTx s' row inc hd out' seg)])).una =
@@ -124,7 +127,7 @@ theorem una_after
 
 /-- **A deferred first segment is still the oldest RTO position after its first wire send.** -/
 theorem rto_position_after
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val)
     (o : DeferredSend) (ho : deferredRtoOrigin inc.agreed (entries inc.log) = some o)
     (hos : o.seq = UInt32.ofNat row.send.una.val) (more : SendMore) :
@@ -147,7 +150,7 @@ theorem rto_position_after
 
 /-- **Clause 4 of `retrans_sync` for a send from nothing outstanding.** -/
 theorem fresh_r1
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
     (hmu : row.send.max.val = row.send.una.val) (hlt' : row'.send.una.val < row'.send.max.val) :
     row'.retrans.r1_advised = true →
       reportsOn tcpEndpointConfig (entries (Inc.appendOwn inc

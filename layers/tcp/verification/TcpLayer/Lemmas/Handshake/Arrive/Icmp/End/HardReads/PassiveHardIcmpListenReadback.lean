@@ -57,6 +57,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntrie
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,9 +81,13 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 section PassiveHardError
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopTimersTickReads (extendMany tickTag tickTag_ev)
 
@@ -94,7 +99,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
@@ -113,7 +118,7 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     let es := openingHardIcmpEntries t ie false reported
     let cE := extendMany inc (es.map Ev.entry)
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm)) (csEnd cs nm init cE []) := by
+        (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm)) (csEnd cs nm init cE []) (tcpCookieTags cookieKey) := by
   intro nm reported es cE
   obtain ⟨_, _, _, matched⟩ := active
   have phaseOpen : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .synReceived := by
@@ -290,8 +295,8 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
@@ -311,7 +316,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
       cs nm = init ++ [inc] ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
-        (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) := by
+        (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) (tcpCookieTags cookieKey) := by
   intro nm reported es cE
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
@@ -449,8 +454,8 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
@@ -466,12 +471,12 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
     let cE := extendMany inc (es.map Ev.entry)
     (∀ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ logs)) cs' →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ logs)) cs' (tcpCookieTags cookieKey) →
       nm ∈ names (toHostLog (l ++ logs)) → cE ∈ cs' nm →
       Uniq.AllReopenClean (cs' nm) → Uniq.AllListenStartClean (cs' nm) →
       (∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-        te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ logs)) →
-      TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ logs) nm cE) ∧
+        te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs)) →
+      TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey (l ++ logs) nm cE) ∧
       TcpLayerTopTimersTickFrameRe.IncFacts cE := by
   intro nm reported es logs cE
   obtain ⟨_, _, last, matched⟩ := active
@@ -569,8 +574,8 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg} {t : Nat}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
@@ -584,12 +589,12 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     let logs := es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)
     let cE := extendMany inc (es.map Ev.entry)
     (∀ cs',
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ logs)) cs' →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ logs)) cs' (tcpCookieTags cookieKey) →
       nm ∈ names (toHostLog (l ++ logs)) → cE ∈ cs' nm →
       Uniq.AllReopenClean (cs' nm) → Uniq.AllListenStartClean (cs' nm) →
       (∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-        te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ logs)) →
-      TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ logs) nm cE) ∧
+        te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs)) →
+      TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey (l ++ logs) nm cE) ∧
       TcpLayerTopTimersTickFrameRe.IncFacts cE := by
   intro nm reported es logs cE
   have matched := active.2.2.2
@@ -663,9 +668,9 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl} {slot : Usize} {row after : conn.Conn B E} {inc : Inc Msg}
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (timers : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
@@ -696,15 +701,15 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       let logs := (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)).map
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', (after.state = .Listen → (cs' (slotRecordId slot row)).getLast? = some d) →
-        TcpLayerTopTimersTickSlot.SlotInv laws config key cs' (l ++ logs)
+        TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
           s'.clock s'.reports_owed s'.advice_owed slot after) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let logs := (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key s' (l ++ logs) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key) l logs s.clock.val s.clock.val ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ logs) := by
+    TcpTopRel mem laws config key cookieKey s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -726,16 +731,16 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   have noWire_nrc := passive_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie reported
     (passiveHardIcmpAbandon row)
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ logs)) final := by
+      (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
     rw [toHostLog_append, host]
     exact finalReads
   have postNamed : nm ∈ names (toHostLog (l ++ logs)) := by
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ matched.in_names
   have latest := TcpLayerTopTimersTickShared.latest_append_const
-    (tcpHostForm config.receive_bytes key) rel.clock_inv.clock_eq.symm atTime
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) rel.clock_inv.clock_eq.symm atTime
   have postTime : ∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-      te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ logs) := by
+      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs) := by
     intro e he te ht
     rw [latest]
     rw [toHostLog_append, host, List.mem_append] at he
@@ -769,7 +774,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       ipv6 kind code reports prs old nodup
       (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup0 match0) belongs
   have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ logs) := by
+      (l ++ logs) (tcpCookieTags cookieKey) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e he te feedback equal
     subst e
@@ -941,8 +946,8 @@ theorem passive_hard_icmp_listen_readback {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M B E W O} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn B E} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row inc)
     (state : row.state = .SynReceived) (opened : row.opened = .Passive)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (ie : IcmpError Msg)

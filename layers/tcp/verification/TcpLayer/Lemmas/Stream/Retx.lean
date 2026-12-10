@@ -40,11 +40,14 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Karn
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopStreamRetx: every position a stream send sends again has its reason
 
 `RetransmitTimingOk` at a row emit (RFC 9293 section 3.8.1, RFC 6298 section 5, RFC 5681
 section 3.2, RFC 6582 section 3.2, RFC 6675 section 5, RFC 1191 section 6.4). A planned segment
+
+variable {cookieKey : Option TcpCookieKey}
 that occupies sequence space starts at SND.NXT, or is the first unacknowledged segment owed again
 (`plan_first`), or a lost segment of the scoreboard (`plan_lost`), or a path repair
 (`plan_path_retry`): `plan_owed_origin`.
@@ -86,6 +89,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamRetx
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- A SYN-SENT log has processed no SYN of the peer. -/
 theorem peerSyn_none_of_synSent {a : Agreed} {p : List Event} (h : phase a p = .synSent) :
     (peerSyn p).isSome = false := by
@@ -107,7 +112,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **`EmitStreamOblResidual.retxTim_new` at the emit**, from the row's facts. -/
 theorem row_retxTim_new {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (sackRow : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
     (h : RowRecovery row inc) (reads : RowReads row inc)

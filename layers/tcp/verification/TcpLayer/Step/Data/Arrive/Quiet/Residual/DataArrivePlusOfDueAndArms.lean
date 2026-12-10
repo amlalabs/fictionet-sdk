@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
 import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Log.SameR1StallAppendStallQuiet
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -114,7 +115,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DischargedSubObligations
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -284,6 +289,8 @@ end DischargedSubObligations
 
 section Producers
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -302,10 +309,10 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -314,12 +321,12 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
-        TcpTopInvPlus mem laws config key base (l ++ prelude) h →
+        TcpTopInvPlus mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
@@ -345,10 +352,10 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -357,13 +364,13 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
-        TcpTopInvPlus mem laws config key base (l ++ prelude) h →
+        TcpTopInvPlus mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
         (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
@@ -378,10 +385,10 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
 the proved arms. -/
 theorem dataArrive_plus_of_due_and_arms
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key s l h now b)
+      ArriveObl mem laws config key cookieKey s l h now b)
     (keptJoin : OtherGoKeptJoinStep)
     (closeWait : OtherGoCloseWaitStep) (sackEntry : OtherGoEstSackEntryStep)
     (zeroWindow : OtherGoEstZeroWindowStep)
@@ -396,7 +403,7 @@ theorem dataArrive_plus_of_due_and_arms
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
-    DataArrivePlus mem laws config key := by
+    DataArrivePlus mem laws config key cookieKey := by
   intro s l h now b relPlus phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
   by_cases hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val
@@ -418,8 +425,8 @@ theorem dataArrive_plus_of_due_and_arms
         row.timers.wake.val < seq.FAR.val) := by
       rw [effNow_route_eq mem s base now effective ce hroute]
       exact hdue
-    have relPlusB : TcpTopInvPlus mem laws config key base
-        (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]))
+    have relPlusB : TcpTopInvPlus mem laws config key cookieKey base
+        (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
         h := by
       cases ce with
       | true =>

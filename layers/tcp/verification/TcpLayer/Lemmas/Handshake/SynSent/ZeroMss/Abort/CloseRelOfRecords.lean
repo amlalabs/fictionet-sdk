@@ -41,6 +41,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Arrive.EchoesUnsent
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,7 +68,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentZeroMssAbort
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -99,10 +104,10 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw}
     {adv fresh expired : Bool} {cause : CloseCause} {r : Report} {crRow : conn.CloseReport}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l)
     (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now)
@@ -125,12 +130,12 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     (hcause : cause ≠ .toListenTimeout)
     (notHard : ∀ passive, cause ≠ .hardIcmp passive)
     (notHandOff : cause ≠ .handOff)
-    (hslot1 : ∀ cs, SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+    (hslot1 : ∀ cs, SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ row →
       ∀ (cs' : Nat → List (Inc Msg)) (l' : List (CallsEv Msg)),
-        SlotInv laws config key cs' l' s.clock (row1.reports.pending || s.reports_owed)
+        SlotInv laws config key cookieKey cs' l' s.clock (row1.reports.pending || s.reports_owed)
           (row1.retrans.negative_advice_owed || s.advice_owed) at_ row1)
     (hrfc : ∀ (inc : Inc Msg) (net : Network),
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
+      SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ row →
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       network inc.pair = some net →
@@ -151,27 +156,27 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)) :
-    TcpTopRel mem laws config key (raiseFlags row1 { s with rows := back (some row1) })
+    TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
-    (tcpHostForm config.receive_bytes key).At now.val
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val
       ((closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
     (∀ e ∈ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends)),
-      (tcpHostForm config.receive_bytes key).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ (closeEntries now.val adv fresh expired cause r).map
-        (closeEv (slotRecordId at_ row) (endsToPair row.ends)))) cs' ∧
-      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ (closeEntries now.val adv fresh expired cause r).map
+        (closeEv (slotRecordId at_ row) (endsToPair row.ends)))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
       NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
@@ -180,7 +185,7 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := fun h0 => by rw [h0] at hft; exact hft
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -203,16 +208,16 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection (proj_closeEntries now.val adv fresh expired cause r) notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
-      ClockInv mem laws config.receive_bytes key (raiseFlags row1 { s with rows := back (some row1) })
+      ClockInv mem laws config.receive_bytes key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      RowsInv mem laws config key (raiseFlags row1 { s with rows := back (some row1) }) cs'
+      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs'
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      OnTime (tcpHostForm config.receive_bytes key) l
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound
@@ -296,13 +301,13 @@ abbrev resetRow {B E : Type} (c : conn.Conn B E) (cm : U8) : conn.Conn B E :=
 /-- The row `arrive.Conn.reset` leaves is a well-formed closed slot. -/
 theorem reset_slot_inv {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row : conn.Conn Bf Rn} {cm : U8}
-    (old : SlotInv laws config key cs l clk ro ao slot row)
+    (old : SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (tuple : HasFourTuple row.state) (reset : row.reset = .None)
     (hro : ro' = false → (resetRow row cm).reports.pending = false)
     (hao : ao' = false → (resetRow row cm).retrans.negative_advice_owed = false)
     (sound : ColdMaskSound (resetRow row cm))
     (deferred : (cm.val &&& conn.COLD_DEFERRED.val) = 0) :
-    SlotInv laws config key cs' l' clk ro' ao' slot (resetRow row cm) := by
+    SlotInv laws config key cookieKey cs' l' clk ro' ao' slot (resetRow row cm) := by
   have recv := old.slot_wf.recv_ring
   have send := old.slot_wf.send_ring
   exact TcpLayerTopTimersTickCloseSlot.slotInv_closed old tuple rfl old.row_now_le

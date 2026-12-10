@@ -31,6 +31,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OwedWireLen
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,7 +49,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersReset
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OfferReset
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -60,7 +65,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (now : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
@@ -73,11 +78,11 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       s'.clock = effNow s now ∧
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧
-      TcpTopRel mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok o_head := by
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
@@ -206,7 +211,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
   obtain ⟨prs, hprs, hprs_rest⟩ := hq.pending_reports_match
   have hprs' : pendingReports (l ++ [ev]) = some prs := by
     unfold pendingReports at hprs ⊢; rw [pendingReportsFrom_append, hprs]; rfl
-  have hKept' : Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ [ev]) h :=
+  have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev]) h :=
     kept_append_same_host_silent hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
       ⟨ost', host'⟩ ⟨prs, hprs'⟩ hnd
   have hslot_iff : ∀ j r', SlotSome mem s' j r' ↔
@@ -246,7 +251,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       exact (hslot_iff j r2).2 (Or.inl ⟨rfl, rfl⟩)
     · simp only [hj, ↓reduceIte]
       exact (hslot_iff j r0).2 (Or.inr ⟨hj, hs0⟩)
-  have hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hci.frame [.log, .clock, .owed, .owedLen, .owedStart, .turn, .count, .rows] ?_ ?_
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
@@ -266,7 +271,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         rw [h2_os, hs1_os, h2_cap]; exact hci.owed_start_lt
       case non_decreasing => exact hnd
       case clock_eq =>
-        change s2.clock.val = (tcpHostForm config.receive_bytes key).latest (l ++ [ev])
+        change s2.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])
         rw [h2_clk, hs1_clk, latest_append, latest_singleton _ _ (effNow s now).val rfl, ← hci.clock_eq]
         omega
       case host_time_le =>
@@ -426,14 +431,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
               obtain ⟨r0, hs0, hr0⟩ := hslot_back j r' hs'
               rcases hr0 with rfl | ⟨_, rfl, rfl⟩ <;> exact ⟨j, r0, hs0, hid, hr⟩⟩ }
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs := by rw [hsame]; exact hR
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by rw [hsame]; exact hR
   have hact_back : ∀ j r' inc, ActiveRowInc mem laws s' cs (l ++ [ev]) j r' inc →
       ActiveRowInc mem laws s cs l j r' inc := by
     intro j r' inc ⟨hs', hst, hlast, hm⟩
     rcases (hslot_iff j r').1 hs' with ⟨rfl, rfl⟩ | ⟨_, hs0⟩
     · exact absurd rfl hst
     · exact ⟨hs0, hst, hlast, rmi_same_host _ _ hsame.symm hm⟩
-  have hRows' : RowsInv mem laws config key s' cs (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) :=
     (hRows.keep_of_host_append (suffix := []) (gen := (TcpLayerGeneration.owe_with_ts_generation howe2).trans (by unfold s1r s1 stepped; split <;> rfl)) (fun j hg => by
         rw [hsame] at hg
         exact hg)
@@ -593,14 +598,14 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
         change r'.reports.pending = true ∧ s2.reports_owed = true
         rw [h2_ro, hs1_ro]
         exact hdue.pending_report_pullable j r' inc (hact_back j r' inc ha) hnp }
-  have hAt : (tcpHostForm config.receive_bytes key).At
-      ((tcpHostForm config.receive_bytes key).clock l now) [ev] := by
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] := by
     intro e he t' ht'
     simp only [List.mem_singleton] at he; subst he
     rw [← effNow_eq_clock now hci]; exact (Option.some.inj ht').symm
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key) l [ev]
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← effNow_eq_clock now hci]
     exact onTime_of_rel_same_host hci hClk' hQ' hR hRows hRows' hsame hclk_le
       (by change s2.clock.val ≤ (effNow s now).val; rw [h2_clk, hs1_clk]) hKept'.allowed.2.2.2.2.1
@@ -618,6 +623,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
 end OfferReset
 
 section EmitUnsentReset
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}

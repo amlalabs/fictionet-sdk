@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,6 +36,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Master `OnTime` discharger for `call_close` and `call_abort`: works both when
@@ -47,13 +50,13 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs')
-    (hRows' : RowsInv mem laws config key s' cs' (l ++ es))
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (hact0 : ActiveRowInc mem laws s cs l nmRow r inc)
     (hcs_eq : cs (slotRecordId nmRow r) = pre ++ [inc])
@@ -75,7 +78,7 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
     (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err) :
-    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
   intro hrec
   set nmId := slotRecordId nmRow r
   obtain ⟨hack_l, hfin_l, hlive_l⟩ :=

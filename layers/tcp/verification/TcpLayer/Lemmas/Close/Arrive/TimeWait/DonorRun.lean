@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The retained TIME-WAIT donor's run, read at the host before the arrival
 
@@ -22,6 +23,8 @@ open TcpLayerTopCloseArriveHandoff
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTwClassify
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -125,10 +128,10 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {input : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (frame : RetainedTimeWait mem laws config key s cs l h now input i row inc)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (timing : NotBeforeInv mem laws s cs l)
     (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : isTimeWaitDue row (effNow s now) = false)

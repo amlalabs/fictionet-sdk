@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Frame.Rows.Same
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Tcp.NetworkOf
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,6 +47,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
@@ -106,10 +109,10 @@ theorem tcpTopRel_of_owed_view_eq {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (hrow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hs'_gen : s0.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s0.cookies = s.cookies := by first | rfl | assumption) :
-    TcpTopRel mem laws config key s0 l h := by
+    TcpTopRel mem laws config key cookieKey s0 l h := by
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := fun i r => by
     simp only [SlotSome, hcnt, hrow]
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
@@ -325,10 +328,10 @@ theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows j)
     (h_rat_a : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_a.rows at_ = ok (some { row with now := eff }))
     (h_rat_b : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_b.rows at_ = ok (some row))
-    (hR : TcpTopRel mem laws config key s_b l' h')
+    (hR : TcpTopRel mem laws config key cookieKey s_b l' h')
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
-    TcpTopRel mem laws config key s_a l' h' := by
+    TcpTopRel mem laws config key cookieKey s_a l' h' := by
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have listen2 : row2.state = .Listen := hlis
   have noPair : ¬ HasFourTuple row2.state := by rw [listen2]; exact id

@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Steps
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Inv.TopInv.RowDefs.FlightSlotWfUna
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SEND in place on a live row, taken
 
@@ -27,6 +28,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataSend
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The SEND in place on a live (not CLOSED) row of the named generation, taken: the host
@@ -37,9 +40,9 @@ theorem host_send_live_taken
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize)
     (urgent : Bool) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     {now1 : U64} (hnow1_val : now1.val = max (callTime now) s.clock.val)
     {ans : fictionet_interface_streams.tcp.TcpHostAnswer} {s2 : Tcp M Bf Rn Rw Ow}
@@ -74,7 +77,7 @@ theorem host_send_live_taken
           (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
           (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt))
     (hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
-      x.time ≤ (tcpHostForm config.receive_bytes key).clock l now)
+      x.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val)
     (hwrit : ∀ r₁, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r₁) →
       r₁.state ≠ .Closed → TcpEffect.ownsName r₁ nm.generation →
@@ -87,15 +90,15 @@ theorem host_send_live_taken
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
     (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
-      TcpTopRel mem laws config key s' (l ++ es)
+      TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
-      (tcpHostForm config.receive_bytes key).At
-        ((tcpHostForm config.receive_bytes key).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs s' (l ++ es) := by
-  let r := tcpHostForm config.receive_bytes key
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   set now' : U64 := if now1 > row.now then now1 else row.now

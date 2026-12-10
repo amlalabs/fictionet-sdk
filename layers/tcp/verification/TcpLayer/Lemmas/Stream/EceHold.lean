@@ -49,6 +49,7 @@ import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Lemmas.Flight.Query
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopStreamEceHold: no new data under the ECN timer hold, and `eceTim_new`
 
@@ -82,7 +83,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamEceHold
 
+variable {cookieKey : Option TcpCookieKey}
+
 section HoldPlan
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
@@ -305,6 +310,8 @@ end HoldPlan
 
 section Emit
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {at_ : Usize}
@@ -314,7 +321,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The new octets of a prepared row emit: the plan's text past SND.MAX
 (`RowMatchesInc.sent_before`, as in `row_ecn_after_emit_of_prepared`). -/
 theorem emit_new_count
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -362,7 +369,7 @@ prepared plan (`PreparedRowReady.plan_source`) is on a row with the same hold, c
 scoreboard and send sequence, the hold sets `COLD_TX` (`RowsInv.cold_mask_sound`), and the plan
 ends by SND.MAX (`plan_hold_within`). -/
 theorem emit_hold_no_new
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -410,7 +417,7 @@ expiry has answered would be held (`RowMatchesInc.ecn_sync` keeps `timer_hold` f
 held emit sends no new octet (`emit_hold_no_new`); so an expiry lies between, and the first one
 is at least one RTO after the reaction (`EceTimerOk`, second conjunct). -/
 theorem emit_eceTim_new
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)

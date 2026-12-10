@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the facts in hand when the segment goes out
 
@@ -57,20 +58,22 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendCtx
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The facts in hand when a row's segment goes out: the hypotheses of
 `rowEmitStepResidual_of_minimal`, without the residual step itself. -/
 structure EmitSendCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
   hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
-  hRows : RowsInv mem laws config key s' cs l
+  hRows : RowsInv mem laws config key cookieKey s' cs l
   hNB : NotBeforeInv mem laws s' cs l
   hDue : DueInv mem laws s' cs l
   hslot : SlotSome mem s' at_ row
@@ -102,7 +105,7 @@ structure EmitSendCtx
   hdlen : seg.data.length = s'.built.plan.text.val
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
-  hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h
+  hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h
   hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
     (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
   hsel : s'.prepared = .Row at_
@@ -136,7 +139,9 @@ def emitTx (s' : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (inc : Inc Msg)
 
 namespace EmitSendCtx
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 theorem hft : HasFourTuple row.state := C.ready.live

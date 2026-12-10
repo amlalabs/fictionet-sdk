@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -29,7 +30,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ProbeClock
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M : Type}
 
@@ -187,6 +192,8 @@ theorem sentNew_snoc_user_kept {M : Type} (a : Agreed) (tr : List (Entry M)) (t 
 
 /-- The last two clauses of `RowMatchesInc.ecn_sync` across a send (RFC 3168
 section 6.1.2): SND.UNA, `reduced_until`, the last reduction and the data
+
+variable {cookieKey : Option TcpCookieKey}
 acknowledged are kept, SND.MAX and the data end (`TcpLayerTier1.eceDataEnd`)
 do not shrink, the new data sent is at most the octets the data end passes
 the old SND.MAX by (none once a FIN is out), and new data goes out only while
@@ -237,6 +244,8 @@ theorem reductionWindow_send {M : Type} {una de max ru de' max' iss : Nat} {G G'
 end TcpLayerTopInv
 
 namespace TcpLayerTopInv
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- Under the hold, the retransmission timer that ends it is armed or the
 clock is near its limit. -/
@@ -289,7 +298,7 @@ def HostWakeEq (mem : memory.Memory M Bf Rn Rw Ow)
 theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hft : HasFourTuple row.state) :
     ∀ at' : U64, row.send.fin = conn.Fin.Sent at' →
       row.send.una.val ≤ at'.val →
@@ -303,7 +312,7 @@ theorem finAt_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
 theorem synSent_early_empty_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hslot : SlotSome mem s i row) (hst : row.state = .SynSent) :
     row.early.len = 0#usize :=
   ((hrows.pre_sync_clean i row hslot).2.2 hst).2.2.2.2

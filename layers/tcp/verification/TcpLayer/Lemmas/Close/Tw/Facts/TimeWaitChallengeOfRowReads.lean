@@ -54,6 +54,7 @@ import TcpLayer.Effect.Conn.ResetClosedInPlace
 import TcpLayer.Effect.Arrive.Agree
 import TcpLayer.Effect.Arrive.OfferWindow
 import TcpLayer.Effect.Flight.Clear
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,6 +71,8 @@ open TcpLayerTopRowReads (RowReads)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseTwFacts
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
@@ -138,7 +141,7 @@ theorem time_wait_challenge_of_rowReads
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧

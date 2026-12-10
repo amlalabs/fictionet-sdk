@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Close.Arrive.Reopen.TakeGeneralAcceptedHandoff
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffRecords
 import TcpLayer.Lemmas.Close.Log
+import TcpLayer.Lemmas.Cookie.Tag
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -13,6 +14,8 @@ open TcpLayerTopHandshakeHostLog (incAt_append_left)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
+
+variable {cookieKey : Option TcpCookieKey}
 
 open Aeneas Aeneas.Std fictionet_layer_tcp TcpLayerTopInv TcpLayerTopCloseArriveReopen
 open TcpProtoSpec.HostCalls
@@ -56,9 +59,9 @@ the selected donor's floor on the newly accepted listener. -/
 theorem handoff_floor_after
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
-      (toHostLog l) cs)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     {donorPre listenerPre : List (Inc Msg)} {prevInc waiting opened : Inc Msg}
     {close receive : Tagged Msg} {bound : conn.Bound} {reportTime : Nat}
     {rx : Rx} {more : RecvMore}
@@ -110,10 +113,10 @@ facts. The records supply only the history clauses they own. -/
 theorem handoff_rows_body
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     (donorSlot : SlotSome mem host donor previous)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws config tcpKey prepared)
     (recipientWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
@@ -127,8 +130,8 @@ theorem handoff_rows_body
       TcpLayerTopTimersTickFrameRe.IncFacts inc)
     (closedFacts : ∀ n ∈ names (toHostLog lf), ∀ inc ∈ after n,
       ¬ ActiveRowOwns mem laws final lf n inc →
-        TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey lf n inc) :
-    RowsBody mem laws config tcpKey final after lf := by
+        TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n inc) :
+    RowsBody mem laws config tcpKey cookieKey final after lf := by
   refine
     { count_ok := ?_
       rows := ?_
@@ -173,15 +176,15 @@ Earlier recipients keep their evidence after the donor report. -/
 theorem handoff_rows_inv
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (rows : RowsInv mem laws config tcpKey host cs l)
+    (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
-      (toHostLog l) cs)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (afterReads : HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig
-      (toHostLog lf) after)
-    (afterClock : ClockInv mem laws config.receive_bytes tcpKey final lf)
+      (toHostLog lf) after (tcpCookieTags cookieKey))
+    (afterClock : ClockInv mem laws config.receive_bytes tcpKey cookieKey final lf)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (donorTuple : HasFourTuple previous.state) (listenerEnds : accepted.ends = previous.ends)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (recipientClauses : RowClauses laws config tcpKey prepared)
     (recipientWf : RowSlotWf laws config (after (slotRecordId listener accepted)).getLast?
@@ -215,7 +218,7 @@ theorem handoff_rows_inv
     (boundary : receipt.index = (toHostLog l).length)
     (donorFloor : UInt32.ofNat ((accepted.reopen.prev_max.val - 1) % 4294967296) =
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
-    RowsInv mem laws config tcpKey final after lf ∧
+    RowsInv mem laws config tcpKey cookieKey final after lf ∧
       ActiveRowOwns mem laws final lf (slotRecordId listener next) opened := by
   let log := toHostLog l
   let donorId := slotRecordId donor previous
@@ -270,7 +273,7 @@ theorem handoff_rows_inv
     (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
       facts retiredOk activeRecipient)
-  have finalRows : RowsInv mem laws config tcpKey final after lf := by
+  have finalRows : RowsInv mem laws config tcpKey cookieKey final after lf := by
     refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
       (gen := by rw [run.host_frame])
       (complete := by
@@ -329,19 +332,19 @@ clock invariant through the unchanged-slot frame. -/
 theorem handoff_clock_inv {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : ClockInv mem laws config.receive_bytes tcpKey start l)
+    (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey start l)
     (hostStep : host = { start with clock := host.clock, rows := host.rows })
     (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
     (advanced : start.clock.val ≤ host.clock.val)
-    (recent : host.clock.val = (tcpHostForm config.receive_bytes tcpKey).latest lf)
+    (recent : host.clock.val = (tcpHostForm config.receive_bytes tcpKey (tcpCookieTags cookieKey)).latest lf)
     (ordered : NonDecreasing lf)
     (timestamp : ∀ e ∈ toHostLog lf, ∀ t, e.time = some t → t ≤ host.clock.val)
     (belowFar : host.clock.val < seq.FAR.val)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after lf
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey after lf
       final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
-    ClockInv mem laws config.receive_bytes tcpKey final lf := by
+    ClockInv mem laws config.receive_bytes tcpKey cookieKey final lf := by
   have closedClock : final.clock = host.clock := by rw [run.host_frame]
   have clocks : start.clock.val ≤ final.clock.val := by rwa [closedClock]
   have counts := run.count.trans sameRows.1
@@ -385,25 +388,25 @@ theorem handoff_clock_inv {start : Tcp M B E R O}
 theorem handoff_call_clock_inv {start : Tcp M B E R O}
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (before : ClockInv mem laws config.receive_bytes tcpKey start l)
+    (before : ClockInv mem laws config.receive_bytes tcpKey cookieKey start l)
     (hostStep : host = { start with clock := host.clock, rows := host.rows })
     (sameRows : TcpLayerTopCloseArriveUntaken.SameRows mem host.rows start.rows)
     (advanced : start.clock.val ≤ host.clock.val)
     (rx : Rx) (more : RecvMore) (atClock : host.clock.val = rx.t)
     (belowFar : host.clock.val < seq.FAR.val)
-    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey after
+    (donorFacts : TcpLayerTopTimersTickSlot.SlotInv laws config tcpKey cookieKey after
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) final.clock final.reports_owed final.advice_owed donor closed)
     (acceptedNow : accepted.now.val ≤ host.clock.val)
     (acceptedHold : EcnHoldClock accepted host.clock) :
-    ClockInv mem laws config.receive_bytes tcpKey final
+    ClockInv mem laws config.receive_bytes tcpKey cookieKey final
       (l ++ handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
         (endsToPair accepted.ends) rx more) := by
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
-  let form := tcpHostForm config.receive_bytes tcpKey
+  let form := tcpHostForm config.receive_bytes tcpKey (tcpCookieTags cookieKey)
   have oldTime : form.latest l ≤ rx.t := by
-    change (tcpHostForm config.receive_bytes tcpKey).latest l ≤ rx.t
+    change (tcpHostForm config.receive_bytes tcpKey (tcpCookieTags cookieKey)).latest l ≤ rx.t
     rw [← before.clock_eq, ← atClock]
     exact advanced
   have eventsTime : form.latest events = rx.t := by

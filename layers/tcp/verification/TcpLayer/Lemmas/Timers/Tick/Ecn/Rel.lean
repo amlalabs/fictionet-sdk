@@ -48,6 +48,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.TimersSettle
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnRel`): an ECN timer-hold release keeps `TcpTopRel`
 
@@ -85,8 +86,12 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnRel
 
+variable {cookieKey : Option TcpCookieKey}
+
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -100,9 +105,9 @@ generation, four-tuple and state. -/
 theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
@@ -118,14 +123,14 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1) :
     let after := raiseFlags row1 { s with rows := back (some row1) }
-    (∃ es, (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧
-      TcpTopRel mem laws config key after (l ++ es) h ∧
+    (∃ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInv mem laws config key after cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey after cs' (l ++ es) ∧
         NotBeforeInv mem laws after cs' (l ++ es) ∧ DueInv mem laws after cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
@@ -191,8 +196,8 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
   refine ⟨?_, g2, g3, g1⟩
   -- the row facts of a reading
   have hrow_of : ∀ (cs : Nat → List (Inc Msg)),
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
-      SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ rowI ∧
+      SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ row →
+      SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ rowI ∧
       ∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) rowI inc ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc ∧
@@ -237,9 +242,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       subst he
       rw [hnow]
       rfl
-    have atClock : (tcpHostForm config.receive_bytes key).At s.clock.val [e0] :=
+    have atClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val [e0] :=
       TcpLayerTopTimersTickShared.at_of_time_list _ he0_time
-    have own : ∀ e ∈ [e0], (tcpHostForm config.receive_bytes key).Own e := by
+    have own : ∀ e ∈ [e0], (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e := by
       intro e found
       obtain rfl := List.mem_singleton.1 found
       exact ⟨rfl, rfl⟩
@@ -247,11 +252,11 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
     have hntwI : rowI.state ≠ .TimeWait := by rw [keptIdleFields.state]; exact htw
     let installed : Tcp M Bf Rn Rw Ow := raiseFlags row1 { s with rows := back (some row1) }
     let timing (records : Nat → List (Inc Msg)) : Prop :=
-      (TcpTopRel mem laws config key installed (l ++ [e0]) h →
+      (TcpTopRel mem laws config key cookieKey installed (l ++ [e0]) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [e0])) records →
-      RowsInv mem laws config key installed records (l ++ [e0]) →
-      OnTime (tcpHostForm config.receive_bytes key) l [e0] now.val now.val) ∧
+        (toHostLog (l ++ [e0])) records (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey installed records (l ++ [e0]) →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [e0] now.val now.val) ∧
       ∃ pre inc, cs nm = pre ++ [inc] ∧
         records nm = pre ++ [extendLast inc (.entry (.timerExpired now.val))]
     refine (fun framed => by
@@ -329,7 +334,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       set inc' := extendLast inc (.entry (.timerExpired now.val)) with hinc'
       have hpr : inc'.proto = inc.proto := TcpLayerTopTimersTickEcnRfc.proto_extendLast_timer inc now.val
       have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ [e0])) (csSnoc cs nm pre inc (.entry (.timerExpired now.val))) := by
+          (toHostLog (l ++ [e0])) (csSnoc cs nm pre inc (.entry (.timerExpired now.val))) (tcpCookieTags cookieKey) := by
         rw [toHostLog_append]
         exact TcpLayerTopTimersTickReads.hostReads_append_tick_reopens hR hnm hcs (t := now.val) hpair.symm
           [.timerExpired now.val]
@@ -392,7 +397,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
         cases he
       · rw [hpr]
         exact hRows.all_syns_ws nm hnm inc hinc_mem
-      · have hT1 : SlotInv laws config key (csSnoc cs nm pre inc (.entry (.timerExpired now.val)))
+      · have hT1 : SlotInv laws config key cookieKey (csSnoc cs nm pre inc (.entry (.timerExpired now.val)))
             (l ++ [e0]) s.clock s.reports_owed s.advice_owed at_ row1 := by
           rw [hrow1]; exact hT
         exact slotInv_host hT1 hup.clock raiseFlags_ro raiseFlags_ao
@@ -436,9 +441,9 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
 theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -452,15 +457,15 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
       now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInv mem laws config key s' cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         row1.generation = row.generation ∧ SlotSome mem s' at_ row1 ∧
@@ -487,9 +492,9 @@ theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List 
 theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row row1 : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {back : Option (conn.Conn Bf Rn) → Rw} {cs : Nat → List (Inc Msg)}
-    (rel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (oldNotBefore : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (clock : s.clock = now) (slot : SlotSome mem s at_ row)
     (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back))
@@ -503,15 +508,15 @@ theorem tick_row_out_ecn_release_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : Li
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := if now > row.now then now else row.now }
       now = ok row1)
     (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-    ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val ∧ TickFrame mem s s' at_ ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' ∧
-        RowsInv mem laws config key s' cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
         NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
   obtain ⟨out, es, kept, atNow, own, timed, frame, cs', reads, rows, notBefore, due, off, _⟩ :=

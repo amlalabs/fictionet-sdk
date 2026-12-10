@@ -1,4 +1,5 @@
 import TcpLayer.Inv.TopInv.RowsInvKeep
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `RowsInv` frame for a row that holds no TIME-WAIT floor
 
@@ -18,6 +19,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The active row frame when the call log and record histories stay fixed
@@ -26,14 +29,14 @@ before and after. -/
 theorem RowsInv.keep_same_history_unreopened {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (h : RowsInv mem laws config key s cs l) (body : RowsBody mem laws config key s' cs l)
+    (h : RowsInv mem laws config key cookieKey s cs l) (body : RowsBody mem laws config key cookieKey s' cs l)
     (activeBack : ∀ i row inc, ActiveRowInc mem laws s' cs l i row inc →
       ∃ old, ActiveRowInc mem laws s cs l i old inc ∧
         slotRecordId i row = slotRecordId i old ∧
         (row.reopen = old.reopen ∨
           (row.reopen.from_tw = false ∧ old.reopen.from_tw = false)))
     (gen : s'.generation = s.generation := by first | rfl | assumption) :
-    RowsInv mem laws config key s' cs l :=
+    RowsInv mem laws config key cookieKey s' cs l :=
   h.keep (fun _ _ named => named) body (gen := gen)
     (recipient := by
       intro i row inc active reopened

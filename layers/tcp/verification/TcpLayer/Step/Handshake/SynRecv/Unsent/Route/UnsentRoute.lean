@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Route.UnsentDispatch
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -43,6 +44,8 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeSynRecvUnsentRoute
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -52,9 +55,9 @@ comment). -/
 theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (due : SynRecvRoute mem laws config key s l h now
+    (due : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR))
     (hfresh : ∀ (at_ : Usize) (row : conn.Conn Bf Rn), SlotSome mem s at_ row →
       row.state = .SynReceived → row.send.max = row.send.iss →
@@ -66,7 +69,7 @@ theorem unsent_route {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws 
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
-    SynRecvRoute mem laws config key s l h now (fun row => row.send.max.val ≤ row.send.iss.val) := by
+    SynRecvRoute mem laws config key cookieKey s l h now (fun row => row.send.max.val ≤ row.send.iss.val) := by
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state unsent
   by_cases wake : row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR

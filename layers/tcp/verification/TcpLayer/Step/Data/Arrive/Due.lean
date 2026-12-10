@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.ArrivalDueTickRecords
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 2: a data arrival on an open row with a timer due
 
@@ -59,6 +60,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDue
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -72,15 +75,15 @@ events the host's own, at the take's clock and on time. -/
 theorem data_due_tick
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      TcpTopRel mem laws config key cookieKey s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       SlotSome mem s i row →
       TcpLayerTopTimersTickRtoOk.TickRecordInputs laws config key cs i row
         (TcpLayerStepClock.effNow s now))
-    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key)
+    (timerTickDeferredReceipt : TcpLayerTopTimersTickRtoOk.TickDeferredReceipt laws config key cookieKey)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h)
+    (now : U64) (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
       row.timers.wake.val < seq.FAR.val) :
@@ -94,15 +97,15 @@ theorem data_due_tick
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopRel mem laws config key after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' ∧
-      RowsInv mem laws config key after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key).Own e) ∧
-      (tcpHostForm config.receive_bytes key).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key) l (clockEvents ++ events) eff.val eff.val := by
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
   dsimp only
   have rel := inv.toRel
   obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := inv.witness

@@ -47,7 +47,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnRfc
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 section
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -362,7 +366,7 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
     {secret : Secret} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {pre : List (Inc Msg)} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {nm : Nat} {now : U64}
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ now.val)
     (live : ended inc.proto = false)
@@ -375,7 +379,7 @@ theorem host_reads_deferred_backoff {Secret : Type} {cfgOf : Secret → LocalCon
     let es := deferredBackoffEntries row now
     HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ es.map (TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair)))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) cookies := by
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
   refine TcpLayerTopTimersTickReads.hostReads_append_tick_reopens reads named last rfl

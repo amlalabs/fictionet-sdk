@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Output.BeginSyn
 import TcpLayer.Effect.Output.Write
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -64,7 +65,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section SendLocalAndWire
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4: `RowEmitInputs` producers and `SentEndpointObl` discharges (`TcpLayerTopTimersRowEmitInputs`)
 
@@ -454,6 +459,8 @@ end SendLocalAndWire
 
 section EndpointDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- Unconditional discharge of `SentEndpointObl.ipFields_new` from `RowMatchesInc.settings_sync`
 and route-freedom (`returnRoutes tr = [] ∧ userRoute tr = none`). -/
 theorem emit_ipFields_of_routeFree {Bf Rn : Type}
@@ -489,8 +496,8 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
-    (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
+    (hR : HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrm : RowMatchesInc lwB lwE l nm row inc)
     (hmem : inc ∈ cs nm) :
     let m := rowSendMore row inc.pair
@@ -685,6 +692,8 @@ end EndpointDischarges
 
 section ResidualAndAssembly
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Standalone `RowMatchesInc` frame producer across `Layer.emit` (`emitChangedParts` and
@@ -695,7 +704,7 @@ theorem rowMatchesInc_after_emit
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {t : Nat} {tx : Tx} {more : SendMore}
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hslot : SlotSome mem s' at_ row)
     (hrm0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hcore : SentCorePreserved row row')

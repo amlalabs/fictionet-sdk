@@ -23,6 +23,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRfcLossHost
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-- Append a congestion-window reduction to the existing record, given the extended
@@ -32,7 +34,7 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {t : Nat}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -55,7 +57,7 @@ theorem hostReads_snoc_conn_cwndReduced {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.wire (.cwndReduced t))] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry (.wire (.cwndReduced t))⟩
   have reads := hhr.1 nm hmem

@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,6 +35,8 @@ open TcpLayerStepClock (effNow)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentCompose
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
 
@@ -84,7 +87,7 @@ theorem arriveObl_of_takenArriveObl
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
     (ht : TakenArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   ht.toArriveObl
 
 #print axioms arriveObl_of_takenArriveObl

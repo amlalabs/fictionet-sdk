@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersOfferRowInputs`): `OfferRowInputs` obligations
 
@@ -53,7 +54,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersOfferRowInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Bridges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,8 +73,8 @@ private theorem s_clock_le_effNow {s : Tcp M Bf Rn Rw Ow} (now : U64) :
 theorem offerRow_rto_of_not_owes
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
-    (rows : RowsInv mem laws config key s cs l)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l)
     (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s i row)

@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +49,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # TcpLayerTopRowEmitRecordsCtx: the context of one row emit, for the changed row's records
 
 `EmitRecCtx` bundles every fact the row-emit step has about one `Layer.emit` of a prepared row
@@ -63,7 +66,7 @@ variable {M Bf Rn Rw Ow : Type}
 appended send (`htx`, `hmore`); `end1` is the end of the segment's sequence space. -/
 structure EmitRecCtx
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (inc : Inc Msg)
@@ -80,7 +83,7 @@ structure EmitRecCtx
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   hmore : more = rowSendMore row inc.pair
   hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
-  hRowsP : RowsInvPlus mem laws config key s' cs l
+  hRowsP : RowsInvPlus mem laws config key cookieKey s' cs l
   hNB : NotBeforeInv mem laws s' cs l
   hDue : DueInv mem laws s' cs l
   hslot : SlotSome mem s' at_ row
@@ -114,7 +117,7 @@ structure EmitRecCtx
   hdlen : seg.data.length = s'.built.plan.text.val
   hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1
   hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0
-  hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h
+  hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h
   hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
     (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s')
   hselected : s'.prepared = .Row at_
@@ -128,7 +131,7 @@ structure EmitRecCtx
     HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row s'.built.plan
   /-- The minimal residual's step results. -/
-  hbase : RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg
+  hbase : RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg
   /-- The row matches its log after the emit. -/
   hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws)
     (l ++ emitCallsEvs (slotRecordId at_ row) inc.pair s'.clock.val tx more emitAuxNil)

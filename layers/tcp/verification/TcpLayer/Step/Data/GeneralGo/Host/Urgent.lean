@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Data.Runs.Mem.AssembleRunsReachesStoredFin
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataGeneralGoHost: take_general on the slice with urgent data -/
 
@@ -54,6 +55,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoHost
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerArrive (ok_inj)
 
 open TcpLayerTopDataGeneralGo
@@ -79,9 +82,9 @@ theorem take_general_go_slice_urgent
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState} {arv : Arrival}
     {x : Rx}
     -- the host before the call
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     -- the take path
     (hdec : fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded))
@@ -142,11 +145,11 @@ theorem take_general_go_slice_urgent
     (hfits : arv.segment.header.dstPort = inc.pair.localSocket.port ∧
       arv.segment.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r)
@@ -171,12 +174,12 @@ theorem take_general_go_slice_urgent
         clock := c.now, rows := rows',
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
-      let r := tcpHostForm config.receive_bytes key;
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey);
       let t := r.clock l now;
-      ProcRowOk mem laws config key s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key s' l' (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -195,13 +198,13 @@ theorem take_general_go_slice_urgent
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
-  have hclk : (tcpHostForm config.receive_bytes key).clock l now = max (callTime now) s.clock.val := by
+  have hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key).clock l now := by rw [hclk]; exact hnow
+  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by rw [hclk]; exact hnow
   let s' : Tcp M Bf Rn Rw Ow := { s with
     clock := c.now, rows := rows',
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,

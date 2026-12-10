@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowEmitRecordsFastGate: `RowRecovery.fast_gate` across a row emit
 
@@ -67,6 +68,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## `Conn::sent`, the Limited Transmit credit and the partial-ACK mark -/
 
 /-- The credit does not rise and the partial-ACK mark is kept. -/
@@ -83,6 +86,8 @@ theorem CreditKeep.of_left {a a' b : conn.SendCold} (h : CreditKeep a' b)
     CreditKeep a b := ⟨by rw [← credit]; exact h.1, h.2.trans epPart⟩
 
 section CreditNative
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -459,6 +464,8 @@ theorem lossEpisodeStart_snoc_sent (a : Agreed) (tr : List (Entry Msg)) (x : Tx)
 
 section EmitGate
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -477,7 +484,7 @@ private theorem sat_add_one_val' (a : U64) :
   rfl
 
 /-- **`RowRecovery.fast_gate` across the emit.** -/
-theorem emit_fast_gate (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_fast_gate (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     FastGate row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _

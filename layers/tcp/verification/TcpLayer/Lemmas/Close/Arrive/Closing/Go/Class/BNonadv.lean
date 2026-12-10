@@ -89,6 +89,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Class B on an ACK of nothing new (`TcpLayerTopCloseArriveClosingGoClassBNonadv`)
 
@@ -99,6 +100,8 @@ ACK check on an ACK of nothing new (SEG.ACK ≤ SND.UNA). In fast recovery there
 The reaction after the receive is the same-ACK quiet reaction (`quietReaction c c' t false`): the
 ACK check's congestion record when it moved cwnd or ssthresh (the window inflation of RFC 5681
 section 3.2 step 4, or the SACK recovery window of RFC 6675), its step from
+
+variable {cookieKey : Option TcpCookieKey}
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`.
 -/
 
@@ -125,7 +128,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClassBNonadv
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -138,7 +145,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
@@ -651,7 +658,7 @@ theorem classB_nonadv_step (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc

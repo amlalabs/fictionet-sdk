@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -97,7 +98,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataCloseDueCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DataStillDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -124,10 +129,10 @@ theorem dataStillDue_of_open_go
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -138,7 +143,7 @@ theorem dataStillDue_of_open_go
         DestinationUnicast b →
         base.clock.val ≤ effective.val →
         effective.val < seq.FAR.val →
-        TcpTopRel mem laws config key base (l ++ prelude) h →
+        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → IsOpenDataState row.state →
         TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -146,7 +151,7 @@ theorem dataStillDue_of_open_go
           mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row →
         (row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
   intro s l h now b _ proto dg src dst net bytes sy ce base effective at_ row
     r t prelude hb_eq haddr hnet hbytes hsy hce unicast hclk_le hfar relP clockP targets openRow hfixed hper
@@ -606,7 +611,7 @@ theorem dataStillDue_of_open_go
     let esP : List (CallsEv Msg) := procEv (slotRecordId at_ row) inc.pair
       (TcpLayerTopDataGeneralRx.openRx row row.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
       rest
-    have relA : TcpTopRel mem laws config key afterP (L1 ++ esP) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key cookieKey afterP (L1 ++ esP) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS'
     rw [clockP] at atS' onS'
     exact ⟨at_, afterP, esP, htake, relA, atS', onS'⟩

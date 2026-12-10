@@ -39,6 +39,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Row.Flags
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Inv.PathRetry.Host
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,7 +59,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Build
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -70,8 +75,8 @@ theorem emitRecCtx_of
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : TcpProtoSpec.Segment}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRowsP : RowsInvPlus mem laws config key s' cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRowsP : RowsInvPlus mem laws config key cookieKey s' cs l)
     (hNB : NotBeforeInv mem laws s' cs l)
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
@@ -105,12 +110,12 @@ theorem emitRecCtx_of
     (hdlen : seg.data.length = s'.built.plan.text.val)
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
+    (hrel : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h)
     (hprepare : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hselected : s'.prepared = .Row at_)
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c) :
-    ∃ end1, EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg
+    ∃ end1, EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg
       { t := s'.clock.val
         seg := seg
         bytes := tcpOcts out'.val

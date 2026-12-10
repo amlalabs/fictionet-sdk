@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT `<SYN,ACK>` with URG, text or FIN: the arrival, by leaf
 
@@ -64,6 +65,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstTextCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFactsOk SynAckReactOk)
 open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk synWindowOk)
 
@@ -95,10 +98,10 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
     TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR) →
     (∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -106,7 +109,7 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes
         (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
 
@@ -117,10 +120,10 @@ def SynAckTextTakenOk : Prop :=
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
     TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR) →
     (∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -129,7 +132,7 @@ def SynAckTextTakenOk : Prop :=
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem
-        ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) →
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) →
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
 
 /-- The plain arrival of a taken textual `<SYN,ACK>`. -/
@@ -248,7 +251,7 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes Q := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes Q := by
       intro Q hQ proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

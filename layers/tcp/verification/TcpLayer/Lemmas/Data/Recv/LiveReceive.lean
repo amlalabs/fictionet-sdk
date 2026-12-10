@@ -3,6 +3,7 @@ import RfcFormTcpReading
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -13,6 +14,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopDataRecv
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The live-row facts of `call_receive_records`
 
@@ -29,15 +32,15 @@ variable {M Bf Rn Rw Ow : Type}
 the named generation, after `Tcp.host_receive` answered `ans` and the caller read
 `out'` in place. -/
 structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (count : Usize) (data : Slice U8)
     (cs : Nat → List (Inc Msg)) (now1 : U64) (s2 : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn)
     (init : List (Inc Msg)) (last : Inc Msg)
     (ans : fictionet_interface_streams.tcp.TcpHostAnswer) (out' : List U8) : Prop where
-  hrel : TcpTopRel mem laws config key s l h
+  hrel : TcpTopRel mem laws config key cookieKey s l h
   hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
-  hrows : RowsInv mem laws config key s cs l
+  hrows : RowsInv mem laws config key cookieKey s cs l
   hnb : NotBeforeInv mem laws s cs l
   hdue : DueInv mem laws s cs l
   hnow1_val : now1.val = max (callTime now) s.clock.val
@@ -53,7 +56,7 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
         (hostHandedOff (toHostLog l) cs (tcpNameId nm) last) (last.own.any Ev.isRebuilt)
   hlast_time : ∀ x ∈ entries (last.carried ++ last.own),
-    x.time ≤ (tcpHostForm config.receive_bytes key).clock l now
+    x.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   hnow_mono : row.now.val ≤ (if now1 > row.now then now1 else row.now).val
   h2_clk' : s2.clock = now1
   h2_owed' : s2.owed = s.owed

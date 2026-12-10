@@ -59,6 +59,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.Report
 import TcpLayer.Effect.Tcp.TakesArrive
 import TcpLayer.Effect.Arrive.ReturnsToListen
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -83,6 +84,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: arrive_icmp_records and arrive_icmp_plus -/
@@ -93,12 +96,12 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (hRel : TcpTopRel mem laws config key s l h) {cs : Nat → List (Inc Msg)}
-    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
+    (hreadsW : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnbW : NotBeforeInv mem laws s cs l) (hdueW : DueInv mem laws s cs l)
     (hrec : TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now (.Upward (.Error p e)) := by
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have harr_of : ∀ s', Tcp.report mem s1 e = ok s' →
@@ -110,14 +113,14 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
   have hnoop : Tcp.report mem s1 e = ok { s1 with too_big := none } →
       ((tcpErroredOf e).protocol = 6 →
         ∀ pair, icmpQuotedPair (tcpErroredOf e) = some pair →
-          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+          ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
             pair ∉ (held cs (toHostLog l)).tcbs) →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
         (.Upward (.Error p e)) := by
     intro hrep unmatched
     let s1' : Tcp M Bf Rn Rw Ow := { s1 with too_big := none }
     have harr := harr_of s1' hrep
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .unmatchedIcmp t (tcpErroredOf e)
     obtain ⟨hRel', hAt, hOT, hr', hrows', hnb', hdue'⟩ := step_noop_event_with (xs := [.below (.Upward (.Error p e))])
@@ -443,8 +446,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           update reportFlag adviceFlag selectedReport msg v6 (tcpErroredOf e)
                           hardReading rfl hkind_eq.symm hcode_eq.symm hproto6 hqpair_row qseq pos hqseq_spec
                           hlift ⟨huna_le, hpos_lt⟩ rfl rs mask rfl sound deferred
-                        have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
-                          change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+                        have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+                          change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
                           rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                         exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                       · obtain ⟨passive, noFin⟩ := (TcpLayerReturnsToListen.returnsToListen_iff row).mp
@@ -492,7 +495,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                               after.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
                             (listening : after.state = .Listen)
                             (shape : after = listener) :
-                            TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now
+                            TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
                               (.Upward (.Error p e)) := by
                           let final := if listener.reports.pending then { writeback with reports_owed := true }
                             else writeback
@@ -629,8 +632,8 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                                   clean (lastListen rfl) noReport noAdvice sound
                                   (passive_hard_icmp_listen_readback reads rows active received passive
                                     msg v6 (tcpErroredOf e) rs mask))
-                          have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key).clock l now := by
-                            change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key).latest l)
+                          have atClock : s1.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+                            change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
                             rw [heff, hRel.clock_inv.clock_eq, Nat.max_comm]
                           exact ⟨_, relation, atClock ▸ eventsAt, atClock ▸ timely, records⟩
                         have written := hback_of listener

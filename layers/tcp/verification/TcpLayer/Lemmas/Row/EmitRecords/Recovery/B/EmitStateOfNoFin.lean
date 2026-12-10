@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdRetryFields
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -56,7 +57,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Native
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -722,6 +727,8 @@ end Native
 
 section Emit
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -750,7 +757,7 @@ theorem eo_none_of_rm {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert
     simp [earliestOutstanding, TcpLayerTopTimersTickRow.sndState_iss_none_of_ourSyns_nil _ _ hnil]
 
 /-- An emit that sends no FIN keeps the row's state. -/
-theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (f0 : (s'.built.plan.flags &&& (arrive.SYN ||| arrive.FIN)) = 0#u8) :
     row'.state = row.state := by
   have hst := C.hpost.state_eq
@@ -760,7 +767,7 @@ theorem emit_state_of_noFin (C : EmitRecCtx mem laws config key s' s'' cs l at_ 
   simpa using hst
 
 /-- After the emit the deferred first handoff is the old one, or none. -/
-theorem emit_handoff_none (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_handoff_none (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : row.retrans.first_handoff = .None) : row'.retrans.first_handoff = .None := by
   rcases C.hpost.first_handoff_cleared_or_kept with e | e
   · exact e

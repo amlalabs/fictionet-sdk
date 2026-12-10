@@ -85,6 +85,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.SndShift
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go` (`TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep`)
 
@@ -143,6 +144,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
 theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
@@ -198,7 +201,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

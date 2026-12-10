@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.General.Predicted.Step.SynAckedOfRows
 import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,10 +40,14 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralPredictedStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralPredictedFall TcpLayerTopDataGeneralPredicted
   TcpLayerTopDataGeneralPredictedGeneral
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -120,14 +125,14 @@ theorem open_go_step (hgo : GoStep) :
       {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
       {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s at_ c →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
-      c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+      c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       Received net bts (.accept arv.segment) →
       fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -146,12 +151,12 @@ theorem open_go_step (hgo : GoStep) :
       arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes = ok (arrive.Reply.None, c') →
-      s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+      s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       s'.reports_owed = (s.reports_owed || c'.reports.pending) →
       ∃ ceHon q samp m rest inc' urg,
         let x := openRx c c.now.val bts arv .process ceHon q samp
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
-        ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
+        ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' urg := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv sg
     bytes netR decoded hrel hR hRows hNB hDue hslot hcs hmatch henv hnow hrecv hdec hsg hbts hrep0
@@ -172,14 +177,14 @@ theorem open_go_step_predicted (hgo : GoStep) :
       {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
       {net : Network} {bts : Bytes} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
       {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-      RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+      TcpTopRel mem laws config key cookieKey s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       SlotSome mem s at_ c →
       cs (slotRecordId at_ c) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
       OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
-      c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+      c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       Received net bts (.accept arv.segment) →
       fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -200,12 +205,12 @@ theorem open_go_step_predicted (hgo : GoStep) :
       ∀ r, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes = ok (r, c') →
-      s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+      s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
       s'.reports_owed = (s.reports_owed || c'.reports.pending) →
       r = .None ∧ ∃ ceHon q samp m rest inc' urg,
         let x := openRx c c.now.val bts arv .process ceHon q samp
         RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
-        ProcOut mem laws config key s' cs l ((tcpHostForm config.receive_bytes key).clock l now)
+        ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' urg := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c' init inc rs net bts arv sg
     bytes netR decoded hrel hR hRows hNB hDue hslot hcs hmatch henv hnow hrecv hdec hsg hbts hrep0

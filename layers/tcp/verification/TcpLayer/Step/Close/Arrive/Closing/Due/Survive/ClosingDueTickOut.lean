@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingDueSurvive
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Discharges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -137,7 +142,7 @@ private theorem retransmit_timeout_not_r2_state {Bf Rn : Type}
 theorem closing_tick_closes_of_closed
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (tick : Tcp.tick_row_for_take mem s i eff = ok (true, after)) :
@@ -351,7 +356,7 @@ theorem closing_tick_closes_of_closed
 theorem closingDue_kept
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s i row)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (notCloses : ¬ ClosingTickCloses row

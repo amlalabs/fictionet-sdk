@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Timers.Row.Unsent.RowWritten
 import TcpLayer.Lemmas.Timers.Row.Unsent.UnsentRel.UnsentOnTime
 import TcpLayer.Lemmas.Timers.Row.Unsent.UnsentRel.UnsentRowRelOfCond
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowUnsent: timerRowUnsent_of_cond -/
 
@@ -50,9 +51,13 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 5: Exported `timerRowUnsent_of_cond` theorem -/
 
 section Section5_TimerRowUnsent
+
+variable {cookieKey : Option TcpCookieKey}
 
 local notation "⟪" l "⟫" => List.map (fun b : U8 => UInt8.ofNat (UScalar.val b)) l
 
@@ -71,10 +76,10 @@ theorem timerRowUnsent_of_cond
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (f : Nr)
     (hcond : ∀ {row after row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
         {init : List (Inc Msg)} {inc : Inc Msg} {out' : Slice U8} {seg : TcpProtoSpec.Segment}
@@ -109,15 +114,15 @@ theorem timerRowUnsent_of_cond
       s''.clock = TcpLayerStepClock.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →
-      UnsentSentCond mem laws config key s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
+      UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
     ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
-      TcpTopRel mem laws config key s'' (l ++ es ++ es')
+      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
-      (tcpHostForm config.receive_bytes key).At
-        ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) es' ∧
-      OnTime (tcpHostForm config.receive_bytes key) (l ++ es) es'
-        ((tcpHostForm config.receive_bytes key).clock (l ++ es) now)
-        ((tcpHostForm config.receive_bytes key).clock (l ++ es) now) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) es' ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) es'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
   obtain ⟨cs, hreads', hRows', hNB', hDue'⟩ := hRel'.witness
   obtain ⟨row, after, row', tos, hop, out', seg, endSeq, s'',
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,

@@ -10,13 +10,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeArriveIcmp
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 /-- A quiet ICMP entry extends the existing incarnation without changing
 the protocol history or the observations supplied by the host. -/
 theorem hostReads_snoc_icmp {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
     {nm t : Nat} {ie : IcmpError M} {init : List (Inc M)} {inc : Inc M}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (named : nm ∈ names log) (records : cs nm = init ++ [inc])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (live : ended inc.proto = false)
@@ -31,7 +33,7 @@ theorem hostReads_snoc_icmp {Secret M : Type}
       p ∉ (recordAt cs log n).tcbs) :
     HostReads cfgOf secret tolPpm cfg
       (log ++ [.conn nm ⟨some inc.pair, none, .entry (.icmp t ie)⟩])
-      (csSnoc cs nm init inc (.entry (.icmp t ie))) := by
+      (csSnoc cs nm init inc (.entry (.icmp t ie))) cookies := by
   let entry : Entry M := .icmp t ie
   let tag : Tagged M := ⟨some inc.pair, none, .entry entry⟩
   have protocol : (extendLast inc tag.ev).proto = inc.proto := by

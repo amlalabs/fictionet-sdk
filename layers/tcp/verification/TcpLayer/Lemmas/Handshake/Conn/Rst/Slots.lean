@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`): the slots around a bad ACK and its queued reset
 
@@ -54,6 +55,8 @@ open TcpLayerTopInv TcpLayerTopDataGeneralProcEvs
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeConnRstSlots
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerArrive (ok_inj)
 
@@ -112,6 +115,8 @@ structure ConnRstStep (mem : memory.Memory M Bf Rn Rw Ow)
       s1.wsValues.isEmpty = s2.wsValues.isEmpty)
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
   {ev : CallsEv Msg} {tq : Nat} {at_ : Usize} {row : conn.Conn Bf Rn} {ow : Bool}
@@ -198,7 +203,7 @@ theorem getLast_at (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init
 
 /-- A live row's last log matches it (`RowsInv.slot_wf`). -/
 theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {r0 : conn.Conn Bf Rn} {inc0 : Inc Msg}
     (hs : SlotSome mem s i r0) (hne : r0.state ≠ .Closed)
     (hgl : (cs (slotRecordId i r0)).getLast? = some inc0) :
@@ -207,7 +212,7 @@ theorem match_of_last {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem active_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : ConnRstStep mem laws s s' cs cs' l ev tq at_ row ow init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (i : Usize) (r0 : conn.Conn Bf Rn) (inc0 : Inc Msg)
     (ha : ActiveRowInc mem laws s' cs' (l ++ [ev]) i r0 inc0) :
     (i = at_ ∧ r0 = { row with owes := ow } ∧ inc0 = inc2) ∨

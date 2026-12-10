@@ -57,6 +57,7 @@ import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -78,6 +79,8 @@ open TcpLayerTopHandshakeSpecs (step_noop_event_with)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 1: Unsent `SYN-SENT` row & log facts and `controlOnly` bridges -/
 
@@ -102,7 +105,7 @@ theorem unsent_synSent_send_eqs
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent) (unsent : row.send.max.val ≤ row.send.iss.val) :
     row.send.max = row.send.iss ∧ row.send.una = row.send.iss ∧
@@ -743,8 +746,8 @@ theorem synSent_unsent_idle_far
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (nb : NotBeforeInv mem laws s cs l)
     (atRow : SlotSome mem s slot row)
     (state : row.state = .SynSent) (empty : row.send.una = row.send.max) :

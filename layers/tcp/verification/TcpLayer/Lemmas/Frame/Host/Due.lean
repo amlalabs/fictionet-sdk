@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.Data.Kept.OnTimeSnocHostRefused
 import TcpLayer.Lemmas.Frame.Host
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `NotBeforeInv` and `DueInv` across a host step that changes one row slot
 
@@ -50,6 +51,8 @@ open TcpLayerTopInv TcpLayerTopDataKept TcpLayerTopFrameHost
 set_option autoImplicit false
 
 namespace TcpLayerTopFrameHostDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -232,6 +235,8 @@ theorem ready_mono {Bf Rn : Type} {row : conn.Conn Bf Rn} {n' : U64} {ow : Bool}
   · exact Or.inr hd
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l evs : List (CallsEv Msg)}
   {tq : Nat} {at_ : Usize} {row row' : conn.Conn Bf Rn}
@@ -383,7 +388,7 @@ theorem due_after_slots {l' : List (CallsEv Msg)}
 
 theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (C : ChangedNotBefore mem laws s' cs' (l ++ evs) at_ row' inc2) :
     NotBeforeInv mem laws s' cs' (l ++ evs) := by
@@ -399,7 +404,7 @@ theorem notBefore_after {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem due_after {config : memory.Config} {key : Std.Array U8 32#usize}
     (H : SlotStep mem laws s s' cs cs' l evs tq at_ row row' init inc inc2)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hDue : DueInv mem laws s cs l)
     (C : ChangedDue mem laws s' cs' (l ++ evs) at_ row' inc2) :
     DueInv mem laws s' cs' (l ++ evs) := by

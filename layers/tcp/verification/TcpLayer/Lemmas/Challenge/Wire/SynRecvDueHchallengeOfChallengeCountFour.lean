@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -52,7 +53,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopChallengeWire
 
+variable {cookieKey : Option TcpCookieKey}
+
 section CoreReadback
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -170,7 +175,7 @@ theorem challengeTriple_bumped_of_rowReads
 last incarnation. -/
 theorem rowReads_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     RowReads row inc :=
   rowsPlus.reads slot last
@@ -186,7 +191,7 @@ theorem rowReads_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc
 /-- Extract `RowReads row inc` from `RowsInvPlus` and `ActiveRowInc`. -/
 theorem rowReads_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (act : ActiveRowInc mem laws s cs l i row inc) :
     RowReads row inc :=
   rowsPlus.reads act.1 act.2.2.1
@@ -206,7 +211,7 @@ theorem challengeCount_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
 /-- Extract the challenge count bound from `RowsInvPlus` on a four-tuple slot. -/
 theorem challengeCount_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
     row.incarnation.challenge.count.val ≤
@@ -247,7 +252,7 @@ theorem challengeTriple_of_activeRowInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Li
 /-- Extract the full 3-conjunct challenge triple from `RowsInvPlus` and `ActiveRowInc`. -/
 theorem challengeTriple_of_rowsInvPlus_active {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (act : ActiveRowInc mem laws s cs l i row inc)
     (four : HasFourTuple row.state) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -279,7 +284,7 @@ theorem challengeTriple_bumped_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
 theorem challengeTriple_bumped_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l L : List (CallsEv Msg)} {nm : Nat} {i : Usize} {row : conn.Conn Bf Rn}
     {now' : U64} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l) (slot : SlotSome mem s i row)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (slot : SlotSome mem s i row)
     (four : HasFourTuple row.state)
     (last : (cs (slotRecordId i row)).getLast? = some inc)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := now' } inc) :
@@ -318,7 +323,7 @@ theorem rowReadsAll_iff_rowReadsFour : RowReadsAll laws ↔ RowReadsFour laws :=
 /-- Four-tuple RFC 5961 challenge window count bound (`RowReads.challenge_sync`
 projected to `config.receive_bytes` and `key`). -/
 def ChallengeCountFour (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) : Prop :=
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
     HasFourTuple row.state →
     RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
@@ -328,13 +333,13 @@ def ChallengeCountFour (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- `RowReadsFour` immediately yields `ChallengeCountFour` via `RowReads.challenge_sync`. -/
 theorem challengeCountFour_of_rowReads (reads : RowReadsFour laws) :
-    ChallengeCountFour laws config key :=
+    ChallengeCountFour laws config key cookieKey :=
   fun L nm row inc four hm =>
     challengeCount_of_rowReads config.receive_bytes key (reads L nm row inc four hm) four
 
 /-- `RowReadsAll` immediately yields `ChallengeCountFour` via `RowReads.challenge_sync`. -/
 theorem challengeCountFour_of_rowReadsAll (reads : RowReadsAll laws) :
-    ChallengeCountFour laws config key :=
+    ChallengeCountFour laws config key cookieKey :=
   challengeCountFour_of_rowReads (rowReadsFour_of_rowReadsAll reads)
 
 /-- Any unguarded `challengeCountOk` hypothesis implies `ChallengeCountFour`. -/
@@ -344,12 +349,14 @@ theorem challengeCountFour_of_challengeCountOk
       row.incarnation.challenge.count.val ≤
         challengeCountSince (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val) :
-    ChallengeCountFour laws config key :=
+    ChallengeCountFour laws config key cookieKey :=
   fun L nm row inc _ hm => challengeCountOk L nm row inc hm
 
 end CoreReadback
 
 section TimeWaitDischarges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -358,8 +365,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `CloseArrivalLeaves.time_wait_challenge` from `ChallengeCountFour`. -/
 theorem time_wait_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
-    (hcnt : ChallengeCountFour laws config key) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
@@ -389,7 +396,7 @@ theorem time_wait_challenge_of_recordsInv
 theorem time_wait_challenge_of_rowsInvPlus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (state : row.state = .TimeWait)
     (act : ActiveRowInc mem laws s cs l i row inc) :
     row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -403,6 +410,8 @@ end TimeWaitDischarges
 
 section ClosingLastAckDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -413,7 +422,7 @@ from `ChallengeCountFour` using `state : row.state = .Closing ∨ row.state = .L
 theorem close_quiet_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (hcnt : ChallengeCountFour laws config key) :
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -452,7 +461,7 @@ theorem close_arrival_due_challenge_of_challengeCountFour
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
       row1.state = row.state)
-    (hcnt : ChallengeCountFour laws config key) :
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -497,6 +506,8 @@ end ClosingLastAckDischarges
 
 section PeerFinDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -507,7 +518,7 @@ from `ChallengeCountFour` using `openRow : IsOpenDataState row.state`. -/
 theorem peerFin_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
     (openRow : IsOpenDataState row.state)
-    (hcnt : ChallengeCountFour laws config key) :
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -553,6 +564,8 @@ end PeerFinDischarges
 
 section SynRecvDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -562,7 +575,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem synRecv_hchallenge_of_challengeCountFour
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     (hsr : row.state = .SynReceived)
-    (hcnt : ChallengeCountFour laws config key) :
+    (hcnt : ChallengeCountFour laws config key cookieKey) :
     ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -605,10 +618,10 @@ theorem synRecv_hnc_of_rowReads
 
 /-- Discharge `SynRecvDueInputs.hchallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_hchallenge_of_challengeCountFour
-    {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
+    {h : List LayerEv} (hcnt : ChallengeCountFour laws config key cookieKey) :
     ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {inc : Inc Msg},
-      TcpTopRel mem laws config key after l' h →
+      TcpTopRel mem laws config key cookieKey after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
       current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -643,7 +656,7 @@ theorem synRecvDue_hnc_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
     ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
       {slot : Usize} {current : conn.Conn Bf Rn} {inc : Inc Msg},
-      TcpTopRel mem laws config key after l' h →
+      TcpTopRel mem laws config key cookieKey after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
       current.incarnation.send_cold.crossing ≠ .Awaited →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
@@ -672,7 +685,7 @@ theorem synRecvDue_hnc_of_recordsInv
 theorem synRecvDue_hnc_of_rowsInvPlus
     {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key after cs' l')
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey after cs' l')
     (slotSome : SlotSome mem after slot current)
     (hsr : current.state = .SynReceived)
     (hawaited : current.incarnation.send_cold.crossing ≠ .Awaited)

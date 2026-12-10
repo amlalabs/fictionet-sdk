@@ -37,6 +37,7 @@ import TcpLayer.Effect.Output.PlanFirst
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.PlanOwed
 import TcpLayer.Lemmas.Flight.Query
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the planner sets no URG, ECE or CWR bit
 
@@ -55,6 +56,8 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendPlanNoHigh
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## The planner sets no URG, ECE or CWR bit -/
 
@@ -454,7 +457,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 section Ctx
 
-variable (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1)
+variable {cookieKey : Option TcpCookieKey}
+
+variable (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1)
 include C
 
 /-- The prepared plan sets no URG, ECE or CWR bit: it is a plan of `output.Conn.plan` or the

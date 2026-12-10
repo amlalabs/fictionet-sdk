@@ -110,6 +110,7 @@ import TcpLayer.Effect.Alive.Heard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Lemmas.Frame.BindingKept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -129,6 +130,8 @@ open TcpLayerTopDataProcText (ArriveTextOpenPost)
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvGoMatch
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The match of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoMatch`)
 
@@ -393,6 +396,8 @@ theorem synRecv_go_snd_sync {M B E Rw Ow : Type}
 #print axioms synRecv_go_snd_sync
 
 section Recv
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
 
@@ -3044,6 +3049,8 @@ end Recv
 
 section Match
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {B E : Type}
 
 open TcpLayerTopFrame (Part rowMatchesInc_step)
@@ -3398,6 +3405,8 @@ end Match
 
 section Proc
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M B E Rw Ow : Type}
 
 /-! ## `ProcRowOk` of the processed row -/
@@ -3646,7 +3655,7 @@ theorem synRecv_go_procRowOk
       (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) (slotRecordId at_ c') c'
       (procInc inc (.received x m :: es)))
     (hecn_hold_clock : EcnHoldClock c' s'.clock) :
-    ProcRowOk mem laws config key s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest) at_ c'
       (procInc inc (.received x m :: es)) := by
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun

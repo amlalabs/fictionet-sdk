@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataGeneralGoHost: the silent drop of a RST segment: the row and the step -/
 
@@ -43,6 +44,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveRst
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopAssembly TcpLayerTopDataRfc TcpLayerTopDataRfcRx
 
@@ -132,9 +135,9 @@ theorem take_general_silent_drop_step_rel
     {netR : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {x : Rx} {m : RecvMore}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hest : row.state = .Established)
     (hcs : cs (slotRecordId at_ row) = init ++ [inc])
@@ -148,7 +151,7 @@ theorem take_general_silent_drop_step_rel
     (hinv : x.d.invalidate = TcpLayerTopDataGeneralRx.rxInv row x.seg)
     (hnc : crossingSynAck inc.proto x = false)
     (hq : x.d.queued = rs.queued)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (hfits : x.seg.header.dstPort = inc.pair.localSocket.port ∧
@@ -163,11 +166,11 @@ theorem take_general_silent_drop_step_rel
       match TcpProtoSpec.invalidAckAt (tcpLocalConfigOf rb k) inc.agreed (inc.proto ++ [.received x]) with
       | none => row.incarnation.recv_cold.invalid_ack_at = seq.FAR
       | some t => row.incarnation.recv_cold.invalid_ack_at.val = t) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let ev : CallsEv Msg := .host (.conn (slotRecordId at_ row)
       ⟨some inc.pair, none, .entry (.received x m)⟩)
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
-      TcpTopRel mem laws config key sf (l ++ [ev]) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey sf (l ++ [ev]) (h ++ [.below b]) ∧
       r.At (r.clock l now) [ev] ∧ OnTime r l [ev] (r.clock l now) (r.clock l now) := by
   intro r ev
   obtain ⟨sf, run, obs⟩ := source

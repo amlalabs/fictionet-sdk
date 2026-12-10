@@ -33,6 +33,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataOnTime
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-! # Finishing a live record keeps `HostReads` (`TcpLayerTopDataOnTime`)
@@ -135,7 +137,7 @@ connection's rules under the host readings of `c` before the step (`hok`). -/
 theorem hostReads_append_finish {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {net : Network} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {suf : List (Entry Message)}
     (hvf : ∀ e ∈ suf, ValidFinishEntry net c.pair t e)
@@ -152,7 +154,7 @@ theorem hostReads_append_finish {Secret : Type}
     let xs : List (Tagged Message) := suf.map (finishEntryToTag c.pair)
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then pre ++ [extendOwn c (suf.map Ev.entry)] else cs n
-    HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm)) cs' := by
+    HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm)) cs' cookies := by
   intro xs cs'
   have hxs_ev : xs.map (·.ev) = suf.map Ev.entry := by
     simp only [xs, List.map_map]

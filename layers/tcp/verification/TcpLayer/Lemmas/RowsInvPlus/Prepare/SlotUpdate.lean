@@ -47,6 +47,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the congestion-control update and the slot update in the connection set -/
 
@@ -70,7 +71,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 section RowTickOfferAndPreparePlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -98,9 +103,9 @@ theorem rmi_update_cc_local
 theorem slotInv_update_cc_local
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row) (cc : conn.Cc)
+    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row) (cc : conn.Cc)
     (epoch : cc.cubic.epoch_active = true → cc.cubic = row.cc.cubic) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i
       { row with incarnation.cc := cc } := by
   have hback : ∀ inc, TcpLayerTopTimersTickSlot.ActiveAt laws cs l i
       { row with incarnation.cc := cc } inc → TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc :=
@@ -189,7 +194,7 @@ theorem rmi_denied_shape_update_local
 theorem build_inputs_of_slotInv_local
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row)
     (four : HasFourTuple row.state) :
     RingWf (bufLaw laws) row.recv_buffer ∧
     row.early.len.val ≤ ((runsLaw laws).view row.early.rows).length ∧
@@ -212,7 +217,7 @@ theorem build_inputs_of_slotInv_local
 theorem next_lim_of_slotInv_local
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row)
     (four : HasFourTuple row.state) :
     row.recv.next.val ≤ seq.LIMIT.val - 2 := by
   have bounds := inv.slot_wf.connected
@@ -222,9 +227,9 @@ theorem next_lim_of_slotInv_local
 theorem rel_of_slot_update_in_cs_plus
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ row')
@@ -242,8 +247,8 @@ theorem rel_of_slot_update_in_cs_plus
     (hrmi : ∀ inc, inc ∈ cs (slotRecordId at_ row) →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row' inc)
-    (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s.clock s.reports_owed s.advice_owed at_ row →
-      TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
+    (hnew : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s.clock s.reports_owed s.advice_owed at_ row →
+      TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s'.clock s'.reports_owed s'.advice_owed at_ row')
     (hrec_new : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row' inc)
     (arming : OrphanDeadlineRead (cs (slotRecordId at_ row)) row →
@@ -254,9 +259,9 @@ theorem rel_of_slot_update_in_cs_plus
       TcpLayerTopInv.DeferredTwLive da row' := by dtw_step)
     (retry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (cs (slotRecordId at_ row)) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (cs (slotRecordId at_ row)) := by retry_kept) :
-    TcpTopInvPlus mem laws config key s' l h := by
+    TcpTopInvPlus mem laws config key cookieKey s' l h := by
   have hall : ∀ j r, SlotSome mem s' j r →
-      TcpLayerTopTimersTickSlot.SlotInv laws config key cs l s'.clock s'.reports_owed s'.advice_owed j r := by
+      TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l s'.clock s'.reports_owed s'.advice_owed j r := by
     intro j r hs
     by_cases hji : j = at_
     · subst hji
@@ -307,7 +312,7 @@ theorem rel_of_slot_update_in_cs_plus
         rfl, rfl, rfl, rfl, rfl, rfl, fun _ _ hm => hm⟩
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
-  have hClk' : ClockInv mem laws config.receive_bytes key s' l := by
+  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' l := by
     refine hci.frame [.rows, .cookieSentAt] ?_ ?_
     · clock_same
       case key => exact hup.key_eq
@@ -385,7 +390,7 @@ theorem rel_of_slot_update_in_cs_plus
       have oldActive := TcpLayerTopTimersTickNow.activeAt_back oldInv hstate hgen active
       exact ⟨row, ⟨hslot, oldActive⟩, by unfold slotRecordId; rw [hgen], hreopen⟩
     · exact ⟨r, ⟨hs0, active⟩, rfl, rfl⟩
-  have hRows' : RowsInv mem laws config key s' cs l :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs l :=
     hRows.1.keep_same_history (gen := hup.generation)
     { count_ok := by rw [hup.count]; exact hRows.1.count_ok
       rows := fun j r hs => (hall j r hs).toRowClauses
@@ -441,16 +446,16 @@ theorem rel_row_now_bump_plus
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInvPlus mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' at_ { row with now := eff })
     (hro : s.reports_owed = true → s'.reports_owed = true)
     (hao : s.advice_owed = true → s'.advice_owed = true)
     (hNowLe : row.now.val ≤ eff.val) (hEffEq : eff = s.clock) :
-    TcpTopInvPlus mem laws config key s' l h := by
+    TcpTopInvPlus mem laws config key cookieKey s' l h := by
   obtain ⟨rel', rows', nb', due'⟩ :=
     TcpLayerTopTimersTickFrame.rel_of_slot_update_with_records hRel hR hRows.1 hNB hDue hslot hup
       hro hao rfl rfl rfl rfl rfl rfl rfl rfl

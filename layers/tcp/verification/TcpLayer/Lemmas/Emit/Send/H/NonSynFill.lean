@@ -27,11 +27,14 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.PlanFlags.PlanAckFlagFacts
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the non-SYN clause of `SendRules`
 
 `nonSyn_of_ctx`: a non-SYN, non-RST segment the row emits goes out synchronized (RFC 9293
 section 3.10.7.4), with ACK set, at or below SND.NXT, at SND.NXT unless it occupies sequence
+
+variable {cookieKey : Option TcpCookieKey}
 space or is the keep-alive (section 3.8.4), and acknowledges RCV.NXT (section 3.1).
 
 The plan has no SYN, so the row is past SYN-SENT (`PlanFlagFacts.synSent_only`) and the
@@ -52,6 +55,8 @@ open TcpLayerTopTimersRowEmit (rowNet)
 set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHNonSynFill
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A flag byte without bits 0 and 1 has neither SYN nor FIN. -/
 private theorem syn_fin_zero_of_bits (flags : U8) (b0 : flags.val.testBit 0 = false)
@@ -84,7 +89,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
 
 theorem nonSyn_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).seg.header.flags.syn = false →
     (emitTx s' row inc hd out' seg).seg.header.flags.rst = false →
       synced inc.agreed inc.proto = true ∧

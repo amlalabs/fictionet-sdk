@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Arrive.Over
 import TcpLayer.Lemmas.Handshake.Arrive.Icmp.End.Records.ArriveIcmpRecords
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,6 +45,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -55,8 +58,8 @@ theorem arrive_icmp_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
-    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h) :
-    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key s l h now (.Upward (.Error p e)) := by
+    (carried : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := carried.witness_records
   exact TcpLayerTopArriveOver.ArriveOblOver.mono
     (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.RecordInputs
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Cond.TimeoutStepOk
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -46,7 +47,7 @@ open TcpLayerTopTimersTickRtoCond (rtoSyn rtoZwp rtoSince)
 open TcpLayerTopTimersTickReturnListenStep (SynRetryMatches)
 open TcpLayerTopTimersTickCloseR2 (R2RetryMatches R2RetryMatchesCs)
 open TcpLayerTopTimersTickRtoOk (TickRecordInputs TickRecordInputsCs TimerResentRange BackoffRetry
-  TickHeldDeferred DeferredDeadlineDue)
+  TickHeldDeferred cookieKey DeferredDeadlineDue)
 open TcpLayerTopTimersTickRecordInputs
 open TcpLayerTopTimersTickDeferredReceipt
 
@@ -54,7 +55,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ConcreteWitnessHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 private theorem u64_lt_far_iff (u : U64) : u.val < seq.FAR.val ↔ u ≠ seq.FAR := by
   constructor
@@ -69,6 +74,8 @@ private theorem u64_lt_far_iff (u : U64) : u.val < seq.FAR.val ↔ u ≠ seq.FAR
 end ConcreteWitnessHelpers
 
 section TickRecordSection
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! ## Section 1: Discharges and guarded theorems of `TickRecordResidual` -/
 
@@ -86,6 +93,8 @@ end TickRecordSection
 
 section DeferredOriginSection
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 3: Discharges, minimal residual, and counterexamples for `DeferredHostInputs` / `DeferredOriginFacts` -/
 
 variable {M Bf Rn Rw Ow : Type}
@@ -96,8 +105,8 @@ theorem deferredOriginFacts_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     (slot : SlotSome mem s i row)
     (last : (cs (slotRecordId i row)).getLast? = some inc) :
@@ -151,8 +160,8 @@ theorem deferredHostInputs_of_rowsInvPlus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l) :
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) :
     DeferredHostInputs mem s cs :=
   fun _ _ slot _ last =>
     ⟨rowsPlus.recovery slot last, deferredOriginFacts_of_rowsInvPlus reads rowsPlus slot last⟩

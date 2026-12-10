@@ -35,9 +35,13 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Message : Type}
 
 section FinishRecords
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -49,14 +53,14 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hne : ended c.proto = false)
     (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reclaimTag t)])
-      (csSnoc cs nm pre c (.entry (.reclaimed t))) ∧
+      (csSnoc cs nm pre c (.entry (.reclaimed t))) cookies ∧
     NoPendingEndpointObligations cfg c.agreed
       (entries (extendLast c (.entry (.reclaimed t))).log) c.start.isReopened := by
   have hRec := hR.1 nm hnm
@@ -150,7 +154,7 @@ theorem hostReads_snoc_reclaimed {Secret : Type} {cfgOf : Secret → LocalConfig
 theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
     {net : Network} (hnet : network c.pair = some net)
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -164,7 +168,7 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
     let tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
     let m := abortMore cfg (entries c.log) c.pair
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (sentTag c.pair tx m)])
-      (csSnoc cs nm pre c (.entry (.sent tx m))) ∧
+      (csSnoc cs nm pre c (.entry (.sent tx m))) cookies ∧
     NoPendingEndpointObligations cfg c.agreed
       (entries (extendLast c (.entry (.sent tx m))).log) c.start.isReopened := by
   set tx := abortTx net c.pair (sndState c.agreed c.proto).nxt t
@@ -285,7 +289,7 @@ theorem hostReads_snoc_abortRst {Secret : Type} {cfgOf : Secret → LocalConfig}
 theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c0 : Inc Msg} {t : Nat} {cause : CloseCause}
     (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (hcs : cs nm = pre ++ [extendLast c0 (closeEv t cause)])
@@ -296,7 +300,7 @@ theorem hostReads_snoc_report_closedNormally {Secret : Type} {cfgOf : Secret →
     let c1 := extendLast c0 (closeEv t cause)
     let c2 := extendLast c1 (.entry (.report t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reportTag t .closedNormally)])
-      (csSnoc cs nm pre c1 (.entry (.report t .closedNormally))) ∧
+      (csSnoc cs nm pre c1 (.entry (.report t .closedNormally))) cookies ∧
     NoPendingEndpointObligations cfg c2.agreed (entries c2.log) c2.start.isReopened := by
   set c1 := extendLast c0 (closeEv t cause)
   set c2 := extendLast c1 (.entry (.report t .closedNormally))

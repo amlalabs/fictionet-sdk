@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCePhase3ToGeneralReceived
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,6 +49,8 @@ open TcpLayerTopCloseArrivalRoute
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivalInputs
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The RST test of a decoded segment reads the header's RST bit. -/
 private theorem seg_rst {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
@@ -119,14 +122,14 @@ theorem time_wait_due
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key s l h)
+    {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
-    (listener : TimeWaitDueListener mem laws config key s l h now i →
-      ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+    (listener : TimeWaitDueListener mem laws config key cookieKey s l h now i →
+      ArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -167,31 +170,31 @@ structure CloseArrivalLeaves
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
   time_wait_due_listener : ∀ i row hasFin,
-    SelectedCloseArrival mem laws config key s l b i row hasFin →
+    SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → TimeWaitArrivalDue s row now →
-    TimeWaitDueListener mem laws config key s l h now i → ArriveObl mem laws config key s l h now b
-  time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b
+  time_wait_stay : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
     ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx → TwStayOpen row after inc rx
-  time_wait_retransmit : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  time_wait_retransmit : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → row.incarnation.timers.retransmit = seq.FAR
-  time_wait_timestamp : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  time_wait_timestamp : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.offer_timestamps = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened
-  time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  time_wait_challenge : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val
-  closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
-    row.state = .Closing → ArriveObl mem laws config key s l h now b
-  last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
-    row.state = .LastAck → ArriveObl mem laws config key s l h now b
-  peer_fin : ∀ i row, SelectedCloseArrival mem laws config key s l b i row true →
-    IsOpenDataState row.state → ArriveObl mem laws config key s l h now b
+  closing : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+    row.state = .Closing → ArriveObl mem laws config key cookieKey s l h now b
+  last_ack : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
+    row.state = .LastAck → ArriveObl mem laws config key cookieKey s l h now b
+  peer_fin : ∀ i row, SelectedCloseArrival mem laws config key cookieKey s l b i row true →
+    IsOpenDataState row.state → ArriveObl mem laws config key cookieKey s l h now b
 
 /-- `CloseArrivalInputs` from the checked `prepare_owed` and `time_wait_due`
 and the remaining leaves. -/
@@ -199,10 +202,10 @@ theorem close_arrival_inputs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
-    (total : PrepareTotal mem laws config key)
-    (leaves : CloseArrivalLeaves mem laws config key s l h now b) :
-    CloseArrivalInputs mem laws config key s l h now b where
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (total : PrepareTotal mem laws config key cookieKey)
+    (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
+    CloseArrivalInputs mem laws config key cookieKey s l h now b where
   time_wait_due := fun i row hasFin selected state due =>
     time_wait_due rel (prepare_owed total now rel) selected state due
       (leaves.time_wait_due_listener i row hasFin selected state due)
@@ -221,13 +224,13 @@ theorem close_arrival_inputs
 theorem close_inputs
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
-    (total : PrepareTotal mem laws config key)
+    (total : PrepareTotal mem laws config key cookieKey)
     (leaves : ∀ {s l h} (now : U64) (b : Bl),
-      TcpTopRel mem laws config key s l h →
-      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key s l h now b) :
+      TcpTopRel mem laws config key cookieKey s l h →
+      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
     ∀ {s l h} (now : U64) (b : Bl),
-      TcpTopRel mem laws config key s l h →
-      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key s l h now b :=
+      TcpTopRel mem laws config key cookieKey s l h →
+      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b :=
   fun now b rel phase => close_arrival_inputs now b rel total (leaves now b rel phase)
 
 #print axioms close_arrival_inputs

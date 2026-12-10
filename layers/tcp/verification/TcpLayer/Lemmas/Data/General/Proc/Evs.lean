@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Data.HostBurst.InternalConnEvFlatMapEmpty
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The events of a `.process` arrival (`TcpLayerTopDataGeneralProcEvs`)
 
@@ -37,6 +38,8 @@ open TcpLayerTopInv TcpLayerTopDataHostBurst
 set_option autoImplicit false
 
 namespace TcpLayerTopDataGeneralProcEvs
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The `.received x m` event of record `nm` on pair `p`. -/
 def procEv (nm : Nat) (p : Lookup.Pair Address) (x : Rx) (m : RecvMore) : CallsEv Msg :=
@@ -209,10 +212,10 @@ theorem time_burst {nm : Nat} {p : Lookup.Pair Address} {x : Rx} {m : RecvMore}
 /-- The burst adds nothing below, above, up or down after its `.received`. -/
 theorem iface_rest {receiveBytes : Usize} {key : Std.Array U8 32#usize} {nm t : Nat}
     {rest : List (CallsEv Msg)} (hrest : ∀ e ∈ rest, IsInternalConnEv nm t e) :
-    rest.flatMap (tcpHostForm receiveBytes key).below = [] ∧
-    rest.flatMap (tcpHostForm receiveBytes key).above = [] ∧
-    rest.flatMap (tcpHostForm receiveBytes key).up = [] ∧
-    rest.flatMap (tcpHostForm receiveBytes key).down = [] :=
+    rest.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).below = [] ∧
+    rest.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).above = [] ∧
+    rest.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).up = [] ∧
+    rest.flatMap (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).down = [] :=
   internalConnEv_flatMap_empty hrest
 
 #print axioms quietOf_burst

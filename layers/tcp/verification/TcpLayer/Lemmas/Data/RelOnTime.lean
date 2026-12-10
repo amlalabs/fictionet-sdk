@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Relational `TcpTopInv` -> `OnTime` / `Recoverable` bridge (`TcpLayerTopDataRelOnTime`)
 
@@ -51,12 +52,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRelOnTime
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Antitonicity & entry-time bounds across `RecReads` -/
 
 theorem recoverable_of_ge {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {t₁ t₂ : Nat}
-    (hrec : (tcpHostForm receiveBytes key).Recoverable l t₂) (hle : t₁ ≤ t₂) :
-    (tcpHostForm receiveBytes key).Recoverable l t₁ := by
+    (hrec : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable l t₂) (hle : t₁ ≤ t₂) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Recoverable l t₁ := by
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   exact ⟨ext, hown, fun e he te ht => Nat.le_trans hle (hfrom e he te ht), hfin⟩
 
@@ -78,7 +83,7 @@ private theorem proj_time_le_of_entries_le {tr : List (Entry Msg)} {t : Nat}
 theorem inc_entries_time_le_of_host_le {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm t : Nat}
-    (hreads : HostReads cfgOf secret tolPpm cfg l cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg l cs cookies)
     (hhost_le : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
     (hnm : nm ∈ names l) :
     ∀ c ∈ cs nm, ∀ y ∈ entries c.log, y.time ≤ t := by
@@ -87,7 +92,7 @@ theorem inc_entries_time_le_of_host_le {Secret : Type}
 theorem inc_proto_time_le_of_host_le {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm t : Nat}
-    (hreads : HostReads cfgOf secret tolPpm cfg l cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg l cs cookies)
     (hhost_le : ∀ e ∈ l, ∀ ta, e.time = some ta → ta ≤ t)
     (hnm : nm ∈ names l) :
     ∀ c ∈ cs nm, ∀ e ∈ c.proto, e.time ≤ t :=
@@ -101,8 +106,8 @@ theorem closed_inc_ended_timed_of_rowsInv
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hreop_clean : ∀ nm ∈ names (toHostLog l), ∀ inc ∈ cs nm,
       ∀ y m, (inc.start = .reopened ∧
         inc.carried.getLast? = some (.entry (.received y m))) →
@@ -110,12 +115,12 @@ theorem closed_inc_ended_timed_of_rowsInv
     (hlisten_clean : ∀ nm ∈ names (toHostLog l), Uniq.AllListenStartClean (cs nm))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) {inc : Inc Msg} (hinc : inc ∈ cs nm)
     (hend : ended inc.proto = true) :
-    (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
   intro hrec
-  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key).latest l := by
+  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := by
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend
@@ -147,17 +152,17 @@ theorem recoverable_of_tcpTopInv_step
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {t : Nat}
-    (hrec : (tcpHostForm config.receive_bytes key).Recoverable l t)
-    (hclock : ClockInv mem laws config.receive_bytes key s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
-    (hclock' : ClockInv mem laws config.receive_bytes key s' l')
+    (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t)
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' l')
     (hqueue' : HostQueueInv mem laws s' l')
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs')
-    (hrows' : RowsInv mem laws config key s' cs' l')
+    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
+    (hrows' : RowsInv mem laws config key cookieKey s' cs' l')
     (hsub : ∀ e ∈ l, e ∈ l')
-    (hle_l : (tcpHostForm config.receive_bytes key).latest l ≤ t)
-    (hle' : (tcpHostForm config.receive_bytes key).latest l' ≤ t)
+    (hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t)
+    (hle' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' ≤ t)
     (hmod_live : ∀ i row' inc', ActiveRowInc mem laws s' cs' l' i row' inc' →
       (cs' (slotRecordId i row') = cs (slotRecordId i row') ∧ slotRecordId i row' ∈ names (toHostLog l)) ∨
       (AckDeadlinesOkCalls l' (slotRecordId i row') inc'.agreed inc'.proto ∧
@@ -170,11 +175,11 @@ theorem recoverable_of_tcpTopInv_step
       ¬ ActiveRowOwns mem laws s' l' nm inc →
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
-    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l') :
-    (tcpHostForm config.receive_bytes key).Recoverable l' t := by
+    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
   classical
-  have hrec_latest : (tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l) :=
+  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_of_ge hrec hle_l
   have ht' : s'.clock.val ≤ t := by rw [hclock'.clock_eq]; exact hle'
   have hlive_last : ∀ nm ∈ names (toHostLog l'), ∀ c ∈ cs' nm,
@@ -251,27 +256,27 @@ theorem onTime_snoc_entry_step
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
     {ev : CallsEv Msg}
     (hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto)
-    (ht_e : e.time = (tcpHostForm config.receive_bytes key).clock l now)
+    (ht_e : e.time = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hnm0 : nm0 ∈ names (toHostLog l))
     (hcs_nm0 : cs nm0 = init ++ [last])
-    (hclock : ClockInv mem laws config.receive_bytes key s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hlast_live : ended last.proto = false)
-    (hclock' : ClockInv mem laws config.receive_bytes key s'
+    (hclock' : ClockInv mem laws config.receive_bytes key cookieKey s'
       (l ++ [ev]))
     (hqueue' : HostQueueInv mem laws s'
       (l ++ [ev]))
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev]))
-      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n))
-    (hrows' : RowsInv mem laws config key s'
+      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
+    (hrows' : RowsInv mem laws config key cookieKey s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
       (l ++ [ev]))
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
     (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
   intro r t hrec
@@ -353,24 +358,24 @@ theorem onTime_snoc_dataUser_step
     {l : List (CallsEv Msg)} {now : U64}
     {nm0 : Nat} {init : List (Inc Msg)} {last : Inc Msg} {e : Entry Msg}
     (he : IsDataUserEntry e)
-    (ht_e : e.time = (tcpHostForm config.receive_bytes key).clock l now)
+    (ht_e : e.time = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hnm0 : nm0 ∈ names (toHostLog l))
     (hcs_nm0 : cs nm0 = init ++ [last])
-    (hclock : ClockInv mem laws config.receive_bytes key s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hlast_live : ended last.proto = false)
-    (hclock' : ClockInv mem laws config.receive_bytes key s'
+    (hclock' : ClockInv mem laws config.receive_bytes key cookieKey s'
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
     (hqueue' : HostQueueInv mem laws s'
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
     (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
-      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n))
-    (hrows' : RowsInv mem laws config key s'
+      (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
+    (hrows' : RowsInv mem laws config key cookieKey s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)])) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
   have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by

@@ -97,6 +97,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.MatchesPeer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -128,7 +129,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataCloseDueCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Helpers
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -141,12 +146,12 @@ theorem r2RetryMatches_of_tickRecordInputs
     {cs : Nat → List (Inc Msg)} {now : U64} {i : Usize} {row : conn.Conn Bf Rn}
     (timerTickRecordInputs : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)} (now : U64) {i : Usize} {row : conn.Conn Bf Rn},
-      TcpTopRel mem laws config key s l h →
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
+      TcpTopRel mem laws config key cookieKey s l h →
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       SlotSome mem s i row →
       TickRecordInputs laws config key cs i row (effNow s now))
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (slot : SlotSome mem s i row) :
     R2Hit row (effNow s now) →
       TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now) :=
@@ -156,6 +161,8 @@ end Helpers
 
 section LastAckClosed
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -164,17 +171,17 @@ internally**: same proof as `lastAck_fin_acked_due` with `lastAck_finAckedLog_of
 called directly on `(rel1b, hR)` instead of taking an external `log` callback. -/
 theorem lastAck_fin_acked_due_closed
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (hlaR : row.state = .LastAck)
     (due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (tickOut : ∀ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)) (closed : Bool)
       (s' : Tcp M Bf Rn Rw Ow),
-      TcpTopRel mem laws config key s1 L h → SlotSome mem s1 i row → s1.clock = arrivalClock s now →
+      TcpTopRel mem laws config key cookieKey s1 L h → SlotSome mem s1 i row → s1.clock = arrivalClock s now →
       Tcp.tick_row_for_take mem s1 i (arrivalClock s now) = ok (closed, s') →
-      TickRowOut mem laws config key s1 L h i row (arrivalClock s now) closed s' ∧
-      TickTimed mem laws config key L h (arrivalClock s now) s')
+      TickRowOut mem laws config key cookieKey s1 L h i row (arrivalClock s now) closed s' ∧
+      TickTimed mem laws config key cookieKey L h (arrivalClock s now) s')
     (kept : ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -186,17 +193,17 @@ theorem lastAck_fin_acked_due_closed
     (acked0 : ∀ dg src dst net bytes decoded sg,
       DecodedArrival b dg src dst net bytes decoded sg →
       FinAckedRun mem row1 decoded sg bytes (dgCeBit dg) row1.now) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
   have state : row.state = .Closing ∨ row.state = .LastAck := .inr hlaR
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩
   refine arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
-  let t : Nat := (tcpHostForm config.receive_bytes key).clock l now
+  let t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
-    show now1.val = (tcpHostForm config.receive_bytes key).clock l now
+    show now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
     hign, hfind, hslot, hfin_eq⟩ := selected.target
@@ -223,10 +230,10 @@ theorem lastAck_fin_acked_due_closed
       by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
-  have rel1 : TcpTopRel mem laws config key s1 L h :=
+  have rel1 : TcpTopRel mem laws config key cookieKey s1 L h :=
     tcpTopRel_of_obsEq hobs (by simpa only [List.append_nil] using relC)
-  have hL : (tcpHostForm config.receive_bytes key).clock L now1 = t := by
-    have latestClock : (tcpHostForm config.receive_bytes key).latest L = t :=
+  have hL : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1 = t := by
+    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock; rw [latestClock]
@@ -250,7 +257,7 @@ theorem lastAck_fin_acked_due_closed
   have htk1 : Tcp.tick_row_for_take mem { s1 with clock := now1 } i now1 = ok (false, s1b) := htk
   obtain ⟨esT, rel1b, atT, ownT, onT⟩ := (tickOut s1 L false s1b rel1 hslot1 rfl htk).2
   let L1 : List (CallsEv Msg) := L ++ esT
-  have onT' : OnTime (tcpHostForm config.receive_bytes key) L esT t t := by
+  have onT' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L esT t t := by
     rw [← hnow1_t]; exact onT
   have hs1b_clk : s1b.clock = now1 := by rw [hs2]; rfl
   obtain ⟨csA, -, hRowsA, hNbA, hDueA⟩ := rel1.witness
@@ -343,7 +350,7 @@ theorem lastAck_fin_acked_due_closed
   have harr1b : arrivalClock s1b now1 = now1 := by
     exact (TcpLayerStepClock.effNow_of_le s1b now1 (by
       rw [hs1b_clk]; exact TcpLayerStepClock.callTime_le _)).trans hs1b_clk
-  have hsel1b : SelectedCloseArrival mem laws config key s1b L1 b i row0 hasFin := by
+  have hsel1b : SelectedCloseArrival mem laws config key cookieKey s1b L1 b i row0 hasFin := by
     obtain ⟨out, -⟩ := tickOut s1 L false s1b rel1 hslot1 rfl htk
     obtain ⟨_, _, _, _, frame1b, _, _, _, _, _⟩ := out
     have hfind_s1 : Tcp.find_for mem s1 net decoded.fields.source_port
@@ -496,20 +503,20 @@ theorem lastAck_fin_acked_due_closed
   obtain ⟨rows_final, htake, hcount, hrowF, hotherF⟩ := take_general_closing_after_tick mem laws
     s1 net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 hclk1 htk1 hslot1b state0 harr
     (Or.inl hclose.state)
-  have hcLnow : (tcpHostForm config.receive_bytes key).clock L now = t := by
-    have latestClock : (tcpHostForm config.receive_bytes key).latest L = t :=
+  have hcLnow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now = t := by
+    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     have hle_t : Machines.callTime now ≤ t := by
-      show Machines.callTime now ≤ (tcpHostForm config.receive_bytes key).clock l now
+      show Machines.callTime now ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
       unfold Machines.Rfc.clock; omega
     unfold Machines.Rfc.clock; rw [latestClock]
     omega
-  have hcL1now : (tcpHostForm config.receive_bytes key).clock L1 now = t := by
-    have hat : (tcpHostForm config.receive_bytes key).At
-        ((tcpHostForm config.receive_bytes key).clock L now) esT := by
+  have hcL1now : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now = t := by
+    have hat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now) esT := by
       rw [hcLnow, ← hnow1_t]; exact atT
-    show (tcpHostForm config.receive_bytes key).clock (L ++ esT) now = t
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ esT) now = t
     rw [clock_append_at hat, hcLnow]
   obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b rel1b
@@ -530,7 +537,7 @@ theorem lastAck_fin_acked_due_closed
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   · rw [heq]
     exact (by simpa only [L1, L, List.append_assoc] using hrel' :
-      TcpTopRel mem laws config key afterS (l ++ ([.clockTick t] ++ esT ++ es)) (h ++ [.below b]))
+      TcpTopRel mem laws config key cookieKey afterS (l ++ ([.clockTick t] ++ esT ++ es)) (h ++ [.below b]))
   · intro event member at' time
     rcases List.mem_append.mp member with inPre | inStep
     · rcases List.mem_append.mp inPre with inClock | inTick
@@ -543,6 +550,8 @@ theorem lastAck_fin_acked_due_closed
 end LastAckClosed
 
 section DataStillDue
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -559,15 +568,15 @@ def OpenDataGoStep : Prop :=
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {netR : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -599,7 +608,7 @@ def OpenDataGoStep : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
       (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -612,8 +621,8 @@ def OpenDataGoStep : Prop :=
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
     ∃ ceHon q samp rest inc' urg,
       let x := TcpLayerTopDataGeneralRx.openRx c c.now.val bts arv .process ceHon q samp
-      TcpLayerTopDataGeneralGo.ProcOut mem laws config key s' cs l
-        ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc x m rest inc' urg
+      TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc x m rest inc' urg
 
 /-- Factored `OpenDataGoInputs` for Phase 2 (`hasFin = false`) open data rows,
 mirroring `TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs`. -/
@@ -626,15 +635,15 @@ def OpenDataGoInputs : Prop :=
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {netR : fictionet_proto_tcp.segment.Network}
     {decoded : fictionet_proto_tcp.segment.Decoded},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → IsOpenDataState c.state →
     cs (slotRecordId at_ c) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -666,7 +675,7 @@ def OpenDataGoInputs : Prop :=
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes
       (runSack c decoded sg arv.ce) (runSackLen c decoded sg arv.ce)
       (if sackUsed c decoded sg arv.ce then arv.ce else false) = ok (arrive.Reply.None, c') →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -732,7 +741,7 @@ def OpenDataGoInputs : Prop :=
       (optUrg = none →
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → TcpLayerTopDataGeneralGo.UrgentSet c.reports c'.reports n) ∧
-      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key s' l' at_ c' inc' ∧
+      TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
 
@@ -769,7 +778,7 @@ theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep :=
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega

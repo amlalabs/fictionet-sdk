@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.Rel.SendBufWf
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 3 (close): the `time_wait_stay` field of `CloseArrivalInputs`
 
@@ -54,6 +55,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseTwStay
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The row facts `TwStayOpen` needs that the invariant does not carry yet, for every
@@ -62,9 +65,9 @@ structure TwRowFacts
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Array U8 32#usize)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (b : Bl) : Prop where
-  idle_off_probes : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  idle_off_probes : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → row.idle = conn.Idle.Off → row.probes_unanswered = 0#u8
-  ecn_off_quiet : ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+  ecn_off_quiet : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
     row.state = .TimeWait → row.agreed.ecn = conn.Ecn.Off → row.ecn.ece_owed = false
 
 variable {M Bf Rn Rw Ow : Type}
@@ -105,8 +108,8 @@ theorem time_wait_stay
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64} {b : Bl}
-    (facts : TwRowFacts mem laws config key s l b) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    (facts : TwRowFacts mem laws config key cookieKey s l b) :
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ¬ TimeWaitArrivalDue s row now →
       ∀ cs inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
         ActiveRowInc mem laws s cs l i row inc → TwStayRel row after clock inc rx →

@@ -67,6 +67,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv toHostLog_closeEvs)
 open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
@@ -74,6 +76,8 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 
 section
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -493,6 +497,8 @@ end
 
 section
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
 
@@ -639,7 +645,7 @@ the earlier incarnations in that record. -/
 theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
     {clk : U64} {r row : conn.Conn Bf Rn} {inc : Inc Msg} {nm : Nat}
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (before : ∀ e ∈ toHostLog l, ∀ t, e.time = some t → t ≤ clk.val)
     (live : ended inc.proto = false)
@@ -649,7 +655,7 @@ theorem host_reads_backoff {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
         (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)) :
     let es := rtoEntries inc r row.congestion clk
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ es.map (closeEv nm inc.pair)))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc (es.map Ev.entry)) cookies := by
   dsimp only
   rw [toHostLog_append, TcpLayerTopTimersTickCloseLog.toHostLog_closeEvs]
   have appended : extendMany inc ((rtoEntries inc r row.congestion clk).map Ev.entry) =

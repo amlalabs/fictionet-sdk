@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.StatusSet.StepConn
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.HostCall
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeStatusSet: Phase1Handshake.call_status -/
 
@@ -45,6 +46,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeStatusSet
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 open TcpLayerTopTimersTickRow (refresh_cold_mask_spec)
 
@@ -56,9 +59,9 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
 :
-    CallObl mem laws config key s l h now (.Status nm, data) := by
+    CallObl mem laws config key cookieKey s l h now (.Status nm, data) := by
   obtain ⟨eff, hclk, heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hwf_s1 : ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows nm.row = ok (some row) →
@@ -89,7 +92,7 @@ theorem call_status_impl {mem : memory.Memory M Bf Rn Rw Ow}
         have hs1 : ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) = s1 := rfl
         rw [hs1, hans, bind_ok])
     have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
-    have hstep_stat := rowStepOk_of_clock (t := (tcpHostForm config.receive_bytes key).clock l now)
+    have hstep_stat := rowStepOk_of_clock (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       hrows hnb hslot (Nat.le_refl row.now.val)
     obtain ⟨hRel', hAt, hOT, _⟩ := step_same_state_user_conn (s' := s1)
       (xs := [.above (.call (.Status nm, data)), .up (.answer (.Status status, []))])

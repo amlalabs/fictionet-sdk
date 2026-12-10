@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -58,6 +59,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingArrive
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the arrival
 
@@ -269,7 +272,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network} {x : Rx} {m : RecvMore}
     (a' : Agreed)
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hcs : cs nm = init ++ [inc])
     (hnet : network inc.pair = some net)
     (htime : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t)
@@ -302,7 +305,7 @@ theorem crossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
-        (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) := by
+        (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey) := by
   have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
   obtain ⟨net0, hnet0, hown0, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
   rw [hnet] at hnet0
@@ -431,9 +434,9 @@ def CrossingRowOk : Prop :=
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     {clock : U64} {x : Rx} {m : RecvMore} {rowsFinal : Rw},
-    TcpTopRel mem laws config key base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key base cs l →
+    TcpTopRel mem laws config key cookieKey base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey base cs l →
     NotBeforeInv mem laws base cs l →
     DueInv mem laws base cs l →
     TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
@@ -476,7 +479,7 @@ def CrossingRowOk : Prop :=
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal at_ = ok (some after) →
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row base.rows j) →
-    ProcRowOk mem laws config key
+    ProcRowOk mem laws config key cookieKey
       { base with
         clock := clock
         rows := rowsFinal

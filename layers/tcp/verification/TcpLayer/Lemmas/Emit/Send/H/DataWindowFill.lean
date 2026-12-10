@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Rto.Rfc.DeferredSynR2Readback
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: `DataWindowOk` for the segment a row emits
 
@@ -49,6 +50,8 @@ set_option linter.unreachableTactic false
 
 namespace TcpLayerTopEmitSendHDataWindowFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 open Machines Machines.Calls
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 open TcpLayerTopInv
@@ -66,7 +69,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- RFC 9293 section 3.8.6.2.1, RFC 7323 section 2.4: the emitted segment's data octets lie in
 the peer's window, or form a zero-window probe at SND.UNA. -/
 theorem dataWindow_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     DataWindowOk inc.agreed inc.proto (emitTx s' row inc hd out' seg).seg := by
   show DataWindowOk inc.agreed inc.proto seg
   unfold DataWindowOk

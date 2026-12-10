@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Assembly.Phase3Close
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -27,7 +28,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopPhases
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Phases
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -89,31 +94,31 @@ Named arguments, each with the module that produces it:
 
 /-- ICMP error arrivals (`.Upward (.Error p e)`). -/
 def IcmpArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s l h} (now : U64) (p : U8)
     (e : fictionet_interface_datagrams.Errored (Slice U8)),
-    TcpTopRel mem laws config key s l h →
-    ArriveObl mem laws config key s l h now (.Upward (.Error p e))
+    TcpTopRel mem laws config key cookieKey s l h →
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e))
 
 /-! ## Phase 2 -/
 
 /-- Synchronized non-FIN arrivals on an open data row. -/
 def DataArrive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s l h} (now : U64) (b : Bl),
-    TcpTopRel mem laws config key s l h →
-    IsPhase2Arrival mem s b → ArriveObl mem laws config key s l h now b
+    TcpTopRel mem laws config key cookieKey s l h →
+    IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b
 
 /-! ## Phase 4 -/
 
 /-- `Layer.prepare`: the `prepare_step` field of `Phase4Timers`. -/
 def PrepareStep (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s l h} (now : U64),
-    TcpTopRel mem laws config key s l h →
+    TcpTopRel mem laws config key cookieKey s l h →
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopRel mem laws config key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧

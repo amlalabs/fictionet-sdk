@@ -33,12 +33,14 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpSpecs
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 /-! ## 2-event `HostReads` extension for a live incarnation (`[.icmp, .report]` / `[.icmp, .closed .abort]`) -/
 
 theorem hostReads_append2_existing_conn {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (nm : Nat) (x1 x2 : Tagged M) (init : List (Inc M)) (inc : Inc M)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [inc])
@@ -75,7 +77,7 @@ theorem hostReads_append2_existing_conn {Secret M : Type}
     (notRebuilt2 : ∀ en, x2.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x1, .conn nm x2])
-      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) := by
+      (fun n => if n = nm then init ++ [{ inc with own := inc.own ++ [x1.ev, x2.ev] }] else cs n) cookies := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, hto_listen, hpw, oldHandoffs, cookieOpens⟩ := hreads
   set inc' : Inc M := { inc with own := inc.own ++ [x1.ev, x2.ev] }
   set cs' : Nat → List (Inc M) := fun n => if n = nm then init ++ [inc'] else cs n

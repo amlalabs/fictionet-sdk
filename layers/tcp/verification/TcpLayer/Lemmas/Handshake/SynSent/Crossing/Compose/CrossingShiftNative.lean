@@ -63,6 +63,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -80,12 +81,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # SYN-SENT crossing `<SYN>`: the row clauses of the SYN-RECEIVED row
 
 RFC 9293 section 3.10.7.3, SYN-SENT, fourth check: a `<SYN>` without RST and
 without ACK, on a SYN-SENT connection whose SYN was sent, sets RCV.NXT =
 SEG.SEQ + 1 and IRS = SEG.SEQ and enters SYN-RECEIVED (simultaneous open,
 section 3.5 figure 7).
+
+variable {cookieKey : Option TcpCookieKey}
 
 `crossingRowOk_of`: `CrossingRowOk` (`TcpLayerTopHandshakeSynSentCrossingArrive`)
 from two named inputs:
@@ -188,6 +193,8 @@ theorem crossing_sack_repair {B E : Type}
 /-- **The crossing row's send shift**: scaling is on only with the crossing `<SYN>`'s Window
 Scale option, and the send shift is that option clamped to 14 (`agree`, RFC 7323
 sections 2.2, 2.3). -/
+
+variable {cookieKey : Option TcpCookieKey}
 theorem crossing_shift_native {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -305,9 +312,9 @@ def CrossingSynSentExtra : Prop :=
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key base cs l →
+    TcpTopRel mem laws config key cookieKey base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey base cs l →
     TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →

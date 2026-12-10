@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalmIdle`): the first steps of a tick that logs nothing
 
@@ -48,6 +49,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCalmIdle
+
+variable {cookieKey : Option TcpCookieKey}
 
 theorem ne_closed_of_ft {s : conn.State} (h : HasFourTuple s) : s ≠ .Closed := by
   intro hc; subst hc; exact h
@@ -249,13 +252,15 @@ theorem rmi_idle_kept {Bf Rn : Type}
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `activeAt_back` with the activity premise first, so the updated row is read off it. -/
 theorem activeAt_back' {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
-    (h : SlotInv laws config key cs l clk ro ao i row) (ha : ActiveAt laws cs l i row' inc)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (ha : ActiveAt laws cs l i row' inc)
     (hst : row'.state = row.state) (hgen : row'.generation = row.generation) :
     ActiveAt laws cs l i row inc :=
   activeAt_back h hst hgen ha
@@ -263,8 +268,8 @@ theorem activeAt_back' {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 /-- The slot facts hold after `owes := true` on a row with a four-tuple. -/
 theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state) :
-    SlotInv laws config key cs l clk ro ao i { row with owes := true } := by
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state) :
+    SlotInv laws config key cookieKey cs l clk ro ao i { row with owes := true } := by
   have hback : ∀ inc, ActiveAt laws cs l i { row with owes := true } inc →
       ActiveAt laws cs l i row inc := fun inc ha =>
     activeAt_back (row' := { row with owes := true }) h rfl rfl ha
@@ -332,9 +337,9 @@ theorem slotInv_owes_true {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 clock `now = row.now`. -/
 theorem slotInv_idle_kept {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row' : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hnow : row.now = now) (howes : row.owes = true) (hk : IdleKept row row' now) :
-    SlotInv laws config key cs l clk ro ao i row' := by
+    SlotInv laws config key cookieKey cs l clk ro ao i row' := by
   rcases hk with rfl | ⟨r1, deadlines, rfl, rearmed⟩
   · exact h
   rcases deadlines with ⟨ka, ut, it, wt⟩
@@ -535,6 +540,8 @@ theorem idleKept_last_keep_alive {B E : Type} {row row' : conn.Conn B E} {now : 
 end TcpLayerTopTimersTickCalmIdle
 
 namespace TcpLayerTopHandshakeSynRecvDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 theorem idleKept_now {B E : Type} {row rowI : conn.Conn B E} {now : U64}
     (hk : TcpLayerTopTimersTickCalmIdle.IdleKept

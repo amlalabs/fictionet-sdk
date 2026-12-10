@@ -36,6 +36,7 @@ import TcpLayer.Effect.Arrive.PassiveBackToListen
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.EndNextStepListenCm
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.Slot.HostReadsPassiveResetListen
 import TcpLayer.Lemmas.Data.General.Go.React.Cong.NoPending
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,9 +60,13 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 section PassiveHardError
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopTimersTickReads (extendMany tickTag tickTag_ev)
 
@@ -138,14 +143,14 @@ theorem opening_hard_icmp_call_frame
 theorem opening_hard_icmp_kept
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl}
-    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (kept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
     (passive reported : Bool)
     (lower : tookBelow tcpReading h [.below b] = [.icmp ie]) :
     let logs := (openingHardIcmpEntries t ie passive reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv nm p)
-    (tcpHostForm receiveBytes key).Allowed (l ++ logs) →
-      Kept (tcpHostForm receiveBytes key) tcpReading (l ++ logs) (h ++ [.below b]) := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ logs) →
+      Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ logs) (h ++ [.below b]) := by
   intro logs allowed
   obtain ⟨_, exactInput, _, _, _, silent, _, _⟩ :=
     opening_hard_icmp_call_frame nm t p ie passive reported
@@ -172,14 +177,14 @@ theorem opening_hard_icmp_kept
 
 theorem closed_record_of_post_icmp_readback {config : memory.Config} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
-    (old : TcpLayerTopTimersTickLogParts.ClosedIncOk config key l nm inc)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs)
+    (old : TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey l nm inc)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog (l ++ es))) (member : inc ∈ cs nm)
     (clean : Uniq.AllReopenClean (cs nm)) (listen : Uniq.AllListenStartClean (cs nm))
     (consistent : Uniq.SynsWsConsistent inc.proto)
     (time : ∀ e ∈ toHostLog (l ++ es), ∀ te, e.time = some te →
-      te ≤ (tcpHostForm config.receive_bytes key).latest (l ++ es)) :
-    TcpLayerTopTimersTickLogParts.ClosedIncOk config key (l ++ es) nm inc := by
+      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) :
+    TcpLayerTopTimersTickLogParts.ClosedIncOk config key cookieKey (l ++ es) nm inc := by
   refine ⟨old.1, old.2.1, fun recoverable => ?_⟩
   have ack := Uniq.ackDeadlinesOkCalls_of_recoverable reads time recoverable named clean
     listen member consistent
@@ -193,7 +198,7 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row : conn.Conn B E} {d : Inc Msg}
-    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (state : row.state = .SynReceived)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (rs : conn.ReopenState) (mask : U8) (clean : rs.from_tw = false)
@@ -207,7 +212,7 @@ theorem passive_hard_icmp_listen_slot_inv {M B E W O : Type}
     (ao' = false → listener.retrans.negative_advice_owed = false) →
     ColdMaskSound listener →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot row) listener d →
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot listener := by
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' l' clk ro' ao' slot listener := by
   intro noted listener noReport noAdvice sound matched
   let finalReports := TcpLayerPassiveBackToListen.abandonedReports noted.reports
     (UScalar.cast .U64 noted.send_buffer.len)
@@ -330,14 +335,14 @@ theorem passive_hard_icmp_call_frame
 theorem passive_hard_icmp_kept
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {l : List (CallsEv Msg)}
     {h : List LayerEv} {b : Bl}
-    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (kept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (nm t : Nat) (p : Lookup.Pair AddressesRoutes.Address) (ie : IcmpError Msg)
     (reported : Bool) (abandoned : Option Nat)
     (lower : tookBelow tcpReading h [.below b] = [.icmp ie]) :
     let logs := (passiveHardIcmpEntries t ie reported abandoned).map
       (TcpLayerTopTimersTickCloseLog.closeEv nm p)
-    (tcpHostForm receiveBytes key).Allowed (l ++ logs) →
-      Kept (tcpHostForm receiveBytes key) tcpReading (l ++ logs) (h ++ [.below b]) := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ logs) →
+      Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ logs) (h ++ [.below b]) := by
   intro logs allowed
   obtain ⟨_, exactInput, _, _, _, silent, _, _⟩ :=
     passive_hard_icmp_call_frame nm t p ie reported abandoned
@@ -752,7 +757,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {slot : Usize}
     {clk : U64} {ro ao ro' ao' : Bool} {row after : conn.Conn B E}
-    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao slot row)
+    (old : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao slot row)
     (tuple : HasFourTuple row.state)
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool)
     (rs : conn.ReopenState) (mask : U8) :
@@ -764,7 +769,7 @@ theorem passive_hard_icmp_closed_slot_inv {M B E W O : Type}
     ColdMaskSound listener →
     (ro' = false → after.reports.pending = false) →
     (ao' = false → after.retrans.negative_advice_owed = false) →
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cs' l' clk ro' ao' slot after := by
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' l' clk ro' ao' slot after := by
   intro listener run sound noReport noAdvice
   obtain ⟨closeRs, closed, _, closeRun, shape, deferred, _, notRestored, _⟩ :=
     TcpLayerTopTimersTickRow.close_row_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst

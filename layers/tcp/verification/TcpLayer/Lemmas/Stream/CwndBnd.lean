@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Cursor
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.RetransSyncAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Active.SentBeforeSnocSentIff
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopStreamCwndBnd: a stream send stays within cwnd (`cwndBnd_new`)
 
@@ -74,6 +75,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopStreamCwndBnd
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The offset of octet `i` of a segment from `s` past SND.UNA = `u`. -/
 theorem off_toNat {u s i : Nat} (hle : u ≤ s) (hlt : s + i - u < 2 ^ 32) :
@@ -137,6 +140,8 @@ theorem octet_of_limited (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c :
 
 /-- The retransmission of the first unacknowledged segment in a loss episode (RFC 6582
 section 3.2 step 3): from SND.UNA, an octet sent before, within one SMSS. -/
+
+variable {cookieKey : Option TcpCookieKey}
 theorem octet_of_episode (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c : CongestionVars)
     (i : Nat)
     (hep : (lossEpisode a tr).1.isSome = true)
@@ -155,7 +160,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Apply the native initial-window gate to a prepared emit of fresh text. -/
 theorem row_initial_count {nm : Nat} {x : Tx}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -333,7 +338,7 @@ window's segment count). The octets outstanding within the send queue are held b
 (`held`, from `RowMatchesInc.sent_before`). -/
 theorem row_cwndBnd_new {nm : Nat} {x : Tx}
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network} {tol : Nat}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
