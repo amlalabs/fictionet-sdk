@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -436,7 +437,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hvalid_cwnd : emitCwndRed = true →
       ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.cwndReduced t]))
@@ -452,7 +453,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
+      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened (cookie := cookie) ∧
     NotInRxOrLossReaction
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) := by
   have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
@@ -460,7 +461,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   have hproj1 : proj (tr ++ [.timerExpired t]) = proj tr := proj_snoc_timerExpired tr t
   obtain ⟨htr1, hno1, hbar1⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
-      .timerExpired htr hno ht (fun h => by cases h)
+      .timerExpired htr (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _) ht (fun h => by cases h)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj1]; exact hvalid0) hcond_te trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1 hbar1
   have ht1 : ∀ y ∈ tr ++ [.timerExpired t], y.time ≤ t := by
@@ -524,7 +525,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         ⟨tr.length, hte_lt2, hno_cr2, Or.inr (Or.inl ⟨t, hte_get2⟩)⟩
       obtain ⟨htr3, hno3, hbar3⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr2 reopened t
-          .cwndReduced htr2 hno2 ht2 (fun _ => hbar2)
+          .cwndReduced htr2 (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno2 _) ht2 (fun _ => hbar2)
           (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj3]; exact hvalid_cwnd hcr) hcond_cr trivial
       dsimp only [TimerAuxEntry.toEntry] at htr3 hno3 hbar3
       refine ⟨htr3, hno3, hbar3, ?_, by simp only [hcr, ↓reduceIte]; exact hproj3⟩
@@ -551,7 +552,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
         rw [TcpLayerTopDataRfc.proj_append]; simp [proj, Entry.event?]
       obtain ⟨htr4, hno4, hbar4⟩ :=
         endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr3 reopened t
-          .negativeAdvice htr3 hno3 ht3 (fun h => by cases h)
+          .negativeAdvice htr3 (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno3 _) ht3 (fun h => by cases h)
           (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj4]; exact hvalid3) trivial trivial
       dsimp only [TimerAuxEntry.toEntry] at htr4 hno4 hbar4
       refine ⟨htr4, hno4, hbar4, ?_, hproj4⟩
@@ -617,7 +618,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     have reachedR1 : reached a tr4 y t (thresholds cfg a tr4 y).1 = true := by
       simp [finalThreshold, reached, finalCount]
     exact endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr4 reopened t
-      .reportR1 htr4 hno4 ht4 (fun _ => hbar4)
+      .reportR1 htr4 (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno4 _) ht4 (fun _ => hbar4)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj5]; exact hvalid4)
       ⟨y, Or.inr finalPos, reachedR1, finalProbes⟩ trivial
   · have hr1f : emitR1Rep = false := Bool.eq_false_iff.mpr hr1

@@ -192,9 +192,9 @@ theorem abortRstTx_not_keepAlive (net : Network) (sp dp : UInt16) (seqNo : UInt3
 
 /-! ## `NoPendingEndpointObligations` preservation across `.reclaimed`, `.sent abortRstTx`, `.closed .abort`, `.report` -/
 
-private theorem noPending_snoc_nonClosed_nonSoft {cfg : EndpointConfig} {a : Agreed}
+private theorem noPending_snoc_nonClosed_nonSoft {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hnr : e.isReaction = false)
     (hne_rx : ∀ x m, e ≠ .received x m)
     (hne_cl : ∀ t0 c, e ≠ .wire (.closed t0 c))
@@ -202,7 +202,7 @@ private theorem noPending_snoc_nonClosed_nonSoft {cfg : EndpointConfig} {a : Agr
     (hne_us : ∀ t0 c, e ≠ .user t0 c)
     (hne_tm : ∀ t0, e ≠ .timerExpired t0)
     (hne_ld : ∀ t0 y, e ≠ .lossDetected t0 y) :
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
   · intro i x m hi hact

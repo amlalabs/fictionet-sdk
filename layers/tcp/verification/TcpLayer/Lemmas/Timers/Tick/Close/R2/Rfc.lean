@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocAux
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
 import TcpLayer.Lemmas.Timers.CloseRfc.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseR2Rfc`): negative advice alone before the R2 close
 
@@ -330,13 +331,13 @@ theorem r2_negAdv_rfc {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (wirePosition : ∀ y, earliestRtoPosition a tr = some y →
       earliestOutstanding a (proj tr) = some y) :
     let tr1 := tr ++ [.negativeAdvice t]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a tr1 reopened ∧
+    NoPendingEndpointObligations cfg a tr1 reopened (cookie := cookie) ∧
     proj tr1 = proj tr ∧
     (∀ y ∈ tr1, y.time ≤ t) ∧
     userTimeoutExpiredAt a tr1 t = userTimeoutExpiredAt a tr t ∧
@@ -347,7 +348,7 @@ theorem r2_negAdv_rfc {Secret M : Type}
   have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
   obtain ⟨htr1, hno1, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
-      .negativeAdvice htr hno ht (fun h => by cases h)
+      .negativeAdvice htr (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _) ht (fun h => by cases h)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj]; exact hvalid0) trivial trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1
   obtain ⟨hut, hcond⟩ := r2_cond_snoc_negAdv cfg a tr t wirePosition

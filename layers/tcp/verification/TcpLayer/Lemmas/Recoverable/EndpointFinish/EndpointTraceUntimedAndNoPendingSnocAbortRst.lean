@@ -1415,12 +1415,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_report_closedNormally
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t cause)] ++ [.report t .closedNormally]) reopened (cookie := cookie) := by
   refine endpointTraceUntimed_and_noPending_snoc_report_after_close net a tr reopened t cause
     .closedNormally (by rcases hc with rfl | rfl | rfl <;> (intro h; cases h))
     (fun _ => rfl) (fun _ h => by cases h) htr hno ht ?_ (Or.inl rfl)
