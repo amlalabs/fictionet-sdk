@@ -265,6 +265,33 @@ private theorem loop1_to_run_aux
       subst hEq
       exact .done hlt
 
+/-- The broadcast-table visit leaves the neighbour prefix length unchanged. -/
+theorem set_ipv4_broadcasts_loop1_neighbours_used_eq
+    {M A N O N6 R6 D6 Ow OU : Type _}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (cur final : Link M A N O N6 R6 D6 Ow OU) (at_ : Usize)
+    (run : Link.set_ipv4_broadcasts_loop1 mem cur.medium cur.receive_limit cur.device_mtu cur.address
+        cur.addresses cur.addresses_len cur.ipv4_broadcasts cur.broadcasts_capacity cur.broadcasts_len
+        cur.neighbours cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms
+        cur.nd cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
+        cur.upward_notices cur.now cur.due cur.arp_due cur.deferred cur.last_deferral cur.prior_deferral at_ =
+      ok (final.medium, final.receive_limit, final.device_mtu, final.address, final.addresses,
+        final.addresses_len, final.ipv4_broadcasts, final.broadcasts_capacity, final.broadcasts_len,
+        final.neighbours, final.neighbours_used, final.neighbour_hint, final.keep_ms,
+        final.unreachable_ms, final.nd, final.owed, final.owed_start, final.owed_len,
+        final.owed_up, final.owed_up_start, final.owed_up_len, final.upward_notices,
+        final.now, final.due, final.arp_due, final.deferred, final.last_deferral, final.prior_deferral)) :
+    final.neighbours_used = cur.neighbours_used := by
+  change _ = ok (packLink final) at run
+  have trace := loop1_to_run_aux mem (Usize.max - at_.val) cur final at_ (by omega) run
+  induction trace with
+  | done _ => rfl
+  | clear _ _ _ _ hforget _ _ _ _ ih =>
+    rw [forget_neighbour_hint_eq, ok.injEq] at hforget
+    subst hforget
+    exact ih
+  | keep _ _ _ _ _ _ ih => exact ih
+
 theorem set_ipv4_broadcasts_to_run
     {M A N O N6 R6 D6 Ow OU : Type _}
     (mem : memory.Memory M A N O N6 R6 D6 Ow OU)

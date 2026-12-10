@@ -88,10 +88,15 @@ theorem Link.set_ipv4_broadcasts.work
     cur.neighbours_used cur.neighbour_hint cur.keep_ms cur.unreachable_ms cur.nd
     cur.owed cur.owed_start cur.owed_len cur.owed_up cur.owed_up_start cur.owed_up_len
     cur.upward_notices cur.now cur.due cur.arp_due cur.deferred cur.last_deferral
-    cur.prior_deferral 0#usize (LinkEffect.packLink final)).mpr ⟨c', hloop⟩
-  have frame := LinkEffect.set_ipv4_broadcasts_loop1_to_run memoryMemoryInst cur final 0#usize nativeLoop
+    cur.prior_deferral 0#usize (final.medium, final.receive_limit, final.device_mtu, final.address, final.addresses,
+      final.addresses_len, final.ipv4_broadcasts, final.broadcasts_capacity, final.broadcasts_len,
+      final.neighbours, final.neighbours_used, final.neighbour_hint, final.keep_ms,
+      final.unreachable_ms, final.nd, final.owed, final.owed_start, final.owed_len,
+      final.owed_up, final.owed_up_start, final.owed_up_len, final.upward_notices,
+      final.now, final.due, final.arp_due, final.deferred, final.last_deferral, final.prior_deferral)).mpr ⟨c', hloop⟩
+  have frame := LinkEffect.set_ipv4_broadcasts_loop1_neighbours_used_eq memoryMemoryInst cur final 0#usize nativeLoop
   have hfinal : final.neighbours_used.val ≤ N := by
-    rw [frame.neighbours_used_eq]
+    rw [frame]
     exact hN
   have trimBound : Bounded (Link.trim_neighbours memoryMemoryInst final) (2 + N) := by
     refine (Link.trim_neighbours.work memoryMemoryInst final).mono ?_
