@@ -57,7 +57,7 @@ theorem discovery.Link.confirm6_configured_work (self : ArrayLink) (now : U64)
     (applyCost : ∀ self address after actions, Bounded
       (discovery.Link.apply6 Mem self now address after actions discovery.Confirmed.Yes) A) :
     Bounded (discovery.Link.confirm6 Mem self now confirm)
-      (1 + (Link.ipv6_disabled.cost + 12 + nd.nud_step.cost + A)) := by
+      (1 + (Link.ipv6_disabled.cost + (12 + nd.nud_step.cost + A))) := by
   unfold discovery.Link.confirm6
   apply Bounded.bind_tick
   apply Bounded.bind (K₂ := 12 + nd.nud_step.cost + A) (Link.ipv6_disabled.bounded Mem self)
@@ -75,7 +75,7 @@ theorem Link.call_fixed_work (self : ArrayLink) (now : U64)
     Bounded (Link.call Mem self now call)
       (1 + (Link.advance.cost + (ipv4Work +
         (1 + max (discovery.Link.configured_install_cost N) (discovery.Link.configured_withdraw_cost N)) +
-        (1 + (Link.ipv6_disabled.cost + 12 + nd.nud_step.cost + A)) +
+        (1 + (Link.ipv6_disabled.cost + (12 + nd.nud_step.cost + A))) +
         10 + discovery.Link.parameters.cost))) := by
   unfold Link.call
   apply Bounded.bind_tick
