@@ -88,3 +88,4 @@ import IpWork.SettlementFrame
 import IpWork.VersionV6ArriveWork
 import IpWork.ArenaReadWork
 import IpWork.TimeoutReadWork
+import IpWork.FixedMessageFrame
