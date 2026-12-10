@@ -217,7 +217,9 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       linkLayer.unsent s' now f = ok s'' →
       LinkLayerWakeProgress.linkBurst s'' < LinkLayerWakeProgress.linkBurst s ∨
       (LinkLayerWakeProgress.linkBurst s'' ≤ LinkLayerWakeProgress.linkBurst s ∧
-        LinkLayerWakeProgress.dadRetryRank s'' < LinkLayerWakeProgress.dadRetryRank s)) := by
+        LinkLayerWakeProgress.dadRetryRank s'' < LinkLayerWakeProgress.dadRetryRank s)) ∧
+    (LinkLayerWakeProgress.linkBurst s' ≤ LinkLayerWakeProgress.linkBurst s ∧
+      LinkLayerWakeProgress.dadRetryRank s' ≤ LinkLayerWakeProgress.dadRetryRank s) := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -346,7 +348,8 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 obtain ⟨rfl, rfl⟩ := hemit
                 have hlt := emit_rs_burst_lt out o1' (hrs_iff.mp hrs_val) hem
                 omega
-        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨hb3_le, hr3_le⟩⟩
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _ at huns
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at huns
         rw [hadv3, Std.bind_ok, ite_eq_left hreq_eq,
@@ -556,7 +559,11 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
             have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
             omega
-          refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+          refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨by omega, by
+            have e : LinkLayerWakeProgress.dadRetryRank s4 = LinkLayerWakeProgress.dadRetryRank s3 := by
+              unfold LinkLayerWakeProgress.dadRetryRank; rw [hs4_nd]
+            omega⟩⟩
           have hnot_gt0 : ¬ (0#usize > 0#usize) := by intro h; have : (0 : Nat) < 0 := h; omega
           have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
           change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s4 now f = _ at huns
@@ -695,7 +702,11 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
           have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
           omega
-        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨by omega, by
+          have e : LinkLayerWakeProgress.dadRetryRank s4 = LinkLayerWakeProgress.dadRetryRank s3 := by
+            unfold LinkLayerWakeProgress.dadRetryRank; rw [hs4_nd]
+          omega⟩⟩
         have hnot_gt0 : ¬ (0#usize > 0#usize) := by intro h; have : (0 : Nat) < 0 := h; omega
         have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s4 now f = _ at huns
@@ -807,7 +818,8 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         unfold LinkLayerWakeProgress.linkBurst
         rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2, hs_pop_len]; omega
       exact Nat.lt_of_lt_of_le hlt_s3 hb3_le
-    refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+    refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨hb3_le, hr3_le⟩⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _ at huns
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at huns
     rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq] at huns
