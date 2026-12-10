@@ -52,11 +52,11 @@ variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tol
 preserves `EndpointTraceUntimed` (and leaves only the single `hNoClosed` obligation
 at `tr.length`, immediately discharged by `.report t .closedNormally`). -/
 theorem endpointTraceUntimed_snoc_closed_normal
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+   {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (t : Nat) (cause : CloseCause) (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t cause)]))) :

@@ -46,19 +46,19 @@ open TcpLayerTopInv
 open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 
 /-- Helper: `HostReads` preserved when appending `.reclaimed t` to record `nm`'s last live incarnation. -/
-theorem hostReads_snoc_reclaimed {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem hostReads_snoc_reclaimed {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Msg)} {c : Inc Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (hne : ended c.proto = false)
-    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (hno : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := cookie))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reclaimTag t)])
       (csSnoc cs nm pre c (.entry (.reclaimed t))) cookies ∧
     NoPendingEndpointObligations cfg c.agreed
-      (entries (extendLast c (.entry (.reclaimed t))).log) c.start.isReopened := by
+      (entries (extendLast c (.entry (.reclaimed t))).log) c.start.isReopened (cookie := cookie) := by
   have hRec := hR.1 nm hnm
   rw [hcs] at hRec
   obtain ⟨net, hnet, hown_ok, htr⟩ := hRec.incOk c (by simp)
@@ -282,7 +282,7 @@ theorem hostReads_snoc_abortRst {cookies : Option TcpProtoSpec.Cookie.Tag} {Secr
   · rw [hent_eq]; exact hstep.2
 
 /-- Helper: `HostReads` preserved when appending `.report t .closedNormally` right after `.wire (.closed t cause)`. -/
-theorem hostReads_snoc_report_closedNormally {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
+theorem hostReads_snoc_report_closedNormally {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
@@ -290,14 +290,14 @@ theorem hostReads_snoc_report_closedNormally {cookies : Option TcpProtoSpec.Cook
     (hc : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff)
     (hcs : cs nm = pre ++ [extendLast c0 (closeEv t cause)])
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
-    (hno0 : NoPendingEndpointObligations cfg c0.agreed (entries c0.log) c0.start.isReopened)
+    (hno0 : NoPendingEndpointObligations cfg c0.agreed (entries c0.log) c0.start.isReopened (cookie := cookie))
     (ht0 : ∀ x ∈ entries c0.log, x.time ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let c1 := extendLast c0 (closeEv t cause)
     let c2 := extendLast c1 (.entry (.report t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (reportTag t .closedNormally)])
       (csSnoc cs nm pre c1 (.entry (.report t .closedNormally))) cookies ∧
-    NoPendingEndpointObligations cfg c2.agreed (entries c2.log) c2.start.isReopened := by
+    NoPendingEndpointObligations cfg c2.agreed (entries c2.log) c2.start.isReopened (cookie := cookie) := by
   set c1 := extendLast c0 (closeEv t cause)
   set c2 := extendLast c1 (.entry (.report t .closedNormally))
   have hRec := hR.1 nm hnm
