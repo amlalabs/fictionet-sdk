@@ -324,7 +324,7 @@ theorem link_progress_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c) :
     have hb := LinkLayerWakeProgress.dadRetryRank_lt s''
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
-    rcases (prepare_some_burst_lt deps now hd inv hsol hprep).2.1 f s'' huns with hlt | ⟨hle, hrr⟩
+    rcases (prepare_some_burst_lt deps now hd inv hsol hprep).2.1 f s'' huns with hlt | ⟨hle, hrr, -⟩
     · omega
     · omega
 

@@ -95,8 +95,8 @@ theorem unsent_lowers {c : _root_.Link.Calls.Config} {s s₁ s' : ArrayLink}
     (hu : linkLayer.unsent s₁ now f = ok s') :
     work now s' < work now s :=
   work_lt_of_burst up' (burst_lt
-    ((LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp).2.1
-      f s' hu))
+    (((LinkLayerTop.prepare_some_burst_lt (LinkLayerNdBridge.topDeps c) now hd inv hsol hp).2.1
+      f s' hu).imp id fun h => ⟨h.1, h.2.1⟩))
 
 /-- **`deferred` lowers the work**: the burst does not rise, and the mark is
 left at the call's clock where there was none. -/
