@@ -305,7 +305,7 @@ theorem arrive_synSent_zeroMss_full_with [noCookie : NoCookieKey cookieKey]
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full
-    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
+    (noKey := (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
     mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
@@ -382,7 +382,7 @@ theorem arrive_synSent_process [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (pathRoom : PathRoomOk mem laws config key) (crossingOk : (CrossingRowOk cookieKey))
+    (pathRoom : PathRoomOk mem laws config key cookieKey) (crossingOk : (CrossingRowOk cookieKey))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey))
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -470,7 +470,7 @@ theorem process_after_tick [noCookie : NoCookieKey cookieKey]
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
-    (pathRoom : PathRoomOk mem laws config key) (crossingOk : (CrossingRowOk cookieKey))
+    (pathRoom : PathRoomOk mem laws config key cookieKey) (crossingOk : (CrossingRowOk cookieKey))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey))
     {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -610,7 +610,7 @@ theorem synSentRemainder_of [noCookie : NoCookieKey cookieKey]
       TcpTopRel mem laws config key cookieKey after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
     (afterTick : SynSentAfterTickOk mem laws config key cookieKey s h now)
-    (pathRoom : PathRoomOk mem laws config key) (crossingOk : (CrossingRowOk cookieKey))
+    (pathRoom : PathRoomOk mem laws config key cookieKey) (crossingOk : (CrossingRowOk cookieKey))
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (text : (SynAckTextArriveOk cookieKey))
     (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
     SynSentRemainder mem laws config key cookieKey s l h now := by

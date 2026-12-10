@@ -245,7 +245,7 @@ theorem phase_four_timers_plus [noCookie : NoCookieKey cookieKey] (prepare : Pre
 `timerRowDeferred_plus` (**100% unconditional**, Section 3), and
 `prepare_none_continuations_plus` (Section 4)! -/
 theorem prepareStepPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
@@ -315,7 +315,7 @@ theorem prepareStepPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
 
 /-- Complete `Phase4TimersPlus` builder from the minimal Phase 4 `RowsInvPlus` inputs. -/
 theorem phaseFourTimersPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
     (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
     (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
@@ -337,7 +337,7 @@ theorem idleRestartReceiptPlus [noCookie : NoCookieKey cookieKey] : IdleRestartR
 
 /-- Record the pacing expiry without recording a retransmission timeout. -/
 theorem heldFuturePlus [noCookie : NoCookieKey cookieKey] :
-    SelectedTickReceiptPlus (mem := mem) laws config cookieKey key
+    SelectedTickReceiptPlus (mem := mem) laws config key cookieKey
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
       (some fun es => ∀ nm pair t,

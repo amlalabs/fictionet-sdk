@@ -217,8 +217,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `TcpLayerTopCloseArriveDuePlus.TickDeferredPlusReceipt` (sharing `unheld` and `heldExpiry`
 between Phase 3 and Phase 4). -/
 theorem tickDeferredPlusReceipt_of_prepare
-    (h : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
-    TickDeferredPlusReceipt (mem := mem) laws config cookieKey key where
+    (h : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
+    TickDeferredPlusReceipt (mem := mem) laws config key cookieKey where
   unheld := h.unheld
   heldExpiry := h.heldExpiry
 

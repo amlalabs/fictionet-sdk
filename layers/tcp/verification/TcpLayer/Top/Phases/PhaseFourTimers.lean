@@ -99,7 +99,7 @@ theorem phase_one_handshake [noCookie : NoCookieKey cookieKey]
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/
-theorem phase_two_data (dataArrive : DataArrive mem laws config key cookieKey) :
+theorem phase_two_data [noCookie : NoCookieKey cookieKey] (dataArrive : DataArrive mem laws config key cookieKey) :
     Phase2Data mem laws config key cookieKey where
   arrive_data := dataArrive
   call_send := TcpLayerTopDataSend.call_send
@@ -116,9 +116,11 @@ def CloseInputs (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b
 
 /-- Phase 3 from its receive continuations. -/
-theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieKey) :
-    Phase3Close mem laws config key cookieKey :=
-  TcpLayerTopCloseArrivalRoute.phase_three_close closeInputs
+theorem phase_three_close [noCookie : NoCookieKey cookieKey] (closeInputs : CloseInputs mem laws config key cookieKey) :
+    Phase3Close mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpLayerTopCloseArrivalRoute.phase_three_close closeInputs)
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/

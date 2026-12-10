@@ -301,7 +301,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly [noCookie : NoCook
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full
-    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
+    (noKey := (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
     mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
@@ -1013,7 +1013,7 @@ theorem synSentRemainder_plus [noCookie : NoCookieKey cookieKey]
       RowsInvPlus mem laws config key cookieKey s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row (effNow s now))
-    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
+    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key cookieKey)
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
     (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey)) :
     SynSentRemainder mem laws config key cookieKey s l h now :=
@@ -1064,7 +1064,7 @@ theorem connected_synSent_plus [noCookie : NoCookieKey cookieKey]
       RowsInvPlus mem laws config key cookieKey s cs l →
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row (effNow s now))
-    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
+    (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key cookieKey)
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
     (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey)) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

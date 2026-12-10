@@ -198,7 +198,7 @@ theorem connected_synSent_plus_joined [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
+    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey
       TcpLayerTopTimersTickRtoOk.TickDeferredDue) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
       .SynSent :=
@@ -226,7 +226,7 @@ theorem connected_synRecv_crossing_plus_joined [noCookie : NoCookieKey cookieKey
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (synRecvUnsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h
       now (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
@@ -365,9 +365,9 @@ theorem arrive_phase_one_plus [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
+    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
-    (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (deferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (synRecvUnsentDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
@@ -406,7 +406,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `timer_row_unsent_plus_of_minimal` (no `timerRowUnsentCond`, no
 `RowEmitResidual`, no Phase-4 `RecordsPreserved`). -/
 theorem prepareStepPlus_of_minimal [noCookie : NoCookieKey cookieKey]
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
     PrepareStepPlus mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
@@ -475,7 +475,7 @@ theorem prepareStepPlus_of_minimal [noCookie : NoCookieKey cookieKey]
 
 /-- Complete `Phase4TimersPlus` builder from minimal `RowsInvPlus` inputs. -/
 theorem phaseFourTimersPlus_of_minimal [noCookie : NoCookieKey cookieKey]
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
     (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
     Phase4TimersPlus mem laws config key cookieKey :=
   phase_four_timers_plus
@@ -662,7 +662,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
-    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
+    (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config key cookieKey
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (deferredPlus : TickDeferredPlusReceipt laws config key cookieKey)
     (quietGo : (TcpLayerTopDataArriveQuietInputs.DataQuietGoPlusStep cookieKey))
@@ -670,7 +670,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
     ArriveMatchedLeaves mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

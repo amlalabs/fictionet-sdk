@@ -142,7 +142,7 @@ theorem closeInputs_plus_of_duePlus [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config cookieKey key) :
+    (deferredPlus : TickDeferredPlusReceipt (mem := mem) laws config key cookieKey) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →

@@ -132,7 +132,8 @@ def SynAckTextArriveOk (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- A SYN-SENT row's learned path MSS leaves room past the Timestamps option. -/
 def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h → SlotSome mem s slot row →

@@ -480,10 +480,12 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg
 
 /-- A step proved for the wider FIN premise `KeptFinStepOk` holds for `FinOk`. -/
-theorem OtherGoKeptStepOf.of_keptStep
+theorem OtherGoKeptStepOf.of_keptStep [noCookie : NoCookieKey cookieKey]
     {S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
     (h : (OtherGoKeptStepOf cookieKey) S (fun _ _ => KeptFinStepOk)) : (OtherGoKeptStepOf cookieKey) S := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l hh now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hS
   intros
@@ -719,7 +721,7 @@ theorem other_go_unreachable {mem : memory.Memory M Bf Rn Rw Ow}
   · exact hb3 hCW
 
 /-- Three arms of `other_go` proved one by one give their union. -/
-theorem otherGoKeptStepOf_or3
+theorem otherGoKeptStepOf_or3 [noCookie : NoCookieKey cookieKey]
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
     {F : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop}
@@ -727,6 +729,8 @@ theorem otherGoKeptStepOf_or3
     (OtherGoKeptStepOf cookieKey) (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
         R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) F := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
   rcases hcase with hc | hc | hc
