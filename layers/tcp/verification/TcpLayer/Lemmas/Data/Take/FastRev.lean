@@ -82,7 +82,7 @@ theorem take_route_rev {mem : memory.Memory M Bf Rn Rw Ow}
     (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
     (d : fictionet_proto_tcp.segment.Decoded)
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
     (hne : ∀ at_ row, Tcp.find_for mem s net d.fields.source_port d.fields.destination_port = ok (some at_) →
       SlotSome mem s at_ row → row.state ≠ .Established)
     (arr : Arrived) (sf : Tcp M Bf Rn Rw Ow) (htake : Tcp.take mem s net bytes sy now = ok (arr, sf)) :
