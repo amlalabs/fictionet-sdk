@@ -23,6 +23,7 @@ import TcpLayer.Effect.Tcp.TakeScanned
 import TcpLayer.Effect.Tcp.TakeFast
 import TcpLayer.Effect.Tcp.TakeFastAckState
 import TcpLayer.Effect.Tcp.Take
+import TcpLayer.Lemmas.Walk
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,45 +207,16 @@ theorem take_general_looked_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_t
       exact at_row_queue lw
         (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
 
-/-- A conditional that answered `r` took one of its branches. -/
-private theorem ite_cases_q {α : Type} {c : Prop} [Decidable c] {a b r : α}
-    (h : (if c then a else b) = r) : (c ∧ a = r) ∨ (¬ c ∧ b = r) := by
-  by_cases hc : c
-  · exact Or.inl ⟨hc, by simpa [hc] using h⟩
-  · exact Or.inr ⟨hc, by simpa [hc] using h⟩
-
-open Lean Elab Tactic Meta in
-/-- Split every pair in the context into its two parts. -/
-elab "split_pairs_q" : tactic => do
-  let rec loop (fuel : Nat) : TacticM Unit := do
-    match fuel with
-    | 0 => pure ()
-    | fuel + 1 =>
-      let g ← getMainGoal
-      let found ← g.withContext do
-        for ldecl in (← getLCtx) do
-          if ldecl.isImplementationDetail then continue
-          let ty ← instantiateMVars ldecl.type
-          if ty.isAppOfArity ``Prod 2 then return some ldecl.fvarId
-        return none
-      match found with
-      | none => pure ()
-      | some fv =>
-        let subgoals ← g.cases fv
-        replaceMainGoal (subgoals.toList.map (·.mvarId))
-        loop fuel
-  loop 16
-
 set_option hygiene false in
 /-- Walk `h : <do block> = ok (o, s')` to its exits, each a host whose queue is
 the one `hq` reads. -/
 local macro "walkq" : tactic => `(tactic| (
   repeat' (first
     | with_reducible (have hp := Library.ok_pair_inj h; obtain ⟨-, rfl⟩ := hp); exact hq
-    | with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs_q
-    | with_reducible (have hi := ite_cases_q h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
-    | (have hi := ite_cases_q h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
-    | (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs_q
+    | with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
+    | with_reducible (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (have hi := TcpLayerWalk.ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
     | (split at h))))
 
 /-- The header-predicted pure ACK on a row in SYN-RECEIVED, FIN-WAIT-1,
@@ -254,7 +226,7 @@ theorem take_fast_ack_state_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes 
     {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
     (h : Tcp.take_fast_ack_state mem s0 at' bytes now = ok (o, s')) : HostOk lw s' := by
   rw [TcpEffect.Tcp.take_fast_ack_state_eq] at h
-  rcases ite_cases_q h with ⟨-, h⟩ | ⟨-, h⟩
+  rcases TcpLayerWalk.ite_cases h with ⟨-, h⟩ | ⟨-, h⟩
   · obtain ⟨-, rfl⟩ := Library.ok_pair_inj h; exact hq
   iterate 12 (obtain ⟨_, _, h⟩ := Library.bind_ok_inv h)
   obtain ⟨⟨o1, bk⟩, hm, -⟩ := Library.bind_ok_inv h
