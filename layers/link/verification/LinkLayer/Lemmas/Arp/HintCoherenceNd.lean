@@ -1359,7 +1359,8 @@ theorem arrive_preserves_coherent {s s' : ArrayLink} {now : U64}
     have coh1 := coh_of_upd coh (fun c => advance_preserves_coherent c hs1)
     split at h
     · rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
-    · obtain ⟨r, -, h⟩ := bind_ok_elim h
+    · obtain ⟨_, -, h⟩ := bind_ok_elim h
+      obtain ⟨r, -, h⟩ := bind_ok_elim h
       cases r with
       | Err _ => rw [ok.injEq, Prod.mk.injEq] at h; rw [← h.2]; exact coh1
       | Ok frame =>

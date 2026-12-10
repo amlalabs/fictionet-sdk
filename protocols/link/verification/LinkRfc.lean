@@ -194,6 +194,38 @@ theorem eth_receives_rfc (sl : Slice U8) :
   obtain ⟨out, h, hv⟩ := eth_decode_rfc sl
   exact ⟨out, h, .envelope, true, Or.inl hv.symm⟩
 
+/-- What the Ethernet decoder answers when it takes frames up to `longest`
+octets, for a `longest` of at least the envelope capacity (1996 octets; the
+link passes `Link::longest_frame`), is a result IEEE 802.3 permits a
+receiver (`Link.Eth.Receives`): past 1996 octets it reads the frame with
+the maximum-size check off (clause 4.2.4.2.1). -/
+theorem eth_receives_up_to_rfc (sl : Slice U8) (longest : Usize) (hl : 1996 ≤ longest.val) :
+    ∃ out, ethernet.decode_up_to sl longest = ok out ∧
+      Link.Eth.Receives (sl.val.map Link.ofWire)
+        (match out with
+        | .Ok f => .ok
+            { dst := Vector.ofFn fun i => Link.ofWire (f.destination.val.getD i.val 0#u8)
+              src := Vector.ofFn fun i => Link.ofWire (f.source.val.getD i.val 0#u8)
+              tag := f.tag.map fun v => Link.Eth.tciOf (v.val / 256) (v.val % 256)
+              payload := match f.payload with
+                | .Typed n s => .typed n.val
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire)
+                | .Llc s => .llc
+                    (((sl.val.drop s.start.val).take (s.end.val - s.start.val)).map Link.ofWire) }
+        | .Err e => .error (match e with
+            | .TooShort => .tooShort
+            | .TooLong => .tooLong
+            | .UndefinedLengthType => .undefinedLengthType
+            | .LengthMismatch => .lengthMismatch
+            | .ReservedVid => .reservedVid)) := by
+  obtain ⟨out, h, hr⟩ := LinkEthDecode.ethDecodeUpTo sl longest hl
+  refine ⟨out, h, ?_⟩
+  cases out with
+  | Ok f =>
+    rcases f with ⟨d, s, t, pl⟩
+    cases pl <;> exact hr
+  | Err e => cases e <;> exact hr
+
 /-- The pad `canonical` adds is zeros. -/
 theorem canonical_zero_padded (r : ethernet.Request) :
     Link.Eth.ZeroPadded (LinkEthEncode.requestOf r) (LinkEthEncode.canonical r) :=

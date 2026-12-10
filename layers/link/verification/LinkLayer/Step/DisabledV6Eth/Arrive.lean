@@ -112,10 +112,12 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       (fun x ha_up why _ => by
         subst ha_up
         exact disabled_refused now why ⟨q1, hrun2, hkept2, inv1⟩)⟩⟩
+  obtain ⟨lng, hlong, hlngv⟩ := LinkEffect.longest_frame_ok Mem s1 (by have := inv.device_mtu_lt; show s.device_mtu.val ≤ 65535; omega)
+  have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
   have harrive_unfold :
       linkTakes.arrive s now below =
       (do
-        let r ← fictionet_proto_link.ethernet.decode below.bytes
+        let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
         match r with
         | .Ok frame =>
           if core.option.Option.is_some frame.tag
@@ -142,8 +144,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive Mem s now below = _
     have hadv_c : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
       rw [hs_eth, advance_spec, callNow_callNow]
-    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim
-  obtain ⟨decOut, hdec, hdec_rfc⟩ := LinkRfc.eth_receives_rfc below.bytes
+    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (LinkLayerState.call_time_eq now) hm_eth hadv_c hlim hlong
+  obtain ⟨decOut, hdec, hdec_rfc⟩ := LinkRfc.eth_receives_up_to_rfc below.bytes lng hlng
   cases decOut with
   | Err err =>
     have harr : linkTakes.arrive s now below = ok (.Done, s1) := by
@@ -296,7 +298,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                   ip_not_nd := (fun _ _ _ hc => by cases hc), medium := Or.inr inv1.shadow.bareIp_false }⟩
             exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
         | Typed kind span =>
-          obtain ⟨hb1_le, hb2_le⟩ := LinkLayerEthArrive.eth_decode_typed_bounds below.bytes hdec hpl
+          obtain ⟨hb1_le, hb2_le⟩ := LinkLayerEthArrive.eth_decode_up_to_typed_bounds below.bytes lng hdec hpl
           obtain ⟨sub, hsub_ok, hsub_val⟩ := LinkLayerEthArrive.eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
           have hf_pay' : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by
             simp [f, hpl, hsub_val]
@@ -522,11 +524,21 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         have hsh_addr : (shadowLink s1).address = s1.address := rfl
                         have hown_sh : Link.sent_here Mem (shadowLink s1) frame.source kind cast = ok false :=
                           hown_ok.trans (by rw [hown_f])
+                        have hlsh : Link.longest_frame Mem (shadowLink s1) = ok lng := by
+                          obtain ⟨lsh, hl, hv⟩ := LinkEffect.longest_frame_ok Mem (shadowLink s1)
+                            (by show (1500#u32 : U32).val ≤ 65535; decide)
+                          have hmtu : s.device_mtu.val < 1280 := inv.device_mtu_lt
+                          rw [hl, ok.injEq]
+                          apply UScalar.eq_of_val_eq
+                          rw [hv, hlngv]
+                          show max 1996 (14 + (1500#u32 : U32).val) = max 1996 (14 + s.device_mtu.val)
+                          have h1500 : (1500#u32 : U32).val = 1500 := by decide
+                          omega
                         have harrive_sh_body :
                             Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
                               Mem (shadowLink s1) s1.now below =
                             (do
-                              let r ← fictionet_proto_link.ethernet.decode below.bytes
+                              let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
                               match r with
                               | .Ok frame =>
                                 if core.option.Option.is_some frame.tag
@@ -551,7 +563,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                                     | .Llc _ => ok (.Done, shadowLink s1)
                               | .Err _ => ok (.Done, shadowLink s1)) :=
                           LinkEffect.arrive_eth_eq Mem (shadowLink s1) s1.now (callNow s1.now) below (shadowLink s1)
-                            (LinkLayerState.call_time_eq s1.now) inv1.shadow.medium hadv_sh hlim
+                            (LinkLayerState.call_time_eq s1.now) inv1.shadow.medium hadv_sh hlim hlsh
                         rw [harrive_sh_body, hdec, Std.bind_ok]
                         simp only [core.option.Option.is_some, htag_some, Bool.false_eq_true, ↓reduceIte]
                         rw [hcast_ok, Std.bind_ok, hb1 cast, Std.bind_ok, hsh_addr, LinkStationSend.array_ne, Std.bind_ok, hother_f]

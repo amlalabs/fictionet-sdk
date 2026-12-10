@@ -91,7 +91,8 @@ theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet) (now : 
     exact behind
   -- the frame: untagged, of type IPv4
   have kind := type_ipv4 below.bytes b12 b13
-  have dec := LinkEffect.decode_untagged_typed below.bytes (by omega) (by omega)
+  have envelope : ENVELOPE.val = 1996 := by simp [ENVELOPE]
+  have dec := LinkEffect.decode_up_to_untagged_typed below.bytes ENVELOPE (by omega) (by omega)
     (by rw [kind, ipv4_val]; omega)
     (by
       rw [kind]
@@ -139,6 +140,6 @@ theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet) (now : 
     omega
   have client := LinkEffect.client_of_run Mem (.up sentRun input notV6)
   refine ⟨sub, subDrop, LinkEffect.arrive_of_run Mem s now below _
-    (.eth (call_time_eq now) eth adv fits (.client dec rfl castRun neq rfl rfl slice client))⟩
+    (.eth (call_time_eq now) eth adv fits (.client (LinkEffect.decodeAt_of_within (by omega) dec) rfl castRun neq rfl rfl slice client))⟩
 
 end LinkDriven

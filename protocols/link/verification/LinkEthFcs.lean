@@ -147,17 +147,18 @@ theorem payload_frame_end (sl : Slice U8) (lt : U16) (tagged : Bool) (f : ethern
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual,
       core.convert.FromSame.from] at h
 
-/-- A frame `decode` gives has its payload inside the input. -/
-theorem decode_end (sl : Slice U8) (f : ethernet.Frame) (h : ethernet.decode sl = ok (.Ok f)) :
+/-- A frame `decode_up_to` gives has its payload inside the input. -/
+theorem decode_up_to_end (sl : Slice U8) (longest : Usize) (f : ethernet.Frame)
+    (h : ethernet.decode_up_to sl longest = ok (.Ok f)) :
     spanEnd f.payload ≤ sl.val.length := by
   by_cases hs : sl.val.length < 60
-  · simp [ethernet.decode, show Slice.len sl < 60#usize from hs] at h
-  by_cases hl : 1996 < sl.val.length
-  · simp [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-      show Slice.len sl > 1996#usize from hl] at h
+  · simp [ethernet.decode_up_to, show Slice.len sl < 60#usize from hs] at h
+  by_cases hl : longest.val < sl.val.length
+  · simp [ethernet.decode_up_to, show ¬Slice.len sl < 60#usize from hs,
+      show Slice.len sl > longest from hl] at h
   have hh := LinkEthRead.header_spec sl (by omega)
-  simp only [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-    show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
+  simp only [ethernet.decode_up_to, show ¬Slice.len sl < 60#usize from hs,
+    show ¬Slice.len sl > longest from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
     core.result.Result.Insts.CoreOpsTry.branch] at h
   by_cases ht : LinkPz.num16 (LinkEthRead.headerValue sl.val).length_type = 33024#u16
   · simp only [ht, ↓reduceIte] at h
@@ -174,6 +175,11 @@ theorem decode_end (sl : Slice U8) (f : ethernet.Frame) (h : ethernet.decode sl 
       exact payload_frame_end sl _ true f (fun p => ⟨_, _, _, p⟩) (fun _ => rfl) h
   · simp only [ht, ↓reduceIte] at h
     exact payload_frame_end sl _ false f (fun p => ⟨_, _, _, p⟩) (fun _ => rfl) h
+
+/-- A frame `decode` gives has its payload inside the input. -/
+theorem decode_end (sl : Slice U8) (f : ethernet.Frame) (h : ethernet.decode sl = ok (.Ok f)) :
+    spanEnd f.payload ≤ sl.val.length :=
+  decode_up_to_end sl 1996#usize f h
 
 theorem span_take (b : List U8) (m : Nat) (sp : fictionet_codec.parse.Span) (h : sp.end.val ≤ m) :
     LinkEthDecode.span (b.take m) sp = LinkEthDecode.span b sp := by

@@ -149,24 +149,31 @@ theorem tag_meaning (l : Bytes) :
     congr 1 <;> omega
   · simpa only [LinkEthTag.tagValue, drop_getElem!] using be16_at l 16
 
-/-- Every Rust input slice returns the envelope-capacity result allowed
-by the whole-frame wire specification, including every malformed input. -/
-theorem decode_refines (sl : Slice U8) :
-    ∃ out, ethernet.decode sl = ok out ∧ resultOf sl.val out = Link.Eth.decode (sl.val.map Link.ofWire) := by
+/-- `decode_up_to sl longest`, on every input slice: a frame of at least
+60 octets and more than `longest` is refused as too long; every other
+frame gets what the spec's decoder at the envelope capacity gives with the
+maximum-size check off (IEEE 802.3 clause 4.2.4.2.1), including every
+malformed input. -/
+theorem decode_up_to_refines (sl : Slice U8) (longest : Usize) :
+    ∃ out, ethernet.decode_up_to sl longest = ok out ∧ resultOf sl.val out =
+      if 60 ≤ sl.val.length ∧ longest.val < sl.val.length then .error .tooLong
+      else Link.Eth.decodeFor .envelope false (sl.val.map Link.ofWire) := by
   by_cases hs : sl.val.length < 60
   · refine ⟨.Err .TooShort, ?_, ?_⟩
-    · simp [ethernet.decode, show Slice.len sl < 60#usize from hs]
-    · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs, hs]
-  · by_cases hl : 1996 < sl.val.length
+    · simp [ethernet.decode_up_to, show Slice.len sl < 60#usize from hs]
+    · rw [ite_eq_right (by omega)]
+      simp [resultOf, err, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs, hs]
+  · by_cases hl : longest.val < sl.val.length
     · refine ⟨.Err .TooLong, ?_, ?_⟩
-      · simp [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-          show Slice.len sl > 1996#usize from hl]
-      · simp [resultOf, err, Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs,
-          Link.Eth.FrameLimit.withoutFcs, hs, hl]
-    · have hh := LinkEthRead.header_spec sl (by omega)
+      · simp [ethernet.decode_up_to, show ¬Slice.len sl < 60#usize from hs,
+          show Slice.len sl > longest from hl]
+      · rw [ite_eq_left ⟨by omega, hl⟩]
+        rfl
+    · rw [ite_eq_right (by omega)]
+      have hh := LinkEthRead.header_spec sl (by omega)
       obtain ⟨hd, hsrc, hlt⟩ := header_meaning sl.val
-      simp only [ethernet.decode, show ¬Slice.len sl < 60#usize from hs,
-        show ¬Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
+      simp only [ethernet.decode_up_to, show ¬Slice.len sl < 60#usize from hs,
+        show ¬Slice.len sl > longest from hl, ↓reduceIte, hh, bind_ok, Pz.u16_get,
         core.result.Result.Insts.CoreOpsTry.branch]
       by_cases ht : num16 (LinkEthRead.headerValue sl.val).length_type = 33024#u16
       · simp only [ht, ↓reduceIte]
@@ -180,7 +187,7 @@ theorem decode_refines (sl : Slice U8) :
         obtain ⟨htc, htt⟩ := tag_meaning sl.val
         have htags : Link.be16At (sl.val.map Link.ofWire) 12 = 0x8100 := by
           rw [←hlt, ht]; rfl
-        rw [LinkEthFacts.tagged _ (by simp; omega) (by simp; omega) htags]
+        rw [LinkEthFacts.taggedOpen _ (by simp; omega) htags]
         have htc' : tci (num16 (LinkEthTag.tagValue rest.val).control) =
             Link.Eth.tciOf (Link.byteAt (sl.val.map Link.ofWire) 14) (Link.byteAt (sl.val.map Link.ofWire) 15) := by
           simpa [rest, Slice.drop] using htc
@@ -209,7 +216,7 @@ theorem decode_refines (sl : Slice U8) :
           apply ht
           apply UScalar.eq_of_val_eq
           rw [hlt, h]; rfl
-        rw [LinkEthFacts.untagged _ (by simp; omega) (by simp; omega) htags]
+        rw [LinkEthFacts.untaggedOpen _ (by simp; omega) htags]
         obtain ⟨p, hp, hv⟩ := payload_spec sl.val (num16 (LinkEthRead.headerValue sl.val).length_type) false
           (Slice.len sl) rfl
         rw [hp, bind_ok]
@@ -223,9 +230,44 @@ theorem decode_refines (sl : Slice U8) :
             by simp [bind_ok], by simp [resultOf, frameOf, hd, hsrc, resultPayload, Except.map]⟩
         | Err e => exact ⟨.Err e, by simp [bind_ok, core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual, core.convert.FromSame.from], rfl⟩
 
+/-- Every Rust input slice returns the envelope-capacity result allowed
+by the whole-frame wire specification, including every malformed input. -/
+theorem decode_refines (sl : Slice U8) :
+    ∃ out, ethernet.decode sl = ok out ∧ resultOf sl.val out = Link.Eth.decode (sl.val.map Link.ofWire) := by
+  obtain ⟨out, h, hv⟩ := decode_up_to_refines sl 1996#usize
+  refine ⟨out, h, hv.trans ?_⟩
+  have h1996 : (1996#usize : Usize).val = 1996 := by simp
+  by_cases hl : sl.val.length ≤ 1996
+  · rw [ite_eq_right (by omega)]
+    exact (LinkEthFacts.decodeLeast_unlimited _ _ _
+      (by simp only [List.length_map, Link.Eth.FrameLimit.withoutFcs]; omega)).symm
+  · rw [ite_eq_left ⟨by omega, by omega⟩]
+    simp [Link.Eth.decode, Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs,
+      Link.Eth.FrameLimit.withoutFcs, show ¬ sl.val.length < 60 by omega,
+      show sl.val.length > 1996 by omega]
+
 theorem ethDecode (sl : Slice U8) :
     ∃ out, ethernet.decode sl = ok out ∧ Link.Eth.Receives (sl.val.map Link.ofWire) (resultOf sl.val out) := by
   obtain ⟨out, he, hv⟩ := decode_refines sl
   exact ⟨out, he, .envelope, true, Or.inl hv.symm⟩
+
+/-- `decode_up_to sl longest`, for a `longest` of at least the envelope
+capacity (1996 octets), answers a result IEEE 802.3 permits a receiver: up
+to 1996 octets the envelope decoder, between 1996 and `longest` octets the
+envelope decoder with the maximum-size check off (clause 4.2.4.2.1), and
+above `longest` octets too long, as the envelope decoder says. -/
+theorem ethDecodeUpTo (sl : Slice U8) (longest : Usize) (h : 1996 ≤ longest.val) :
+    ∃ out, ethernet.decode_up_to sl longest = ok out ∧
+      Link.Eth.Receives (sl.val.map Link.ofWire) (resultOf sl.val out) := by
+  obtain ⟨out, he, hv⟩ := decode_up_to_refines sl longest
+  refine ⟨out, he, ?_⟩
+  rw [hv]
+  split
+  · rename_i hc
+    refine ⟨.envelope, true, Or.inl ?_⟩
+    simp [Link.Eth.decodeFor, Link.Eth.decodeLeast, Link.Eth.minFrameNoFcs,
+      Link.Eth.FrameLimit.withoutFcs, show ¬ sl.val.length < 60 by omega,
+      show sl.val.length > 1996 by omega]
+  · exact ⟨.envelope, false, Or.inl rfl⟩
 
 end LinkEthDecode
