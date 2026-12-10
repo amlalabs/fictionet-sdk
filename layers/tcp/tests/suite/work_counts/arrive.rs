@@ -22,7 +22,7 @@ use fictionet_interface_datagrams::{
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
 use super::counting::{Host, Sizes, check, counted, host};
-use crate::common::{F_ACK, F_SYN, Opens, text_at};
+use crate::common::{F_ACK, F_SYN, Opens, pull, text_at};
 use crate::{Bound, PROTOCOL, State};
 
 const H: u32 = 0x0a00_0002;
@@ -152,6 +152,12 @@ fn icmp(h: &mut Host, now: u64, port: u16, seq: u32, mtu: Option<u32>) -> usize 
     c
 }
 
+/// Everything the host owes at `now`, sent and dropped.
+fn drain(h: &mut Host, now: u64) {
+    let mut out = [0u8; 2048];
+    while pull(h, &mut out, now).is_some() {}
+}
+
 /// The counts of each case on `rows` rows, with the packet length of each.
 fn run(rows: usize, mtu: Option<u32>) -> (Sizes, Vec<(&'static str, usize, usize)>) {
     let sizes = Sizes::rows(rows);
@@ -171,23 +177,28 @@ fn run(rows: usize, mtu: Option<u32>) -> (Sizes, Vec<(&'static str, usize, usize
 
     let p = packet(&seg(40001, 80, 5000, 0, F_SYN, &[]));
     case("SYN the listener takes", p.len(), up(&mut h, 2, &p, mtu));
+    drain(&mut h, 2);
     let row = h.rows.0[rows - 1].as_ref().unwrap();
     assert_eq!(row.incarnation.state, State::SynReceived);
     let iss = crate::wire(row.incarnation.send.iss);
 
     let p = packet(&seg(40002, 80, 9000, 0, F_SYN, &[]));
     case("SYN answered with a cookie", p.len(), up(&mut h, 3, &p, mtu));
+    drain(&mut h, 3);
 
     case("ICMP error quoting a segment", 0, icmp(&mut h, 4, 40001, iss, mtu));
 
     let p = packet(&seg(40001, 80, 5001, iss.wrapping_add(1), F_ACK, &[]));
+    drain(&mut h, 4);
     case("ACK completing the handshake", p.len(), up(&mut h, 5, &p, mtu));
     let row = h.rows.0[rows - 1].as_ref().unwrap();
     assert_eq!(row.incarnation.state, State::Established);
     let p = packet(&seg(40001, 80, 5001, iss.wrapping_add(1), F_ACK, &[3; 100]));
     case("text in order, short", p.len(), up(&mut h, 6, &p, mtu));
+    drain(&mut h, 6);
     let p = packet(&seg(40001, 80, 5101, iss.wrapping_add(1), F_ACK, &[3; 1200]));
     case("text in order, long", p.len(), up(&mut h, 7, &p, mtu));
+    drain(&mut h, 7);
 
     let mut port = 41000;
     while h.owed_len < h.owed.0.len() {
