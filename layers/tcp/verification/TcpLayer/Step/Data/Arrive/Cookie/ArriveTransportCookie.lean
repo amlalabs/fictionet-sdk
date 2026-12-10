@@ -175,6 +175,7 @@ theorem arrive_transport_cookie {mem : memory.Memory M Bf Rn Rw Ow}
   have harr := htake_arr .Cookie s2 htake_ok
   let arr : HostForm.Arriving :=
     { source := tcpToAddr srcA, destination := tcpToAddr dstA, s := segIn, seg := seg }
+  have hrec_sw := received_swap (netOf net) (tcpOcts bytes.val) (.accept seg) hrec_raw
   have hacc : arr.Accepted := ⟨netSwap (netOf net), hnet_pair _ _, by rwa [hbytes_eq]⟩
   obtain ⟨syns', hsyns', hign_rfc⟩ := TcpLayerHost.syn_ignored_rfc dg net sg.flags seg (by rw [hseg_hdr, gfl])
   rw [hsyns] at hsyns'; obtain rfl := ok_inj hsyns'
