@@ -1780,7 +1780,7 @@ structure NetOpenStackInit {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
@@ -1861,7 +1861,7 @@ theorem net_meets_rfc_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
 theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (hlink : LinkMeetsRfcProducer)
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
