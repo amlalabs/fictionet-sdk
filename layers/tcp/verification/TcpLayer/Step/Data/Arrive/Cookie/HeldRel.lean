@@ -191,7 +191,7 @@ theorem arrive_cookie_held_rel {mem : memory.Memory M Bf Rn Rw Ow}
     rw [netOf_source_of_network hnet_of] at h1
     simpa [discardsSyn, HostForm.Arriving.arrival, arr, hbcast_eq, hsrcv_eq] using h1
   have hdisc : TcpProtoSpec.Lookup.discardsIngress arr.arrival = false := by
-    have group : TcpProtoSpec.Lookup.discardsBroadcast arr.arrival = false := hnot_broadcast
+    have group : TcpProtoSpec.discardsBroadcast arr.arrival = false := hnot_broadcast
     simp [TcpProtoSpec.Lookup.discardsIngress, group, hdisc_syn]
   -- No TCB and no record in LISTEN takes the pair, at the relation's reading.
   have hno_match : ∀ cs,
