@@ -11,6 +11,7 @@ fictionet_stack.Stack.drain_link_up_loop
 fictionet_stack.addresses_hash
 fictionet_stack.addresses_hash_loop
 fictionet_stack.contains_addr6_loop
+fictionet_stack.install_routes
 fictionet_stack.install_routes_loop0
 fictionet_stack.install_routes_loop1
 fictionet_stack.select_source4

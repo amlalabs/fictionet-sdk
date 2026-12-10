@@ -3,6 +3,8 @@ module
 public import FictionetLayerIpCounted.ALL_ROUTERS6
 public import FictionetLayerIpCounted.Host_add_route4
 public import FictionetLayerIpCounted.Host_add_route6
+public import FictionetLayerIpCounted.Host_clear_routes4
+public import FictionetLayerIpCounted.Host_clear_routes6
 public import FictionetLayerIpCounted.Host_has_group4
 public import FictionetLayerIpCounted.Host_has_group6
 public import FictionetLayerIpCounted.Host_holds4_loop
