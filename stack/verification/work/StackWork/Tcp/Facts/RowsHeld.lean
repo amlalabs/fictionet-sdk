@@ -25,6 +25,6 @@ theorem rowsHeld_of_slots (mem : memory.Memory M Bf Rn Rw Ow)
   by_contra hlt
   have := hRows.2.2.1 s.rows n i hn (by omega)
   rw [this] at hr
-  cases hr
+  simp only [ok.injEq, reduceCtorEq] at hr
 
 end StackWork.Tcp
