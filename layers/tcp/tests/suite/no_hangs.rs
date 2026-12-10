@@ -120,7 +120,8 @@ mod measure {
 
     /// The path repair still owed, with `end` taken as the flight's
     /// `retry_end`: the octets from the repair cursor (`retry_at`, at least
-    /// SND.UNA) to it, and the FIN when it is repaired apart. `retry_end`
+    /// SND.UNA) to it (at most a flight past SND.UNA), and the FIN when it
+    /// is repaired apart (`repairPart`). `retry_end`
     /// changes only when a path repair begins (an ICMP input) or ends, so
     /// within one move any fixed `end` reads the change of this part
     /// exactly while the repair goes on.
@@ -128,8 +129,9 @@ mod measure {
         if !c.flight.has_retry() {
             return 0;
         }
-        let from = c.flight.retry_at().max(c.incarnation.send.una);
-        u128::from(end.saturating_sub(from)).min(FLIGHT) + u128::from(c.flight.retries_fin())
+        let una = u128::from(c.incarnation.send.una);
+        let from = u128::from(c.flight.retry_at()).max(una);
+        u128::from(end).min(una + FLIGHT).saturating_sub(from) + u128::from(c.flight.retries_fin())
     }
 
     /// Per row, SND.MAX: at least `retry_end` (`Flight::assert_flights`).
