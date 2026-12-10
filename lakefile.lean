@@ -387,6 +387,13 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib FictionetLayerIpCounted where
   srcDir := "layers/ip/verification/counted"
 
+-- The IP work bounds over its counted twins.
+@[default_target] lean_lib layerIpWork where
+  srcDir := "layers/ip/verification/work"
+  roots := #[`IpWork]
+  globs := #[.andSubmodules `IpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib layerIp where
   srcDir := "layers/ip/verification"
   roots := #[`IpLayer]
