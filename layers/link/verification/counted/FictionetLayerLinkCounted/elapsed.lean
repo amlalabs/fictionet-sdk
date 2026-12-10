@@ -63,7 +63,7 @@ def discovery.Link.expire_anycast_owed_loop
           if b
           then
             let b1 ← Link.deferred_before memoryMemoryInst self now
-            _root_.Counted.C.pure (¬ b1)
+            _root_.Counted.C.pure (Bool.not b1)
           else _root_.Counted.C.pure false
     if expired
     then
