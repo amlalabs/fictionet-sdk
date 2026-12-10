@@ -4,6 +4,7 @@
 use std::cell::Cell;
 
 use fictionet_core::{DadSource, NdSource};
+use fictionet_interface_packets::Address4Request;
 use fictionet_layer_link::nd::{
     Dest6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, Router6,
 };
@@ -117,5 +118,38 @@ fn configured_broadcast_table_work_at_two_sizes() {
             count(|| link.set_ipv4_broadcasts(&broadcasts)),
             ((), size + 2, 1)
         );
+    }
+}
+
+#[test]
+fn configured_address_requests_at_two_sizes() {
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let first = 0xc000_0201;
+        let second = 0xc000_0202;
+
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(first))),
+            ((), size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(first))),
+            ((), 1, 0)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Install(second))),
+            ((), size + 2, 1)
+        );
+        assert_eq!(
+            count(|| link.address4(Address4Request::Withdraw(first))),
+            ((), size + 2, 1)
+        );
+        assert!(!link.ours(first));
+        assert!(link.ours(second));
+        assert_eq!(
+            count(|| link.address4(Address4Request::Withdraw(second))),
+            ((), 1, 1)
+        );
+        assert!(!link.ours(second));
     }
 }
