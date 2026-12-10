@@ -1,6 +1,7 @@
 import TcpLayer.Step.Data.Arrive.Cookie.ArriveTransportCookie
 import TcpLayer.Lemmas.Handshake.Arrive.Dispatch.ArriveTransportUntaken
 import TcpLayer.Lemmas.Cookie.OverflowCases
+import TcpLayer.Step.Data.Arrive.Cookie.HeldArrive
 
 /-! # The first no-row exit, at any cookie key
 
@@ -11,7 +12,7 @@ asks `cookie_overflow` on the clocked host, which answers one of four things
 * nothing: the CLOSED path (`arrive_transport_closed`) when the owed ring has
   room, else `Untaken` (`arrive_transport_untaken`);
 * a queued cookie <SYN,ACK>: `arrive_transport_cookie`;
-* a held confirmation: the held step, taken as the premise `hheld` (unit P3);
+* a held confirmation: `arrive_transport_cookie_held`;
 * the owed ring full at a cookie: `Untaken` with the arena written back
   (`arrive_transport_untaken`).
 
@@ -85,13 +86,7 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
-    (hheld : ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
-      Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
-      TcpRowsEquiv mem s0 { s with clock := eff } →
-      arrive.seg_of decoded (Slice.len bytes) = ok sg →
-      cookie.Tcp.cookie_overflow mem s0 net decoded sg eff 0#u32 = ok (some .Dropped, s0) →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, hclk, heq0, -⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
@@ -151,8 +146,13 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
         hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr (twin hov)
     exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
-  · subst hr; rw [hs2] at hov
-    exact hheld eff s0 sg hclk heq0' hsg hov
+  · subst hr
+    obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
+      TcpLayerStepCookieHeld.arrive_transport_cookie_held now proto dg srcA dstA net bytes syns ce
+        segIn decoded seg hRel hnet_of hdec hsyns hign hfind hrec_raw hseg_hdr hbytes_eq hloc_eq
+        hnot_broadcast hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr (twin hov)
+    exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
+      (fun held => by cases held), (fun _ up => by cases up)⟩⟩
   · -- The owed ring is full: a cookie would have been queued otherwise.
     subst hr
     have full : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
