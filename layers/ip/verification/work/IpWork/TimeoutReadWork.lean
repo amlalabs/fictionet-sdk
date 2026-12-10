@@ -58,7 +58,8 @@ theorem v4.timed_out.work
   (hSize : ∀ bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref gathered.memory = ok bytes → bytes.length ≤ N)
   (hSend : ∀ state ends message data, Bounded (v4.send memoryMemoryInst state ends message data) W) :
     Bounded (v4.timed_out memoryMemoryInst host gathered «at» now)
-      (20000 + 20 * N + 100 * host.v4_len.val +
+      (20000 + 20 * N + 100 * host.v4_len.val + 100 * host.routes4_len.val +
+        host.v4_len.val * (20 + 4 * host.v4_len.val + 4 * host.routes4_len.val) +
         host.v4_len.val * (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val) +
         (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val) + W) := by
   have hUnit := reasm.Reassembly.unit_capacity memoryMemoryInst gathered «at» N hSize
