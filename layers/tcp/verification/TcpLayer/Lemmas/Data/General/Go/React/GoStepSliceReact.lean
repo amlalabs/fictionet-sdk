@@ -350,7 +350,7 @@ urgent report: the run's row `c'` with the record's new last log
 `procEv :: (urgent report ++ rs.map reactCall)` meets every clause of
 `ProcOut` given the row's `ProcRowOk`. `hrs` and `hstep` as in
 `goStep_slice_react_reads`. -/
-theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -455,6 +455,8 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_slice_react_reads (hcompat := hcompat)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp

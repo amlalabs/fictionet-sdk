@@ -72,7 +72,7 @@ variable {M Bf Rn Rw Ow : Type}
 (`connectionPortsOk_snoc_rx`, from the arrival's ports `hfits`) and the
 dispatch of the arrival to the row's TCB (`targetsRow_dispatch_tcb`) proved
 from the invariant. -/
-theorem goStep_slice_take {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_slice_take [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -149,6 +149,8 @@ theorem goStep_slice_take {mem : memory.Memory M Bf Rn Rw Ow}
         (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m [] inc' none) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨hseg, hbytes, hdata, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hmem : inc ∈ cs (slotRecordId at_ c) := by
