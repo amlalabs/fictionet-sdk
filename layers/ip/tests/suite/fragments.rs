@@ -915,3 +915,31 @@ fn a_fragmentation_needed_no_transport_took_changes_no_path() {
     assert!(matches!(l.arrive(0, v4in(&p)), Arrival::Up(_)));
     assert_eq!(l.host.payload_max4(YOU), 1480);
 }
+
+/// DST seed 300000005790: a 1449-octet datagram in 16-octet fragments,
+/// last first, then fragment zero again. RFC 791 section 3.2: the
+/// datagram completes when fragment zero first arrives; the second copy
+/// starts another reassembly.
+#[test]
+fn ipv4_reversed_fragments_with_fragment_zero_twice_are_reassembled() {
+    let mut l = ip();
+    let data = counting(1449);
+    for offset in (0..data.len()).step_by(16).rev() {
+        let end = (offset + 16).min(data.len());
+        let more = end < data.len();
+        let f = frag4(17, 0x50a9, (offset / 8) as u16, more, 0, &data[offset..end]);
+        let a = l.arrive(100_000 + (1440 - offset) as u64, v4in(&f));
+        if offset == 0 {
+            held(a);
+        } else {
+            assert!(done(a), "fragment at {offset}");
+        }
+    }
+    let (protocol, d) = transport(l.held());
+    assert_eq!((protocol, d.packet.len()), (17, 20 + 1449));
+    assert_eq!(&d.packet[20..], &data[..]);
+    l.release(110_000, None);
+    let again = frag4(17, 0x50a9, 0, true, 0, &data[..16]);
+    assert!(done(l.arrive(110_050, v4in(&again))));
+    assert!(l.held().is_none());
+}
