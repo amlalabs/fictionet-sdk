@@ -222,7 +222,6 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept [noCookie : NoCookieKey cookieKey] : O
   have hlast0 : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [hcs_nm]; simp
   have hmem0 : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast0
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem0
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem0)
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
   obtain ⟨hcong0I, hlost0I⟩ := hrec.2.1.fw1_syn_cong (Or.inl hfw1) hui

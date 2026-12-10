@@ -199,7 +199,6 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
   have h4t : HasFourTuple row.state := by rw [htw]; trivial
   have hinc_mem : inc ∈ cs nmId := by rw [hcs_eq]; simp
   obtain ⟨net0, hnet0_p, hev_inc, het_inc⟩ := (hR.1 nmId hrmi.in_names).2.2.2.2.2.2.2.2 inc hinc_mem
-  replace het_inc := het_inc.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)
   have hnet0_eq : net0 = net' := by rw [hnet_pair] at hnet0_p; exact (Option.some.inj hnet0_p).symm
   subst hnet0_eq
   have hhost_eq : toHostLog l' = (toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2] := by
