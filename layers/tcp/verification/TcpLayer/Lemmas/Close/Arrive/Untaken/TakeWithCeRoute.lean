@@ -41,10 +41,12 @@ theorem rowsEquiv_of_obsEq_flows {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp 
     (h : TcpObsEq mem { a with flows := b.flows } b) :
     TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem a b := by
   obtain ⟨h1, hc, hr⟩ := h
-  exact ⟨congrArg Tcp.owed h1, congrArg Tcp.owed_start h1, congrArg Tcp.owed_len h1,
-    congrArg Tcp.key h1, congrArg Tcp.turn h1, congrArg Tcp.prepared h1, congrArg Tcp.built h1,
-    congrArg Tcp.reports_owed h1, congrArg Tcp.advice_owed h1, congrArg Tcp.deferred_mask h1,
-    congrArg Tcp.deferred_at h1, congrArg Tcp.clock h1, hc, hr, congrArg Tcp.generation h1⟩
+  have e : ∀ {β : Type} (f : Tcp M Bf Rn Rw Ow → β),
+      f { ({ a with flows := b.flows } : Tcp M Bf Rn Rw Ow) with rows := b.rows } = f b :=
+    fun f => congrArg f h1
+  exact ⟨e Tcp.owed, e Tcp.owed_start, e Tcp.owed_len, e Tcp.key, e Tcp.turn, e Tcp.prepared,
+    e Tcp.built, e Tcp.reports_owed, e Tcp.advice_owed, e Tcp.deferred_mask, e Tcp.deferred_at,
+    e Tcp.clock, hc, hr, e Tcp.generation⟩
 
 theorem take_with_ce_route {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -70,7 +72,7 @@ theorem take_with_ce_route {mem : memory.Memory M Bf Rn Rw Ow}
       by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp [hgt, sClk, now1]
     rw [hs1] at hobs
     have hs0 : ({ sClk with rows := s0.rows } : Tcp M Bf Rn Rw Ow) = s0 := by
-      first | (rw [← hobs.1]; done) | (rw [← hobs.1]; rfl)
+      rw [← hobs.1]
     refine ⟨s0.rows, ⟨hobs.2.1, hobs.2.2⟩, fun arr sg htg => hfold arr sg ?_⟩
     rw [← hs0]; exact htg
   · simp only [↓reduceIte]
