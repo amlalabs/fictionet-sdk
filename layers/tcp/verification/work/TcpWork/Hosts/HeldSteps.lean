@@ -101,7 +101,8 @@ theorem Tcp.tick_row_for_take_held
     unfold TcpLayerTickRowForTake.TickRun at run
     dsimp only at run
     split at run
-    · exact rw.tick_keeps _ _ _ (rw.parts' hp rfl rfl rfl rfl rfl) run
+    · refine rw.tick_keeps _ _ _ ?_ run
+      exact rw.parts' hp rfl rfl rfl rfl rfl
     · subst run
       exact rw.parts' hp rfl rfl rfl rfl rfl
 
