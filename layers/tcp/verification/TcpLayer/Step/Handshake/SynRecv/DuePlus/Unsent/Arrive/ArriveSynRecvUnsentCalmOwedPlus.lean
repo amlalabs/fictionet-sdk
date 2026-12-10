@@ -126,7 +126,7 @@ private theorem synRecv_unsent_release_of_due
 
 /-- A due deferred retry below R2 keeps the selected unsent row and then
 takes or offers the arrival using its actual reset queue. -/
-theorem arrive_synRecv_unsent_deferred_waiting_plus
+theorem arrive_synRecv_unsent_deferred_waiting_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -145,6 +145,8 @@ theorem arrive_synRecv_unsent_deferred_waiting_plus
           (row.retrans.first_handoff = .Deferred ∧ ¬ DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -272,7 +274,7 @@ theorem arrive_synRecv_unsent_deferred_r2_plus [noCookie : NoCookieKey cookieKey
     afterPlus, afterNB, afterDue, atTick, timed, outcome, .inr ⟨empty, marker⟩, proc⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases before the retained retry. -/
-theorem arrive_synRecv_unsent_held_future_plus
+theorem arrive_synRecv_unsent_held_future_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -288,6 +290,8 @@ theorem arrive_synRecv_unsent_held_future_plus
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .Deferred ∧
         ¬ DeferredDeadlineDue row (effNow s now)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
   intro s0 after l0 cs slot row closed rel reads rows nb due clock0 selected state maxIss wake tick
     ⟨retry, hold, handoff, future⟩
@@ -310,7 +314,7 @@ theorem arrive_synRecv_unsent_held_future_plus
   exact ⟨out, events, afterInv, atTick, onTimeTick, stays⟩
 
 /-- An unsent SYN-RECEIVED arrival after the pacing hold releases with no retained handoff. -/
-theorem arrive_synRecv_unsent_paced_plus
+theorem arrive_synRecv_unsent_paced_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -325,6 +329,8 @@ theorem arrive_synRecv_unsent_paced_plus
         (row.timers.retransmit.val ≤ max (callTime now) s.clock.val ∧
           row.timers.retransmit.val < seq.FAR.val) ∧
         row.ecn.timer_hold = true ∧ row.retrans.first_handoff = .None) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine arrive_synRecv_unsent_quiet_tick_plus H prepare prepareTotal _ ?_
@@ -348,7 +354,7 @@ theorem arrive_synRecv_unsent_paced_plus
 
 /-- A due calm tick on the selected unsent SYN-RECEIVED row followed by the arrival.
 The existing reset queue provides prepare progress if the arrival is refused. -/
-theorem arrive_synRecv_unsent_calm_owed_plus
+theorem arrive_synRecv_unsent_calm_owed_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
