@@ -25,9 +25,10 @@ theorem nd.Nd.assigned_source_configured_work (self : ArrayNd) :
       { «end» := self.own_len } self.own.to_slice = ok rows at run
     unfold core.slice.index.SliceIndexRangeToUsizeSlice.index at run
     have outside : ¬ self.own_len.val ≤ self.own.to_slice.length := by
-      simpa only [Slice.length, Array.val_to_slice, self.own.property] using hlen
+      simp only [Slice.length, Array.val_to_slice, self.own.property]
+      scalar_tac
     rw [ite_eq_right outside] at run
-    contradiction
+    cases run
 
 theorem discovery.Link.neighbour_timer_work (self : ArrayLink) (now : U64)
     (entry : nd.Neighbour6) (A : Nat)
