@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 : Nat) : Nat :=
+noncomputable def v6.arriveBound (n bytes count size len v4 r4 g4 v6 r6 g6 : Nat) : Nat :=
   200000 + 10000 * bytes + 3 * fictionet_proto_ip.Counted.decodeInputBound bytes +
     3 * len * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
       icmp.Icmp.front.cost + icmp.Icmp.pop.cost) +
