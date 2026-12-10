@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.NoHangs.Defs
 import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 
 /-! # The measures of TCP's no-hang proof
 
@@ -38,14 +39,12 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-! ## `nhWork` -/
 
-/-- The reports a row owes up, each one `pull` hands up. -/
+/-- The reports a row owes up, each one `pull` hands up (`take_report`). -/
 def rowReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  (match row.reports.close with | .None => 0 | _ => 1) +
-  (if row.reports.urgent then 1 else 0) + (if row.reports.icmp.active then 1 else 0) +
-  (if row.reports.r1 then 1 else 0) + (if 0 < row.reports.abandoned.val then 1 else 0)
+  TcpLayerTopCloseSpec.reportCount row.reports
 
 theorem rowReports_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : rowReports row ≤ 5 := by
-  unfold rowReports
+  unfold rowReports TcpLayerTopCloseSpec.reportCount
   have : (match row.reports.close with | .None => 0 | _ => 1) ≤ 1 := by
     cases row.reports.close <;> simp
   split_ifs <;> omega

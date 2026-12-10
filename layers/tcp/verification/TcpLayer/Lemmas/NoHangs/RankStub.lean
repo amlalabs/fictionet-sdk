@@ -23,12 +23,13 @@ namespace TcpLayerNoHangs
 variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- The rank: twice the time left before `FAR` on the host's clock, and one
-while the host's own wake has come on its clock. -/
+/-- The rank of TCP's no-hang proof (HT-R's `Rank.lean`): `2 * (FAR - clock)`, and one
+while the wake has come on the clock and is before `FAR - 1`. -/
 noncomputable def nhRank (s : Tcp M Bf Rn Rw Ow) : Nat := by
   classical
   exact 2 * (seq.FAR.val - s.clock.val) +
-    (if ∃ w, (tcpTakes mem).LayerInst.wake s = ok w ∧ w.val ≤ s.clock.val then 1 else 0)
+    (if ∃ w, (tcpTakes mem).LayerInst.wake s = ok w ∧ w.val ≤ s.clock.val ∧
+        w.val < seq.FAR.val - 1 then 1 else 0)
 
 variable {mem} {laws : TcpStorageLaws mem} {config : memory.Config}
   {key : Std.Array U8 32#usize}
