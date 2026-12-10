@@ -33,9 +33,10 @@ theorem skim_map {f : conn.Conn Bf Rn → Nat}
   cases o with
   | none => rfl
   | some r =>
-    unfold TcpLayerTopClosePull.skim
+    simp only [TcpLayerTopClosePull.skim]
     split
-    · simp only [Option.map_some, hf]
+    · simp only [Option.map_some, Option.some.injEq]
+      exact hf r _
     · rfl
 
 theorem rowReports_pending {Bf Rn : Type} (r : conn.Conn Bf Rn) (b : Bool) :
@@ -46,9 +47,10 @@ theorem skim_reports (o : Option (conn.Conn Bf Rn)) :
   cases o with
   | none => rfl
   | some r =>
-    unfold TcpLayerTopClosePull.skim
+    simp only [TcpLayerTopClosePull.skim]
     split
-    · simp only [Option.map_some, rowReports_pending]
+    · simp only [Option.map_some, Option.some.injEq]
+      exact rowReports_pending r false
     · rfl
 
 theorem up_work_lt {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -62,19 +64,21 @@ theorem up_work_lt {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
   have spec := TcpLayerTopClosePull.takes_pull_spec mem s now
   change (tcpTakes mem).pull s now = _ at spec
   rw [spec] at hpull
-  cases hro : s.reports_owed
-  · simp [hro] at hpull
-  · simp only [hro, ↓reduceIte] at hpull
+  by_cases hro : s.reports_owed = true
+  swap
+  · rw [if_neg hro, ok.injEq, Prod.mk.injEq] at hpull
+    cases hpull.1
+  · rw [if_pos hro] at hpull
     by_cases hlt : s.clock.val < (TcpLayerStepClock.clockAt now).val
     · -- The clock moved on: `retryBurst` falls.
-      simp only [hlt, ↓reduceIte] at hpull
+      rw [if_pos hlt] at hpull
       obtain ⟨p, t, b', e, -⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows
         { s with clock := TcpLayerStepClock.clockAt now } n hcnt
       rw [e] at hpull
       simp only [ok.injEq, Prod.mk.injEq] at hpull
       obtain ⟨-, rfl⟩ := hpull
       exact nhWork_lt_of_burst mem (retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem hlt))
-    · simp only [hlt, ↓reduceIte] at hpull
+    · rw [if_neg hlt] at hpull
       obtain ⟨p, t, b', e, out⟩ := TcpLayerTopClosePull.pull_report_spec mem laws.rows s n hcnt
       rw [e] at hpull
       simp only [ok.injEq, Prod.mk.injEq] at hpull
@@ -110,7 +114,7 @@ theorem up_work_lt {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List
         intro f hf
         have := sumRows_update mem tr t f n i r { r with reports := rs } hctr' hct' hi hri
           (by rw [hrow' i]; simp) (fun j hj => by rw [hrow' j]; simp [hj])
-        rw [hf] at this
+        rw [hf r rs] at this
         rw [← skimSum f (fun o => skim_map hf o)]
         omega
       -- Taking the report lowers the row's count by one.

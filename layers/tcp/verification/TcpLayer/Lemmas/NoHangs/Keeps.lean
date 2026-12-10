@@ -172,6 +172,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     split at e'
     · rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'; exact p1
     · obtain ⟨⟨s2, _⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq, Prod.mk.injEq] at e'; obtain ⟨rfl, -⟩ := e'
       obtain ⟨fr, fo⟩ := write_reset_keeps h2
       exact p1.of_frame (by rw [fr]) fo
@@ -212,6 +213,7 @@ theorem keeps_fixed (s₁ : Tcp M Bf Rn Rw Ow) :
     split at e'
     · rw [ok.injEq] at e'; subst e'; exact p1
     · obtain ⟨⟨_, s2⟩, h2, e'⟩ := TcpLayerScoreboard.bind_ok_inv e'
+      simp only [Aeneas.Std.uncurry_apply_pair] at e'
       rw [ok.injEq] at e'; subst e'
       obtain ⟨fr, fo⟩ := take_owed_frame h2
       exact p1.of_frame (by rw [fr]) fo
