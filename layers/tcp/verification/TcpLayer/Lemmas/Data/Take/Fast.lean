@@ -150,7 +150,8 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     (hq : HostQueueInv mem laws s l)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (sy : Syns) (now : U64)
     (d : fictionet_proto_tcp.segment.Decoded)
-    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d)) :
+    (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok d))
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ s0, TcpObsEq mem s0 (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       ∀ arr sg, Tcp.take_general mem s0 net bytes sy false
           (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) = ok (arr, sg) →

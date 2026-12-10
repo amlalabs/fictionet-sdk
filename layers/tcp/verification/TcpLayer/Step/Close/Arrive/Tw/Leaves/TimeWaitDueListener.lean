@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -76,10 +77,9 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
-    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
-      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
+    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=

@@ -101,7 +101,7 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `icmp_unmatched_of_no_slot` in the form `connection_spec` gives when no
 row holds the quoted ends. -/
-theorem icmp_unmatched_of_no_connection [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_connection {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)

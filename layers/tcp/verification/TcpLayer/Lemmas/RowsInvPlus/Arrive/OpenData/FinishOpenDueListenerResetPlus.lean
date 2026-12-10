@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -228,10 +229,9 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce startNow = ok (r, final) →
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-        TcpObsEq mem { sf with flows := final.flows } final)
-    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
-      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
+        TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named: seated, or quiet.

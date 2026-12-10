@@ -170,6 +170,7 @@ theorem take_general_synSent_quiet_front_of_lookup
       now clock decoded sg i s2 stepped back2 ends wouldReset present ecr hclock hdec hseg hign
       hmarks hfind htick emut2 (by change row.state ≠ .TimeWait; rw [hst]; exact conn.State.noConfusion) hends (resetWhenFull s2 hrow2)
       (openingWhenFull s2 hrow2)
+      (TcpLayerCookieQuiet.quiet_of_state (by change row.state ≠ .Listen; rw [hst]; exact conn.State.noConfusion))
   · intro j other
     rw [eread, ite_eq_right other]
 
@@ -199,8 +200,7 @@ theorem take_general_synSent_quiet_front
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row ticked.rows i =
         ok (some { row with now := clock }) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
-      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.listen_syn_would_owe_reset mem ticked i sg decoded.options.mss = ok false) :
     ∃ rowsTick back ends present ecr,
       let stepped : conn.Conn Bf Rn := { row with now := clock }
       let ticked : Tcp M Bf Rn Rw Ow := { s with
@@ -250,8 +250,7 @@ private theorem take_general_synSent_quiet_none_of_arrival
     (arrival : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } s.key decoded sg bytes
-      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after))
-    (noKey : s.cookies = none := by cookie_none) :
+      net decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) clock = ok (.None, after)) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := clock
@@ -540,8 +539,7 @@ theorem take_general_synSent_ack_reply_reset
     (capBound : ((owedLaw laws).view s.owed).length ≤ Usize.max / 2)
     (startBound : s.owed_start.val < ((owedLaw laws).view s.owed).length)
     (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
-    (stampsOff : row.agreed.stamps = .Off)
-    (noKey : s.cookies = none := by cookie_none) :
+    (stampsOff : row.agreed.stamps = .Off) :
     ∃ after rowsFinal ends present ecr tos item,
       Tcp.take_general mem s net bytes sy ce now = ok (.Row i, after) ∧
       after = { s with

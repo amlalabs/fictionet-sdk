@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -239,10 +240,9 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
-      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named, before any arm

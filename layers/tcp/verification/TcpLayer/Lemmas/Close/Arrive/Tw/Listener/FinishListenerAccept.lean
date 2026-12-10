@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -122,15 +123,14 @@ theorem listener_reset_ack_after_timeout [noCookie : NoCookieKey cookieKey] {mem
       (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
-    (due : DueInv mem laws after cs (l ++ events))
-    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
-      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
+    (due : DueInv mem laws after cs (l ++ events)) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
@@ -359,10 +359,9 @@ theorem finish_listener_reset_ack [noCookie : NoCookieKey cookieKey] {mem : memo
     (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
     (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
-      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
   have noCookieEq := noCookie.eq
   subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness

@@ -138,7 +138,7 @@ theorem go_cong_records
     (hout : ProcOut mem laws config key cookieKey s' cs l t at_ c c' init inc x m rest inc' urg) :
     ∃ net, CongestionRecordsOk (tcpLocalConfigOf config.receive_bytes key)
       tcpEndpointConfig.rto net inc'.agreed (entries inc'.log) := by
-  refine congestionRecords_of_hostReads (cookieKey := none) (nm := slotRecordId at_ c) hout.reads ?_ ?_
+  refine congestionRecords_of_hostReads (nm := slotRecordId at_ c) hout.reads ?_ ?_
   · rw [toHostLog_append, TcpLayerTopRecoverable.names_append, List.mem_append]
     right
     simp [toHostLog, procEv, names]
