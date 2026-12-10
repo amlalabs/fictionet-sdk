@@ -76,7 +76,10 @@ fn round(l: &mut Link<Arrays>, now: u64, answer: fn(&mut Link<Arrays>, u64)) -> 
         "nothing handed up at {now}"
     );
     let w = l.wake();
-    assert!(w > now && w != u64::MAX, "rests with a later wake {w} at {now}");
+    assert!(
+        w > now && w != u64::MAX,
+        "rests with a later wake {w} at {now}"
+    );
     w
 }
 

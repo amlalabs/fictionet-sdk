@@ -174,7 +174,11 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
         if m == Move::Rested {
             let w = l.wake();
             if w <= now {
-                note(seen, checked, format!("a poll that found nothing left wake {w} at {now}"));
+                note(
+                    seen,
+                    checked,
+                    format!("a poll that found nothing left wake {w} at {now}"),
+                );
                 break;
             }
             if due_here && rank(l) > rank_before {
@@ -183,25 +187,37 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
             if due && quiet && w != u64::MAX {
                 seen.quiet_rests += u64::from(checked);
                 if rank(l) >= rank0 {
-                    note(seen, checked, format!(
-                        "due, quiet, rested at {w} with rank {} from {rank0}",
-                        rank(l)
-                    ));
+                    note(
+                        seen,
+                        checked,
+                        format!(
+                            "due, quiet, rested at {w} with rank {} from {rank0}",
+                            rank(l)
+                        ),
+                    );
                 }
             }
             break;
         }
         if work(l, now) >= before {
-            note(seen, checked, format!(
-                "a move kept work ({}) at {}",
-                match m {
-                    Move::Sent => "sent",
-                    Move::Unsent => "unsent",
-                    Move::Deferred => "deferred",
-                    _ => "taken",
-                },
-                if l.now >= u64::MAX - 1 { "the clock's end" } else { "a time" }
-            ));
+            note(
+                seen,
+                checked,
+                format!(
+                    "a move kept work ({}) at {}",
+                    match m {
+                        Move::Sent => "sent",
+                        Move::Unsent => "unsent",
+                        Move::Deferred => "deferred",
+                        _ => "taken",
+                    },
+                    if l.now >= u64::MAX - 1 {
+                        "the clock's end"
+                    } else {
+                        "a time"
+                    }
+                ),
+            );
         }
         if m == Move::Sent {
             silent = 0;
@@ -214,7 +230,11 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
                 quiet = false;
             }
             if due_here && rank(l) > rank_before {
-                note(seen, checked, String::from("a due silent move raised the rank"));
+                note(
+                    seen,
+                    checked,
+                    String::from("a due silent move raised the rank"),
+                );
             }
         }
         if checked {
@@ -292,7 +312,11 @@ fn every_move_at_one_time_lowers_the_link_measures() {
     }
     std::println!(
         "moves {}, worst silent run {}, quiet due rests {}, settles at the clock's end {}, failures {:?}",
-        seen.moves, seen.worst_silent, seen.quiet_rests, seen.at_end, seen.bad
+        seen.moves,
+        seen.worst_silent,
+        seen.quiet_rests,
+        seen.at_end,
+        seen.bad
     );
     assert!(seen.at_end > 0, "the runs reach the clock's end");
     assert!(seen.bad.is_empty(), "{:?}", seen.bad);

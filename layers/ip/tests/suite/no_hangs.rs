@@ -302,11 +302,17 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
                 silent += 1;
                 quiet_run = false;
                 if due_here {
-                    assert!(rank(&ip) <= rank_before, "a due silent move raised the rank");
+                    assert!(
+                        rank(&ip) <= rank_before,
+                        "a due silent move raised the rank"
+                    );
                 }
             }
             worst = worst.max(silent);
-            assert!(silent <= ticks, "{silent} silent moves at {now} (bound {ticks})");
+            assert!(
+                silent <= ticks,
+                "{silent} silent moves at {now} (bound {ticks})"
+            );
         }
     }
     (worst, moves, wakes_checked)

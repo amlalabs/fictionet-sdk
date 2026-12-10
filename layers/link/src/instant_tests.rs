@@ -194,7 +194,10 @@ pub(crate) fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
     ]
 }
 
-pub(crate) fn differ(a: &[(&'static str, String)], b: &[(&'static str, String)]) -> Vec<&'static str> {
+pub(crate) fn differ(
+    a: &[(&'static str, String)],
+    b: &[(&'static str, String)],
+) -> Vec<&'static str> {
     a.iter()
         .zip(b)
         .filter(|(x, y)| x.1 != y.1)
