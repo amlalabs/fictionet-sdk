@@ -63,6 +63,7 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
     (synSeg : r.seg = Cookie.rebuiltSyn net y.seg peerMss) (synTaken : r.d.action = .process)
     (opens : ListenOk false r.arrival .opens)
     (synAckSeg : s.seg = Cookie.rebuiltSynAck net y.seg localMss)
+    (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (fresh : ∀ e ∈ rest, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
     CookieOpensOk (some tag) (pre ++ openEvents nm p r rm s sm y ym ++ rest) cs' := by
   obtain ⟨oldOpens, oldElsewhere⟩ := old
@@ -91,14 +92,15 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
     rcases split i with lt | rfl | rfl | rfl | le
     · rw [atPre i lt] at at_i
       obtain ⟨p', tag', net', s', sm', y', my', peer', local', l', tagEq, pNet, xPair, next1, next2,
-          t1, t2, conf, noT, hold, tk, sSeg, sTaken, lOk, aSeg⟩ := oldOpens i nm' x r' m' at_i rebuilt
+          t1, t2, conf, noT, hold, tk, sSeg, sTaken, lOk, aSeg, arrEq, mEq⟩ :=
+        oldOpens i nm' x r' m' at_i rebuilt
       have lt2 : i + 2 < pre.length := by
         by_contra ge
         rw [List.getElem?_eq_none (by omega)] at next2
         cases next2
       refine ⟨p', tag', net', s', sm', y', my', peer', local', l', tagEq, pNet, xPair,
         by rw [atPre (i + 1) (by omega)]; exact next1, by rw [atPre (i + 2) lt2]; exact next2,
-        t1, t2, conf, ?_, ?_, tk, sSeg, sTaken, lOk, aSeg⟩
+        t1, t2, conf, ?_, ?_, tk, sSeg, sTaken, lOk, aSeg, arrEq, mEq⟩
       · rw [takePre i lt.le, held_take_congr agree lt.le]; exact noT
       · rw [takePre i lt.le, holds_take_congr agree lt.le]; exact hold
     · have here := atOpen 0 (by omega)
@@ -109,7 +111,8 @@ theorem cookieOpensOk_append_open {tag : Cookie.Tag} {pre rest : List (HostEv Me
       simp only [Ev.rebuilt.injEq, Entry.received.injEq] at rebuilt
       obtain ⟨rfl, rfl⟩ := rebuilt
       refine ⟨p, tag, net, s, sm, y, ym, peerMss, localMss, l, rfl, pairNet, rfl, ?_, ?_,
-        synAt, synAckAt, confirms, ?_, ?_, takes, synSeg, synTaken, opens, synAckSeg⟩
+        synAt, synAckAt, confirms, ?_, ?_, takes, synSeg, synTaken, opens, synAckSeg, arrivalEq,
+        moreEq⟩
       · rw [atOpen 1 (by omega)]; rfl
       · rw [atOpen 2 (by omega)]; rfl
       · rw [takePre pre.length le_rfl, List.take_length]; exact noTcb
