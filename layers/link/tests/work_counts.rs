@@ -254,3 +254,20 @@ fn configured_control_calls_at_two_sizes() {
         );
     }
 }
+
+#[test]
+fn idle_public_views_and_release_at_two_sizes() {
+    use fictionet_core::layer::{Holds, Layer, Takes};
+
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let (wake, reads, writes) = count(|| link.wake());
+        assert_eq!((reads, writes), (0, 0));
+        let (held, reads, writes) = count(|| Takes::held(&link));
+        assert!(held.is_none());
+        assert_eq!((reads, writes), (0, 0));
+        assert_eq!(count(|| link.release(0, None)), ((), 0, 0));
+        assert_eq!(count(|| link.unblocked()), ((), 0, 0));
+        assert_eq!(count(|| link.wake()), (wake, 0, 0));
+    }
+}
