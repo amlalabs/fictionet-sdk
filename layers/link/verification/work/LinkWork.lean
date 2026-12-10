@@ -36,3 +36,4 @@ import LinkWork.Loops.OptionScan
 import LinkWork.Loops.InputComposition
 import LinkWork.Loops.EnvelopeRank
 import LinkWork.Loops.DadWork
+import LinkWork.Loops.NeighbourWork
