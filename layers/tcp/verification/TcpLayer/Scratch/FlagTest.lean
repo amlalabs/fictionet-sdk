@@ -9,7 +9,7 @@ example (inc : Inc Msg) (L : List (Entry Msg)) (cfg : EndpointConfig)
       (entries inc.log ++ L) (TcpLayerTopFrame.Inc.appendOwn inc (L.map Ev.entry)).start.isReopened
       ((TcpLayerTopFrame.Inc.appendOwn inc (L.map Ev.entry)).own.any Ev.isRebuilt) := by
   refine TcpProtoSpec.NoPendingEndpointObligations.cookie_eq h ?_
-  simp [TcpLayerTopFrame.Inc.appendOwn, List.any_append, TcpLayerCookie.any_isRebuilt_map_entry]
+  simp [TcpLayerTopFrame.Inc.appendOwn, List.any_append, Ev.isRebuilt]
 example (inc : Inc Msg) (L : List (Entry Msg)) (cfg : EndpointConfig)
     (h : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ L) inc.start.isReopened
       (inc.own.any Ev.isRebuilt)) :
