@@ -160,9 +160,6 @@ partial def isArith (ty : Expr) : MetaM Bool := do
   if ty.isAppOfArity ``Eq 3 then return (ty.getArg! 0).isConstOf ``Nat
   return false
 
-/-- Simplify the arithmetic hypotheses and the goal (projections of the
-records the run built), then `omega` (or `scalar_tac`, which also reads the
-machine integers' literals and bounds). -/
 /-- A comparison of machine integers (what `scalar_tac` reads beyond `omega`). -/
 partial def isScalarCmp (ty : Expr) : MetaM Bool := do
   let ty ← instantiateMVars ty
@@ -177,6 +174,9 @@ partial def isScalarCmp (ty : Expr) : MetaM Bool := do
     return α.isAppOf ``Aeneas.Std.UScalar || α.isAppOf ``Aeneas.Std.IScalar
   return false
 
+/-- Simplify the arithmetic hypotheses and the goal (projections of the
+records the run built), then `omega` (or `scalar_tac`, which also reads the
+machine integers' literals and bounds). -/
 def omegaGoal (g : MVarId) : TacticM Bool := do
   let g ← g.withContext do
     let mut g := g
@@ -189,10 +189,10 @@ def omegaGoal (g : MVarId) : TacticM Bool := do
       else if (← isProp d.type) && !(← isScalarCmp d.type) then
         drop := drop.push d.fvarId
     let tgt ← dsimpType (← unfoldFacts (← instantiateMVars (← g.getType)))
-    let g ← g.replaceTargetDefEq tgt
+    let g' ← g.replaceTargetDefEq tgt
     -- Only the arithmetic: the runs and the twins' texts are large, and
     -- `scalar_tac` would simplify each of them.
-    g.tryClearMany drop
+    g'.tryClearMany drop
   try
     let gs ← runTac g (← `(tactic| first | omega | scalar_tac))
     return gs.isEmpty
