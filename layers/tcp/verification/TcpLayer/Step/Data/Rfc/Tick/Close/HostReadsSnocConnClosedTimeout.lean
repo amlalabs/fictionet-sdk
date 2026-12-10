@@ -43,10 +43,10 @@ private theorem proto_extend_ct (c : Inc Message) (t : Nat) :
 /-- Lifting `HostReads` across `.wire (.closed t .timeout)` via
 `TcpLayerTopRecoverable.hostReads_close`, given the extended log's endpoint
 rules read with the host observations of `c` before the close. -/
-theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
+theorem hostReads_snoc_conn_closed_timeout {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat}
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -58,7 +58,7 @@ theorem hostReads_snoc_conn_closed_timeout {Secret : Type}
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
     let tag : Tagged Message := ⟨none, none, closeEv t .timeout⟩
     HostReads cfgOf secret tolPpm cfg (L ++ [.conn nm tag])
-      (csSnoc cs nm pre c (closeEv t .timeout)) := by
+      (csSnoc cs nm pre c (closeEv t .timeout)) cookies := by
   intro tag
   set c' := extendLast c (closeEv t .timeout) with hc'
   have hRec := hR.1 nm hnm

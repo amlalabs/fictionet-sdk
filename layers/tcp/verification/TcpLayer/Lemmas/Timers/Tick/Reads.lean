@@ -70,8 +70,8 @@ connection's rules (`hok`, `hre`), that each event fits the log's pair and
 meets the host's arrival rules (`hpair`, `hevok`), that after every nonempty
 prefix of `xs` the record holds no TCB it did not hold before (`htcb`), and
 that the final log, if it ends, starts the record afresh (`hnext`). -/
-theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_entries_checked {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -98,7 +98,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (xs.map (·.ev))) := by
+      (csAppend cs nm pre c (xs.map (·.ev))) cookies := by
   set cs' := csAppend cs nm pre c (xs.map (·.ev)) with hcs'
   have hnopen : ∀ x ∈ xs, x.ev.isOpen = false := fun x hx => isOpen_eq_false_of_openCall (hcall x hx)
   obtain ⟨hrec, hrules⟩ := hR
@@ -291,7 +291,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
       exact TcpLayerTopFrameToListen.recReads_append_same (hrec n hnL) keepLog
         (hcs'ne n hnn) donorFrame prefixFrame
   · obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_append cookieOpens (fun i _ n _ => hrecAt i n) (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
     · -- `EvOk` of every event after the events before it
       intro i e he
       by_cases hi : i < L.length
@@ -415,8 +415,8 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
         subst htb'
         exact ht a ha ta hta
 
-theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_entries {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -441,7 +441,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (xs.map (·.ev))) :=
+      (csAppend cs nm pre c (xs.map (·.ev))) cookies :=
   hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
     (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary issChange hok hre
     notRebuilt

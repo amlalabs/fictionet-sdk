@@ -281,8 +281,8 @@ quiet entries `E`, all at a time `t` no earlier than any event of `L`,
 keeps the host reading with `c` extended by `E`, given that the final log
 meets the connection's rules (`hok`, `hre`) and, if it ends, starts the
 record afresh (`hnext`). -/
-theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+theorem hostReads_append_tick {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -296,7 +296,7 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   subst hp
   -- the protocol events of `E` send and receive no segment
   have hEnt := nonTxRx_of_quiet hok hEq
@@ -467,9 +467,9 @@ theorem incReopens_extendMany {pre : List (Inc Message)} {c : Inc Message} {es :
 `hostReads_append_tick`, with the reopen rules of the final logs read off
 the host reading before the step; it asks that no entry return the
 connection to LISTEN on a timeout (`hEl`). -/
-theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
+theorem hostReads_append_tick_reopens {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc TcpLayerTopInv.Msg)} {c : Inc TcpLayerTopInv.Msg} (hcs : cs nm = pre ++ [c])
     {t : Nat} {p : Pair Address} (hp : p = c.pair) (E : List (Entry TcpLayerTopInv.Msg))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -483,7 +483,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) := by
+      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
@@ -518,9 +518,9 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
 
 /-- A successful first handoff records its retry origin in the actual selected
 host incarnation. The endpoint projection stays unchanged. -/
-theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
+theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
-    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs)
+    {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs cookies)
     (named : nm ∈ names L) (last : cs nm = pre ++ [c])
     (t : Nat) (position : UInt32) (syn : Bool)
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -534,7 +534,7 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     let after := extendMany c [.entry entry]
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
-      (csAppend cs nm pre c [.entry entry]) ∧
+      (csAppend cs nm pre c [.entry entry]) cookies ∧
     NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
   dsimp only

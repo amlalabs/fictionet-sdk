@@ -145,10 +145,10 @@ section EndpointTracePreservation
 variable {cookieKey : Option TcpCookieKey}
 
 theorem hostReads_append_idleRestart
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+{cookies : Option TcpProtoSpec.Cookie.Tag}    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {pre : List (Inc Msg)}
     {inc : Inc Msg} {nm : Nat} {t : Nat} (cv : CongestionVars)
-    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (last : cs nm = pre ++ [inc])
     (times : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
@@ -159,7 +159,7 @@ theorem hostReads_append_idleRestart
     let inc' := Inc.appendOwn inc [Ev.entry eIdle]
     let esIdle := [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair eIdle]
     HostReads cfgOf secret 0 tcpEndpointConfig (toHostLog (l ++ esIdle))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) ∧
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry eIdle]) cookies ∧
     NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log) inc'.start.isReopened ∧
     inc'.proto = inc.proto := by
   dsimp only
@@ -194,7 +194,7 @@ theorem hostReads_append_idleRestart
     · rw [hlog]; exact htrace'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm
   have hreads' : HostReads cfgOf secret 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)]))
-      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) := by
+      (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [Ev.entry (.idleRestart t cv)]) cookies := by
     rw [toHostLog_append]
     have hcl : toHostLog [TcpLayerTopTimersTickCloseLog.closeEv nm inc.pair (.idleRestart t cv)] =
         ([Entry.idleRestart t cv].map (TcpLayerTopTimersTickReads.tickTag inc.pair)).map (HostEv.conn nm) :=
