@@ -235,13 +235,13 @@ theorem take_general_ack_state_run
     by_cases hsr : row.incarnation.state = .SynReceived
     · obtain ⟨low, hlow⟩ : ∃ low, seq.sub0 c1.incarnation.send.una c1.incarnation.send.max_window = ok low :=
         ⟨_, TcpEffect.sub0_eq _ _⟩
-      have run := TcpLayerRowWouldOweReset.of_run mem (.synReceived (row := c1) hread2at hrstb hsr hackb hlu hlow)
+      have run := TcpLayerRowWouldOweReset.of_run mem (s := s2) (.synReceived (row := c1) hread2at hrstb hsr hackb hlu hlow)
       rw [run]
       unfold TcpLayerRowWouldOweReset.synReceivedAcceptable
       have : ¬ (ack ≤ c1.incarnation.send.una) := by
         intro h; have := (uscalar_le_iff _ _).mp h; have := (uscalar_lt_iff _ _).mp hlt; omega
       simp [this]
-    · exact TcpLayerRowWouldOweReset.synchronized_eq mem hread2at hcl hli hss hsr
+    · exact TcpLayerRowWouldOweReset.synchronized_eq mem (s := s2) hread2at hcl hli hss hsr
   obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
   rw [hread2at] at hrow_r; obtain rfl := ok_inj hrow_r
   have hopening := TcpLayerTopHandshakeTakeRow.no_opening_reset mem laws s2 at_ c1 back2 seg d.options.mss hmut_r
