@@ -295,6 +295,7 @@ macro "held_close" rw:term:max : tactic => `(tactic| first
   | (apply RowsHeld.count; assumption)
   | (apply ArriveRowWork.parts_inc $rw; assumption)
   | (apply ArriveRowWork.parts_now $rw; assumption)
-  | (apply ArriveRowWork.parts_inc_now $rw; assumption))
+  | (apply ArriveRowWork.parts_inc_now $rw; assumption)
+  | (refine held_flight ?_ $rw ?_ <;> assumption))
 
 end fictionet_layer_tcp.Counted
