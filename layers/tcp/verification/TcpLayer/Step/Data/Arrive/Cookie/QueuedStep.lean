@@ -71,7 +71,7 @@ theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
       simp only [Option.map_none] at hmss
       rw [← hmss]
       simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
-        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V4_eq, hm] <;> rfl
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V4_eq, hm]
     | some m =>
       rw [hm] at hmss
       rw [← hmss]
@@ -84,7 +84,7 @@ theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
       simp only [Option.map_none] at hmss
       rw [← hmss]
       simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
-        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V6_eq, hm] <;> rfl
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V6_eq, hm]
     | some m =>
       rw [hm] at hmss
       rw [← hmss]
