@@ -11,7 +11,7 @@ set_option autoImplicit false
 namespace fictionet_proto_ip.Counted
 
 theorem ipv6.fixed_uniform (p : Slice U8) : Bounded (ipv6.fixed p) 100 :=
-  (ipv6.fixed.work p).mono (by scalar_tac)
+  (ipv6.fixed.work p).mono (by cost_norm; scalar_tac)
 
 end fictionet_proto_ip.Counted
 
@@ -33,6 +33,7 @@ theorem icmp.Icmp.front_fitting.work
     Bounded (icmp.Icmp.front_fitting memoryMemoryInst self pmtu6 link clock)
       (1 + self.len.val * (1 + icmp.Icmp.first_bytes.cost + 100 + path_payload6.cost +
         icmp.Icmp.front.cost + icmp.Icmp.pop.cost)) := by
+  rcases clock with ⟨now, expiry_ms⟩
   unfold icmp.Icmp.front_fitting
   apply Bounded.bind_tick_sub
   · apply Bounded.bind_sub (icmp.Icmp.front_fitting_loop_rounds_le memoryMemoryInst self
