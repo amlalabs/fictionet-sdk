@@ -122,6 +122,7 @@ const MOVES_CAP: usize = 1_000_000;
 
 /// The moves at `now` with no input between them, until the layer rests
 /// with a wake after `now` (or no wake). `out` is where emitted segments go.
+#[allow(clippy::too_many_arguments, reason = "one poll's driver state, passed as is")]
 fn poll(
     h: &mut Host,
     now: u64,
@@ -147,11 +148,9 @@ fn poll(
         let due_before = wake_before <= now;
         let rank_before = rank(h);
         // A report owed goes up (`Step.up`).
-        if h.reports_owed && rng.chance(50) {
-            if let Pulled::Up(_) = Takes::pull(h, now) {
-                silent = 0;
-                continue;
-            }
+        if h.reports_owed && rng.chance(50) && matches!(Takes::pull(h, now), Pulled::Up(_)) {
+            silent = 0;
+            continue;
         }
         let silent_move;
         match prepare(h, now) {
@@ -387,17 +386,17 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             _ => {
                 // The wire: some segments each way, some lost.
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_b.pop_front() {
-                        if rng.chance(90) {
-                            let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_b.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
                     }
                 }
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_a.pop_front() {
-                        if rng.chance(90) {
-                            let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_a.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
                     }
                 }
                 // The peer reads what it got.
