@@ -329,6 +329,9 @@ pub struct Cell {
     pub violations: Vec<Violation>,
     /// Rules broken by the peer.
     pub peer_violations: Vec<Violation>,
+    /// Why the run failed through the peer, not the stack under test: a
+    /// peer that stalled into a zero window (RFC 9293 MUST-36).
+    pub peer_failure: Vec<String>,
     /// Scenario time taken.
     pub elapsed_ms: i64,
     /// The trace of the run, one line per frame, kept when it failed.
@@ -342,6 +345,12 @@ impl Cell {
     #[must_use]
     pub fn passed(&self) -> bool {
         self.problems.is_empty() && self.violations.iter().all(|v| !v.must())
+    }
+
+    /// Whether the run failed through the peer.
+    #[must_use]
+    pub const fn peer_failed(&self) -> bool {
+        !self.peer_failure.is_empty()
     }
 }
 
@@ -410,6 +419,31 @@ pub fn write_pcap(dir: &Path, name: &str, outcome: &Outcome) {
     }
 }
 
+/// A peer that stalled into a zero window (RFC 9293 MUST-36): the run
+/// failed through it.
+fn peer_failure(outcome: &Outcome, peer_violations: &[Violation]) -> Vec<String> {
+    if !scenarios::peer_stalled(outcome) {
+        return Vec::new();
+    }
+    peer_violations
+        .iter()
+        .filter(|v| v.rule == "zero-window-stall")
+        .map(|v| format!("peer {}", v.detail))
+        .collect()
+}
+
+/// Which of a scenario's cells over the link seeds is reported: a
+/// failure first, then a peer's failure, then one with notes.
+fn rank(c: &Cell) -> u8 {
+    if !c.passed() {
+        3
+    } else if c.peer_failed() {
+        2
+    } else {
+        u8::from(!c.violations.is_empty())
+    }
+}
+
 fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
     let problems = scenarios::verdict(scenario, outcome);
     let mut violations: Vec<Violation> = outcome
@@ -436,18 +470,20 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
             ),
         });
     }
-    let peer_violations = outcome
+    let peer_violations: Vec<Violation> = outcome
         .violations
         .iter()
         .filter(|v| v.sender == Direction::In)
         .cloned()
         .collect();
+    let peer_failure = peer_failure(outcome, &peer_violations);
     let mut cell = Cell {
         scenario: scenario.name.clone(),
         pairing,
         problems,
         violations,
         peer_violations,
+        peer_failure,
         elapsed_ms: outcome.elapsed_us / 1000,
         states: format!(
             "{} (at the end: poll_at {:?} us, send queue {}, read and sent {:?})",
@@ -463,7 +499,7 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
         ),
         trace: Vec::new(),
     };
-    if !cell.passed() {
+    if !cell.passed() || cell.peer_failed() {
         cell.trace = trace(outcome);
         write_pcap(
             &options.out,
@@ -535,6 +571,7 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
         // The first seed that fails is the one reported, with how many did.
         let mut first: Option<Cell> = None;
         let mut failed = 0;
+        let mut peer_failed = 0;
         for seed in options.seed..options.seed + options.seeds.max(1) {
             let label = format!(
                 "difftest.{}.{}.seed{seed}",
@@ -559,10 +596,11 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
             if !c.passed() {
                 failed += 1;
                 c.problems.insert(0, format!("link seed {seed}"));
+            } else if c.peer_failed() {
+                peer_failed += 1;
+                c.peer_failure.insert(0, format!("link seed {seed}"));
             }
-            if first.as_ref().is_none_or(|f| {
-                f.passed() && (!c.passed() || f.violations.is_empty() && !c.violations.is_empty())
-            }) {
+            if first.as_ref().is_none_or(|f| rank(f) < rank(&c)) {
                 first = Some(c);
             }
         }
@@ -572,6 +610,15 @@ pub fn run_sim(pairing: Pairing, options: &Options, rows: &[(usize, &Scenario)])
                     0,
                     format!(
                         "failed with {failed} of {} link seeds",
+                        options.seeds.max(1)
+                    ),
+                );
+            }
+            if peer_failed > 0 {
+                c.peer_failure.insert(
+                    0,
+                    format!(
+                        "the peer failed with {peer_failed} of {} link seeds",
                         options.seeds.max(1)
                     ),
                 );
@@ -591,6 +638,7 @@ pub fn boot_failure(pairing: Pairing, error: &str) -> Cell {
         problems: vec![format!("the guest did not boot: {error}")],
         violations: Vec::new(),
         peer_violations: Vec::new(),
+        peer_failure: Vec::new(),
         elapsed_ms: 0,
         trace: Vec::new(),
         states: String::new(),
@@ -702,6 +750,7 @@ fn columns() -> Vec<Pairing> {
 
 fn mark(cell: Option<&Cell>) -> &'static str {
     cell.map_or("-", |c| match (c.passed(), c.violations.is_empty()) {
+        (true, _) if c.peer_failed() => "PEER",
         (true, true) => "pass",
         (true, false) => "note",
         _ => "FAIL",
@@ -755,6 +804,9 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
     for p in &c.problems {
         let _ = writeln!(out, "  outcome: {p}");
     }
+    for p in &c.peer_failure {
+        let _ = writeln!(out, "  peer failure: {p}");
+    }
     for v in &c.violations {
         let kind = if v.must() { "rule" } else { "note" };
         let _ = writeln!(
@@ -765,7 +817,7 @@ fn render_cell(out: &mut String, c: &Cell, verbose: bool) {
             v.detail
         );
     }
-    if c.passed() {
+    if c.passed() && !c.peer_failed() {
         return;
     }
     let shown = if verbose { c.trace.len() } else { 40 };
@@ -825,7 +877,7 @@ pub fn render(cells: &[Cell], started: Instant, verbose: bool) -> String {
     render_table(&mut out, cells);
     for c in cells
         .iter()
-        .filter(|c| !c.passed() || !c.violations.is_empty())
+        .filter(|c| !c.passed() || !c.violations.is_empty() || c.peer_failed())
     {
         render_cell(&mut out, c, verbose);
     }

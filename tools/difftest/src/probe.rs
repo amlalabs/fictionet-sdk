@@ -1107,6 +1107,7 @@ fn cell(
         problems,
         violations: Vec::new(),
         peer_violations: Vec::new(),
+        peer_failure: Vec::new(),
         elapsed_ms: 0,
         trace: lines,
         states: String::new(),

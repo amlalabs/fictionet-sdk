@@ -1564,6 +1564,19 @@ impl Monitor {
         }
     }
 
+    /// A connection the side `who` sends on whose send window, as RFC 9293
+    /// section 3.10.7.4 sets it from the segments delivered to that side,
+    /// is zero (its right edge at SND.UNA): SND.UNA, and when that side
+    /// last sent.
+    #[must_use]
+    pub fn zero_send_window(&self, who: Direction) -> Option<(u32, Option<i64>)> {
+        self.sides.values().find_map(|s| {
+            let (_, _, edge) = s.wl?;
+            let una = s.heard_una?;
+            (s.who == Some(who) && !s.reset && seq_le(edge, una)).then_some((una, s.last_sent_us))
+        })
+    }
+
     /// Retransmissions of one sequence number whose gaps did not grow, for
     /// a sender: (sequence, the times sent).
     #[must_use]
