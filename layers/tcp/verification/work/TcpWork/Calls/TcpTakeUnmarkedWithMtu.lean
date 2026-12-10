@@ -10,6 +10,7 @@ for at place 0 and in the flow table, then taken there or by the scan
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 

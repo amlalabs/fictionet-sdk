@@ -8,6 +8,7 @@ import TcpWork.Calls.TcpArriveWithMtu
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 

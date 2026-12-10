@@ -9,6 +9,7 @@ for a device MTU); anything else by `arrive_slow`. -/
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 

@@ -8,6 +8,7 @@ device MTU, the segment's flags and whether a cookie was sent. -/
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 

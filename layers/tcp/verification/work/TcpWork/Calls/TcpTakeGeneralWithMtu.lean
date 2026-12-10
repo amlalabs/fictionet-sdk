@@ -8,6 +8,7 @@ The clock stepped, then the general path with no lookup made. -/
 open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
+set_option linter.unusedTactic false
 
 namespace fictionet_layer_tcp.Counted
 
