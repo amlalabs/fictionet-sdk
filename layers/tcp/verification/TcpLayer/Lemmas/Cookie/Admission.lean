@@ -1,4 +1,5 @@
 import TcpLayer.Effect.Cookie.CookieOverflow
+import TcpLayer.Effect.Cookie.Issue
 import TcpLayer.Effect.Cookie.CookieOf
 import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Tcp.QueueOwed
@@ -80,10 +81,13 @@ theorem tableOf_ends {network : fictionet_proto_tcp.segment.Network} {sp dp : U1
 theorem advertised_ne_zero {route : U64} (room : ¬ route < 4#u64) : advertisedOf route ≠ 0#u16 := by
   intro h
   have v := congrArg UScalar.val h
-  simp only [advertisedOf, UScalar.cast_val_eq, core.cmp.impls.OrdU64.min,
-    core.convert.num.FromU64U16.from] at v
-  have : 4 ≤ route.val := by scalar_tac
-  split_ifs at v <;> simp_all [UScalar.val, core.num.U16.MAX] <;> omega
+  have hr : 4 ≤ route.val := by scalar_tac
+  have hm : (core.num.U16.MAX).val = 65535 := rfl
+  have hz : (0#u16 : U16).val = 0 := rfl
+  have hb : (2 : Nat) ^ UScalarTy.U16.numBits = 65536 := rfl
+  simp only [advertisedOf, UScalar.cast_val_eq, core.cmp.impls.OrdU64.min_val,
+    core.convert.num.FromU64U16.from_val_eq, hm, hz, hb] at v
+  omega
 
 /-- The cookie `<SYN,ACK>` is made exactly when the peer's MSS has a bucket,
 once the advertised MSS is nonzero. -/
@@ -124,9 +128,11 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
   | tooOld sent flags old =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro t h fresh
-    rw [sent] at h; cases h
-    have : ¬ (120000#u64 ≤ cookieAge now t) := by unfold cookieAge; scalar_tac
-    exact absurd old this
+    rw [sent] at h
+    obtain rfl := Option.some.inj h
+    simp only [cookieAge, UScalar.le_equiv] at old
+    simp only [UScalar.lt_equiv] at fresh
+    omega
   | noKey sent flags fresh noCodec =>
     rw [keyed] at noCodec; cases noCodec
   | @validated sentAt codec' r sent flags fresh keyed' validate =>
