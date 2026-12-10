@@ -27,7 +27,7 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
   | stop state input did =>
     refine ⟨0, ?_, by omega⟩
     rw [counted_stop]
-    simp [Counted.C.pure, Counted.costed] <;> rfl
+    simp [Counted.C.pure, Counted.costed]; rfl
   | @full state next input rest did taken chunk full =>
     cases chunk with
     | empty exposed empty =>
@@ -35,7 +35,7 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        full, counted_stop, Std.bind_ok] <;> rfl
+        full, counted_stop, Std.bind_ok]; rfl
     | taken exposed nonempty parsed bounded skipped =>
       refine ⟨5, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
@@ -49,7 +49,7 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        notFull, ended, counted_stop, Std.bind_ok] <;> rfl
+        notFull, ended, counted_stop, Std.bind_ok]; rfl
     | taken exposed nonempty parsed bounded skipped =>
       refine ⟨6, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
@@ -64,7 +64,7 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        notFull, read, parsed, fullResult, run, Std.bind_ok] <;> simp only [← Nat.add_assoc] <;> rfl
+        notFull, read, parsed, fullResult, run, Std.bind_ok]; simp only [← Nat.add_assoc]; rfl
     | taken exposed nonempty parsedChunk bounded skipped =>
       refine ⟨8 + work, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
