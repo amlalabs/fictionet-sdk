@@ -3793,6 +3793,13 @@ theorem topHost_prepare_none :
   simp only [TcpEffect.Tcp.layer_prepare_eq, TcpEffect.Tcp.choose_len_eq]
   simp [topHost, testHost, topMem, emptyRows, bind_ok, TcpLayerStepClock.clock_at_eq]
 
+/-- The test host has nothing deferred: `unblocked` leaves it as it is. -/
+theorem topHost_unblocked :
+    Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked topMem topHost =
+      ok topHost := by
+  unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
+  simp [topHost, testHost]
+
 theorem topHost_wake_far :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake topMem topHost =
       ok seq.FAR := by
@@ -4509,10 +4516,16 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
     obtain ⟨rfl, rfl⟩ := harr1
     rcases hor1 with ⟨es1, hRel1, hat1, hon1, -, -⟩ | ⟨-, hOwes, -⟩
     swap
-    · obtain ⟨hd, s', hp⟩ := hOwes
-      change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 = _ at hp
-      rw [topHost_prepare_none] at hp
-      simp at hp
+    · rcases hOwes with ⟨hd, s', hp⟩ | ⟨s₁, hub, hd, s', hp⟩
+      · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 = _ at hp
+        rw [topHost_prepare_none] at hp
+        simp at hp
+      · change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked topMem topHost = _ at hub
+        rw [topHost_unblocked, Result.ok.injEq] at hub
+        subst hub
+        change Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare topMem topHost 0#u64 = _ at hp
+        rw [topHost_prepare_none] at hp
+        simp at hp
     have hRel1 := hRel1 (by intro c; cases c)
     -- Step 2: `prepare` on the unchanged empty host returns `none`, forcing `Finished`.
     obtain ⟨o2, s2, es2, hprep2, hRel2, hat2, -, hnone2⟩ := hMeets.prepare 0#u64 hRel1
