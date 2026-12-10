@@ -1,0 +1,59 @@
+import IpWork.AddrsValid
+import CoreProofs.Lemmas.CountedBound
+
+/-! Bounds for adding one address. The storage callback supplies the table's
+capacity; the validation walk is over the resulting bounded prefix. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
+  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
+
+private theorem empty4_len (s : Slice Cidr4)
+    (h : lift (Array.to_slice (Std.Array.empty Cidr4)) = ok s) :
+    (Slice.len s).val = 0 := by
+  simp only [lift, ok.injEq] at h
+  subst s
+  rfl
+
+private theorem empty6_len (s : Slice Cidr6)
+    (h : lift (Array.to_slice (Std.Array.empty Cidr6)) = ok s) :
+    (Slice.len s).val = 0 := by
+  simp only [lift, ok.injEq] at h
+  subst s
+  rfl
+
+private theorem singleton6_len (cidr : Cidr6) (s : Slice Cidr6)
+    (h : lift (Array.to_slice (Array.make 1#usize [cidr])) = ok s) :
+    (Slice.len s).val = 1 := by
+  simp only [lift, ok.injEq] at h
+  subst s
+  rfl
+
+theorem Host.add4.work
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cidr : Cidr4) (n : Nat)
+    (capacity : ∀ s back,
+      mem.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut self.v4 = ok (s, back) →
+      (Slice.len s).val ≤ n) :
+    Bounded (Host.add4 mem self cidr) (3 + n * (2 + n * 2)) := by
+  have emptyLen := empty6_len
+  unfold Host.add4
+  bound_walk_split
+  bound_prep
+  all_goals first | scalar_tac | omega
+
+theorem Host.add6.work
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cidr : Cidr6) :
+    Bounded (Host.add6 mem self cidr) 4 := by
+  have emptyLen := empty4_len
+  have singletonLen := singleton6_len cidr
+  unfold Host.add6
+  bound_done_split
+
+end fictionet_layer_ip.Counted

@@ -1,0 +1,38 @@
+import FictionetLayerIpCounted.multicast_is_reportable_group4
+import FictionetLayerIpCounted.mld_ALL_NODES
+import IpWork.ScanCalls
+
+/-! Building either group table takes at most one walk through its used
+places. The caller supplies an upper bound on their number. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+counted_work multicast.join_group4
+counted_work multicast.join_group6
+
+variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
+  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
+
+theorem Host.join_group4.work
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U32) (n : Nat)
+    (capacity : self.groups4_len.val ≤ n) :
+    Bounded (Host.join_group4 mem self group)
+      (3 + multicast.is_reportable_group4.cost + n) := by
+  unfold Host.join_group4
+  bound_done
+
+theorem Host.join_group6.work
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U128) (n : Nat)
+    (capacity : self.groups6_len.val ≤ n) :
+    Bounded (Host.join_group6 mem self group)
+      (3 + multicast.is_reportable_group6.cost + n) := by
+  unfold Host.join_group6
+  bound_done
+
+end fictionet_layer_ip.Counted
