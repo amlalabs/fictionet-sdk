@@ -340,16 +340,25 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
   refine bind_ok_of (st, w) hw ?_
   rcases hX with ⟨rfl, u, hu, rfl⟩ | ⟨rfl, rfl⟩
   · refine bind_ok_of true rfl ?_
-    have hT : ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent, incarnation.agreed := w.agreed, incarnation.recv := w.recv, incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) =
-        tsAfter w seg.stamps := by
-      rw [tsAfter_frame w seg.stamps]
-    have hu' : conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
-        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-        mem.coreconvertAsMutSelf_RunsSliceRunInst
-        ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent, incarnation.agreed := w.agreed, incarnation.recv := w.recv, incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) = ok u := by
-      rw [hT]; exact hu
-    sorry
+    obtain ⟨tr, rcv, hx⟩ : ∃ tr rcv, tsAfter w seg.stamps =
+        { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } :=
+      ⟨_, _, tsAfter_frame w seg.stamps⟩
+    have hts := ts_block w seg.stamps
+    rw [hx] at hts hu
+    simp only [↓reduceIte]
+    refine bind_ok_of _ hts.1 ?_
+    refine bind_ok_of _ hts.2 ?_
+    refine bind_ok_of u hu ?_
+    rw [hx]
+    unfold owedAfter TcpEffect.moreOwed TcpEffect.finPending TcpEffect.resendOwed TcpEffect.keepAliveOwed
+    cases hf : w.incarnation.send.fin <;> cases hrs : w.incarnation.resend <;>
+      cases hka : w.incarnation.keep_alive_owed <;>
+      simp only [bind_ok, uncurry_apply_pair, Bool.or_false, Bool.or_true, Bool.false_or, Bool.true_or,
+        Bool.not_true, Bool.not_false, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] <;>
+      split_ifs <;> rfl
   · refine bind_ok_of false rfl ?_
-    sorry
+    simp only [Bool.false_eq_true, ↓reduceIte]
+    cases hao : w.incarnation.ack_owed <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Bool.true_or, Bool.false_or] <;>
+      split_ifs <;> rfl
 
 end TcpLayerTopDataTakeFastAckStateTail
