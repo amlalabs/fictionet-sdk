@@ -69,6 +69,35 @@ theorem ArriveRowWork.end_run (rw : ArriveRowWork mem P F K) {row row' : conn.Co
   unfold Counted.Down at hd
   exact rw.end_keeps row row' hp (hd row' c h)
 
+/-- `accept_keeps` for the counted twin's run. -/
+theorem ArriveRowWork.accept_run (rw : ArriveRowWork mem P F K) {row row' : conn.Conn Bf Rn}
+    {mss : Option Std.U16} {window_scale : Option Std.U8}
+    {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg} {ends : conn.Ends}
+    {now : Std.U64} {mtu : Std.U32} {c : Nat}
+    (h : (user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row mss window_scale sack_permitted seg ends now
+      mtu).run = ok (row', c))
+    (hp : P row) : P row' := by
+  have hd := user.Conn.accept_syn_with_mtu.down mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row mss window_scale sack_permitted seg ends now mtu
+  unfold Counted.Down at hd
+  exact rw.accept_keeps _ _ _ _ _ _ _ _ _ hp (hd row' c h)
+
+/-- `seat_keeps` for the counted twin's run. -/
+theorem ArriveRowWork.seat_run (rw : ArriveRowWork mem P F K) {row row' : conn.Conn Bf Rn}
+    {iss : Std.U32} {c : Nat}
+    (h : (user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row iss).run = ok (row', c))
+    (hp : P row) : P row' := by
+  have hd := user.Conn.seat_iss.down mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row iss
+  unfold Counted.Down at hd
+  exact rw.seat_keeps _ _ _ hp (hd row' c h)
+
 /-- The flight of each row of a held table. -/
 theorem held_flight
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -153,6 +182,7 @@ theorem Tcp.take_fast_held
 macro "held_search" laws:term:max rw:term:max : tactic => `(tactic|
   solve_by_elim (maxDepth := 16) only [held_row $laws, held_write $laws,
     held_vacant $laws, RowsHeld.count, ArriveRowWork.parts' $rw, ArriveRowWork.end_run $rw,
+    ArriveRowWork.accept_run $rw, ArriveRowWork.seat_run $rw,
     Tcp.step_clock_held, Tcp.tick_row_for_take_held $laws $rw,
     cookie.Tcp.open_cookie_listener_held $laws $rw, Tcp.take_fast_held $laws,
     held_flight $laws $rw, rfl, *])

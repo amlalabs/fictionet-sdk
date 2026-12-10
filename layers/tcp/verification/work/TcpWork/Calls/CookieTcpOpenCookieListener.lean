@@ -29,9 +29,7 @@ theorem cookie.Tcp.open_cookie_listener.work {M Bf Rn Rw Ow : Type}
   have accept := rw.accept
   have seat := rw.seat
   unfold cookie.Tcp.open_cookie_listener
-  bound_walk_split
-  all_goals (try held_search laws rw)
-  bound_prep
-  all_goals scalar_tac
+  bound_walk
+  all_goals first | (bound_prep; scalar_tac) | held_search laws rw
 
 end fictionet_layer_tcp.Counted
