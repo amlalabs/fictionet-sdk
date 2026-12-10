@@ -223,7 +223,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     rw [heff, hRel.clock_inv.clock_eq]
     show max (callTime now) (r.latest l) = max (r.latest l) (callTime now); exact Nat.max_comm _ _
   have rowFacts :=
-    @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   let rx := listenSynRx t arr.arrival bytes decoded false

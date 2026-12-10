@@ -651,7 +651,7 @@ theorem pull_step {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List Lay
           | _ => exact ⟨_, rfl⟩
         obtain ⟨t0, ht0⟩ := hsome
         have ht0eq : t0 = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := hat e0 hmem t0 ht0
-        have hle0 := time_le_latest config.receive_bytes key (l ++ es) e0
+        have hle0 := time_le_latest (cookieKey := none) config.receive_bytes key (l ++ es) e0
           (List.mem_append_right _ hmem) t0 ht0
         rw [ht0eq, hes] at hle0
         exact Nat.le_trans (Nat.le_max_left (callTime now) _) hle0

@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type}
 theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tol : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads cfgOf secret tol cfg log cs cookies)
+    (hreads : HostReads cfgOf secret tol cfg log cs)
     {nm t : Nat} {uc : UserCall} {inc : Inc Msg} {init : List (Inc Msg)} {net : Network}
     (kind : IsStatusOrSetting uc ∨ uc = .release)
     (member : nm ∈ names log) (hcs_nm : cs nm = init ++ [inc])
@@ -92,7 +92,7 @@ theorem hostReads_snoc_status_setting_or_release {Secret : Type}
     let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
     let inc' : Inc Msg := { inc with own := inc.own ++ [tg.ev] }
     HostReads cfgOf secret tol cfg (log ++ [.conn nm tg])
-      (fun n => if n = nm then init ++ [inc'] else cs n) cookies ∧
+      (fun n => if n = nm then init ++ [inc'] else cs n) ∧
     (subLog nm log).length = totalOwn (init ++ [inc]) ∧
     (∀ t0 la b r, tg.ev ≠ .entry (.user t0 (.openActive la b r))) := by
   let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩

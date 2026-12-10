@@ -13,8 +13,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 /-- The wire close queues a normal report and the original SYN starts the
@@ -100,7 +98,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     (rx : Rx) (more : RecvMore)
     (reads : HostReads cfgOf secret tolPpm cfg
       (toHostLog l ++ [.conn donor (closeTag rx.t .handOff),
-        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired cookies)
+        .conn listener ⟨some previous.pair, none, .entry (.received rx more)⟩]) paired)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
     (named : donor ∈ names (toHostLog l))
     (record : paired donor = pre ++ [extendLast previous (closeEv rx.t .handOff)])
@@ -110,7 +108,7 @@ theorem hostReads_handoff_normal_report {Secret : Type} {cfgOf : Secret → Loca
     let closed := extendLast previous (closeEv rx.t .handOff)
     let reported := extendLast closed (.entry (.report rx.t .closedNormally))
     HostReads cfgOf secret tolPpm cfg (toHostLog (l ++ handoffEvents donor listener previous.pair rx more))
-      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) cookies ∧
+      (csSnoc paired donor pre closed (.entry (.report rx.t .closedNormally))) ∧
     NoPendingEndpointObligations cfg reported.agreed (entries reported.log) reported.start.isReopened := by
   dsimp only
   rw [toHostLog_append, handoffEvents_log]

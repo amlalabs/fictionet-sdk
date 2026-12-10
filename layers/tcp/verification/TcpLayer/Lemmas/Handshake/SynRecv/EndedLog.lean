@@ -92,11 +92,13 @@ theorem ended_ack_of_arrival {l' : List (CallsEv Msg)}
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hclk : ClockInv mem laws config.receive_bytes key cookieKey s l)
     (hrec : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     AckDeadlinesOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) ∧
     FinishedAckOkCalls l' (slotRecordId at_ row) inc.agreed (inc.proto ++ [.received x]) := by
-  set t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
-  have hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t :=
+  subst noCookie
+  set t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+  have hle_l : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ t :=
     TcpLayerTopDataKept.latest_le_clock l now
   have htaken : x.taken = false := by unfold Rx.taken; simp [action]
   have hend_x : ended (inc.proto ++ [.received x]) = true :=

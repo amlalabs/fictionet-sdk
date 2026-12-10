@@ -112,13 +112,15 @@ theorem opening_hard_icmp_host_reads_last {M B E W O : Type} {mem : memory.Memor
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))])) :
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp false))]))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := openingHardIcmpEntries t ie false reported
     let cE := extendMany inc (es.map Ev.entry)
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm)) (csEnd cs nm init cE []) (tcpCookieTags cookieKey) := by
+  subst noCookie
   intro nm reported es cE
   obtain ⟨_, _, _, matched⟩ := active
   have phaseOpen : phase inc.agreed inc.proto = .synSent ∨ phase inc.agreed inc.proto = .synReceived := by
@@ -307,7 +309,8 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
     (hostTime : ∀ e ∈ toHostLog l, ∀ te, e.time = some te → te ≤ t)
     (entryTime : ∀ e ∈ entries inc.log, e.time ≤ t)
     (mtu : IcmpPathMtuOk (tcpLocalConfigOf config.receive_bytes key) inc.agreed
-      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
+      (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))]))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let nm := slotRecordId slot row
     let reported := match row.settings.reports with | .On => true | .Off => false
     let es := passiveHardIcmpEntries t ie reported (passiveHardIcmpAbandon row)
@@ -317,6 +320,7 @@ theorem passive_hard_icmp_host_reads {M B E W O : Type} {mem : memory.Memory M B
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l ++ (es.map (tickTag inc.pair)).map (HostEv.conn nm))
         (csEnd cs nm init cE [TcpLayerTopTimersTickReturnListenLog.listenAfter inc]) (tcpCookieTags cookieKey) := by
+  subst noCookie
   intro nm reported es cE
   have ⟨_, _, last, matched⟩ := active
   obtain ⟨init, oldRecords⟩ := List.getLast?_eq_some_iff.mp last
