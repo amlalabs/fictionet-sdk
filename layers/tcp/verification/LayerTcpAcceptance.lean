@@ -1346,6 +1346,8 @@ theorem top_take_empty_dropped :
   have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
     simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
   have general := TcpLayerTakeGeneral.of_run topMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked topMem topHost 0#u64 v4 (sl []) .Taken false
+    rfl] at general
   simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
 
 

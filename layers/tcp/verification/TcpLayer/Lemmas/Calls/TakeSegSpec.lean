@@ -847,6 +847,9 @@ It answers as `take_fast_from_general` says the path with its own lookup does. -
 private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
+    (rowsLawful : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (bufLawful : Machines.Storage.SliceLawful mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (s s' : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
     (dgram : fictionet_interface_datagrams.Datagram (Slice U8))
     (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64)
@@ -864,7 +867,6 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.tcb (endsPair ends))) ∨
          (r.incarnation.state = .Listen ∧
             TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) (endsPair ends) arr (.listen (rowAwaits r)))))
-    (noKey : s.cookies = none)
     (hg : Tcp.take_general_looked mem (TcpLayerStepClock.stepped s now)
       network bytes syns false (TcpLayerStepClock.effNow s now) 0#u32 (.Found at_) = ok (arrived, s')) :
     let sClk := TcpLayerStepClock.stepped s now
@@ -882,9 +884,10 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr .ignored) ∧
         (TcpProtoSpec.discardsSyn arr = false →
           (arrived = .Untaken →
-            (s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
+            ((s' = sClk ∨ ∃ idx0 b_exp, idx0.val < rs.length ∧
               Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧
-            s.owed_len.val = (lw.view s.owed).length) ∧
+              s.owed_len.val = (lw.view s.owed).length) ∨
+            cookieUntaken(mem, lw, s, s', sClk, rs, TcpLayerStepClock.effNow s now)) ∧
           (arrived = .Closed →
             (∀ reply, TcpProtoSpec.ClosedOk arr reply →
               TcpProtoSpec.Lookup.Dispatch (rowsRecords rs) pair arr (.closed reply)) ∨
@@ -896,8 +899,6 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
               Tcp.tick_row_for_take mem sClk idx0 (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
             handoffTo(mem, sClk, rs, network, bytes, TcpLayerStepClock.effNow s now, pair, arr, idx)))) := by
   let sClk : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
-  have keyClk : sClk.cookies = none := by
-    simpa only [sClk, TcpLayerStepClock.stepped_eq] using noKey
   have hsClk_owed : sClk.owed = s.owed := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have hsClk_len : sClk.owed_len = s.owed_len := by simp only [sClk, TcpLayerStepClock.stepped_eq]
   have owedFull : ∀ {t : Tcp M Bf Rn Rw Ow} {owed : Slice Owed}, t.owed = s.owed →
@@ -971,8 +972,12 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
      rw [hh, hsp, hdp]
      suffices hres : Arrived.Row at_ = arrived ∨
          (arrived = .Untaken ∧ (∃ b_exp, Tcp.tick_row_for_take mem sClk at_ (TcpLayerStepClock.effNow s now) = ok (b_exp, s')) ∧ s.owed_len.val = (lw.view s.owed).length) ∨
-         (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk at_ (TcpLayerStepClock.effNow s now) = ok (true, s1)) by
-       rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩
+         (arrived ≠ .Untaken ∧ ∃ s1, Tcp.tick_row_for_take mem sClk at_ (TcpLayerStepClock.effNow s now) = ok (true, s1)) ∨
+         (arrived = .Untaken ∧ ∃ t, Tcp.tick_row_for_take mem sClk at_
+             (TcpLayerStepClock.effNow s now) = ok (true, t) ∧
+           s' = { t with owed := s'.owed } ∧ lw.view s'.owed = lw.view s.owed ∧
+           (lw.view s.owed).length ≤ s.owed_len.val) by
+       rcases hres with he1 | ⟨rfl, ⟨b_exp, htick⟩, hfull⟩ | ⟨hne, s1, htick⟩ | ⟨rfl, t, htick, eq, view, full⟩
        · refine ⟨fun hunt => absurd (he1.trans hunt) (by simp),
            fun hcl' => absurd (he1.trans hcl') (by simp),
            fun idx hrow' => Or.inl ?_⟩
@@ -981,10 +986,13 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
            injection this
          subst eidx
          exact hdisp
-       · refine ⟨fun _ => ⟨Or.inr ⟨at_, b_exp, hdisp.1, htick⟩, hfull⟩, fun h => ?_, fun _ h => ?_⟩ <;> cases h
+       · refine ⟨fun _ => Or.inl ⟨Or.inr ⟨at_, b_exp, hdisp.1, htick⟩, hfull⟩, fun h => ?_,
+           fun _ h => ?_⟩ <;> cases h
        · exact ⟨fun hunt => absurd hunt hne,
            fun _ => Or.inr ⟨at_, s1, hdisp.1, htick⟩,
            fun _ _ => Or.inr (Or.inl ⟨at_, s1, hdisp.1, htick⟩)⟩
+       · exact ⟨fun _ => Or.inr ⟨t, Or.inr ⟨at_, hdisp.1, htick⟩, eq, view, full⟩,
+           (fun h => by cases h), (fun _ h => by cases h)⟩
      cases found with
      | untaken find => simp [TcpLayerTakeGeneral.lookOf] at find
      | closed find => simp [TcpLayerTakeGeneral.lookOf] at find
@@ -992,9 +1000,11 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
      | row find tick confirm atRow =>
        simp only [TcpLayerTakeGeneral.lookOf, Result.ok.injEq, Option.some.injEq] at find
        subst find
-       obtain rfl := Result.ok_injective ((TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
-         (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans confirm)
        obtain ⟨ho, hl⟩ := tickOwed tick
+       rcases TcpLayerCookieListenSplit.atRow_after_confirm rowsLawful
+         (TcpLayerSackInv.lawfulOfSlice bufLawful) confirm atRow with rfl | seated
+       swap
+       · exact Or.inl seated.symm
        cases atRow with
        | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
        | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨false, tick⟩, owedFull ho hl view full⟩)
@@ -1011,18 +1021,28 @@ private theorem looked_found_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
      | goneClosed find tick =>
        simp only [TcpLayerTakeGeneral.lookOf, Result.ok.injEq, Option.some.injEq] at find
        subst find
-       exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩)
-     | goneCookie _ tick _ overflow =>
-       cases Result.ok_injective ((TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-         (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans overflow)
+       exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
+     | goneCookie find tick _ overflow =>
+       simp only [TcpLayerTakeGeneral.lookOf, Result.ok.injEq, Option.some.injEq] at find
+       subst find
+       obtain ⟨ho, hl⟩ := tickOwed tick
+       rcases TcpLayerCookie.overflow_answer mem overflow with rfl | rfl | rfl
+       · exact Or.inr (Or.inr (Or.inl ⟨(fun h => by cases h), _, tick⟩))
+       · exact Or.inr (Or.inr (Or.inl ⟨(fun h => by cases h), _, tick⟩))
+       · obtain ⟨eq, view, full⟩ := TcpLayerCookie.overflow_untaken mem lw overflow
+         refine Or.inr (Or.inr (Or.inr ⟨rfl, _, tick, eq, ?_, ?_⟩))
+         · rw [view, ho]
+         · rw [← ho, ← hl]; exact full
      | moved find tick _ confirm atRow =>
        simp only [TcpLayerTakeGeneral.lookOf, Result.ok.injEq, Option.some.injEq] at find
        subst find
-       obtain rfl := Result.ok_injective ((TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
-         (TcpLayerCookie.key_after_tick mem keyClk tick)).symm.trans confirm)
        obtain ⟨ho, hl⟩ := tickOwed tick
+       rcases TcpLayerCookieListenSplit.atRow_after_confirm rowsLawful
+         (TcpLayerSackInv.lawfulOfSlice bufLawful) confirm atRow with rfl | seated
+       swap
+       · exact Or.inr (Or.inr (Or.inl ⟨(fun h => by rw [seated] at h; cases h), _, tick⟩))
        cases atRow with
-       | taken => exact Or.inr (Or.inr ⟨(fun hunt => by cases hunt), _, tick⟩)
+       | taken => exact Or.inr (Or.inr (Or.inl ⟨(fun hunt => by cases hunt), _, tick⟩))
        | refused _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩)
        | refusedSyn _ view full => exact Or.inr (Or.inl ⟨rfl, ⟨true, tick⟩, owedFull ho hl view full⟩))
 
@@ -1257,16 +1277,20 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   unfold Tcp.take Tcp.take_unmarked_with_mtu at htake
   rw [hsc, bind_ok] at htake
   dsimp only at htake
-  simp only [eq_self_iff_true, ↓reduceIte] at htake
   have hite_cases : ∀ {α : Type} {p : Prop} [Decidable p] {a b : Result α} {r : α},
       (if p then a else b) = ok r → (p ∧ a = ok r) ∨ (¬ p ∧ b = ok r) := by
     intro α p _ a b r h
     by_cases hp : p
     · left; exact ⟨hp, by rwa [ite_eq_left_iff.mpr (fun hn => absurd hp hn)] at h⟩
     · right; exact ⟨hp, by rwa [ite_eq_right_iff.mpr (fun hp' => absurd hp' hp)] at h⟩
+  have unlooked : Tcp.take_general mem sClk network bytes syns false (TcpLayerStepClock.effNow s now) =
+      Tcp.take_general_looked mem sClk network bytes syns false (TcpLayerStepClock.effNow s now) 0#u32
+        .Unlooked :=
+    TcpLayerTakeGeneralLooked.take_general_eq_looked mem sClk _ network bytes syns false
+      (TcpLayerStepClock.stepped_clock s now)
   rcases hite_cases htake with ⟨hge20, htake⟩ | ⟨-, htake⟩
   swap
-  · exact from_general htake
+  · exact from_general (unlooked.trans htake)
   have h20 : 20 ≤ bytes.length := by simpa [Slice.len_val, TcpLayerArrive.uscalar_le_iff] using hge20
   obtain ⟨w0, hw0, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
   obtain ⟨i2, hi2, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -1280,10 +1304,25 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨header_len, hhlen, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
   rcases hite_cases htake with ⟨hhdr_ok, htake⟩ | ⟨-, htake⟩
   swap
-  · exact from_general htake
+  · exact from_general (unlooked.trans htake)
   · obtain ⟨o, ho, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
     let sp : U16 := UScalar.cast UScalarTy.U16 i2
     let dp : U16 := UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)
+    have ports : ∀ d, fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok d) →
+        d.fields.source_port = sp ∧ d.fields.destination_port = dp := fun d hd =>
+      let facts := TcpLayerTopDataTakeFastDecode.fast_seg network bytes d hd w0 seq_wire ack_wire w3
+        i2 i4 i5 header_len hw0 hseqw hackw hw3 hi2 hi4 hi5 hhlen
+      ⟨facts.1, facts.2.1⟩
+    have noSyn : ∀ d sg, fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok d) →
+        arrive.seg_of d (Slice.len bytes) = ok sg → (sg.flags &&& arrive.SYN) = 0#u8 := by
+      intro d sg hd hsg
+      obtain ⟨-, -, sg', text, hsg', -, hseq⟩ := TcpLayerTopDataTakeFastDecode.fast_seg network bytes d
+        hd w0 seq_wire ack_wire w3 i2 i4 i5 header_len hw0 hseqw hackw hw3 hi2 hi4 hi5 hhlen
+      rw [hsg] at hsg'
+      have same := ok_inj hsg'
+      rw [same, hseq]
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hhdr_ok
+      exact syn_clear_of_ack_only _ hhdr_ok.2
     obtain ⟨ends, hends⟩ : ∃ ends, ends_of network sp dp = ok ends := by
       cases network <;> exact ⟨_, rfl⟩
     -- The row the header-predicted branch runs `take_fast` on: the one the flow table
@@ -1302,8 +1341,8 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
               header_len (UScalar.cast UScalarTy.U8 (i5 &&& 255#u32))
               (UScalar.cast UScalarTy.U16 (w3 &&& 65535#u32)) (TcpLayerStepClock.effNow s now) = ok (of, sf) ∧
             (∀ st0, (ok (none, st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) = ok (of, sf) →
-              Tcp.take_general mem st0 network bytes syns false (TcpLayerStepClock.effNow s now) =
-                ok (arrived, s')) ∧
+              Tcp.take_general_looked mem st0 network bytes syns false (TcpLayerStepClock.effNow s now)
+                0#u32 (.Found idx) = ok (arrived, s')) ∧
             (∀ a st0, (ok (some a, st0) : Result (Option Arrived × Tcp M Bf Rn Rw Ow)) = ok (of, sf) →
               arrived = a ∧ ((∀ i, a ≠ Arrived.Row i) → st0 = s')) := by
       cases o with
@@ -1312,7 +1351,11 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [TcpEffect.Tcp.take_scanned_eq] at htake
         obtain ⟨o', ho', htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         cases o' with
-        | none => exact Or.inl htake
+        | none =>
+          refine Or.inl (unlooked.trans ((TcpLayerTakeGeneralLooked.looked_missing mem sClk network bytes
+            syns false _ 0#u32 (fun d hd => ?_)).symm.trans htake))
+          obtain ⟨hsp, hdp⟩ := ports d hd
+          rw [hsp, hdp]; exact ho'
         | some idx =>
           obtain ⟨⟨of, sf⟩, hfast, hk⟩ := bind_ok_inv htake
           simp only [uncurry_apply_pair] at hk
@@ -1353,6 +1396,8 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           exact ⟨rfl, fun _ => rfl⟩
     · exact from_general hgen
     · rename' hfast => htake
+      have from_looked := looked_found_dispatch lw rowsLawful bufLawful s s' rs dgram network bytes syns now
+        arrived idx sp dp ends hends admitted hsyns ports noSyn hdispAt
       rw [TcpEffect.Tcp.take_fast_eq] at htake
       dsimp only at htake
       simp only [lift, bind_ok] at htake
@@ -1372,7 +1417,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrs_idx] at htake hrm_back
         simp only [uncurry_apply_pair] at htake
         rw [hrm_back, ← hsClk_rows] at htake
-        exact from_general (fast_none _ htake)
+        exact from_looked (fast_none _ htake)
       | some row =>
         rw [hrs_idx] at htake hrm_back hrm_eq
         obtain ⟨⟨s1, b⟩, hsb, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -1391,7 +1436,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrow_same] at htake
         rcases hite_cases htake with ⟨hfast_cond, htake⟩ | ⟨-, htake⟩
         swap
-        · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
+        · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
         have hst_est : row.incarnation.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
           exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.1.2
@@ -1411,7 +1456,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrow_same2] at htake
         rcases hite_cases htake with ⟨hopt_true, htake⟩ | ⟨-, htake⟩
         swap
-        · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
+        · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
         have hopt3 := hopt3_fn hopt_true
         obtain ⟨i19, hi19, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         obtain ⟨i21, hi21, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
@@ -1466,7 +1511,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨i33, hi33, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           rcases hite_cases htake with ⟨hdata_cond, htake⟩ | ⟨-, htake⟩
           swap
-          · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
+          · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
           have htext_le_room : text.val ≤ i31.val := by
             simp only [Bool.and_eq_true, decide_eq_true_eq] at hdata_cond
             have := (TcpLayerArrive.uscalar_le_iff _ _).mp hdata_cond.1.2
@@ -1545,7 +1590,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
           obtain ⟨ack, hack, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
           swap
-          · rw [hrm_back, hsClk_eta] at htake; exact from_general (fast_none _ htake)
+          · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
           obtain ⟨i29, hi29, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           obtain ⟨i30, hi30, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
           have hholds_all : CodecMeaning.Holds i29 (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val) := by
