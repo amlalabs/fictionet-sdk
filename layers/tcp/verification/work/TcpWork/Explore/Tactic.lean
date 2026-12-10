@@ -70,6 +70,19 @@ def kindOf (t : Expr) : MetaM Kind := do
     return .call n
   | _ => return .other
 
+/-- An `if` of two `pure`s choosing a count (`Usize`): split in place, so
+the rest of the run knows the count. -/
+def isCountIte (t v : Expr) : MetaM Bool := do
+  let t := t.headBeta
+  unless t.isAppOfArity ``ite 5 do return false
+  let isPure (e : Expr) : Bool :=
+    let e := e.headBeta
+    e.isAppOfArity ``Counted.C.pure 2 || e.isAppOfArity ``Pure.pure 4
+  unless isPure (t.getArg! 3) && isPure (t.getArg! 4) do return false
+  let vty ← whnfR (← inferType v)
+  return vty.isAppOfArity ``Aeneas.Std.UScalar 1 &&
+    (vty.getArg! 0).isConstOf ``Aeneas.Std.UScalarTy.Usize
+
 /-- A fresh name a tactic can refer to. -/
 def fresh (p : String) : MetaM Name := do
   let id ← mkFreshId
@@ -159,10 +172,11 @@ def paramsOf : MetaM (Option (Array Expr)) := do
     if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Params 4 then return some ty.getAppArgs
   return none
 
-def baseOf : MetaM (Option Expr) := do
+def baseOf : MetaM (Option (Expr × Bool)) := do
   for d in (← getLCtx) do
     let ty ← instantiateMVars d.type
-    if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Base 3 then return some (ty.getArg! 2)
+    if ty.isAppOfArity ``fictionet_layer_tcp.Counted.Base 3 then return some (ty.getArg! 2, false)
+    if ty.isAppOfArity ``fictionet_layer_tcp.Counted.BaseRuns 2 then return some (ty.getArg! 1, true)
   return none
 
 /-- A run table's field of a row, by the projection that reads it. -/
@@ -196,7 +210,8 @@ def deltaOf (n : Name) (args : Array Expr) : MetaM KVec := do
     let fields := args.filterMap runsField?
     if fields.contains 'e' && !fields.contains 's' then return { e := k }
     if fields.contains 's' && !fields.contains 'e' then return { s := k }
-    return { e := k, s := k }
+    -- A table that is not a row's: the walk's base is a table, its growth `e`.
+    return { e := k }
   if ty.isAppOfArity ``fictionet_layer_tcp.Counted.FlightGrows 4 then
     return { f := ← num (ty.getArg! 3) }
   return {}
@@ -271,9 +286,18 @@ def rowLen (row : Expr) (field : Name) : MetaM Expr := do
   let t ← mkAppM field #[row]
   lenOf t (field == ``fictionet_layer_tcp.conn.Conn.flight)
 
-/-- The sizes of the tables `v` carries, against the base row's grown by `k`. -/
-partial def sizeFacts (v vty self : Expr) (k : KVec) : MetaM (List Expr) := do
+/-- The sizes of the tables `v` carries, against the base row's grown by `k`
+(or the base table's, grown by `k.e`). -/
+partial def sizeFacts (v vty self : Expr) (k : KVec) (runsBase : Bool) : MetaM (List Expr) := do
   let vty ← whnfR (← instantiateMVars vty)
+  if runsBase then
+    if vty.isAppOfArity ``Prod 2 then
+      let a ← sizeFacts (← mkAppM ``Prod.fst #[v]) (vty.getArg! 0) self k runsBase
+      let b ← sizeFacts (← mkAppM ``Prod.snd #[v]) (vty.getArg! 1) self k runsBase
+      return a ++ b
+    if vty.isAppOf ``fictionet_layer_tcp.assemble.Runs then
+      return [← natLe (← lenOf v false) (← natAdd (← lenOf self false) k.e)]
+    return []
   if vty.isAppOf ``fictionet_layer_tcp.conn.Conn then
     let mut out := []
     for (f, d) in [(``fictionet_layer_tcp.conn.Conn.early, k.e),
@@ -281,8 +305,8 @@ partial def sizeFacts (v vty self : Expr) (k : KVec) : MetaM (List Expr) := do
       out := out ++ [← natLe (← rowLen v f) (← natAdd (← rowLen self f) d)]
     return out
   if vty.isAppOfArity ``Prod 2 then
-    let a ← sizeFacts (← mkAppM ``Prod.fst #[v]) (vty.getArg! 0) self k
-    let b ← sizeFacts (← mkAppM ``Prod.snd #[v]) (vty.getArg! 1) self k
+    let a ← sizeFacts (← mkAppM ``Prod.fst #[v]) (vty.getArg! 0) self k false
+    let b ← sizeFacts (← mkAppM ``Prod.snd #[v]) (vty.getArg! 1) self k false
     return a ++ b
   if vty.isAppOf ``fictionet_layer_tcp.assemble.Runs then
     let l ← lenOf v false
@@ -344,19 +368,58 @@ def costFact (g : MVarId) (h : FVarId) (t : Expr) (n : Name) : TacticM MVarId :=
     s.restore
   throwError "explore: no bound of {n} whose premises follow, in{indentExpr (← g.getType)}"
 
+/-- What the hypotheses `∀ …, P → (t).run = ok (v, c) → Q` of the context
+(an induction's) say of the run `h`, their other premises proved by
+`omega`. -/
+def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
+  let mut g := g
+  let ds ← g.withContext do return (← getLCtx).decls.toList.filterMap id
+  for d in ds do
+    if d.isImplementationDetail || d.fvarId == h then continue
+    let isRule ← g.withContext do
+      let ty ← instantiateMVars d.type
+      return ty.isForall
+    unless isRule do continue
+    let s ← saveState
+    let r ← g.withContext do
+      try
+        let (ms, _, _) ← forallMetaTelescope (← inferType (mkFVar d.fvarId))
+        let some last := ms.back? | return none
+        unless ← isDefEq (← inferType last) (← inferType (mkFVar h)) do return none
+        last.mvarId!.assign (mkFVar h)
+        for m in ms do
+          if ← m.mvarId!.isAssigned then continue
+          unless ← isProp (← inferType m) do return none
+          unless ← omegaGoal m.mvarId! do return none
+        let pf ← instantiateMVars (mkAppN (mkFVar d.fvarId) ms)
+        if pf.hasExprMVar then return none
+        return some pf
+      catch _ => return none
+    match r with
+    | some pf => g ← g.withContext (addFact g pf (← inferType pf))
+    | none => s.restore
+  return g
+
 /-- What the lemmas of the called twin `n` say of its run `h`. -/
 def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
     TacticM (MVarId × KVec) := do
   let δ ← g.withContext (deltaOf n t.getAppArgs)
-  let mut g := g
+  let mut g ← localRules g h
   if (← getEnv).contains (n ++ `keeps) then
     g ← g.withContext do
-      match ← instRun (n ++ `keeps) (mkFVar h) with
-      | some (pf, _) =>
-        let pf ← instantiateMVars pf
-        if pf.hasExprMVar then throwError "explore: {n}.keeps: arguments left"
-        addFact g pf (← inferType pf)
-      | none => throwError "explore: {n}.keeps does not read this run"
+      let c ← mkConstWithFreshMVarLevels (n ++ `keeps)
+      let (ms, _, _) ← forallMetaTelescope (← inferType c)
+      let some last := ms.back? | throwError "explore: {n}.keeps"
+      unless ← isDefEq (← inferType last) (← inferType (mkFVar h)) do
+        throwError "explore: {n}.keeps does not read this run"
+      last.mvarId!.assign (mkFVar h)
+      for m in ms do
+        if ← m.mvarId!.isAssigned then continue
+        unless ← isProp (← inferType m) do throwError "explore: {n}.keeps: arguments left"
+        unless ← omegaGoal m.mvarId! do
+          throwError "explore: the premises of {n}.keeps do not follow, in{indentExpr (← g.getType)}"
+      let pf ← instantiateMVars (mkAppN c ms)
+      addFact g pf (← inferType pf)
   unless keep do
     g ← costFact g h t n
   return (← g.clear h, δ)
@@ -421,7 +484,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
         | throwError "explore: bind"
       walk keep g ((h1, true) :: (h2, false) :: rest) k
     | .branch =>
-      if part then nested keep g fv hn t v rest k else
+      if part && !(← g.withContext (isCountIte t v)) then nested keep g fv hn t v rest k else
       let gs ← (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
@@ -477,7 +540,7 @@ partial def nested (keep : Bool) (g : MVarId) (fv : FVarId) (hn : Name) (t v : E
       let some (_, _, c) ← runEq? (← fv.getType) | throwError "explore: part"
       pure [← natLe c (← unfoldFacts T)]
     let sizes ← match ← baseOf with
-      | some self => sizeFacts v (← inferType v) self (k + δ)
+      | some (self, runs) => sizeFacts v (← inferType v) self (k + δ) runs
       | none => pure []
     return (mkConj (cost ++ sizes), δ)
   if P.isConstOf ``True then

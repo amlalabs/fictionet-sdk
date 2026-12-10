@@ -42,6 +42,10 @@ def Params (_NE _NS _NF _L : Nat) : Prop := True
 /-- The row a walk relates the sizes of the rows it meets to (a marker). -/
 def Base {B E : Type _} (_self : conn.Conn B E) : Prop := True
 
+/-- The run table a walk relates the sizes of the tables it meets to (a
+marker). -/
+def BaseRuns {E : Type _} (_self : assemble.Runs E) : Prop := True
+
 end fictionet_layer_tcp.Counted
 
 namespace Counted
