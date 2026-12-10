@@ -190,7 +190,7 @@ theorem arrive_eth_eq_at
   simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   rw [hadv, Std.bind_ok, ite_eq_right hfits]
   unfold decodeAt longestAt
-  conv_rhs => rw [Std.bind_assoc_eq]
+  conv_rhs => simp only [Std.bind_assoc_eq, Std.bind_assoc]
   congr 1
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
