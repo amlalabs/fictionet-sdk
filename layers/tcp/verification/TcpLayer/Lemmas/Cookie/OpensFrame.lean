@@ -35,27 +35,33 @@ theorem mem_names_of_subLog_ne_nil' {nm : Nat} {log : List (HostEv Message)}
       simp only [subLog] at h
       by_cases same : n = nm
       · subst same; simp [names]
-      · rw [if_neg same] at h
+      · simp only [same, ↓reduceIte] at h
         simp only [names, List.mem_cons]
         exact Or.inr (ih h)
     | _ =>
       simp only [subLog] at h
       simpa only [names] using ih h
 
+/-- With nothing awaited, a record's state lists no LISTEN. -/
+theorem stateOf_none_listening (cs : List (Inc Message)) (k : Nat) :
+    (stateOf cs k none).listening = [] := by
+  unfold stateOf
+  cases current cs k with
+  | none => rfl
+  | some p =>
+    obtain ⟨c, l⟩ := p
+    dsimp only
+    split_ifs <;> rfl
+
 /-- A record in LISTEN after `pre` is named in `pre`. -/
 theorem mem_names_of_holds_listen {cs : Nat → List (Inc Message)} {pre : List (HostEv Message)}
-    {nm : Nat} {l : Awaits Address} (h : Holds cs pre nm (.listen l)) : nm ∈ names pre := by
+    {nm : Nat} {l : Lookup.Awaits AddressesRoutes.Address} (h : Holds cs pre nm (.listen l)) :
+    nm ∈ names pre := by
   have aw : awaitsAt nm pre ≠ none := by
     intro none_eq
-    unfold Holds recordAt stateOf at h
-    rw [none_eq] at h
-    split at h
-    · simp at h
-    · split at h
-      · simp at h
-      · split at h
-        · split at h <;> simp at h
-        · simp at h
+    unfold Holds recordAt at h
+    rw [none_eq, stateOf_none_listening] at h
+    cases h
   apply mem_names_of_subLog_ne_nil'
   intro nil
   apply aw
@@ -70,7 +76,7 @@ theorem held_eq_of_named {cs cs' : Nat → List (Inc Message)} {pre : List (Host
 /-- Readings of the records named in `pre` that agree give the same `Holds`. -/
 theorem holds_of_named {cs cs' : Nat → List (Inc Message)} {pre : List (HostEv Message)}
     (same : ∀ n ∈ names pre, recordAt cs' pre n = recordAt cs pre n) {nm : Nat}
-    {l : Awaits Address} (h : Holds cs pre nm (.listen l)) : Holds cs' pre nm (.listen l) := by
+    {l : Lookup.Awaits AddressesRoutes.Address} (h : Holds cs pre nm (.listen l)) : Holds cs' pre nm (.listen l) := by
   have named := mem_names_of_holds_listen h
   unfold Holds at h ⊢
   rw [same nm named]
@@ -86,7 +92,7 @@ theorem cookieOpensOk_append {tag : Option Cookie.Tag} {log suf : List (HostEv M
     (fresh : ∀ e ∈ suf, ∀ nm x en, e = .conn nm x → x.ev ≠ .rebuilt en) :
     CookieOpensOk tag (log ++ suf) cs' := by
   obtain ⟨opens, elsewhere⟩ := h
-  have inLog : ∀ i nm (x : Tagged Message) en, (log ++ suf)[i]? = some (.conn nm x) →
+  have inLog : ∀ i nm (x : Tagged Message) (en : Entry Message), (log ++ suf)[i]? = some (.conn nm x) →
       x.ev = .rebuilt en → i < log.length ∧ log[i]? = some (.conn nm x) := by
     intro i nm x en at_i rebuilt
     by_cases hi : i < log.length
@@ -152,18 +158,21 @@ theorem kept_eq_of_current {cs cs' : Nat → List (Inc Message)} {pre : List (Ho
   | none =>
     cases h : current (cs n) (subLog n pre).length with
     | none => rfl
-    | some q => rw [h', h] at hn; cases hn
+    | some q => simp [h', h] at hn
   | some p' =>
     cases h : current (cs n) (subLog n pre).length with
-    | none => rw [h', h] at hn; cases hn
+    | none => simp [h', h] at hn
     | some q =>
-      rw [h', h] at hn
-      simp only [Option.map_some, Option.some.injEq, Prod.mk.injEq] at hn
+      simp only [h', h, Option.map_some, Option.some.injEq, Prod.mk.injEq] at hn
       obtain ⟨ha, -, hl⟩ := hn
       rcases p' with ⟨c', l'⟩
       rcases q with ⟨c, l⟩
-      dsimp only at ha hl ⊢
-      rw [ha, hl]
+      dsimp only at ha hl
+      cases awaitsAt n pre with
+      | none => rfl
+      | some w =>
+        dsimp only
+        rw [ha, hl]
 
 /-- A rebuilt event of a log meeting `CookieOpensOk` is a received or a sent
 segment. -/
