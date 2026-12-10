@@ -120,7 +120,8 @@ theorem arrive_transport_cookie_held {mem : memory.Memory M Bf Rn Rw Ow}
       exact ⟨n, hn⟩) hcnt0 hrow0_eq]; exact hfind
   -- `take`'s host: held, unchanged.
   obtain ⟨s2, hov⟩ := hheld eff s0 sg hclk heq0_full hsg
-  obtain ⟨rfl, -⟩ := overflow_dropped hov
+  obtain ⟨hs2, -⟩ := overflow_dropped hov
+  rw [hs2] at hov
   have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
   have htake_ok : (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) = ok (.Dropped, s0) := by
