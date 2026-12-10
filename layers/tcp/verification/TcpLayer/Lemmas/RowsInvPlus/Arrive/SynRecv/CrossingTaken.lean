@@ -500,7 +500,7 @@ theorem crossingTakenPlus : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.Crossi
       (TcpLayerTopHandshakeSynRecvCrossingRetry.crossing_retry (hRows.slot_wf at_ row hslot).flight
         hft env.una_iss (hreads.synrecv_max hsr) env.fin
         (by show RxAction.replyAck ≠ .process; decide))
-  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
 
 end TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken
 

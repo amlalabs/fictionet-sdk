@@ -407,7 +407,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
         ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
       hretry
-  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
 
 #print axioms synRecv_arm_process_taken_plus
 end TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet

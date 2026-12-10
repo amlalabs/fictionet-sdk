@@ -382,8 +382,8 @@ theorem arriveObl_of_open_tick_taken
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
     (hign : syn_ignored sg.flags sy net = ok false)
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (hseg_hdr : seg.header =
+    (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (_hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
         dstPort := UInt16.ofNat decoded.fields.destination_port.val
         seq := UInt32.ofNat decoded.fields.sequence.val
@@ -474,8 +474,8 @@ theorem arriveObl_of_open_tick_owed_pos
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
     (hign : syn_ignored sg.flags sy net = ok false)
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (hseg_hdr : seg.header =
+    (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (_hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
         dstPort := UInt16.ofNat decoded.fields.destination_port.val
         seq := UInt32.ofNat decoded.fields.sequence.val

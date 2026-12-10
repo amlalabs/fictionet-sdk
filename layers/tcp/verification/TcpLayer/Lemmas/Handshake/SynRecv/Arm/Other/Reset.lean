@@ -151,7 +151,7 @@ theorem synRecv_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
     rfl rfl rfl rfl rfl rfl hm0 hcold
     (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
+  refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
   · intro h0; cases h0
   · intro _ h0; cases h0
 

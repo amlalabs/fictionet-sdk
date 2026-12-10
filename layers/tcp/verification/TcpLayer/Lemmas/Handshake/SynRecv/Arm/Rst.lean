@@ -308,7 +308,7 @@ theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_at c1')
     (by rw [TcpLayerGeneration.owe_with_ts_generation howe]; exact F.generation)
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  refine ⟨.Done, sfT, harr, trivial, Or.inl ⟨_, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4, ?_, ?_⟩⟩
+  refine ⟨.Done, sfT, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4)), hat4, hon4, ?_, ?_⟩⟩
   · intro h0; cases h0
   · intro _ h0; cases h0
 

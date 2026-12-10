@@ -402,7 +402,7 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk) :
       (fun _ h0 => by cases h0)
       (by rw [hretr'])
       hok
-  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk) :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by

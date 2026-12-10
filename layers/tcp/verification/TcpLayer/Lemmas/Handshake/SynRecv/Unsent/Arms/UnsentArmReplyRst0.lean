@@ -537,7 +537,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [h4rows]; exact F.back_count c1') (fun j hj => by rw [h4rows]; exact F.back_other c1' j hj)
     (by rw [h4rows]; exact F.back_at c1')
   obtain ⟨hrel4, hat4, hon4⟩ := hstep
-  exact ⟨sfT, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
+  exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
 
 /-- The taken step supplies the public arrival obligation. -/
 theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
@@ -738,7 +738,7 @@ theorem unsent_arm_replyRst0_full {mem : memory.Memory M Bf Rn Rw Ow}
   have hRel4 := TcpLayerTopHandshakeArriveDispatch.tcpTopRel_of_owed_view_eq
     (s0 := { s3' with owed := o }) (s := s3') hview rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) hRel3
-  exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev], (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hRel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hRel4)), hAt, hOT⟩⟩
+  exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev], (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hRel4)), hAt, hOT⟩⟩
 
 #print axioms tsSync_unsent
 #print axioms challengeArrivalOk_off

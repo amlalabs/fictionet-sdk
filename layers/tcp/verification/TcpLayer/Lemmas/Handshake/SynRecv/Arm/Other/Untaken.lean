@@ -221,11 +221,8 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)
   exact ⟨.Done, sfT, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    (by first
-      | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT
-          ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩
-      | exact TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
-          ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩),
+    TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
+      ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩,
     hAt, hOT⟩⟩
 
 

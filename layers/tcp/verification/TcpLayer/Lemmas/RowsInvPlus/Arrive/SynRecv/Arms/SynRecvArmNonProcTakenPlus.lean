@@ -260,7 +260,7 @@ theorem synRecv_arm_nonProc_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       rw [hece', Bool.or_false]
       exact (hm.ecn_sync hft).2.2.2.1
   obtain ⟨hR1, hAt, hOT⟩ := H
-  exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
 
 #print axioms synRecv_arm_nonProc_taken_plus
 end TcpLayerTopRowsInvPlusArriveSynRecvArms

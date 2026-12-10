@@ -91,7 +91,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
             have := hRel.host_queue.reports_owed_sound hro at_ row hslot
             rw [hp] at this; cases this)
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
+    refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
     · intro h0; cases h0
     · intro _ h0; cases h0
   · -- `accept_ack` on the row that left SYN-RECEIVED answers `Go`.

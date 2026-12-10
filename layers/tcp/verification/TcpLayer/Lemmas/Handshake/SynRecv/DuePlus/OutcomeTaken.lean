@@ -271,7 +271,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           exact (hm.ecn_sync hft).2.2.2.1)
       (TcpLayerTopInv.invalidAckSync_snoc_received_proto (row := { row with now := eff })
         hm.invalid_ack_sync hft heff_far rfl hinv_at)
-    exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
+    exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
   | retrySynAck hnone hrecv retry _ unpaced hcross hrow =>
     subst hnone
     subst hrow
@@ -314,7 +314,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynRecvEndNextListenSlot.ringWf_clear _ _ hwf.send_ring)
       rfl rfl rfl rfl rfl rfl hm0 hcold
       (by show eff.val ≤ s2.clock.val; rw [F.clock2])
-    exact ⟨_, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
+    exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt1, hOT1⟩
   | toListenPassive hnone hrecv hpassive hrow _ =>
     subst hnone
     let x : Rx := openRx { row with now := eff } eff.val segIn.bytes
@@ -457,7 +457,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (maskEq.trans F.deferred_mask) (atEq.trans F.deferred_at)
       (by rw [rowsEq]; exact F.back_count c1') (fun j hj => by rw [rowsEq]; exact F.back_other c1' j hj)
       (by rw [rowsEq]; exact F.back_at c1')
-    exact ⟨sfT, _, harr, (by first | exact TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4) | exact TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
+    exact ⟨sfT, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hrel4)), hat4, hon4⟩
   | process hverd hflags hact hstep _ hcross =>
     exact hprocTaken F H hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc_eq hret hce_eq hbelow_eq
       hnet_pair htake_arr wr hrw hnot env hcross hopen hce' hceOn hgen hverd hflags hact hstep hsegrel
