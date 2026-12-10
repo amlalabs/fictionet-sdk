@@ -20,23 +20,23 @@ def source_ok
   (remote : fictionet_core.addresses.Address) (source4 : Std.U32)
   (source6 : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match «local» with
   | fictionet_core.addresses.Address.V4 a =>
     match remote with
     | fictionet_core.addresses.Address.V4 _ =>
       let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
       let b ← group4 source4
-      pure (((source4 != 0#u32) && (¬ b)) && ((n = 0#u32) || (n = source4)))
-    | fictionet_core.addresses.Address.V6 _ => pure false
+      _root_.Counted.C.pure (((source4 != 0#u32) && (¬ b)) && ((n = 0#u32) || (n = source4)))
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
   | fictionet_core.addresses.Address.V6 a =>
     match remote with
-    | fictionet_core.addresses.Address.V4 _ => pure false
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
     | fictionet_core.addresses.Address.V6 _ =>
       let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
       let b ← group6 source6
-      pure (((source6 != 0#u128) && (¬ b)) && ((n = 0#u128) || (n = source6)))
+      _root_.Counted.C.pure (((source6 != 0#u128) && (¬ b)) && ((n = 0#u128) || (n = source6)))
 
 theorem source_ok.up
   («local» : fictionet_core.addresses.Address)

@@ -27,6 +27,7 @@ import LinkLayer.Lemmas.Receive.Octets
 import LinkLayer.Lemmas.Receive.Read
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # ND Bridge: Instantiating `LinkLayerNdRecv.NdRecvDeps` and `LinkLayerTop.TopDeps` -/
 
@@ -147,7 +148,7 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
       TimersQuiescent s1 ∧ StateInv c s1 q := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, _, tq_post⟩ := timers_quiescent_full inv hdue
-      obtain ⟨hs1_eq, inv1_q⟩ := tq_post.quiet (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
+      obtain ⟨hs1_eq, inv1_q, -, -⟩ := tq_post.quiet (timersQuiescentFull_of_timersQuiescent hq) (fun h => absurd h hasrc_nz)
       exact ⟨s1, by rw [ite_eq_left hdue]; exact tq_post.run,
         by rw [hs1_eq], by rw [hs1_eq], by rw [hs1_eq],
         tq_post.quiescent, inv1_q⟩
@@ -168,7 +169,10 @@ private theorem prune_owed_quiescent_assigned_spec {c : _root_.Link.Calls.Config
     own_eq := own, own_len_eq := ownLen,
     q_own_eq := by rw [exp_post.inv.own_eq, inv.own_eq, own, ownLen]
     quiescent := hq2
-    no_expired := by unfold NoExpiredAnycast; rw [hs2_now]; exact exp_post.anycast_fresh
+    no_expired := by
+      unfold NoExpiredAnycast
+      rw [deferredBefore_congr hs2_now (by rw [hs2_eq]) (by rw [hs2_eq]), hs2_now]
+      exact exp_post.anycast_fresh
     deadline_clean := ?_, inv := exp_post.inv }⟩
   · rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hs1_now, exp_post.run]

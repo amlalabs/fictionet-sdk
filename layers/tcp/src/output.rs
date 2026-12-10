@@ -238,6 +238,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         queued & (text == unsent)
     }
 
+    /// Whether this end's FIN is still to go: queued by CLOSE, or sent and
+    /// then SND.NXT pulled back to it or below.
+    #[inline]
+    pub(crate) const fn fin_unsent(&self) -> bool {
+        match self.incarnation.send.fin {
+            Fin::None => false,
+            Fin::Queued => true,
+            Fin::Sent(at) => self.incarnation.send.next <= at,
+        }
+    }
+
     /// What a pull sends now, if anything.
     #[must_use]
     pub(crate) fn plan(&self) -> Planned {
@@ -1132,7 +1143,8 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// The header of the planned segment with window field `window`,
     /// including ECN flags (RFC 3168) and the URG pointer (RFC 9293
     /// sections 3.8.5 and 3.10.2).
-    #[inline]
+    #[allow(clippy::inline_always, reason = "one body with the header it fills")]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn outgoing(&self, plan: &Plan, window: u16) -> Outgoing {
         let ack = if plan.flags & ACK != 0 {
             wire(self.incarnation.recv.next)
@@ -1275,6 +1287,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     }
 
     /// Writes a SYN or SYN,ACK header (handshake options), out of line.
+    #[cold]
     fn begin_syn(&self, built: &Built, header: &mut [u8], text: usize) -> Option<Internet> {
         let outgoing = self.outgoing(&built.plan, built.window);
         segment::begin(&self.incarnation.ends.network, &outgoing, &[], header, text)
@@ -1682,17 +1695,17 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         } else {
             false
         };
-        if !self.incarnation.ack_owed
-            & !self.flight.has_retry()
-            & !more_text
-            & matches!(self.incarnation.send.fin, Fin::None)
-            & matches!(self.incarnation.resend, Resend::No)
-            & !matches!(
-                self.incarnation.keep_alive_owed,
-                crate::conn::KeepAlive::Owed
-            )
-            & matches!(self.reset, crate::conn::Reset::None)
-            & (self.incarnation.send.next != self.incarnation.send.iss)
+        if !more_text
+            && !self.incarnation.ack_owed
+                & !self.flight.has_retry()
+                & matches!(self.incarnation.resend, Resend::No)
+                & !matches!(
+                    self.incarnation.keep_alive_owed,
+                    crate::conn::KeepAlive::Owed
+                )
+                & matches!(self.reset, crate::conn::Reset::None)
+                & (self.incarnation.send.next != self.incarnation.send.iss)
+            && !self.fin_unsent()
         {
             self.owes = false;
         }

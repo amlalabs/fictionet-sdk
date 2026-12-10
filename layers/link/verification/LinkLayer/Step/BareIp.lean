@@ -1,3 +1,4 @@
+import LinkLayer.Effect.Unblocked
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -32,7 +33,7 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
     obtain ⟨a, s', ha, hh, hdisj⟩ := bare_arrive now b hrel
     rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
     · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-    · exact ⟨a, s', ha, hh, Or.inr h2⟩
+    · exact ⟨a, s', ha, hh, Or.inr ⟨h2.1, Or.inl h2.2.1, h2.2.2⟩⟩
   call := fun now q _ hrel => bare_call now q hrel
   pull := fun now hrel => bare_pull now hrel
   header := fun rq hrel => bare_header rq hrel
@@ -69,7 +70,11 @@ theorem bare_ip_meets_rfc (c : _root_.Link.Calls.Config) :
       have hpos : s1.owed_up_len > 0#usize := by have : s1.owed_up_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); scalar_tac
       rw [ite_eq_left hpos] at hw; subst hw; have := u64_max_nat; simp at hw_max; omega
     exact ⟨q1, hrun1, (bare_done_iff inv1).mpr (by rw [inv1.owed_up_eq, hup0]; simp [ringElems])⟩
-  unblocked := fun hrel => ⟨_, rfl, hrel⟩
+  unblocked := fun {s l h} hrel => by
+    obtain ⟨q, _, _, inv⟩ := id hrel
+    refine ⟨s, (LinkEffect.unblocked_eq Mem s).trans ?_, hrel⟩
+    have hd := inv.deferred_never
+    cases s; simp only at hd; subst hd; rfl
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
     refine ⟨if s.owed_up_len > 0#usize then 0#u64 else core.num.U64.MAX, bare_wake_eq inv, ?_⟩
     intro _ t hnot
@@ -138,6 +143,7 @@ theorem new_ok_bare_ip_rel (config : memory.Config) (arenas : ArrayArenas)
       addrs4_eq := by rw [ha4l]; rfl
       nb_empty := fun n hn => by simp [hnb n hn, NO_NEIGHBOUR]
       arp_due_max := harpd
+      deferred_never := LinkEffect.link_new_deferred _ config arenas _ address sources deviceMtu s₀ hnew
       keep_ms_pos := by rw [hkm]; simp [KEEP_MS]
       nd_cache_none := fun _ => rfl
       nd_routers_none := fun _ => rfl

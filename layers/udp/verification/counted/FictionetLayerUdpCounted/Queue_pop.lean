@@ -21,20 +21,20 @@ def Queue.pop
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   C (Queue M P)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len = 0#usize
-  then pure self
+  then _root_.Counted.C.pure self
   else
     let i ← _root_.Counted.lift (self.len - 1#usize)
     if i = 0#usize
-    then pure { self with start := 0#usize, len := i, tail := 0#usize }
+    then _root_.Counted.C.pure { self with start := 0#usize, len := i, tail := 0#usize }
     else
       let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
       let entries := Slice.len s
       let i1 ← _root_.Counted.lift (self.start + 1#usize)
       let i2 ← wrap_slot i1 entries
-      pure { self with start := i2, len := i }
+      _root_.Counted.C.pure { self with start := i2, len := i }
 
 theorem Queue.pop.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

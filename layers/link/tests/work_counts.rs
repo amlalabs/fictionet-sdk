@@ -1,0 +1,105 @@
+//! Native storage callback counts for ordinary address-table operations at
+//! two configured sizes. Each callback contributes one counted step.
+
+use std::cell::Cell;
+
+use fictionet_core::{DadSource, NdSource};
+use fictionet_layer_link::nd::{
+    Dest6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, Router6,
+};
+use fictionet_layer_link::{
+    Arenas, Config, Link, Medium, Memory, NO_NEIGHBOUR, NOTHING_OWED, NOTHING_UP, Neighbour, Owed,
+    OwedUp, Sources, layout,
+};
+
+thread_local! {
+    static READS: Cell<usize> = const { Cell::new(0) };
+    static WRITES: Cell<usize> = const { Cell::new(0) };
+}
+
+fn count<T>(f: impl FnOnce() -> T) -> (T, usize, usize) {
+    READS.with(|n| n.set(0));
+    WRITES.with(|n| n.set(0));
+    let value = f();
+    (value, READS.with(Cell::get), WRITES.with(Cell::get))
+}
+
+struct Table<T>(Vec<T>);
+
+impl<T> AsRef<[T]> for Table<T> {
+    fn as_ref(&self) -> &[T] {
+        READS.with(|n| n.set(n.get() + 1));
+        &self.0
+    }
+}
+
+impl<T> AsMut<[T]> for Table<T> {
+    fn as_mut(&mut self) -> &mut [T] {
+        WRITES.with(|n| n.set(n.get() + 1));
+        &mut self.0
+    }
+}
+
+struct Counting;
+
+impl Memory for Counting {
+    type Addresses = Table<u32>;
+    type Neighbours = Table<Neighbour>;
+    type Own = Table<Own>;
+    type Neighbours6 = Table<Neighbour6>;
+    type Routers6 = Table<Router6>;
+    type Destinations6 = Table<Dest6>;
+    type Owed = Table<Owed>;
+    type OwedUp = Table<OwedUp>;
+}
+
+fn make_link(size: usize) -> Link<Counting> {
+    let config = Config {
+        addresses: size,
+        neighbours: size,
+        ..Config::DEFAULT
+    };
+    let need = layout(&config);
+    let arenas = Arenas {
+        addresses: Table(vec![0; need.addresses]),
+        broadcasts: Table(vec![0; need.addresses]),
+        neighbours: Table(vec![NO_NEIGHBOUR; need.neighbours]),
+        own: Table(vec![NO_OWN; need.addresses6]),
+        neighbours6: Table(vec![NO_NEIGHBOUR6; need.neighbours6]),
+        routers6: Table(vec![NO_ROUTER6; need.routers6]),
+        destinations6: Table(vec![NO_DEST6; need.destinations6]),
+        owed: Table(vec![NOTHING_OWED; need.owed]),
+        owed_up: Table(vec![NOTHING_UP; need.owed_up]),
+    };
+    Link::new(
+        &config,
+        arenas,
+        Medium::Ip,
+        [2, 0, 0, 0, 0, 1],
+        Sources {
+            nd: NdSource::new([1; 32]),
+            dad: DadSource::new([2; 32]),
+        },
+        1500,
+    )
+    .expect("the configured arenas fit")
+}
+
+#[test]
+fn address_table_work_at_two_sizes() {
+    for size in [4, 12] {
+        let (mut link, reads, writes) = count(|| make_link(size));
+        assert_eq!((reads, writes), (9, 6));
+        let addresses: Vec<_> = (1..=u32::try_from(size).expect("small table"))
+            .map(|i| 0xc000_0200 + i)
+            .collect();
+        assert_eq!(count(|| link.set_addresses(&addresses)), (size, 0, 1));
+        let address = *addresses.last().expect("nonempty table");
+        assert_eq!(count(|| link.ours(address)), (true, 1, 0));
+        assert_eq!(count(|| link.place4(address)), (size - 1, 1, 0));
+        assert_eq!(count(|| link.neighbours_len()), (size, 1, 0));
+        assert_eq!(count(|| link.first_empty()), (0, 1, 0));
+        assert_eq!(count(|| link.advance(1)), ((), 0, 0));
+        assert_eq!(count(|| link.set_receive_limit(1400)), ((), 0, 0));
+    }
+}

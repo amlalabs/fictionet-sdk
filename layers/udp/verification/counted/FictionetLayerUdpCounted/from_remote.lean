@@ -18,14 +18,14 @@ def from_remote
   (remote : Option (fictionet_core.addresses.Address × Std.U16))
   (source : fictionet_core.addresses.Address) (source_port : Std.U16) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match remote with
-  | none => pure true
+  | none => _root_.Counted.C.pure true
   | some p =>
     let (a, port) := p
     let b ← bound_to (some a) source
-    pure (((port = source_port) && (source_port != 0#u16)) && b)
+    _root_.Counted.C.pure (((port = source_port) && (source_port != 0#u16)) && b)
 
 theorem from_remote.up
   (remote : Option (fictionet_core.addresses.Address × Std.U16))

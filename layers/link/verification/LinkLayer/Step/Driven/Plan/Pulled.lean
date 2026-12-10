@@ -1,0 +1,256 @@
+import LinkLayer.Step.Driven.Plan.Prepared
+import LinkLayer.Step.Driven.Plan.DueReady
+
+/-! # A pull at the plan's instant keeps the plan
+
+`pull` at the instant of a plan runs the link's timers when they are due,
+then the ARP failure pass when it is due, then pops the owed-up ring
+(`pull_rest`). From a plan almost at rest the timers' pass is quiet: it
+only empties the failed rows whose hold runs out at that instant, which no
+plan reads, and leaves the timers calm (`plan_timers`). The failure pass
+and the pop touch nothing the plan reads; for an ARP request plan the
+failure pass finds nothing spent (`plan_fail_pop`). So after a pull that
+runs (`pull_owed`) the plan is at rest (`plan_pull`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerNdBridge LinkLayerNdCore LinkLayerNdWire Machines
+
+set_option autoImplicit false
+
+namespace LinkDriven
+
+/-- What a `pull` at a time not past the link's clock does: nothing while
+nothing is owed up and the call is before `due`, else the due timers, the
+due ARP failure pass, and a pop of the owed-up ring or none. -/
+theorem pull_rest {y y' : ArrayLink} {now : U64}
+    {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
+    (le : min now.val (U64.max - 1) ≤ y.now.val) (run : linkTakes.pull y now = ok (p, y')) :
+    (y' = y ∧ y.owed_up_len = 0#usize) ∨
+    ∃ z y2, (if y.now ≥ y.due then discovery.Link.timers Mem y y.now else ok y) = ok z ∧
+      (y2 = z ∨ Link.fail_due_arp Mem z y.now = ok y2) ∧
+      y' = { y2 with owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len } := by
+  change Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
+    Mem y now = _ at run
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull at run
+  split at run
+  · rename_i cond
+    obtain ⟨-, e⟩ := Library.ok_pair_inj run
+    left
+    simp only [Bool.and_eq_true, decide_eq_true_eq] at cond
+    exact ⟨e.symm, cond.1⟩
+  · right
+    unfold Link.pull_owed at run
+    rw [advance_noop y le, Std.bind_ok] at run
+    obtain ⟨z, hz, run⟩ := Library.bind_ok_inv run
+    obtain ⟨y2, h2, run⟩ := Library.bind_ok_inv run
+    have which : y2 = z ∨ Link.fail_due_arp Mem z y.now = ok y2 := by
+      by_cases a : y.now ≥ z.arp_due
+      · rw [ite_eq_left a] at h2; exact Or.inr h2
+      · rw [ite_eq_right a, ok.injEq] at h2; exact Or.inl h2.symm
+    refine ⟨z, y2, hz, which, ?_⟩
+    split at run
+    · obtain ⟨-, e⟩ := Library.ok_pair_inj run
+      rw [← e]
+    · obtain ⟨sl, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨item, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨i, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨i1, -, run⟩ := Library.bind_ok_inv run
+      obtain ⟨i2, -, run⟩ := Library.bind_ok_inv run
+      split at run
+      · obtain ⟨-, e⟩ := Library.ok_pair_inj run
+        rw [← e]
+      · obtain ⟨-, e⟩ := Library.ok_pair_inj run
+        rw [← e]
+      · obtain ⟨a, -, run⟩ := Library.bind_ok_inv run
+        obtain ⟨s1, -, run⟩ := Library.bind_ok_inv run
+        obtain ⟨-, e⟩ := Library.ok_pair_inj run
+        rw [← e]
+      · obtain ⟨a, -, run⟩ := Library.bind_ok_inv run
+        obtain ⟨s1, -, run⟩ := Library.bind_ok_inv run
+        obtain ⟨-, e⟩ := Library.ok_pair_inj run
+        rw [← e]
+
+/-- Rows that only lose their pending resolutions count no more. -/
+theorem countP_rows_le {α : Type} (p : α → Bool) :
+    ∀ (l' l : List α), l'.length = l.length →
+      (∀ (j : Nat) (a : α), l'[j]? = some a → p a = true → l[j]? = some a) → l'.countP p ≤ l.countP p
+  | [], _, _, _ => by simp
+  | _ :: _, [], len, _ => by simp at len
+  | a :: t, b :: u, len, rows => by
+    have rest : t.countP p ≤ u.countP p :=
+      countP_rows_le p t u (by simpa using len) (fun j x hx px => rows (j + 1) x hx px)
+    by_cases pa : p a = true
+    · have e : b = a := by have := rows 0 a rfl pa; simpa using this
+      subst e
+      simp [pa]
+      exact rest
+    · have pa' : p a = false := by simpa using pa
+      simp only [List.countP_cons, pa', Bool.false_eq_true, ↓reduceIte, Nat.add_zero]
+      split <;> omega
+
+/-- **The timers' pass at a plan almost at rest leaves it at rest.** -/
+theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_.Link.Calls.State}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (inv : StateInv c y q) (cap : ResolutionCapacity y)
+    (sol : rsReadyPred y y.now → y.nd.solicit_at.val ≤ y.now.val)
+    (plan : PlanAt AlmostRest y hd)
+    (run : (if y.now ≥ y.due then discovery.Link.timers Mem y y.now else ok y) = ok z) :
+    ∃ qz, StateInv c z qz ∧ ResolutionCapacity z ∧ PlanAt AtRest z hd ∧ z.now = y.now := by
+  by_cases d : y.now ≥ y.due
+  · rw [ite_eq_left d] at run
+    obtain ⟨z', es, qz, post⟩ := timers_quiescent_full inv d
+    have ez : z' = z := by have := post.run; rw [run, ok.injEq] at this; exact this.symm
+    subst ez
+    have almost := plan.rest.calm d
+    obtain ⟨frame, invz, solk, rows⟩ := post.quiet almost.quiescent almost.want
+    have kept := solk almost.solicit
+    have znd : z'.nd = { y.nd with cache := z'.nd.cache, ns_unheld := z'.nd.ns_unheld } := by
+      have h1 := congrArg Link.nd frame
+      dsimp only at h1
+      rw [kept] at h1
+      exact h1
+    have znow : z'.now = y.now := post.now_eq
+    have zneigh : z'.neighbours = y.neighbours := post.neighbours_eq
+    have zaddr : z'.addresses_len = y.addresses_len := post.addresses_len_eq
+    have zarp : z'.arp_due = y.arp_due := post.arp_due_eq
+    have zowed : z'.owed = y.owed := by rw [frame]
+    have zstart : z'.owed_start = y.owed_start := by rw [frame]
+    have zlen : z'.owed_len = y.owed_len := by rw [frame]
+    have zup : z'.owed_up_len = y.owed_up_len := by rw [frame]
+    have failed : ∀ nb ∈ z'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
+        z'.now.val < nb.deadline.val := by
+      intro nb hnb hnz hf
+      obtain ⟨j, hj, e⟩ := List.getElem_of_mem hnb
+      have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+      have get : z'.nd.cache.val[j]? = some nb := by rw [List.getElem?_eq_getElem hj, e]
+      rcases rows j hj8 with ⟨same, nondue⟩ | ⟨m, -, -, -, cleared⟩
+      · rw [znow]; exact nondue nb (by rw [← same]; exact get) hnz hf
+      · rw [cleared, Option.some.injEq] at get
+        subst get
+        exact absurd (by simp [nd.NO_NEIGHBOUR6]) hnz
+    have calm : TimersCalm z' :=
+      ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩
+    have rest : AtRest z' :=
+      ⟨fun _ => calm, plan.rest.fresh.frame znow zowed zstart zlen
+        (by rw [frame]) (by rw [frame])⟩
+    have capz : ResolutionCapacity z' := by
+      have nd : pendingNdCount z' ≤ pendingNdCount y := by
+        unfold pendingNdCount
+        refine countP_rows_le _ _ _ (by rw [cache_len_8, cache_len_8]) ?_
+        intro j a ha pa
+        have hj8 : j < 8 := by
+          have := (List.getElem?_eq_some_iff.mp ha).1; rw [cache_len_8] at this; exact this
+        rcases rows j hj8 with ⟨same, -⟩ | ⟨m, -, -, -, cleared⟩
+        · rw [← same]; exact ha
+        · rw [cleared, Option.some.injEq] at ha
+          subst ha
+          simp [isPendingNd, nd.NO_NEIGHBOUR6] at pa
+      unfold ResolutionCapacity at cap ⊢
+      unfold pendingArpCount at cap ⊢
+      rw [zneigh, zup]
+      omega
+    have own := inv.own_len_le
+    have wanted : ∀ n, Link.wanted Mem z' n = Link.wanted Mem y n := by
+      intro n; unfold Link.wanted Link.neighbours_len; rw [zneigh, zaddr]
+    have count : Link.neighbours_len Mem z' = Link.neighbours_len Mem y := by
+      unfold Link.neighbours_len; rw [zneigh]
+    have zdef : z'.deferred = y.deferred := by rw [frame]
+    refine ⟨q, invz, capz, ?_, znow⟩
+    cases plan with
+    | owed _ hu h0 hs ho hl =>
+      exact .owed rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) (by rw [zowed]; exact hs)
+        (by rw [zstart]; exact ho) hl
+    | @nd len _ hu h0 hdue hlen hpos =>
+      have lenz : discovery.Link.nd_ready_len Mem z' z'.now = ok len := by
+        rw [znow]; exact nd_ready_len_quiet inv znd rows hlen
+      have solz : rsReadyPred z' z'.now → z'.nd.solicit_at.val ≤ z'.now.val := by
+        intro r
+        have r' : rsReadyPred y y.now := by
+          unfold rsReadyPred at r ⊢
+          rw [znd, znow] at r
+          exact r
+        rw [znd, znow]; exact sol r'
+      have dz := due_le_of_nd_ready invz solz lenz hpos post.due_set
+      exact .nd rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) dz lenz hpos
+    | arp _ hu h0 hnd harp hnone hw hc hf =>
+      refine .arp rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) ?_ (by rw [znow, zarp]; exact harp) ?_
+        (by rw [wanted, znow]; exact hw) (by rw [count]; exact hc) hf
+      · intro _
+        obtain ⟨l, e, p⟩ := hnd d
+        exact ⟨l, by rw [znow]; exact nd_ready_len_quiet inv znd rows e, p⟩
+      · intro row hrow
+        rw [zneigh] at hrow; rw [znow]; exact hnone row hrow
+  · rw [ite_eq_right d, ok.injEq] at run
+    subst run
+    exact ⟨q, inv, cap, plan.mono ⟨fun h => absurd h d, plan.rest.fresh⟩, rfl⟩
+
+/-- **The ARP failure pass and a pop of the owed-up ring keep a plan at
+rest**, from a link with the invariant and room reserved for every live
+resolution. -/
+theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
+    {q : _root_.Link.Calls.State}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (inv : StateInv c z q) (cap : ResolutionCapacity z) (plan : PlanAt AtRest z hd)
+    (which : y2 = z ∨ Link.fail_due_arp Mem z z.now = ok y2)
+    (ey : y' = { y2 with owed_up_start := y'.owed_up_start, owed_up_len := y'.owed_up_len }) :
+    PlanAt AtRest y' hd ∧ y'.now = z.now := by
+  have f2 : y2 = { z with
+      neighbours := y2.neighbours, owed_up := y2.owed_up, owed_up_len := y2.owed_up_len } := by
+    rcases which with e | f
+    · subst e; rfl
+    · exact (fail_frame inv.owed_up_start_lt inv.owed_up_len_le f).1
+  have ynow : y'.now = z.now := by rw [ey, f2]
+  have ynd : y'.nd = z.nd := by rw [ey, f2]
+  have ydue : y'.due = z.due := by rw [ey, f2]
+  have yowed : y'.owed = z.owed := by rw [ey, f2]
+  have ystart : y'.owed_start = z.owed_start := by rw [ey, f2]
+  have ylen : y'.owed_len = z.owed_len := by rw [ey, f2]
+  have yarp : y'.arp_due = z.arp_due := by rw [ey, f2]
+  have ydef : y'.deferred = z.deferred := by rw [ey, f2]
+  have rest' := plan.rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le (Or.inr cap)
+    (by rw [ey, f2]) (by rw [ey, f2])
+  refine ⟨?_, ynow⟩
+  cases plan with
+  | owed _ hu h0 hs ho hl =>
+    exact .owed rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [yowed]; exact hs) (by rw [ystart]; exact ho) hl
+  | nd _ hu h0 hdue hlen hpos =>
+    exact .nd rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [ynow, ydue]; exact hdue)
+      (by rw [ynow]; exact nd_ready_len_congr ynd inv.own_len_le hlen) hpos
+  | arp _ hu h0 hnd harp hnone hw hc hf =>
+    have e2 : y2 = z := by
+      rcases which with e | f
+      · exact e
+      · rw [fail_rest hnone, ok.injEq] at f; exact f.symm
+    subst e2
+    have yn : y'.neighbours = y2.neighbours := by rw [ey]
+    have wanted : Link.wanted Mem y' y'.now = Link.wanted Mem y2 y2.now := by
+      rw [ey]; rfl
+    have count : Link.neighbours_len Mem y' = Link.neighbours_len Mem y2 := by
+      rw [ey]; rfl
+    refine .arp rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) ?_ (by rw [ynow, yarp]; exact harp) ?_
+      (by rw [wanted]; exact hw) (by rw [count]; exact hc) hf
+    · intro h
+      obtain ⟨l, e, pos⟩ := hnd (by rw [← ynow, ← ydue]; exact h)
+      exact ⟨l, by rw [ynow]; exact nd_ready_len_congr ynd inv.own_len_le e, pos⟩
+    · intro row hrow
+      rw [yn] at hrow; rw [ynow]; exact hnone row hrow
+
+/-- **A pull at the plan's instant leaves it at rest, or does nothing.**
+From a plan almost at rest at a link with the invariant, room reserved for
+every live resolution and its Router Solicitation time past when one is
+ready: a `pull` either changes nothing (nothing owed up, the call before
+`due`), or leaves the plan at rest. -/
+theorem plan_pull {c : _root_.Link.Calls.Config} {y y' : ArrayLink} {q : _root_.Link.Calls.State}
+    {now : U64} {p : fictionet_core.layer.Pulled (fictionet_interface_packets.ToIp (Slice U8))}
+    {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
+    (inv : StateInv c y q) (cap : ResolutionCapacity y)
+    (sol : rsReadyPred y y.now → y.nd.solicit_at.val ≤ y.now.val) (plan : PlanAt AlmostRest y hd)
+    (le : min now.val (U64.max - 1) ≤ y.now.val) (run : linkTakes.pull y now = ok (p, y')) :
+    (y' = y ∧ y.owed_up_len = 0#usize) ∨ (PlanAt AtRest y' hd ∧ y'.now = y.now) := by
+  rcases pull_rest le run with nothing | ⟨z, y2, hz, which, ey⟩
+  · exact Or.inl nothing
+  · obtain ⟨qz, invz, capz, planz, znow⟩ := plan_timers inv cap sol plan hz
+    obtain ⟨plan', ynow⟩ := plan_fail_pop invz capz planz (by rw [znow]; exact which) ey
+    exact Or.inr ⟨plan', ynow.trans znow⟩
+
+end LinkDriven

@@ -27,26 +27,26 @@ def Udp.awaits_source
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (self1, unaddressed) ←
     match m.local with
     | fictionet_core.addresses.Address.V4 a =>
       match m.remote with
       | fictionet_core.addresses.Address.V4 _ =>
-        do
+        counted_do
         let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
-        pure (self, (i = 0#u32) && (self.source4 = 0#u32))
-      | fictionet_core.addresses.Address.V6 _ => pure (self, false)
+        _root_.Counted.C.pure (self, (i = 0#u32) && (self.source4 = 0#u32))
+      | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (self, false)
     | fictionet_core.addresses.Address.V6 a =>
       match m.remote with
-      | fictionet_core.addresses.Address.V4 _ => pure (self, false)
+      | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (self, false)
       | fictionet_core.addresses.Address.V6 _ =>
-        do
+        counted_do
         let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
-        pure (self, (i = 0#u128) && (self.source6 = 0#u128))
+        _root_.Counted.C.pure (self, (i = 0#u128) && (self.source6 = 0#u128))
   let b ← fits_family m.remote m.len self1.size4_max self1.size6_max
-  pure (unaddressed && b)
+  _root_.Counted.C.pure (unaddressed && b)
 
 def Udp.unsendable
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -58,46 +58,46 @@ def Udp.unsendable
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← Udp.first_copy memoryMemoryInst self «at»
   let (self1, held, waits, not_local) ←
     match o with
-    | none => pure (self, false, false, false)
+    | none => _root_.Counted.C.pure (self, false, false, false)
     | some m =>
-      do
+      counted_do
       let b ← unspecified_source memoryMemoryInst m self.bootstrap
       let (b1, b2, b3) ←
         if b
         then
-          do
+          counted_do
           let fits1 ←
             fits_family m.remote m.len self.size4_max self.size6_max
-          pure (false, false, fits1)
+          _root_.Counted.C.pure (false, false, fits1)
         else
-          do
+          counted_do
           let b4 ← Udp.held_source memoryMemoryInst self m
           let b5 ← Udp.awaits_source memoryMemoryInst self m
-          pure (b4, b5, false)
-      pure (self, b1, b2, b3)
+          _root_.Counted.C.pure (b4, b5, false)
+      _root_.Counted.C.pure (self, b1, b2, b3)
   if waits
   then
     let self2 ←
       Udp.deferred_chosen memoryMemoryInst { self1 with chosen := «at» } now
-    pure (fictionet_core.layer.Pulled.Nothing, self2)
+    _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self2)
   else
     let self2 ←
       if held
-      then pure self1
+      then _root_.Counted.C.pure self1
       else Udp.refuse memoryMemoryInst self1 «at»
     let (o1, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
         self2.rows «at»)
     let t ←
       match o1 with
-      | none => pure (row_mut_back none)
+      | none => _root_.Counted.C.pure (row_mut_back none)
       | some s =>
-        do
+        counted_do
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -106,19 +106,19 @@ def Udp.unsendable
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
             memoryMemoryInst.AddressListInst s self2.source4 self2.source6
             self2.addresses
-        pure (row_mut_back (some s1))
+        _root_.Counted.C.pure (row_mut_back (some s1))
     if held
-    then pure (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })
+    then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, { self2 with rows := t })
     else
       if not_local
       then
-        pure (fictionet_core.layer.Pulled.Up
+        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
           (fictionet_interface_datagrams_with_ports.FromUdp.Sent
           (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
           fictionet_interface_datagrams_with_ports.SendRefusal.SourceNotLocal)),
           { self2 with rows := t })
       else
-        pure (fictionet_core.layer.Pulled.Up
+        _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
           (fictionet_interface_datagrams_with_ports.FromUdp.Sent
           (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
           fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),

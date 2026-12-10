@@ -2783,3 +2783,200 @@ fn destination_arena_capacities_work_through_redirect_and_send() {
     assert_eq!(twelve.nd.first_hop(far(9)), Some(YOU));
     assert_eq!(twelve.nd.first_hop(far(12)), None);
 }
+
+/// An address test's solicitation the layer below answers "later" for at
+/// the time it is offered is not offered again at that time; the link asks
+/// to be polled at the next time, and offers it then.
+#[test]
+fn a_deferred_address_test_is_offered_again_at_the_next_time() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    install(&mut l, ME);
+    let mut at = None;
+    let mut now = 0;
+    'time: while now < 10_000 {
+        while let Some(h) = l.prepare(now) {
+            let mut out = vec![0xaa; h.len];
+            // Ethernet header 14, IPv6 40, solicitation 24, nonce option 8.
+            if h.len == 86 {
+                l.deferred(now);
+                at = Some(now);
+                break 'time;
+            }
+            l.emit(now, &mut out);
+        }
+        now = l.wake().max(now + 1);
+    }
+    let at = at.expect("the solicitation is offered");
+    assert!(l.prepare(at).is_none(), "not offered again at {at}");
+    assert_eq!(l.wake(), at + 1, "polled again at the next time");
+    assert!(l.nd.own_in(ME, OwnState::Tentative));
+    let sent = not_rs(drain(&mut l, at + 1));
+    assert_eq!(sent.len(), 1, "offered again at {}", at + 1);
+    assert_eq!(sent[0].kind, 135);
+    assert_eq!(sent[0].target, Some(ME));
+}
+
+/// An anycast advertisement the layer below answers "later" for up to the
+/// end of its delay window (`MAX_ANYCAST_DELAY_TIME` after the solicitation)
+/// is offered at the next time, not dropped as expired: the deferral moves
+/// its deadline to the next time, as for every other frame.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_is_sent_at_the_next_time() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+    assert_eq!(sent[0].target, Some(ME));
+    assert!(not_rs(drain(&mut l, 1102)).is_empty(), "sent once");
+}
+
+/// Deferred to the end of its window and not deferred at the next time,
+/// the advertisement is not kept past that time.
+#[test]
+fn an_anycast_advertisement_not_deferred_at_the_end_of_its_delay_expires() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1099u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    assert!(
+        not_rs(drain(&mut l, 1101)).is_empty(),
+        "expired at 1101: no deferral at 1100"
+    );
+}
+
+/// The same when the layer below says it is unblocked after the deferral:
+/// the deadline was still moved to the next time.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_is_sent_after_unblocked() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    l.unblocked();
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+}
+
+/// Deferred at the end of its window and again at the next time, the
+/// advertisement is still owed after a further poll at that time, and is
+/// offered at the time after: each deferral moves its deadline one time.
+#[test]
+fn an_anycast_advertisement_deferred_twice_past_its_window_is_sent_after() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1101u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    assert!(l.prepare(1101).is_none(), "held at 1101");
+    let sent = not_rs(drain(&mut l, 1102));
+    assert_eq!(
+        sent.len(),
+        1,
+        "offered at 1102, after the deferrals at 1100 and 1101"
+    );
+    assert_eq!(sent[0].kind, 136);
+}
+
+/// The same when, at the next time, a message from the neighbour gives a new
+/// link address before the advertisement is offered: learning the address
+/// retargets the advertisement and does not drop it as expired, since the
+/// deferral at the end of its window moved its deadline to that time.
+#[test]
+fn an_anycast_advertisement_deferred_at_the_end_of_its_delay_survives_a_new_link_address() {
+    let mut l = made(Medium::Ethernet, OURS, 7);
+    l.request(
+        0,
+        AddressRequest::Install {
+            address: ME,
+            anycast: true,
+            preferred_lifetime: None,
+            valid_lifetime: None,
+        },
+    );
+    let _ = pull_all(&mut l, 0);
+    let g = solicited_node(ME);
+    let f = icmp6(group_mac(g), PEER, YOU, g, 255, &ns(ME, Some(PEER)));
+    l.arrive(100, Wire { bytes: &f });
+    for now in 100..=1100u64 {
+        while l.prepare(now).is_some() {
+            l.deferred(now);
+        }
+    }
+    let update = icmp6(
+        OURS,
+        OTHER,
+        YOU,
+        ME,
+        255,
+        &na(false, false, true, YOU, Some(OTHER)),
+    );
+    l.arrive(1101, Wire { bytes: &update });
+    assert_eq!(l.nd.resolved(YOU), Some(OTHER));
+    let sent = not_rs(drain(&mut l, 1101));
+    assert_eq!(sent.len(), 1, "offered at 1101, after the deferral at 1100");
+    assert_eq!(sent[0].kind, 136);
+    assert_eq!(sent[0].target, Some(ME));
+}

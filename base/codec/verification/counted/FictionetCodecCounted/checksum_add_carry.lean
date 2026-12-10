@@ -16,14 +16,14 @@ namespace fictionet_codec.Counted
 def checksum.add_carry
   (sum : Std.U64) (word : Std.U64) (carry : Bool) :
   C (Std.U64 × Bool)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (first, over) ← _root_.Counted.lift (lift (core.num.U64.overflowing_add sum word))
   let i ← if carry
-            then pure 1#u64
-            else pure 0#u64
+            then _root_.Counted.C.pure 1#u64
+            else _root_.Counted.C.pure 0#u64
   let (total, again) ← _root_.Counted.lift (lift (core.num.U64.overflowing_add first i))
-  pure (total, over || again)
+  _root_.Counted.C.pure (total, over || again)
 
 theorem checksum.add_carry.up
   (sum : Std.U64) (word : Std.U64) (carry : Bool)  :

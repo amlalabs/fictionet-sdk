@@ -368,7 +368,7 @@ structure ResolveOwedNaLoopRankPost (dst : U128) (link : Std.Array U8 6#usize) (
         s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
         s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
         s'.upward_notices,
-        s'.now, s'.due, s'.arp_due)
+        s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   frame : s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len }
   owed_start_lt : s'.owed_start.val < 8
   owed_len_le : s'.owed_len.val ≤ s.owed_len.val
@@ -516,11 +516,17 @@ theorem resolve_owed_na_loop_rank (dst : U128) (link : Std.Array U8 6#usize) :
         | At t =>
           have hel : elapsed s.now t 1001#u64 = ok (decide (t.val + 1001 ≤ s.now.val)) := by
             simpa using elapsed_spec s.now t 1001#u64
-          refine hstep_res (When.At t) (decide (t.val + 1001 ≤ s.now.val)) (fun r hs' => ?_)
+          refine hstep_res (When.At t)
+            (decide (t.val + 1001 ≤ s.now.val) && !LinkEffect.deferredBefore s s.now) (fun r hs' => ?_)
           rw [discovery.Link.resolve_owed_na_loop.eq_1, ite_eq_left_of_eq_true _ _ (eq_true hlt), hidx,
           Std.bind_ok, mem_owed_ref, Std.bind_ok, hitem, Std.bind_ok, hitem_c]
           simp only [hdeq, ↓reduceIte, hat]
-          simpa only [h1001, Std.bind_ok, hel, uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'
+          by_cases hle : t.val + 1001 ≤ s.now.val
+          · simp only [hle, decide_true, Bool.true_and] at hs'
+            simpa [h1001, hel, hle, LinkEffect.deferred_before_eq, ← hdeq, mem_owed_mut] using hs'
+          · simp only [hle, decide_false, Bool.false_and] at hs'
+            simpa only [h1001, Std.bind_ok, hel, hle, decide_false, Bool.false_eq_true, ↓reduceIte,
+              uncurry_apply_pair, ← hdeq, mem_owed_mut] using hs'
       · obtain ⟨k1, hk1, hk1v⟩ := LinkStationSend.ok_of_spec (Usize.add_spec (x := k) (y := 1#usize) (by scalar_tac))
         have hk1e : k1.val = k.val + 1 := by rw [hk1v, h1v]
         obtain ⟨s', ih_post⟩ := ih s k1 hst hlen (by omega) (by omega)

@@ -21,9 +21,9 @@ def Socket.receive_port
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Socket M P) :
   C fictionet_interface_datagrams_with_ports.ReceivePort
-  := do
-  _root_.Counted.tick
-  pure { address := self.address, port := self.port, remote := self.remote }
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure { address := self.address, port := self.port, remote := self.remote }
 
 def Socket.bind
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -33,11 +33,11 @@ def Socket.bind
   core.convert.AsMut P (Slice Std.U8)) (self : Socket M P)
   (req : fictionet_interface_datagrams_with_ports.BindRequest) :
   C (fictionet_interface_datagrams_with_ports.BindOutcome × (Socket M P))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if req.port = 0#u16
   then
-    pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
       fictionet_interface_datagrams_with_ports.BindRefusal.PortZero, self)
   else
     let rp ←
@@ -54,7 +54,7 @@ def Socket.bind
             remote := req.remote,
             bootstrap := Bootstrap.Off
         }
-    pure (fictionet_interface_datagrams_with_ports.BindOutcome.Bound rp,
+    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Bound rp,
       {
         self
           with
@@ -75,14 +75,14 @@ def Socket.check_source
   memory.AddressList T2) (self : Socket M P) (source4 : Std.U32)
   (source6 : Std.U128) (addresses : T2) :
   C (Socket M P)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength4 : Std.Usize := 4#usize
   let countedLength16 : Std.Usize := 16#usize
   let (o, checked4, checked6) ←
     match self.address with
     | none =>
-      do
+      counted_do
       let a := Array.repeat countedLength4 0#u8
       let sc ←
         check memoryAddressListInst source4 source6 addresses
@@ -91,26 +91,26 @@ def Socket.check_source
       let sc1 ←
         check memoryAddressListInst source4 source6 addresses
           (fictionet_core.addresses.Address.V6 a1)
-      pure (none, sc, sc1)
+      _root_.Counted.C.pure (none, sc, sc1)
     | some a =>
-      do
+      counted_do
       let (sc, sc1) ←
         match a with
         | fictionet_core.addresses.Address.V4 _ =>
-          do
+          counted_do
           let sc2 ← check memoryAddressListInst source4 source6 addresses a
-          pure (sc2, SourceCheck.Unchecked)
+          _root_.Counted.C.pure (sc2, SourceCheck.Unchecked)
         | fictionet_core.addresses.Address.V6 _ =>
-          do
+          counted_do
           let sc2 ← check memoryAddressListInst source4 source6 addresses a
-          pure (SourceCheck.Unchecked, sc2)
-      pure (self.address, sc, sc1)
+          _root_.Counted.C.pure (SourceCheck.Unchecked, sc2)
+      _root_.Counted.C.pure (self.address, sc, sc1)
   let q ←
     Queue.check_sources coreconvertAsRefMSliceMetaInst
       coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
       coreconvertAsMutPSliceU8Inst memoryAddressListInst self.tx source4
       source6 addresses
-  pure { self with address := o, checked4, checked6, tx := q }
+  _root_.Counted.C.pure { self with address := o, checked4, checked6, tx := q }
 
 theorem Socket.receive_port.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

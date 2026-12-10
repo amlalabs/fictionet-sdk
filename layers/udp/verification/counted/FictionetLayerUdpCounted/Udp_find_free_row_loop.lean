@@ -22,10 +22,10 @@ def Udp.find_free_row_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
   C (Option Std.Usize)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -34,11 +34,11 @@ def Udp.find_free_row_loop
       Udp.find_free_row_loop memoryMemoryInst t count at1
     | some s =>
       if s.port = 0#u16
-      then pure (some «at»)
+      then _root_.Counted.C.pure (some «at»)
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.find_free_row_loop memoryMemoryInst t count at1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.find_free_row
@@ -47,8 +47,8 @@ def Udp.find_free_row
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   Udp.find_free_row_loop memoryMemoryInst self.rows count 0#usize
@@ -62,12 +62,12 @@ def Udp.bind_ephemeral
   C ((fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
     fictionet_interface_datagrams.IcmpMessage) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← Udp.find_free_row memoryMemoryInst self
   match o with
   | none =>
-    pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
       (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
       fictionet_interface_datagrams_with_ports.BindRefusal.TableFull) none,
       self)
@@ -79,7 +79,7 @@ def Udp.bind_ephemeral
         req.address req.remote rand
     match o1 with
     | none =>
-      pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
         (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.NoEphemeralPort)
         none, { self with ephemeral_binds := i })
@@ -90,7 +90,7 @@ def Udp.bind_ephemeral
       match o2 with
       | none =>
         let t := row_mut_back none
-        pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+        _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
           (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
           fictionet_interface_datagrams_with_ports.BindRefusal.TableFull) none,
           { self with rows := t, ephemeral_binds := i })
@@ -110,7 +110,7 @@ def Udp.bind_ephemeral
             memoryMemoryInst.AddressListInst s1 self.source4 self.source6
             self.addresses
         let t := row_mut_back (some s2)
-        pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome o,
+        _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound outcome o,
           { self with rows := t, ephemeral_binds := i })
 
 theorem Udp.find_free_row_loop.up

@@ -20,14 +20,14 @@ namespace fictionet_proto_udp.Counted
 def datagram.verify
   (addresses : datagram.Addresses) (octets : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize octets 6#usize)
   let i1 ← _root_.Counted.lift (Slice.index_usize octets 7#usize)
   let field ←
     _root_.Counted.lift (lift (core.num.U16.from_be_bytes (Array.make 2#usize [ i, i1 ])))
   if field = 0#u16
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let i2 := Slice.len octets
     let i3 ← datagram.pseudo_sum addresses i2
@@ -37,7 +37,7 @@ def datagram.verify
     let sum ← _root_.Counted.lift (i3 + i6)
     let i7 ← fictionet_codec.Counted.checksum.Internet.of_total sum
     let i8 ← fictionet_codec.Counted.checksum.Internet.value i7
-    pure (i8 = 0#u16)
+    _root_.Counted.C.pure (i8 = 0#u16)
 
 theorem datagram.verify.up
   (addresses : datagram.Addresses) (octets : Slice Std.U8)  :

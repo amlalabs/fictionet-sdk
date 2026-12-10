@@ -115,6 +115,23 @@ theorem holds_prepare (hm : Machines.Calls.MeetsRfc m api r rd bound back backUp
     · obtain ⟨s'', es', e', rel'', at'', on''⟩ := unsent f
       exact ⟨s'', es', e', o'.grow rel'' at'' on''⟩
 
+/-- **A settled plan's `emit`.** From a related state at which `prepare`
+answers `some hd` and leaves the state as it is, the `emit` of `hd` writes
+it and keeps the relation, its events those of that `prepare` and of the
+`emit`, at the call's clock and on time. -/
+theorem emits_of_settled (hm : Machines.Calls.MeetsRfc m api r rd bound back backUp Rel sized sizedDown)
+    {hd : fictionet_core.layer.Header Rd} (rel : Rel s l h)
+    (fix : m.LayerInst.prepare s T = ok (some hd, s)) : EmitsAt m r Rel s l h hd T := by
+  obtain ⟨o, s', es, e, -, at', hsome, -⟩ := hm.prepare T rel
+  rw [fix] at e
+  obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj e
+  obtain ⟨-, -, on, emit, -⟩ := hsome hd rfl
+  intro out hlen
+  obtain ⟨s'', out', es', e', len', rel'', at'', on''⟩ := emit out hlen
+  rw [clock_append_at at'] at at'' on''
+  exact ⟨s'', out', es ++ es', e', len', by simpa [List.append_assoc] using rel'',
+    at_append at' at'', fun x => by simpa using on'' (on x)⟩
+
 /-- `emit` of a prepared output. -/
 theorem holds_emit {hd : fictionet_core.layer.Header Rd} (o : Holds Rel r g T s l h)
     (em : EmitsAt m r Rel s l h hd T) (out : Slice U8) (hlen : out.length = hd.len.val) :

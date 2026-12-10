@@ -54,8 +54,8 @@ runs it when IPv6's configuration moved). -/
 theorem maintenance_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (ex : ExpireKeeps r₂ Rel₂) (ends : PullsEnd Rel₁) (notices : PullsNotices Rel₁)
-    (taken : TakesNotices Rel₂) (c6 : ∀ st : Stack, ∃ r, Stack.configure6 st = ok r)
+    (ex : ExpireKeeps r₂ Rel₂) (ends : PullsEnd Rel₁)
+    (c6 : ∀ st : Stack, ∃ r, Stack.configure6 st = ok r)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ st', Stack.poll_maintenance_now s.stack = ok st' := by
@@ -71,7 +71,7 @@ theorem maintenance_returns
     · exact ⟨_, rfl, _, _, rel₂⟩
   refine bind_ex hi1 ?_
   split
-  · obtain ⟨r, drun⟩ := drain_returns hl hi ends notices taken s.stack.last_now s.stack.link_failed
+  · obtain ⟨r, drun⟩ := drain_returns hl hi ends s.stack.last_now s.stack.link_failed
       rel₁ rel₂'
     obtain ⟨st1, hst1⟩ := drain_link_up_returns (st := { s.stack with ip := i1 }) drun
     refine bind_ex hst1 ?_
@@ -89,8 +89,7 @@ time; nothing crosses the outer sides. -/
 theorem maintenance_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn Rel₁) (io : IpOwn Rel₂) (ex : ExpireKeeps r₂ Rel₂)
-    (laws : IpLayerWire.MemLaws ipMem)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (ex : ExpireKeeps r₂ Rel₂)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) {st' : Stack}
     (run : Stack.poll_maintenance_now s.stack = ok st') (same : st'.generation = s.stack.generation) :
@@ -110,7 +109,7 @@ theorem maintenance_keeps
     split at hi1
     · obtain ⟨s', es, e, rel', at', on'⟩ := ex s.stack.last_now o₂.1 own.ip_clock
       obtain rfl := Library.ok_inj (e.symm.trans hi1)
-      exact ⟨_, o₂.grow rel' at' on', io.expire s.stack.last_now o₂.1 e⟩
+      exact ⟨_, o₂.grow rel' at' on', io.holds o₂ (o₂.grow rel' at' on')⟩
     · obtain rfl := Library.ok_inj hi1
       exact ⟨_, o₂, IpKeeps.refl _ _⟩
   -- The link's notices.
@@ -141,7 +140,7 @@ theorem maintenance_keeps
     exfalso
     obtain ⟨moved, hconf⟩ := sync6_true hsync
     obtain ⟨-, -, _, _, -, -, -, -, -, -, -, -, g6, -⟩ :=
-      StackDifftest.configure6_queue_clock st1 st2 laws hconf
+      StackDifftest.configure6_queue_clock st1 st2 ipMem_laws hconf
     exact moved (g6.symm.trans (same.trans gen.symm))
   | false =>
     obtain rfl := sync6_false hsync

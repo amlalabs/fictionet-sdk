@@ -21,12 +21,12 @@ def Socket.close
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Socket M P) :
   C (Socket M P)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let q ←
     Queue.clear coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self.rx
-  pure
+  _root_.Counted.C.pure
     {
       self
         with

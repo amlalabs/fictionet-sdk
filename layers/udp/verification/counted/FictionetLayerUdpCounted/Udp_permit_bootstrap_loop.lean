@@ -21,10 +21,10 @@ def Udp.permit_bootstrap_loop
   (t : Clause0_Rows) («at» : Std.Usize) (port : Std.U16) (count : Std.Usize)
   (other : Std.Usize) :
   C ((core.result.Result Unit BootstrapRefusal) × Clause0_Rows)
-  := do
+  := counted_do
   if other < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t other)
     match o with
@@ -33,7 +33,7 @@ def Udp.permit_bootstrap_loop
       Udp.permit_bootstrap_loop memoryMemoryInst t «at» port count other1
     | some o1 =>
       if (other != «at») && (o1.port = port)
-      then pure (core.result.Result.Err BootstrapRefusal.PortShared, t)
+      then _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.PortShared, t)
       else
         let other1 ← _root_.Counted.lift (other + 1#usize)
         Udp.permit_bootstrap_loop memoryMemoryInst t «at» port count other1
@@ -43,10 +43,10 @@ def Udp.permit_bootstrap_loop
         «at»)
     match o with
     | none => let t1 := row_mut_back none
-              pure (core.result.Result.Ok (), t1)
+              _root_.Counted.C.pure (core.result.Result.Ok (), t1)
     | some s =>
       let t1 := row_mut_back (some { s with bootstrap := Bootstrap.Acquiring })
-      pure (core.result.Result.Ok (), t1)
+      _root_.Counted.C.pure (core.result.Result.Ok (), t1)
 partial_fixpoint
 
 def Udp.permit_bootstrap
@@ -57,8 +57,8 @@ def Udp.permit_bootstrap
   («at» : Std.Usize) :
   C ((core.result.Result Unit BootstrapRefusal) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← BootstrapMode.acquiring memoryMemoryInst self.bootstrap
   if b
   then
@@ -66,15 +66,15 @@ def Udp.permit_bootstrap
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row 
         self.rows «at»)
     match o with
-    | none => pure (core.result.Result.Err BootstrapRefusal.NotBound, self)
+    | none => _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotBound, self)
     | some s =>
       if s.port = 0#u16
-      then pure (core.result.Result.Err BootstrapRefusal.NotBound, self)
+      then _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotBound, self)
       else
         let b1 := core.option.Option.is_some s.address
         let b2 := core.option.Option.is_some s.remote
         if b1 || b2
-        then pure (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
+        then _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotAnyIpv4, self)
         else
           let count ←
             _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
@@ -82,8 +82,8 @@ def Udp.permit_bootstrap
           let (r, t) ←
             Udp.permit_bootstrap_loop memoryMemoryInst self.rows «at» 
               s.port count 0#usize
-          pure (r, { self with rows := t })
-  else pure (core.result.Result.Err BootstrapRefusal.NotHere, self)
+          _root_.Counted.C.pure (r, { self with rows := t })
+  else _root_.Counted.C.pure (core.result.Result.Err BootstrapRefusal.NotHere, self)
 
 theorem Udp.permit_bootstrap_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -20,23 +20,23 @@ def checksum.add_words_loop
   (span : Slice Std.U8) (count : Std.Usize) (total : Std.U64) (carry : Bool)
   (word : Std.Usize) :
   C (Std.U64 × Bool)
-  := do
+  := counted_do
   if word < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← 8#usize * word
     let i1 ← checksum.le_word_at span i
     let (total1, carry1) ← checksum.add_carry total i1 carry
     let word1 ← _root_.Counted.lift (word + 1#usize)
     checksum.add_words_loop span count total1 carry1 word1
-  else pure (total, carry)
+  else _root_.Counted.C.pure (total, carry)
 partial_fixpoint
 
 def checksum.add_words
   (sum : Std.U64) (span : Slice Std.U8) (count : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (total, carry) ← checksum.add_words_loop span count sum false 0#usize
   checksum.with_carry total carry
 
@@ -50,7 +50,7 @@ theorem checksum.add_words_loop.up
   revert total carry word
   apply fictionet_codec.checksum.add_words_loop.fixpoint_induct (motive := fun countedF => ∀ total carry word,
     OkThen (countedF total carry word) (fun countedR => ∃ countedC, (checksum.add_words_loop span count total carry word).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun total carry word => (up_iff_okThen (recF total carry word) _).mpr (recIh total carry word)
@@ -70,7 +70,7 @@ theorem checksum.add_words_loop.down
   revert total carry word
   apply checksum.add_words_loop.fixpoint_induct (motive := fun countedG => ∀ total carry word,
     OkThen (countedG total carry word).run (fun countedP => fictionet_codec.checksum.add_words_loop span count total carry word = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun total carry word => (down_iff_okThen _ (recG total carry word)).mpr (recIh total carry word)

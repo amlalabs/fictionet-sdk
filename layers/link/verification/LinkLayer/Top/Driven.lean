@@ -5,6 +5,9 @@ import LinkLayer.Step.Driven.Advance.DisabledV6
 import LinkLayer.Step.Driven.Broadcasts.Top
 import LinkLayer.Step.Driven.Broadcasts.BareIp
 import LinkLayer.Step.Driven.Broadcasts.DisabledV6
+import LinkLayer.Step.Driven.Own
+import LinkLayer.Top.Driven.Plan
+import LinkLayer.Top.Driven.PullsEnd
 
 /-! # The link as the fused stack drives it
 
@@ -21,6 +24,10 @@ theorem needs them for the same relation:
 
 So the relation here is a family over the directed broadcasts the spec's
 configuration carries (`withBroadcasts`); `Link.new` starts it at none.
+A related link's clock is its log's latest time, its medium the one it was
+built for, and on the bare IP medium its device MTU and Neighbor
+Discovery's link MTU the device MTU it was built with: the native fields
+the fused stack's own facts read.
 `address4`, `request` and `report` are `Link::call` (`Step/Driven/Calls`),
 kept by any relation that meets the spec; the bare IP medium's facts
 (`Step/Driven/BareIp`) need no relation. -/
@@ -47,8 +54,16 @@ abbrev Crossed := List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slic
 configuration `Link.new` builds, one family of relations, by the directed
 broadcasts its spec's configuration carries: `Link.new`'s state is related
 at none to the empty logs; at every list the link meets `rfc/link` at that
-list; `Link::advance` keeps it; and `Link::set_ipv4_broadcasts` on a
-link only configured so far moves it to the list the call set. -/
+list; `Link::advance` keeps it; `Link::set_ipv4_broadcasts` on a link
+only configured so far moves it to the list the call set; a related
+link's clock is its log's latest time, its medium `medium`, and on the IP
+medium its device MTU and link MTU `deviceMtu`; on the IP medium a
+related link's `prepare` plans no frame; and the frame a related link's
+`prepare` plans stays planned through the pulls at its time: after a pull
+that hands up what is owed up, `prepare` answers the same header and
+changes nothing, and so after every further pull; and the notices a
+related link hands up at one time come to an end: one measure falls on
+every `pull` that hands one up. -/
 theorem link_driven_meets_rfc
     (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (deviceMtu : U32) (s₀ : ArrayLink)
@@ -75,7 +90,20 @@ theorem link_driven_meets_rfc
             ((_root_.Link.Calls.rfc (withBroadcasts cfg bc)).clock l now)) ∧
       (∀ bc {s s' l h} (bs : Slice U32), Rel bc s l h → CallsOnly h →
         s.neighbours_used = 0#usize → Link.set_ipv4_broadcasts Mem s bs = ok s' →
-        Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4) s' l h) := by
+        Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4) s' l h) ∧
+      (∀ bc {s l h}, Rel bc s l h →
+        s.now.val = (_root_.Link.Calls.rfc (withBroadcasts cfg bc)).latest l ∧ s.medium = medium ∧
+          (medium = .Ip → s.device_mtu = deviceMtu ∧ s.nd.link_mtu = deviceMtu)) ∧
+      (medium = .Ip → ∀ bc {s l h} (now : U64), Rel bc s l h →
+        ∃ s', linkLayer.prepare s now = ok (none, s')) ∧
+      (∀ bc {s l h} (now : U64) {hd s' p s''}, Rel bc s l h →
+        linkLayer.prepare s now = ok (some hd, s') → 0 < s'.owed_up_len.val →
+        linkTakes.pull s' now = ok (p, s'') → linkLayer.prepare s'' now = ok (some hd, s'')) ∧
+      (∀ bc {s l h} (now : U64) {hd p s'}, Rel bc s l h →
+        linkLayer.prepare s now = ok (some hd, s) → linkTakes.pull s now = ok (p, s') →
+        linkLayer.prepare s' now = ok (some hd, s')) ∧
+      (∃ μ : U64 → ArrayLink → Nat, ∀ bc {s l h} (now : U64) {x s'}, Rel bc s l h →
+        linkTakes.pull s now = ok (.Up x, s') → μ now s' < μ now s) := by
   intro cfg
   cases medium with
   | Ip =>
@@ -84,7 +112,19 @@ theorem link_driven_meets_rfc
       fun bc => LinkLayerBareIp.bare_ip_meets_rfc _,
       fun bc _ _ _ now rel => advance_keeps_bare now rel,
       fun bc _ _ _ _ bs rel calls unused run =>
-        set_broadcasts_keeps_bare (c := withBroadcasts cfg bc) bs rel calls unused run⟩
+        set_broadcasts_keeps_bare (c := withBroadcasts cfg bc) bs rel calls unused run,
+      fun bc _ _ _ rel => by
+        obtain ⟨n, m, d, k⟩ := bare_ip_own rel
+        have dev : _ = deviceMtu := UScalar.eq_of_val_eq d
+        exact ⟨n, m, fun _ => ⟨dev, k.trans dev⟩⟩,
+      fun _ bc _ _ _ now rel => bare_ip_plans_none rel now,
+      (fun bc _ _ _ now _ _ _ _ rel run _ _ => by
+        obtain ⟨s', e⟩ := bare_ip_plans_none rel now
+        cases (Library.ok_pair_inj (run.symm.trans e)).1),
+      (fun bc _ _ _ now _ _ _ rel run _ => by
+        obtain ⟨s', e⟩ := bare_ip_plans_none rel now
+        cases (Library.ok_pair_inj (run.symm.trans e)).1),
+      ⟨fun _ s => s.owed_up_len.val, fun bc _ _ _ now _ _ rel run => bare_pulls_end rel run⟩⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -122,20 +162,33 @@ theorem link_driven_meets_rfc
       refine ⟨fun bc => TopRel (withBroadcasts (linkCfg address individual s₀.nd.reachable_ms.val
           s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) bc),
         ⟨q₀, hrun₀, hkept₀, inv₀, hsol₀,
-          new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start,
-          hfresh₀⟩,
+          ⟨new_resolution_capacity config arenas .Ethernet address sources deviceMtu s₀ start,
+          hfresh₀⟩, quiet_of_no_deferral (by rw [hq0_eq]; rfl),
+          nsLate_of_no_deferral (by rw [hq0_eq]; rfl),
+          quietNext_of_no_deferral (by rw [hq0_eq]; rfl)⟩,
         fun bc => link_meets_rfc_inner _ (LinkLayerNdBridge.topDeps _),
         fun bc _ _ _ now rel => advance_keeps_top now rel,
         fun bc _ _ _ _ bs rel calls unused run =>
           set_broadcasts_keeps_top (c := withBroadcasts (linkCfg address individual
             s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) bc)
-            bs rel calls unused run⟩
+            bs rel calls unused run,
+        fun bc _ _ _ rel => ⟨(top_own rel).1, (top_own rel).2, fun h => by cases h⟩,
+        (fun h => by cases h),
+        fun bc _ _ _ now _ _ _ _ rel run owes pull => top_first rel run owes pull,
+        fun bc _ _ _ now _ _ _ rel run pull => top_pulled rel run pull,
+        ⟨pullsLeft, fun bc _ _ _ now _ _ rel run => top_pulls_end rel run⟩⟩
     · refine ⟨fun bc => LinkLayerDisabledV6Eth.DisabledV6EthRel (withBroadcasts cfg bc),
         LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
           hrouters_eq deviceMtu s₀ start (by omega),
         fun bc => LinkLayerDisabledV6Eth.disabled_v6_eth_meets_rfc _ (LinkLayerNdBridge.topDeps _),
         fun bc _ _ _ now rel => advance_keeps_disabled_v6 now rel,
         fun bc _ _ _ _ bs rel calls unused run =>
-          set_broadcasts_keeps_disabled_v6 (c := withBroadcasts cfg bc) bs rel calls unused run⟩
+          set_broadcasts_keeps_disabled_v6 (c := withBroadcasts cfg bc) bs rel calls unused run,
+        fun bc _ _ _ rel => ⟨(disabled_v6_own rel).1, (disabled_v6_own rel).2, fun h => by cases h⟩,
+        (fun h => by cases h),
+        fun bc _ _ _ now _ _ _ _ rel run owes pull => disabled_first rel run owes pull,
+        fun bc _ _ _ now _ _ _ rel run pull => disabled_pulled rel run pull,
+        ⟨fun now s => pullsLeft now (LinkLayerDisabledV6Eth.shadowLink s),
+          fun bc _ _ _ now _ _ rel run => disabled_pulls_end rel run⟩⟩
 
 end LinkDriven

@@ -21,13 +21,13 @@ def Udp.first
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) :
   C (Option Meta)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows
       «at»)
   match o with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some s =>
     Queue.front memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
       memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -41,12 +41,12 @@ def Udp.first_copy
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) :
   C (Option Meta)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← Udp.first memoryMemoryInst self «at»
   match o with
-  | none => pure none
-  | some _ => pure o
+  | none => _root_.Counted.C.pure none
+  | some _ => _root_.Counted.C.pure o
 
 theorem Udp.first.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

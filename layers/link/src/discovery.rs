@@ -571,7 +571,9 @@ impl<M: Memory> Link<M> {
 
     /// Updates any queued unicast Neighbor Advertisement addressed to
     /// `destination` once `destination`'s link-layer address is known, dropping
-    /// any expired anycast advertisement whose response window already passed.
+    /// any expired anycast advertisement whose response window already passed,
+    /// unless the layer below answered "later" at the time before: that moved
+    /// its deadline to now.
     fn resolve_owed_na(&mut self, now: u64, destination: u128, en: Entry) {
         if matches!(en.reach, Reach::Incomplete) | (self.owed_len == 0) | (destination == ALL_NODES)
         {
@@ -592,6 +594,7 @@ impl<M: Memory> Link<M> {
                         let expired = match out.anycast_at {
                             When::At(t) => {
                                 crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+                                    && !self.deferred_before(now)
                             }
                             When::Never => false,
                         };
@@ -1021,7 +1024,8 @@ impl<M: Memory> Link<M> {
     }
 
     /// Removes any queued anycast Neighbor Advertisement whose RFC 4861
-    /// section 7.2.4 response window has passed.
+    /// section 7.2.4 response window has passed, unless the layer below
+    /// answered "later" at the time before: that moved its deadline to now.
     fn expire_anycast_owed(&mut self, now: u64) {
         let size = self.owed.as_ref().len();
         let mut k = 0;
@@ -1031,7 +1035,10 @@ impl<M: Memory> Link<M> {
             let expired = match item {
                 Owed::Arp(_) => false,
                 Owed::Nd(out) => match out.anycast_at {
-                    When::At(t) => crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1),
+                    When::At(t) => {
+                        crate::elapsed(now, t, MAX_RTR_SOLICITATION_DELAY_MS + 1)
+                            && !self.deferred_before(now)
+                    }
                     When::Never => false,
                 },
             };

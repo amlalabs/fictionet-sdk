@@ -16,15 +16,15 @@ namespace fictionet_proto_udp.Counted
 
 def datagram.quad_be (b : Array Std.U8 4#usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes b))
-  pure (UScalar.cast .U64 i)
+  _root_.Counted.C.pure (UScalar.cast .U64 i)
 
 def datagram.quads16_be (b : Array Std.U8 16#usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Array.index_usize b 0#usize)
   let i1 ← _root_.Counted.lift (Array.index_usize b 1#usize)
   let i2 ← _root_.Counted.lift (Array.index_usize b 2#usize)
@@ -52,8 +52,8 @@ def datagram.quads16_be (b : Array Std.U8 16#usize) :
 def datagram.pseudo_sum
   (addresses : datagram.Addresses) (length : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match addresses with
   | datagram.Addresses.V4 source destination =>
     let i ← datagram.quad_be source
@@ -78,8 +78,8 @@ def datagram.begin
   (addresses : datagram.Addresses) (source : Std.U16) (destination : Std.U16)
   (length : Std.Usize) :
   C fictionet_codec.checksum.Internet
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← datagram.pseudo_sum addresses length
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U64 source))
   let i2 ← _root_.Counted.lift (i + i1)

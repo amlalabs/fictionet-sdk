@@ -247,15 +247,8 @@ local macro "write_open_body" : tactic => `(tactic| (
     obtain ⟨o3, back2, hrow_r, hmut_r⟩ := laws.rows.1 rows2 at_
     rw [hrow2] at hrow_r; obtain rfl := ok_inj hrow_r
     obtain ⟨hcnt3, hread3⟩ := laws.rows.2.1 rows2 at_ c back2 hmut_r c'
-    obtain ⟨tos, htos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
-      mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
-      mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-      c' 0#u64 0#u64 arrive.RST
-    have fields : ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem c' tos hop tsVal := by
-      by_cases hq : c'.incarnation.state = .Closed ∨ c'.incarnation.state = .Listen
-      · exact ⟨_, _, _, .quiet hq⟩
-      · rw [not_or] at hq
-        exact ⟨_, _, _, .live hq.1 hq.2 htos (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ c')⟩
+    have fields : ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem c' .None tos hop tsVal :=
+      ⟨_, _, _, .quiet (Or.inl rfl)⟩
     obtain ⟨tos, hop, tsVal, fields⟩ := fields
     have nativeState : c.incarnation.state = _ := hest
     have notSynSent : c.incarnation.state ≠ .SynSent := by

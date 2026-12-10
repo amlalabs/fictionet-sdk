@@ -19,10 +19,10 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
   (i : Std.Usize) :
   C (ControlFlow ((Array Std.U32 16#usize) × Std.Usize) (Array Std.U32
     16#usize))
-  := do
+  := counted_do
   if i < 8#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let «at» ← 4#usize * i
     let i1 ← _root_.Counted.lift (Array.index_usize seed «at»)
     let i2 ← _root_.Counted.lift (lift (core.convert.num.FromU32U8.from i1))
@@ -44,14 +44,14 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
     let i18 ← 4#usize + i
     let a ← _root_.Counted.lift (Array.update init i18 i17)
     let i19 ← _root_.Counted.lift (i + 1#usize)
-    pure (cont (a, i19))
-  else pure (done init)
+    _root_.Counted.C.pure (cont (a, i19))
+  else _root_.Counted.C.pure (done init)
 
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0
   (seed : Array Std.U8 32#usize) (init : Array Std.U32 16#usize)
   (i : Std.Usize) :
   C (Array Std.U32 16#usize)
-  := do
+  := counted_do
   _root_.Counted.loop
     (fun (init1, i1) =>
       entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop0.body
@@ -62,19 +62,19 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
   (state : Array Std.U32 16#usize) (round : Std.I32) :
   C (ControlFlow ((Array Std.U32 16#usize) × Std.I32) (Array Std.U32
     16#usize))
-  := do
+  := counted_do
   if round < 10#i32
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let state1 ← entropy.double_round state
     let round1 ← _root_.Counted.lift (round + 1#i32)
-    pure (cont (state1, round1))
-  else pure (done state)
+    _root_.Counted.C.pure (cont (state1, round1))
+  else _root_.Counted.C.pure (done state)
 
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1
   (state : Array Std.U32 16#usize) (round : Std.I32) :
   C (Array Std.U32 16#usize)
-  := do
+  := counted_do
   _root_.Counted.loop
     (fun (state1, round1) =>
       entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop1.body
@@ -86,10 +86,10 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
   (out : Array Std.U8 64#usize) (i : Std.Usize) :
   C (ControlFlow ((Array Std.U8 64#usize) × Std.Usize) (Array Std.U8
     64#usize))
-  := do
+  := counted_do
   if i < 16#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Array.index_usize state i)
     let i2 ← _root_.Counted.lift (Array.index_usize init i)
     let word ← _root_.Counted.lift (lift (core.num.U32.wrapping_add i1 i2))
@@ -109,14 +109,14 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
     let i12 ← _root_.Counted.lift (lift (UScalar.cast .U8 i10))
     let a ← _root_.Counted.lift (Array.update out3 i11 i12)
     let i13 ← _root_.Counted.lift (i + 1#usize)
-    pure (cont (a, i13))
-  else pure (done out)
+    _root_.Counted.C.pure (cont (a, i13))
+  else _root_.Counted.C.pure (done out)
 
 def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2
   (init : Array Std.U32 16#usize) (state : Array Std.U32 16#usize)
   (out : Array Std.U8 64#usize) (i : Std.Usize) :
   C (Array Std.U8 64#usize)
-  := do
+  := counted_do
   _root_.Counted.loop
     (fun (out1, i1) =>
       entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block_loop2.body
@@ -127,8 +127,8 @@ def entropy.ChaCha20.Insts.Fictionet_coreEntropyGenerator.block
   (self : entropy.ChaCha20) (seed : Array Std.U8 32#usize) (counter : Std.U64)
   :
   C (Array Std.U8 64#usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength16 : Std.Usize := 16#usize
   let countedLength64 : Std.Usize := 64#usize
   let init := Array.repeat countedLength16 0#u32

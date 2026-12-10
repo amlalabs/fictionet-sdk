@@ -24,10 +24,10 @@ def Udp.find_loop
   (source : fictionet_core.addresses.Address) (source_port : Std.U16)
   (count : Std.Usize) («at» : Std.Usize) :
   C (Option Std.Usize)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -39,12 +39,12 @@ def Udp.find_loop
       let b ← takes s.address specific1
       let b1 ← from_remote s.remote source source_port
       if (((s.port = port) && (port != 0#u16)) && b) && b1
-      then pure (some «at»)
+      then _root_.Counted.C.pure (some «at»)
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.find_loop memoryMemoryInst t port specific1 source source_port
           count at1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.find
@@ -55,8 +55,8 @@ def Udp.find
   (port : Std.U16) (specific1 : Option fictionet_core.addresses.Address)
   (source : fictionet_core.addresses.Address) (source_port : Std.U16) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   Udp.find_loop memoryMemoryInst self.rows port specific1 source source_port

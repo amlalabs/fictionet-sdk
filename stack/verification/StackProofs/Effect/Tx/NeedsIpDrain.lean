@@ -156,8 +156,16 @@ theorem needs_ip_drain_complete_rfc (s : Stack) :
         let h2 ← if (h1'.icmp.len != 0#usize) = true then
             fictionet_layer_ip.Host.settle_owed memInst h1' (Machines.callNow s.last_now)
           else ok h1'
-        let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
-        ok (o, { host := h2, reasm := s.ip.reasm })) = ok (none, ip1)
+        if (h2.icmp.len != 0#usize) = true then do
+          let eff ← if Machines.callNow s.last_now > h2.now then ok (Machines.callNow s.last_now)
+            else ok h2.now
+          if s.ip.deferred_at = eff then ok (none, { s.ip with host := h2 })
+          else do
+            let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
+            ok (o, { s.ip with host := h2 })
+        else do
+          let o ← fictionet_layer_ip.icmp.Icmp.front memInst h2.icmp
+          ok (o, { s.ip with host := h2 })) = ok (none, ip1)
       rw [hclk_run, Std.bind_ok]
       unfold fictionet_layer_ip.icmp.Icmp.front
       simp only [hicmp1, show (0#usize != 0#usize) = false by decide, Bool.false_eq_true,

@@ -50,9 +50,7 @@ structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solic
   ipv6_on : q.nd.ipv6Disabled = false
   owed_split : q.nd.owedNa = pre ++ s :: post
   missed : missedAt c q.nd t m
-  answers :
-    Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)]
+  answers : NaAnswers c q.nd s t reply
   encodes :
     EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w

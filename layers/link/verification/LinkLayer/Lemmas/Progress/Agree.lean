@@ -102,6 +102,14 @@ theorem step_agree {c : _root_.Link.Calls.Config}
     obtain ⟨-, m₁, hm1, rfl⟩ := h1; obtain ⟨-, m₂, hm2, rfl⟩ := h2
     exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
                    missedDeadline_eq := h.missedAt_eq t hm1 hm2 }
+  | deferred t =>
+    obtain ⟨-, m₁, hm1, src₁, hsrc₁, rfl⟩ := h1; obtain ⟨-, m₂, hm2, src₂, hsrc₂, rfl⟩ := h2
+    have hsrc : src₁ = src₂ := Bool.eq_iff_iff.mpr (by rw [hsrc₁, hsrc₂, h.assigned_eq])
+    subst hsrc
+    exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
+                   missedDeadline_eq := h.missedAt_eq t hm1 hm2
+                   deferrals_eq := by
+                     simp only [_root_.Link.Calls.NdState.withDeferral, h.deferrals_eq] }
   | arpResolutionFailed _ =>
     replace h1 := LinkStep.arpResolutionFailed_iff.mp h1
     obtain rfl := h1.next
@@ -338,12 +346,11 @@ theorem step_agree {c : _root_.Link.Calls.Config}
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · rw [h.cache_eq] at hc1; rw [hc1] at hc2; cases hc2
       · exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq], missedDeadline_eq := hmd }
-  | retargetNa t s mac =>
+  | retargetNa s mac =>
     replace h1 := LinkStep.retargetNa_iff.mp h1
-    obtain ⟨pre1, post1, m₁, h1⟩ := h1
+    obtain ⟨pre1, post1, h1⟩ := h1
     replace h2 := LinkStep.retargetNa_iff.mp h2
-    obtain ⟨pre2, post2, m₂, h2⟩ := h2
-    have hmd := h.missedAt_eq t h1.missed h2.missed
+    obtain ⟨pre2, post2, h2⟩ := h2
     have hs1 := h1.owed_split
     have hs2 := h2.owed_split
     obtain rfl := h1.next
@@ -358,9 +365,7 @@ theorem step_agree {c : _root_.Link.Calls.Config}
         exact ha.trans (hmid.trans hb)
       have hpp := (List.perm_cons s).mp hp1
       exact List.perm_middle.trans (((List.perm_cons _).mpr hpp).trans List.perm_middle.symm)
-    exact { h with arp_eq := by simp [_root_.Link.Calls.State.at, h.arp_eq],
-                   owedNa_perm := hperm,
-                   missedDeadline_eq := hmd }
+    exact { h with owedNa_perm := hperm }
   | collectDest d =>
     subst h1; subst h2
     exact { h with dest_eq := by dsimp only; rw [h.dest_eq] }
@@ -673,6 +678,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
     | forget _ _ => obtain ⟨-, next⟩ := hs; rw [next]
   | ipv6DisabledDrop _ _ => replace h := LinkStep.ipv6DisabledDrop_iff.mp h; obtain rfl := h.next; rfl
   | tick t => obtain ⟨-, -, -, rfl⟩ := h; rfl
+  | deferred t => obtain ⟨-, -, -, -, -, rfl⟩ := h; rfl
   | arpResolutionFailed _ => replace h := LinkStep.arpResolutionFailed_iff.mp h; obtain rfl := h.next; rfl
   | nd _ _ t _ _ out _ _ =>
     replace h := LinkStep.nd_iff.mp h
@@ -705,7 +711,7 @@ theorem step_clock_eq {c : _root_.Link.Calls.Config}
   | evict t _ _ =>
     obtain ⟨_, read⟩ := LinkStep.evict_iff.mp h
     exact read.frame.1
-  | retargetNa t _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, _, h⟩ := h; obtain rfl := h.next; rfl
+  | retargetNa _ _ => replace h := LinkStep.retargetNa_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
   | collectDest _ => subst h; rfl
   | collectRouter t _ => replace h := LinkStep.collectRouter_iff.mp h; obtain ⟨_, h⟩ := h; obtain rfl := h.next; rfl
   | routerExpires t _ => replace h := LinkStep.routerExpires_iff.mp h; obtain ⟨_, _, h⟩ := h; obtain rfl := h.next; rfl
@@ -774,13 +780,15 @@ theorem missedDeadline_not_recoverable {c : _root_.Link.Calls.Config}
 theorem overdue_not_recoverable {c : _root_.Link.Calls.Config}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State} {t : Nat}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c) (_root_.Link.Calls.Step c) l q)
-    (hod : q.nd.Overdue c t) :
+    (hod : q.nd.Overdue c t) (hnd : ∀ x, t ≤ x → q.nd.deferrals x = none) :
     ¬ (_root_.Link.Calls.rfc c).Recoverable l t := by
   rintro ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩
   obtain ⟨q₁, hrun₁, hrun_ext⟩ := runs_split_append hrun_all
   have hag := runs_agree hrun hrun₁
   have hod₁ : q₁.nd.Overdue c t := (hag.overdue_iff t).mp hod
-  exact overdue_not_finishable hod₁ ext q_fin hrun_ext hown hfrom hdone
+  have hnd₁ : ∀ x, t ≤ x → q₁.nd.deferrals x = none := by
+    rw [← hag.deferrals_eq]; exact hnd
+  exact overdue_not_finishable hod₁ hnd₁ ext q_fin hrun_ext hown hfrom hdone
 
 theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
@@ -792,20 +800,26 @@ theorem dropped_not_recoverable {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     ∀ t, s.now.val ≤ t → ¬ (_root_.Link.Calls.rfc c).Recoverable l t := by
   intro t ht ⟨ext, hown, hfrom, q_fin, hrun_all, hdone⟩
   obtain ⟨q₁, hrun₁, hrun_ext⟩ := runs_split_append hrun_all
   have hag := runs_agree hrun hrun₁
-  rcases hdrop x hx with hm | ⟨hany, hready, hlt⟩
+  rcases hdrop x hx with hm | ⟨hany, hready, hlt, hnod⟩
   · have hm₁ : q₁.nd.missedDeadline = true := by rw [← hag.missedDeadline_eq]; exact hm
     exact missedDeadline_not_finishable hm₁ ext q_fin hrun_ext hdone
   · have hod : q.nd.Overdue c t := by
-      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
+      refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
       · exact hperm.mem_iff.mpr (List.mem_append_left live hx)
       · have hmax : maxAnycastDelayTime = 1000 := rfl
         omega
-    exact overdue_not_finishable ((hag.overdue_iff t).mp hod) ext q_fin hrun_ext hown hfrom hdone
+      · rintro ⟨s', hs', -⟩
+        rw [hnod (t - 1) (by omega)] at hs'
+        cases hs'
+    have hnd₁ : ∀ y, t ≤ y → q₁.nd.deferrals y = none := by
+      rw [← hag.deferrals_eq]; exact fun y hy => hnod y (by omega)
+    exact overdue_not_finishable ((hag.overdue_iff t).mp hod) hnd₁ ext q_fin hrun_ext hown hfrom hdone
 
 end LinkLayerProgress

@@ -111,6 +111,7 @@ import TcpLayer.Top.Assembly.Discharges.TimerRowUnsentPlusOfMinimal
 import TcpLayer.Top.Phases.PhaseFourTimers
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Lemmas.Cookie.Tag
+import LayerDeferred
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -804,7 +805,8 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves [noCookie : NoCookieKey cook
         obtain ⟨a, s', ha, hh, ⟨es, hr, hat, hon, hhe, hrf⟩ | h2⟩ :=
           arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-        · exact ⟨a, s', ha, hh, Or.inr h2⟩
+        · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
+          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, Or.inl howes, hctl, hrest⟩⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
@@ -830,7 +832,9 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves [noCookie : NoCookieKey cook
       pull := fun now hRel => TcpLayerTopRowsInvPlusHost.pull_step_plus now hRel
       header := fun rq _ => nomatch rq
       want := fun _ rq _ => nomatch rq
-      prepare := fun now hRel => p4.prepare_step now hRel
+      prepare := fun now hRel => Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True)
+        (fun _ h => h) (fun _ _ _ _ r => { r with kept := r.kept.deferred (fun _ => rfl) })
+        (p4.prepare_step now hRel)
       unblocked := fun hRel => p4.unblocked_step hRel
       wake := fun hRel => p4.wake_step hRel
       progress := p4.progress_step }

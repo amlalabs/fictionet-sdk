@@ -5,7 +5,7 @@ import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 The fast path for a segment without the CE mark: an in-order ACK or text
 segment for an established row, found at place 0 or in the flow table
 (`find_filed`) or by the scan (`take_scanned`), is taken in place; anything
-else goes to `take_general` (route MTU `mtu = 0`) or `take_general_with_mtu`.
+else goes to the general path with the existing lookup and route MTU.
 
 `Tcp.take_unmarked_with_mtu_eq` states the call as the translation writes
 it. It is the only proof that unfolds
@@ -75,27 +75,15 @@ theorem Tcp.take_unmarked_with_mtu_eq
                 w3 w4 data_offset header_len flags window now1
             match o1 with
             | none =>
-              if mtu = 0#u32
-              then
-                Tcp.take_general memoryMemoryInst self2 network bytes syns false
-                  now1
-              else
-                Tcp.take_general_with_mtu memoryMemoryInst self2 network bytes syns
-                  false now1 mtu
+              Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
+                false now1 mtu (Lookup.Found «at»)
             | some taken => ok (taken, self2)
         else
-          if mtu = 0#u32
-          then
-            Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-          else
-            Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
-              false now1 mtu
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now1 mtu Lookup.Unlooked
       else
-        if mtu = 0#u32
-        then Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-        else
-          Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns false
-            now1 mtu
+        Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+          now1 mtu Lookup.Unlooked
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))) := rfl
 

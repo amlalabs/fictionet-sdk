@@ -21,7 +21,7 @@ def checksum.copy_tail.cost : Nat := 16
 theorem checksum.copy_tail.bounded («from» «to» : Slice U8) (sum : U64) («at» : Usize) :
     Bounded (checksum.copy_tail «from» «to» sum «at») checksum.copy_tail.cost := by
   unfold checksum.copy_tail checksum.copy_tail.cost
-  bound_done
+  bound_done_split
 
 /-- Spans of 32, 16 and 8 octets, each copied and summed, then the tail. -/
 def checksum.copy_rest.cost : Nat := 120
@@ -29,7 +29,7 @@ def checksum.copy_rest.cost : Nat := 120
 theorem checksum.copy_rest.bounded («from» «to» : Slice U8) (sum : U64) («at» : Usize) :
     Bounded (checksum.copy_rest «from» «to» sum «at») checksum.copy_rest.cost := by
   unfold checksum.copy_rest checksum.copy_rest.cost
-  bound_done
+  bound_done_split
 
 end fictionet_codec.Counted
 
@@ -43,7 +43,7 @@ theorem checksum.copy_total_le.work («from» «to» : Slice U8) :
     unfold fictionet_codec.checksum.SHORT_BYTES
     simp
   unfold checksum.copy_total_le
-  bound_done
+  bound_done_split
 
 theorem checksum.copy_total_le.work_le («from» «to» : Slice U8) {X : Nat}
     (h : «from».length ≤ X) : Bounded (checksum.copy_total_le «from» «to») (2 * X + 240) :=

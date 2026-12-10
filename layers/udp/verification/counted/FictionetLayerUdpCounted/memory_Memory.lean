@@ -18,10 +18,10 @@ def BootstrapMode.configured
   : Type _} {Clause0_Addresses : Type _} (memoryMemoryInst : memory.Memory M
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (BootstrapMode M)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← _root_.Counted.storage (memoryMemoryInst.BOOTSTRAP)
-  pure { mode := b, memory := () }
+  _root_.Counted.C.pure { mode := b, memory := () }
 
 def BootstrapMode.acquiring
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -29,19 +29,19 @@ def BootstrapMode.acquiring
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : BootstrapMode M) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← _root_.Counted.storage (memoryMemoryInst.BOOTSTRAP)
   let b1 ←
     match b with
-    | Bootstrap.Off => pure false
-    | Bootstrap.Acquiring => pure true
+    | Bootstrap.Off => _root_.Counted.C.pure false
+    | Bootstrap.Acquiring => _root_.Counted.C.pure true
   if b1
   then
     match self.mode with
-    | Bootstrap.Off => pure false
-    | Bootstrap.Acquiring => pure true
-  else pure false
+    | Bootstrap.Off => _root_.Counted.C.pure false
+    | Bootstrap.Acquiring => _root_.Counted.C.pure true
+  else _root_.Counted.C.pure false
 
 theorem BootstrapMode.configured.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

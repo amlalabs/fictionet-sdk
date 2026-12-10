@@ -15,9 +15,9 @@ namespace fictionet_codec.Counted
 
 def checksum.swapped (sum : Std.U16) :
   C Std.U16
-  := do
-  _root_.Counted.tick
-  pure (core.num.U16.rotate_left sum 8#u32)
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (core.num.U16.rotate_left sum 8#u32)
 
 theorem checksum.swapped.up (sum : Std.U16)  :
     Up (fictionet_codec.checksum.swapped sum) (checksum.swapped sum) := by

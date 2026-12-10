@@ -2,6 +2,7 @@ import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.DrawFrom
+import LinkLayer.Effect.DeferredBefore
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -501,6 +502,63 @@ structure HeldEntry (keep : U64) (table : List (_root_.Link.Arp.Entry × Nat)) (
   until_eq : n.until.val = min U64.max (t + keep.val)
   updated_eq : n.updated.val = t
 
+/-- `Moved` reads only the deferrals: simp unfolds it, so a state written
+out field by field and the state it was built from read the same. -/
+@[simp] theorem moved_iff (n : _root_.Link.Calls.NdState) (t due : Nat) (src : Bool → Prop) :
+    n.Moved t due src ↔ ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s :=
+  Iff.rfl
+
+theorem setEntry_deferrals (n : _root_.Link.Calls.NdState) (t : Nat) (a : _root_.Link.Nd.Ip6)
+    (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) : (n.setEntry t a e cf).deferrals = n.deferrals := rfl
+
+theorem setObservedEntry_deferrals (n : _root_.Link.Calls.NdState) (t : Nat)
+    (a : _root_.Link.Nd.Ip6) (e : Option _root_.Link.Nd.Host.Entry) (cf : Bool) :
+    (n.setObservedEntry t a e cf).deferrals = n.deferrals := rfl
+
+theorem observe_deferrals (n : _root_.Link.Calls.NdState) (t : Nat) (a : _root_.Link.Nd.Ip6)
+    (e : Option _root_.Link.Nd.Host.Entry) (d : Bool) : (n.observe t a e d).deferrals = n.deferrals := by
+  cases d <;> rfl
+
+theorem act_deferrals (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6)
+    (acts : List _root_.Link.Nd.Host.Action) (cap : Option Nat) :
+    (n.act a acts cap).deferrals = n.deferrals := rfl
+
+theorem setTest_deferrals (n : _root_.Link.Calls.NdState) (a : _root_.Link.Nd.Ip6)
+    (d : _root_.Link.Nd.Host.Dad) : (n.setTest a d).deferrals = n.deferrals := rfl
+
+/-- Two states with the same deferrals move the same frames. -/
+theorem moved_congr {n n' : _root_.Link.Calls.NdState} (h : n'.deferrals = n.deferrals)
+    (t due : Nat) (src : Bool → Prop) : n'.Moved t due src = n.Moved t due src := by
+  simp only [_root_.Link.Calls.NdState.Moved, h]
+
+/-- Nothing is overdue at time `0`: every deadline is a time and the slack. -/
+theorem not_overdue_zero (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState) :
+    ¬ n.Overdue c 0 := by
+  rintro ⟨-, ⟨_, _, _, ⟨-, h, -⟩ | ⟨-, h⟩⟩ | ⟨_, _, _, ⟨-, h⟩ | ⟨-, -, -, h⟩⟩ |
+    ⟨_, _, _, h, -⟩ | ⟨_, _, -, -, h, -⟩ | ⟨_, _, _, h⟩⟩ <;> omega
+
+/-- `Overdue` at `t` reads the deferrals only at `t - 1`: a state whose
+deferrals and missed flag changed, and whose deferral at `t - 1` did not,
+has the same deadlines overdue at `t`. -/
+theorem overdue_with_deferrals (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
+    (d : Nat → Option Bool) (m : Bool) (t : Nat) (hd : d (t - 1) = n.deferrals (t - 1)) :
+    ({ n with deferrals := d, missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
+      n.Overdue c t := by
+  unfold _root_.Link.Calls.NdState.Overdue _root_.Link.Calls.NdState.Moved
+    _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.dadRetryAt
+  dsimp only
+  rw [hd]
+
+/-- The deferral step at `t` changes no deadline overdue at `t`. -/
+theorem overdue_withDeferral (c : _root_.Link.Calls.Config) (n : _root_.Link.Calls.NdState)
+    (t : Nat) (src m : Bool) :
+    ({ n.withDeferral t src with missedDeadline := m } : _root_.Link.Calls.NdState).Overdue c t ↔
+      n.Overdue c t := by
+  rcases Nat.eq_zero_or_pos t with rfl | ht
+  · exact ⟨fun h => absurd h (not_overdue_zero c _), fun h => absurd h (not_overdue_zero c _)⟩
+  · exact overdue_with_deferrals c n _ m t
+      (by simp [_root_.Link.Calls.NdState.withDeferral, show t - 1 ≠ t by omega])
+
 /-- Complete state invariant relating `s : ArrayLink` and `q : Link.Calls.State`. -/
 structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Link.Calls.State) : Prop where
   -- 1. Static configuration
@@ -584,6 +642,29 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
   -- 5. Owed frames ring
   owed_start_lt : s.owed_start.val < 8
   owed_len_le : s.owed_len.val ≤ 8
+  /-- A deferral mark is at a time the link has reached. -/
+  deferred_le : ∀ t : U64, s.deferred = .At t → t.val ≤ s.now.val
+  /-- The deferral mark is at the last "later": both are set together, and the
+  mark is only cleared after. -/
+  deferred_last : ∀ t : U64, s.deferred = .At t → s.last_deferral = .At t
+  /-- The last "later" is at a time the link has reached. -/
+  last_deferral_le : ∀ u : U64, s.last_deferral = .At u → u.val ≤ s.now.val
+  /-- The "later" before the last one is at an earlier time. -/
+  prior_deferral_lt : ∀ u : U64, s.prior_deferral = .At u →
+    ∃ v : U64, s.last_deferral = .At v ∧ u.val < v.val
+  /-- From the time before the link's on, the RFC state's "later"s are at
+  the times of the last two the link keeps. -/
+  deferrals_rel : ∀ t : Nat, s.now.val ≤ t + 1 →
+    ((q.nd.deferrals t).isSome =
+      (LinkEffect.whenAt s.last_deferral t || LinkEffect.whenAt s.prior_deferral t))
+  /-- After the layer below answered "later" at the link's time, every
+  anycast advertisement owed is inside its window or was moved by a "later"
+  at the time before: `prepare` expired the rest before it offered the frame
+  the layer below deferred, and one owed since is newer. -/
+  deferred_now_fresh : s.last_deferral = .At s.now →
+    ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
   owed_arp_rel : List.Forall₂ (ArpOwedRel (s.address.val.map _root_.Link.ofWire))
     (owedArps (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) q.arp.owed
   owed_nd_rel : ∃ dropped live,
@@ -592,7 +673,8 @@ structure StateInv (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : _root_.Li
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val)) ∧
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none)) ∧
     List.Forall₂ (NdNaRel c q s.address)
       (owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8)) live
   -- 6. Owed-up ring

@@ -22,9 +22,9 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wrap
   (_out : Slice Std.U8) :
   C ((Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
     × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
-  pure (self, _out)
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (self, _out)
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wrap.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

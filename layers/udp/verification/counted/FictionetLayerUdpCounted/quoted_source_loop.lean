@@ -16,44 +16,44 @@ namespace fictionet_layer_udp.Counted
 def quoted_source_loop
   (h : Slice Std.U8) (a : Array Std.U8 16#usize) (i : Std.Usize) :
   C (Array Std.U8 16#usize)
-  := do
+  := counted_do
   if i < 16#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← 8#usize + i
     let i2 ← _root_.Counted.lift (Slice.index_usize h i1)
     let a1 ← _root_.Counted.lift (Array.update a i i2)
     let i3 ← _root_.Counted.lift (i + 1#usize)
     quoted_source_loop h a1 i3
-  else pure a
+  else _root_.Counted.C.pure a
 partial_fixpoint
 
 def quoted_source
   (v4 : Bool) (h : Slice Std.U8) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength16 : Std.Usize := 16#usize
   if v4
   then
     let i := Slice.len h
     if i < 20#usize
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (Slice.index_usize h 12#usize)
       let i2 ← _root_.Counted.lift (Slice.index_usize h 13#usize)
       let i3 ← _root_.Counted.lift (Slice.index_usize h 14#usize)
       let i4 ← _root_.Counted.lift (Slice.index_usize h 15#usize)
-      pure (some (fictionet_core.addresses.Address.V4
+      _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V4
         (Array.make 4#usize [ i1, i2, i3, i4 ])))
   else
     let i := Slice.len h
     if i < 40#usize
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let a := Array.repeat countedLength16 0#u8
       let a1 ← quoted_source_loop h a 0#usize
-      pure (some (fictionet_core.addresses.Address.V6 a1))
+      _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V6 a1))
 
 theorem quoted_source_loop.up
   (h : Slice Std.U8) (a : Array Std.U8 16#usize) (i : Std.Usize)  :
@@ -62,7 +62,7 @@ theorem quoted_source_loop.up
   revert a i
   apply fictionet_layer_udp.quoted_source_loop.fixpoint_induct (motive := fun countedF => ∀ a i,
     OkThen (countedF a i) (fun countedR => ∃ countedC, (quoted_source_loop h a i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun a i => (up_iff_okThen (recF a i) _).mpr (recIh a i)
@@ -79,7 +79,7 @@ theorem quoted_source_loop.down
   revert a i
   apply quoted_source_loop.fixpoint_induct (motive := fun countedG => ∀ a i,
     OkThen (countedG a i).run (fun countedP => fictionet_layer_udp.quoted_source_loop h a i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun a i => (down_iff_okThen _ (recG a i)).mpr (recIh a i)

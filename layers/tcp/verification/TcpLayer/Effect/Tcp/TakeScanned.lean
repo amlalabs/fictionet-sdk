@@ -4,7 +4,7 @@ import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 
 The scan (`find_for`) for a segment no filed row holds, then the header-predicted
 branch on the row it names, which is then filed; with no row, or when the predicted
-branch declines, `take_general` (route MTU `mtu = 0`) or `take_general_with_mtu`.
+branch declines, the general path carries the existing lookup and route MTU.
 `Tcp.take_scanned_mtu_eq` states the call as the translation writes it;
 `Tcp.take_scanned_eq` is its form at `mtu = 0`, the one `take` makes. -/
 
@@ -32,22 +32,16 @@ theorem Tcp.take_scanned_mtu_eq
         Tcp.find_for memoryMemoryInst self network source_port destination_port
       match o with
       | none =>
-        if mtu = 0#u32
-        then Tcp.take_general memoryMemoryInst self network bytes syns false now
-        else
-          Tcp.take_general_with_mtu memoryMemoryInst self network bytes syns false
-            now mtu
+        Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
+          mtu Lookup.Missing
       | some «at» =>
         let (o1, self1) ←
           Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
             data_offset header_len flags window now
         match o1 with
         | none =>
-          if mtu = 0#u32
-          then Tcp.take_general memoryMemoryInst self1 network bytes syns false now
-          else
-            Tcp.take_general_with_mtu memoryMemoryInst self1 network bytes syns
-              false now mtu
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now mtu (Lookup.Found «at»)
         | some taken =>
           let b ←
             match taken with
@@ -83,14 +77,16 @@ theorem Tcp.take_scanned_eq
         Tcp.find_for memoryMemoryInst self network source_port destination_port
       match o with
       | none =>
-        Tcp.take_general memoryMemoryInst self network bytes syns false now
+        Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
+          0#u32 Lookup.Missing
       | some «at» =>
         let (o1, self1) ←
           Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
             data_offset header_len flags window now
         match o1 with
         | none =>
-          Tcp.take_general memoryMemoryInst self1 network bytes syns false now
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now 0#u32 (Lookup.Found «at»)
         | some taken =>
           let b ←
             match taken with
@@ -109,6 +105,5 @@ theorem Tcp.take_scanned_eq
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))) := by
   rw [Tcp.take_scanned_mtu_eq]
-  rfl
 
 end TcpEffect

@@ -554,6 +554,11 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// would offer Timestamps when `tw_offers`), handles RFC 2018 SACK
     /// block ingestion, and RFC 3168 ECN CE marking, delegating core RFC
     /// 9293 section 3.10.7.4 processing to `arrive_open`.
+    #[allow(
+        clippy::inline_always,
+        reason = "one frame less on the general arrival path"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     pub(crate) fn arrive_open_with(
         &mut self,
         decoded: &Decoded,
@@ -591,8 +596,10 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
                 decoded.options.sack_len,
                 ce,
             )
-        } else {
+        } else if matches!(self.incarnation.state, State::Established) {
             self.arrive_open(seg, bytes)
+        } else {
+            self.arrive_open_general(seg, bytes)
         };
         if crossing {
             self.crossing_syn_ack(&seg);

@@ -145,7 +145,7 @@ pub fn host_on<'a>(storage: ManagedSlice<'a, SocketStorage<'a>>, key: [u8; 32]) 
 mod kani_proofs {
     use core::mem::ManuallyDrop;
 
-    use fictionet_core::layer::{Places, Rows};
+    use fictionet_core::layer::Rows;
 
     use super::super::{Seat, Settings, Shell, Socket as TcpSocket};
     use super::{Row, RunTable, SocketRows};

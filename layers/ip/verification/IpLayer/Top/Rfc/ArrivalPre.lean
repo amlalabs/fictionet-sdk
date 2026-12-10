@@ -136,11 +136,11 @@ theorem pre_facts
 `outTooBig` at `t`, taking and giving nothing, leaving the clock at `t` when any is made. -/
 private theorem pre_of_settle
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
-    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
+    (hrun : Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
+    Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
     (∀ e ∈ pre,
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
@@ -175,12 +175,12 @@ private theorem pre_of_settle
 settling. -/
 theorem pre_of_arrival4
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : ArrivalPre mem c e4 e6 g4 g6 t s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
-    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
+    (hrun : Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
+    Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
     (∀ e ∈ pre,
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧
@@ -227,12 +227,12 @@ theorem reasmV6Inv_of_pre4
 settling. -/
 theorem pre_of_arrival6
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {eff : U64}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {t : Nat} {init : Whole.State → Prop} {eff : U64}
     {s s1 : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q q0 : Whole.State} {l pre : List Whole.Ev}
     (hpre : ArrivalPre6 mem c e4 e6 g4 g6 eff s s1 q q0 pre ∨
       IpLayerFrontFitting.SettlePre mem c e4 e6 g4 g6 t s s1 q q0 pre) (heff : eff.val = t)
-    (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
-    Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
+    (hrun : Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q) :
+    Machines.Rfc.Runs init (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) (l ++ pre) q0 ∧
     (∀ e ∈ pre,
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).below e = [] ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).above e = [] ∧

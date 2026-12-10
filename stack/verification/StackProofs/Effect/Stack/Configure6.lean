@@ -238,7 +238,8 @@ theorem configure6_install_frame (s s' : Stack)
       Configure6HostFrame s s' ∧
       (∀ e ∈ s'.ip.host.v6.val.take s'.ip.host.v6_len.val,
         e ∈ s.addrs6.val.take s.addrs6_len.val ∧ ∃ reported, fictionet_layer_link.discovery.Link.report LinkLayerState.Mem
-          s.link e.address = ok (some (.Assigned reported))) := by
+          s.link e.address = ok (some (.Assigned reported))) ∧
+      s'.ip.deferred_at = s.ip.deferred_at := by
   unfold Stack.configure6 at run
   obtain ⟨host, hloop, run⟩ := (do_eq_ok_iff _ _ _).mp run
   obtain ⟨⟨link, gateway⟩, hgateway, run⟩ := (do_eq_ok_iff _ _ _).mp run
@@ -290,7 +291,7 @@ theorem configure6_install_frame (s s' : Stack)
     rw [frame]
     dsimp only [ready]
     rw [hostShape]
-  refine ⟨?_, rfl, rfl, completeFrame, ?_⟩
+  refine ⟨?_, rfl, rfl, completeFrame, ?_, rfl⟩
   rotate_left
   · intro e present
     rw [frame] at present
@@ -324,16 +325,17 @@ theorem configure6_host_frame (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
     Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
-      Configure6HostFrame s s' := by
-  obtain ⟨queue, reasm, clock, host, _⟩ := configure6_install_frame s s' hlaws run
-  exact ⟨queue, reasm, clock, host⟩
+      Configure6HostFrame s s' ∧ s'.ip.deferred_at = s.ip.deferred_at := by
+  obtain ⟨queue, reasm, clock, host, _, deferred⟩ := configure6_install_frame s s' hlaws run
+  exact ⟨queue, reasm, clock, host, deferred⟩
 
 theorem configure6_state_frame (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)
     (run : Stack.configure6 s = ok s') :
-    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now := by
-  obtain ⟨queue, reasm, clock, _⟩ := configure6_host_frame s s' hlaws run
-  exact ⟨queue, reasm, clock⟩
+    Configure6QueueFrame s s' ∧ s'.ip.reasm = s.ip.reasm ∧ s'.last_now = s.last_now ∧
+      s'.ip.deferred_at = s.ip.deferred_at := by
+  obtain ⟨queue, reasm, clock, _, deferred⟩ := configure6_host_frame s s' hlaws run
+  exact ⟨queue, reasm, clock, deferred⟩
 
 theorem configure6_queue_clock (s s' : Stack)
     (hlaws : IpLayerWire.MemLaws IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661)

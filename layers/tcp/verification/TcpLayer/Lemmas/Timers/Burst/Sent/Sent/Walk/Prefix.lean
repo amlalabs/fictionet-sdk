@@ -78,30 +78,6 @@ private theorem tup_text_persist_step_eq {B E : Type} (selfCold : conn.Conn B E)
   unfold TcpEffect.sentTextPersist TcpEffect.sentTextTimerChanged
   cases selfCold.incarnation.timers.persist != seq.FAR <;> rfl
 
-private theorem tup_final_owes_after_matches {B E : Type}
-    (self9 : conn.Conn B E) (moreText b8 b9 b10 b11 : Bool)
-    (hb8 : b8 = match self9.incarnation.send.fin with | .None => true | _ => false)
-    (hb9 : b9 = match self9.incarnation.resend with | .No => true | _ => false)
-    (hb10 : b10 = match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true)
-    (hb11 : b11 = match self9.reset with | .None => true | _ => false) :
-    (if (((((((¬ self9.incarnation.ack_owed) && !(self9.flight.retry_end != 0#u64)) && (¬ moreText)) && b8) && b9) &&
-          (¬ b10)) && b11) && (self9.incarnation.send.next != self9.incarnation.send.iss)
-      then ok { self9 with
-          incarnation := { self9.incarnation with
-            resend := self9.incarnation.resend, keep_alive_owed := self9.incarnation.keep_alive_owed,
-            send := { self9.incarnation.send with fin := self9.incarnation.send.fin } },
-          owes := false, reset := self9.reset }
-      else ok { self9 with
-          incarnation := { self9.incarnation with
-            resend := self9.incarnation.resend, keep_alive_owed := self9.incarnation.keep_alive_owed,
-            send := { self9.incarnation.send with fin := self9.incarnation.send.fin } },
-          reset := self9.reset }) =
-    ok (TcpEffect.sentFinalRow self9 moreText) := by
-  subst hb8 hb9 hb10 hb11
-  unfold TcpEffect.sentFinalRow TcpEffect.sentClearsOwes
-  simp only [tup_decide_not_eq_not]
-  exact tup_ite_ok_eq _ _ _
-
 private def sentTupArm {B E : Type}
     (self self5 selfMid : conn.Conn B E) (plan : output.Plan)
     (endSeq now rto : U64) (timerMid : Bool) :
@@ -385,13 +361,7 @@ private theorem sentAfterTuple_of_runs {B E : Type}
       | no_unsent hzero =>
         simp only [hzero, ↓reduceIte]
     erw [hmore_eq, bind_ok]
-    simp only [uncurry_apply_pair]
-    have final := tup_final_owes_after_matches self9 moreText _ _ _ _ rfl rfl rfl rfl
-    cases hfin : self9.incarnation.send.fin <;>
-      cases hres : self9.incarnation.resend <;>
-      cases hka : self9.incarnation.keep_alive_owed <;>
-      cases hrst : self9.reset <;>
-      simpa only [hfin, hres, hka, hrst, bind_ok, uncurry_apply_pair] using final
+    rfl
 
 /-- The row after the native ACK stage, with its chosen send cursor and committed handshake fields. -/
 abbrev sentWalkAckRow {B E : Type} (before after : conn.Conn B E) (plan : output.Plan)

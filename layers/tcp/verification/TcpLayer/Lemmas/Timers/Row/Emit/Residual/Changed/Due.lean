@@ -465,7 +465,7 @@ theorem changedDue_after_emit
       exact rtoProg (lt_of_lt_of_le hlt_un hle_nm)
   · -- `fin_queued_progress`
     have how : row'.owes = row.owes :=
-      hpost.owes_kept (Or.inr (Or.inl (by dsimp only [conn.Conn.send] at hfq'; rw [hfq']; intro h; cases h)))
+      hpost.owes_kept (Or.inr (Or.inl (TcpEffect.finUnsent_queued _ hfq')))
     have hfq0 : row.send.fin = conn.Fin.Queued := by
       have hf := hpost.fin_eq
       change row'.incarnation.send.fin = conn.Fin.Queued at hfq'
@@ -501,7 +501,7 @@ theorem changedDue_after_emit
     · exact Or.inr (Or.inr (Or.inr (by dsimp only [conn.Conn.rtt]; rw [hclk, hcore.rtt_eq]; exact hsat)))
   · -- `fin_queued_ready`
     have how : row'.owes = row.owes :=
-      hpost.owes_kept (Or.inr (Or.inl (by dsimp only [conn.Conn.send] at hfq'; rw [hfq']; intro h; cases h)))
+      hpost.owes_kept (Or.inr (Or.inl (TcpEffect.finUnsent_queued _ hfq')))
     have hfq0 : row.send.fin = conn.Fin.Queued := by
       have hf := hpost.fin_eq
       change row'.incarnation.send.fin = conn.Fin.Queued at hfq'

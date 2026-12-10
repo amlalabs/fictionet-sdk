@@ -8,7 +8,9 @@ import StackProofs.Lemmas.Driven.EmitIp
 writes the packet after the link header's room, the link's `wrap` writes
 its header in front (the header `prepare_ip` was answered), and the
 stack zeroes the rest of the buffer. The link's frame, padded with zeros
-to its least length, is exactly what crosses the stack's lower side. -/
+to its least length, is exactly what crosses the stack's lower side.
+`ipEmit_returns`: on a buffer of the plan's frame length, `emit_ip`
+returns. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_stack
@@ -46,7 +48,7 @@ stack's time, and exactly the octets written go down. -/
 theorem ipEmit_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn Rel₁) (io : IpOwn Rel₂)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
     {st₁ st' : Stack} {plan : tx.IpOnlyPlan} {out out' : Slice U8}
@@ -129,8 +131,8 @@ theorem ipEmit_keeps
       (j'.ipDown (.unit u.requested packet.val)).linkDown (.unit hd.requested (pad hd.least.val frame.val))
   refine ⟨_, within_of_holds (by rw [nextEq]; exact q₁')
     (by rw [nextEq]; exact q₂') o₃ o₄ j'' ?_, ?_⟩
-  · refine own_of_keeps own (lk.trans (lo.wrap s.stack.last_now q₁.1 e₁))
-      (ik.trans (io.emit s.stack.last_now q₂.1 e₂)) ?_ rfl nextDue
+  · refine own_of_keeps own (lk.trans (lo.holds q₁ q₁'))
+      (ik.trans (io.holds q₂ q₂')) ?_ rfl nextDue
     rw [nextEq]
     exact f₃
   · refine ⟨by simp, hd.requested, ?_⟩
@@ -144,5 +146,67 @@ theorem ipEmit_keeps
       split <;> omega
     rw [wv]
     simp
+
+/-- **`emit_ip` returns** on the plan `prepare_ip` gave from a related
+state and a buffer of the plan's frame length: IP's `emit` writes the
+packet (`EmitsAt`) and the link's `wrap` its header (the link's `header`
+answered `Now`), so `emit_ip_assemble` runs to its end. -/
+theorem ipEmit_returns
+    (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
+    (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂)
+    {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
+    {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
+    {st₁ : Stack} {plan : tx.IpOnlyPlan}
+    (prep : tx.Stack.prepare_ip s.stack = ok (some (.Emit plan), st₁)) (out : Slice U8)
+    (hlen : out.length = plan.frame_len.val) :
+    ∃ r, tx.Stack.emit_ip st₁ plan out = ok r := by
+  obtain ⟨h₁, h₂, hp, h₃, h₄, rel₁, rel₂, -, -, j, -⟩ := hrel
+  have o₁ : Holds Rel₁ r₁ (bottoms g) s.stack.last_now s.stack.link (bottoms g) h₁ := Holds.start rel₁
+  have o₂ : Holds Rel₂ r₂ (middles g) s.stack.last_now s.stack.ip (middles g) h₂ := Holds.start rel₂
+  obtain ⟨r, prun, hstep, est, -⟩ := prepare_ip_parts prep
+  obtain ⟨l₁', l₂', h₁', h₂', q₁, q₂, j', lk, ik, emits⟩ :=
+    prepare_ip_run_keeps hl hi lo io prun rfl o₁ o₂ j
+  obtain ⟨u, hd, total, rfl, add, header, szd, em⟩ := emits plan hstep
+  have f₁ : st₁.link = r.1 := by rw [est]
+  have f₂ : st₁.ip = r.2.1 := by rw [est]
+  have f₃ : st₁.last_now = s.stack.last_now := by rw [est]
+  rw [← f₁] at q₁ lk header
+  rw [← f₂] at q₂ ik em
+  have totalv : total.val = hd.len.val + u.len.val := Library.add_val add
+  have hfl : (StackEffect.Tx.ipPlan hd u total).frame_len.val =
+      if total.val < hd.least.val then hd.least.val else total.val := by
+    by_cases hlt : total < hd.least
+    · have : total.val < hd.least.val := hlt
+      simp [StackEffect.Tx.ipPlan, hlt, this]
+    · have : ¬ total.val < hd.least.val := hlt
+      simp [StackEffect.Tx.ipPlan, hlt, this]
+  have frameFits : total.val ≤ (StackEffect.Tx.ipPlan hd u total).frame_len.val := by
+    rw [hfl]
+    split <;> omega
+  obtain ⟨next, written, body, packet, pre, frame, erun, nextEq, nextDue, bodyLen, ipE, preLen,
+      prePacket, wrapE, frameLen, writtenVal⟩ :=
+    emit_ip_assemble st₁ (StackEffect.Tx.ipPlan hd u total) out
+      (by show hd.len.val ≤ total.val; omega) frameFits hlen
+      (fun body hbody => by
+        rw [f₃]
+        obtain ⟨s'', o'', es, e, olen, -⟩ := em body (by
+          rw [hbody]
+          show total.val - hd.len.val = u.len.val
+          omega)
+        exact ⟨s'', o'', e, by rw [olen, hbody]; show u.len.val = total.val - hd.len.val; omega⟩)
+      (fun pre hpre => by
+        rw [f₃]
+        obtain ⟨s'', o'', es, e, olen, odrop, -⟩ := holds_wrap hl q₁ header pre
+          (by rw [hpre]; show hd.len.val ≤ total.val; omega)
+          (by
+            have : pre.length - hd.len.val = u.len.val := by
+              rw [hpre]
+              show total.val - hd.len.val = u.len.val
+              omega
+            rw [this]
+            exact szd)
+        exact ⟨s'', o'', e, olen, odrop⟩)
+  exact ⟨_, erun⟩
 
 end StackDriven

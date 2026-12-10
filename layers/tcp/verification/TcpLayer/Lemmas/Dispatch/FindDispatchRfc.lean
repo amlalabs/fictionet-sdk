@@ -194,6 +194,32 @@ theorem write_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [UInt16.toNat_ofNat_of_lt' (by simp only [UInt16.size]; omega)]
       omega
 
+/-- RFC 9293 section 3.10.7.1 (`ClosedOk`), the reply `arrive.reset_for`
+chooses for a segment no record takes: it answers, and when it answers no
+reply the CLOSED rule allows none (an incoming RST). -/
+theorem closed_reply_rfc (sg : arrive.Seg) (arr : TcpProtoSpec.Arrival)
+    (admitted : TcpProtoSpec.Lookup.discardsIngress arr = false)
+    (hseq : arr.segment.header.seq = UInt32.ofNat sg.seq.val)
+    (hf : arr.segment.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
+    (ht : sg.text.val = arr.segment.data.length) (hlt : sg.text.val < 4294967296) :
+    ∃ rep, arrive.reset_for sg = ok rep ∧ (rep = .None → TcpProtoSpec.ClosedOk arr none) := by
+  obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
+  obtain ⟨rep, hrep, -, hrf_ack, hrf_noack⟩ := reset_for_spec sg arr.segment hseq hf ht hlt
+  refine ⟨rep, hrep, fun hnone => ?_⟩
+  cases hrst : arr.segment.header.flags.rst with
+  | true => simp [TcpProtoSpec.ClosedOk, hdisc, group, hrst]
+  | false =>
+    exfalso
+    cases ha : arr.segment.header.flags.ack with
+    | true =>
+      have := hrf_ack hrst ha
+      rw [hnone] at this
+      cases this
+    | false =>
+      obtain ⟨a, heq, -⟩ := hrf_noack hrst ha
+      rw [hnone] at heq
+      cases heq
+
 /-- RFC 9293 section 3.10.7.1 (`ClosedOk`): for any non-ignored segment
 `arr` (`discardsSyn arr = false`), `arrive.reset_for` answers `Reply.None`
 for an incoming RST (giving `ClosedOk arr none`), and for any other segment
@@ -232,22 +258,11 @@ theorem closed_rfc {mem : memory.Memory M Bf Rn Rw Ow}
               ⟪out'.val⟫ ∧
             TcpProtoSpec.ClosedOk arr (some r)) := by
   obtain ⟨group, hdisc⟩ := Bool.or_eq_false_iff.mp admitted
-  obtain ⟨rep, hrep, hrf_rst, hrf_ack, hrf_noack⟩ := reset_for_spec sg arr.segment hseq hf ht hlt
-  refine ⟨rep, hrep, ?_, ?_⟩
-  · intro hnone
-    cases hrst : arr.segment.header.flags.rst with
-    | true => simp [TcpProtoSpec.ClosedOk, hdisc, group, hrst]
-    | false =>
-      exfalso
-      cases ha : arr.segment.header.flags.ack with
-      | true =>
-        have := hrf_ack hrst ha
-        rw [hnone] at this
-        cases this
-      | false =>
-        obtain ⟨a, heq, -⟩ := hrf_noack hrst ha
-        rw [hnone] at heq
-        cases heq
+  obtain ⟨rep, hrep, hrf_rst, -, -⟩ := reset_for_spec sg arr.segment hseq hf ht hlt
+  obtain ⟨rep', hrep', closedNone⟩ := closed_reply_rfc sg arr admitted hseq hf ht hlt
+  rw [hrep] at hrep'
+  cases Library.ok_inj hrep'
+  refine ⟨rep, hrep, closedNone, ?_⟩
   · intro hne s out hstart hlen hpos hout hts hports howed
     have hrst : arr.segment.header.flags.rst = false := by
       cases hr : arr.segment.header.flags.rst with

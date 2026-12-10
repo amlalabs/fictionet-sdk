@@ -19,12 +19,12 @@ def send_of
   (remote : fictionet_core.addresses.Address) (entry : Entry) (len : Std.Usize)
   (initializing : Bool) :
   C (fictionet_interface_datagrams.IpSend Std.U32 Unit)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match entry with
   | Entry.Outbound _ _ tos hop_limit dont_fragment =>
     let i ← fictionet_interface_datagrams.Counted.length len
-    pure
+    _root_.Counted.C.pure
       {
         source := «local»,
         destination := remote,
@@ -39,7 +39,7 @@ def send_of
       }
   | Entry.Datagram _ _ _ =>
     let i ← fictionet_interface_datagrams.Counted.length len
-    pure
+    _root_.Counted.C.pure
       {
         source := «local»,
         destination := remote,

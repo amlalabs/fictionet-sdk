@@ -165,11 +165,11 @@ theorem stampMarks_eq {sg : arrive.Seg} {present : Bool} {ecr : U32}
 /-- The row's reset marks `ResetMarks` names, with the TSval
 `resetTimestampValue`, are the ones `take_general` reads off the row. -/
 theorem resetFields_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {row' : conn.Conn Bf Rn}
-    {tos : U8} {hop : Option U8}
+    {reply : arrive.Reply} {tos : U8} {hop : Option U8} (replied : reply ≠ .None)
     (marks : ResetMarks mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop) :
-    TcpLayerTakeGeneral.ResetFields mem row' tos hop
+    TcpLayerTakeGeneral.ResetFields mem row' reply tos hop
       (TcpLayerTopCloseSpec.resetTimestampValue row') := by
   by_cases quiet : row'.incarnation.state = .Closed ∨ row'.incarnation.state = .Listen
   · obtain ⟨rfl, rfl⟩ := marks.1 quiet
@@ -177,11 +177,11 @@ theorem resetFields_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {row' : conn.Co
       unfold TcpLayerTopCloseSpec.resetTimestampValue
       rcases quiet with state | state <;> rw [state]
     rw [zero]
-    exact .quiet quiet
+    exact .quiet (Or.inr quiet)
   · have closed : row'.incarnation.state ≠ .Closed := fun e => quiet (.inl e)
     have listen : row'.incarnation.state ≠ .Listen := fun e => quiet (.inr e)
     obtain ⟨readTos, rfl⟩ := marks.2 ⟨closed, listen⟩
-    refine .live closed listen readTos ?_
+    refine .live replied closed listen readTos ?_
     rw [TcpLayerTopCloseSpec.reset_tsval_spec]
     unfold TcpLayerTopCloseSpec.resetTimestampValue
     cases state : row'.incarnation.state <;>
@@ -216,7 +216,6 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
         ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
       TcpLayerTakeGeneral.Arrive mem h at_ net bytes decoded sg ce eff twOffers none s4) := by
   obtain ⟨rfl, rfl⟩ := stampMarks_eq hmarks
-  have fields := resetFields_of_marks mem hm
   have reported : ((if row'.reports.pending
         then { h with rows := back (some row'), reports_owed := true }
         else { h with rows := back (some row') }) : Tcp M Bf Rn Rw Ow) =
@@ -228,9 +227,9 @@ theorem arrive_of_marks (mem : memory.Memory M Bf Rn Rw Ow) {h : Tcp M Bf Rn Rw 
         (if row'.reports.pending
           then { h with rows := back (some row'), reports_owed := true }
           else { h with rows := back (some row') }) :=
-      .live hmut harr (.none rfl) fields (.none rfl)
+      .live hmut harr (.none rfl) (.quiet (Or.inl rfl)) (.none rfl)
     rwa [reported] at arrive
-  · refine .live hmut harr (.none rfl) fields ?_
+  · refine .live hmut harr (.none rfl) (resetFields_of_marks mem replied hm) ?_
     rw [reported]
     exact .reset replied hends owe
 

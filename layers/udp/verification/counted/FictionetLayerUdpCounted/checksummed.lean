@@ -15,13 +15,13 @@ namespace fictionet_layer_udp.Counted
 
 def checksummed (octets : Slice Std.U8) :
   C Checksummed
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize octets 6#usize)
   let i1 ← _root_.Counted.lift (Slice.index_usize octets 7#usize)
   if (i = 0#u8) && (i1 = 0#u8)
-  then pure Checksummed.Absent
-  else pure Checksummed.Checked
+  then _root_.Counted.C.pure Checksummed.Absent
+  else _root_.Counted.C.pure Checksummed.Checked
 
 theorem checksummed.up (octets : Slice Std.U8)  :
     Up (fictionet_layer_udp.checksummed octets) (checksummed octets) := by

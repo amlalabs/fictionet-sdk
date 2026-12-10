@@ -42,10 +42,9 @@ def reasm.Reassembly.wake
   := do
   ok self.earliest
 
-/-- [fictionet_layer_ip::{impl fictionet_core::layer::Layer<fictionet_interface_datagrams::IpSend<u32, ()>, fictionet_interface_packets::Frame<u32>, fictionet_interface_datagrams::SendRefusal> for fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::wake]:
-    Source: 'layers/ip/src/lib.rs'
-    Visibility: public -/
-def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+/-- [fictionet_layer_ip::{fictionet_layer_ip::Ip<M, Clause0_Addresses4, Clause0_Addresses6, Clause0_Routes4, Clause0_Routes6, Clause0_Slots, Clause0_Reassembly, Clause0_Messages, Clause0_MessageBytes, Clause0_PathMtu4, Clause0_PathMtu6>}::wake_deferred]:
+    Source: 'layers/ip/src/lib.rs' -/
+def Ip.wake_deferred
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -59,12 +58,17 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   Result Std.U64
   := do
-  if self.host.icmp.len > 0#usize
-  then ok 0#u64
-  else
-    let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    if self.host.want_wake < rw
-    then ok self.host.want_wake
-    else ok rw
+  let i ← core.num.U64.MAX - 1#u64
+  let «at» ←
+    if self.deferred_at < i
+    then self.deferred_at + 1#u64
+    else ok i
+  let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+  let at1 ← if rw < «at»
+              then ok rw
+              else ok «at»
+  if self.host.want_wake < at1
+  then ok self.host.want_wake
+  else ok at1
 
 end fictionet_layer_ip
