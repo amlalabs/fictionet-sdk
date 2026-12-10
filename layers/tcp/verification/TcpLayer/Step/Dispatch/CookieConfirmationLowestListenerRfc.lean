@@ -176,7 +176,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     cases Library.ok_inj cookie'
     rw [write] at slotMut
     cases Library.ok_inj slotMut
-    exact ⟨back, accepted, _, seatedRow, sent, write, acceptSyn, seatIss, synAckEnd, rfl⟩
+    exact ⟨_, accepted, _, seatedRow, sent, write, acceptSyn, seatIss, synAckEnd, rfl⟩
 
 #print axioms cookie_confirmation_lowest_listener_rfc
 

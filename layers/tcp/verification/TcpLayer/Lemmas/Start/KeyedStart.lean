@@ -40,7 +40,8 @@ theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn
     s₁ = { s₀ with cookies := tcpCodecs cookieKey } := by
   cases cookieKey with
   | none =>
-    subst h
+    have same : s₁ = s₀ := h
+    rw [same]
     cases s₀
     simp only at noKey
     subst noKey
