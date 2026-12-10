@@ -1896,8 +1896,12 @@ impl<M: Memory> Tcp<M> {
                         self.prepared = Prepared::Row(at);
                         return Some(len);
                     }
-                    self.prepared = Prepared::Nothing;
-                    return None;
+                    // At the clock's ceiling no later time comes to wait
+                    // for: the reply is offered again.
+                    if eff < FAR - 1 {
+                        self.prepared = Prepared::Nothing;
+                        return None;
+                    }
                 }
                 self.prepared = Prepared::Reset;
                 return Some(self.owed.as_ref()[self.owed_start].wire_len());
