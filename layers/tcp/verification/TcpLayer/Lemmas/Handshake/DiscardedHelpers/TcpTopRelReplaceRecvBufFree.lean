@@ -29,6 +29,7 @@ import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Data.Ring.RingCopyIntoFreeSpec
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

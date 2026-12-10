@@ -23,44 +23,44 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {receiveBytes : Usize} {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   {l : List (CallsEv Msg)} {h : List LayerEv}
 
-theorem ClockInv.with_cookie_sent_at (inv : ClockInv mem laws receiveBytes key cookieKey s l) (cs : CookieSent) (t : U64) :
-    ClockInv mem laws receiveBytes key cookieKey { s with cookie_sent := cs, cookie_sent_at := t } l := by
+theorem ClockInv.with_cookie_sent_at (inv : ClockInv mem laws receiveBytes key cookieKey s l) (sent : CookieSent) (t : U64) :
+    ClockInv mem laws receiveBytes key cookieKey { s with cookie_sent := sent, cookie_sent_at := t } l := by
   cases inv; constructor <;> assumption
 
-theorem HostQueueInv.with_cookie_sent_at (inv : HostQueueInv mem laws s l) (cs : CookieSent) (t : U64) :
-    HostQueueInv mem laws { s with cookie_sent := cs, cookie_sent_at := t } l := by
+theorem HostQueueInv.with_cookie_sent_at (inv : HostQueueInv mem laws s l) (sent : CookieSent) (t : U64) :
+    HostQueueInv mem laws { s with cookie_sent := sent, cookie_sent_at := t } l := by
   cases inv; constructor <;> assumption
 
-theorem RowsBody.with_cookie_sent_at (inv : RowsBody mem laws config key cookieKey s cs l) (cs : CookieSent) (t : U64) :
-    RowsBody mem laws config key cookieKey { s with cookie_sent := cs, cookie_sent_at := t } cs l := by
+theorem RowsBody.with_cookie_sent_at (inv : RowsBody mem laws config key cookieKey s cs l) (sent : CookieSent) (t : U64) :
+    RowsBody mem laws config key cookieKey { s with cookie_sent := sent, cookie_sent_at := t } cs l := by
   cases inv; constructor <;> assumption
 
-theorem RowsInv.with_cookie_sent_at (inv : RowsInv mem laws config key cookieKey s cs l) (cs : CookieSent) (t : U64) :
-    RowsInv mem laws config key cookieKey { s with cookie_sent := cs, cookie_sent_at := t } cs l :=
-  { toRowsBody := inv.toRowsBody.with_cookie_sent_at cs t
+theorem RowsInv.with_cookie_sent_at (inv : RowsInv mem laws config key cookieKey s cs l) (sent : CookieSent) (t : U64) :
+    RowsInv mem laws config key cookieKey { s with cookie_sent := sent, cookie_sent_at := t } cs l :=
+  { toRowsBody := inv.toRowsBody.with_cookie_sent_at sent t
     gen_mono := inv.gen_mono
     handOffs_complete := inv.handOffs_complete
     handoff_recipient := inv.handoff_recipient
     handoff_isn_floor := inv.handoff_isn_floor }
 
-theorem NotBeforeInv.with_cookie_sent_at (inv : NotBeforeInv mem laws s cs l) (cs : CookieSent) (t : U64) :
-    NotBeforeInv mem laws { s with cookie_sent := cs, cookie_sent_at := t } cs l := by
+theorem NotBeforeInv.with_cookie_sent_at (inv : NotBeforeInv mem laws s cs l) (sent : CookieSent) (t : U64) :
+    NotBeforeInv mem laws { s with cookie_sent := sent, cookie_sent_at := t } cs l := by
   cases inv; constructor <;> assumption
 
-theorem DueInv.with_cookie_sent_at (inv : DueInv mem laws s cs l) (cs : CookieSent) (t : U64) :
-    DueInv mem laws { s with cookie_sent := cs, cookie_sent_at := t } cs l := by
+theorem DueInv.with_cookie_sent_at (inv : DueInv mem laws s cs l) (sent : CookieSent) (t : U64) :
+    DueInv mem laws { s with cookie_sent := sent, cookie_sent_at := t } cs l := by
   cases inv; constructor <;> assumption
 
 /-- `TcpTopRel` moves to the host with another cookie time. -/
-theorem TcpTopRel.with_cookie_sent_at (rel : TcpTopRel mem laws config key cookieKey s l h) (cs : CookieSent) (t : U64) :
-    TcpTopRel mem laws config key cookieKey { s with cookie_sent := cs, cookie_sent_at := t } l h :=
+theorem TcpTopRel.with_cookie_sent_at (rel : TcpTopRel mem laws config key cookieKey s l h) (sent : CookieSent) (t : U64) :
+    TcpTopRel mem laws config key cookieKey { s with cookie_sent := sent, cookie_sent_at := t } l h :=
   { rel with
-    clock_inv := rel.clock_inv.with_cookie_sent_at cs t
-    host_queue := rel.host_queue.with_cookie_sent_at cs t
+    clock_inv := rel.clock_inv.with_cookie_sent_at sent t
+    host_queue := rel.host_queue.with_cookie_sent_at sent t
     witness := by
       obtain ⟨cs, reads, rows, notBefore, due⟩ := rel.witness
-      exact ⟨cs, reads, rows.with_cookie_sent_at cs t, notBefore.with_cookie_sent_at cs t,
-        due.with_cookie_sent_at cs t⟩ }
+      exact ⟨cs, reads, rows.with_cookie_sent_at sent t, notBefore.with_cookie_sent_at sent t,
+        due.with_cookie_sent_at sent t⟩ }
 
 /-- The relation of the host `take_owed` left, with nothing prepared, holds
 of the host `write_reset` left (`owedWritten`): writing a cookie `<SYN,ACK>`

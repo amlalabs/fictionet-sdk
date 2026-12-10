@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Generation.Emit
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

@@ -11,6 +11,7 @@ import TcpLayer.Effect.Conn.DeviceMss
 import TcpLayer.Lemmas.Queue.QueueOwedExact
 import Endpoints
 import StorageLaws
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # `cookie_overflow` always answers
 

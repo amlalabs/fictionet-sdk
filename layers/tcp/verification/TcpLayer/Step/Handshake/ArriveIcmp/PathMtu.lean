@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # TcpLayerTopHandshakeArriveIcmp: case 2b: a matched TooBig lowering congestion.mss on an established row -/
 

@@ -1,5 +1,6 @@
 import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Effect.Cookie.CookieOf
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # The cookie reads of two hosts that read the same
 

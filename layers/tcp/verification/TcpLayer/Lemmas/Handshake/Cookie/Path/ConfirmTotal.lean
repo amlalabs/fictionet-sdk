@@ -12,6 +12,7 @@ import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
 import TcpLayer.Lemmas.Host.SendOfOwedOk
+import TcpLayer.Effect.Cookie.SentAt
 
 /-!
 # `open_cookie_listener` always answers

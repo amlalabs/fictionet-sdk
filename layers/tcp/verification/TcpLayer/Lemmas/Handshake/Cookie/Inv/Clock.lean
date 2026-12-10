@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.ClockFrame
 import TcpLayer.Lemmas.Handshake.Cookie.Inv.Events
 import TcpLayer.Lemmas.Handshake.Cookie.Inv.Slots
+import TcpLayer.Effect.Cookie.SentAt
 
 /-!
 # `ClockInv` after a seated cookie confirmation

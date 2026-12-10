@@ -4,6 +4,7 @@ import TcpLayer.Effect.Cookie.CookieOf
 import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpProtoSpec.Cookie
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # When `cookie_overflow` answers what (RFC 4987 §3.6)
 

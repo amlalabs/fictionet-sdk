@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.OpenListenUntakenOfConfirm
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

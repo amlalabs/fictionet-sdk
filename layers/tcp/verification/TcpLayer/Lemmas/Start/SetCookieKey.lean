@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Start.TcpNewInv
 import TcpLayer.Effect.Tcp.SetCookieKey
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # The start with a cookie key installed
 
@@ -47,7 +48,7 @@ theorem tcp_set_cookie_key_inv
   refine ⟨TcpEffect.set_cookie_key_eq mem s₀ ck, ?_⟩
   have same : TcpEffect.keyed s₀ ck = { s₀ with cookies := tcpCodecs (some ck.seed) } := by
     unfold TcpEffect.keyed
-    rw [← noSent]
+    rw [← (Tcp.cookieSentAt_none_iff s₀).mp noSent]
     rfl
   rw [same]
   exact host

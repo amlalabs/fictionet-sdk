@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Cookie.Admission
 import TcpLayer.Lemmas.Cookie.NoKey
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # What a host with a cookie key answers a segment no row takes
 

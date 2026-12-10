@@ -59,6 +59,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Host.ActiveFields
 import TcpLayer.Lemmas.Frame.Outer.UserConnOpenActive
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFlight
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

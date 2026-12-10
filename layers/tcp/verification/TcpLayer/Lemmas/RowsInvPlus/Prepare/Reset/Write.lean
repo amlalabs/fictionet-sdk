@@ -29,6 +29,7 @@ import TcpLayer.Effect.Tcp.WriteResetFrame
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Queue.WriteOwed
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # TcpLayerTopRowsInvPlusPrepare: taking, writing, encoding and popping an owed reset -/
 

@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Tcp.OfferReset
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp

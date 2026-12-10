@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Syns
+import FictionetLayerTcp.Groups.syn_source_unspecified
 
 /-! # `syn_ignored_at`, the one place proofs read it
 

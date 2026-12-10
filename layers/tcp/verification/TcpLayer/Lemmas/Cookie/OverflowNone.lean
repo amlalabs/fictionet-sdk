@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Cookie.SlotCongr
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Inv.TopInv.TaggedList
+import TcpLayer.Effect.Cookie.SentAt
 
 /-! # `cookie_overflow` answering nothing, on hosts that read the same
 

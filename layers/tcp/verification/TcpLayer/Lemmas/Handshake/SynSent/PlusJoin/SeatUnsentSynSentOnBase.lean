@@ -45,6 +45,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Lemmas.PathRetry.Empty
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Cookie.SentAt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
