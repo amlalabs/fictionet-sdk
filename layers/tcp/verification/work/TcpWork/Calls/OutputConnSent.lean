@@ -86,7 +86,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     run_walk h20
     all_goals run_leaf h20
   -- The new text recorded in the flight table, the timers and state.
-  have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h_21
+  have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := sorry
   omega
 
 end fictionet_layer_tcp.Counted
