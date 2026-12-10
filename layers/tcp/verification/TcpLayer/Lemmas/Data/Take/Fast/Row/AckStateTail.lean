@@ -340,17 +340,13 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
   refine bind_ok_of (st, w) hw ?_
   rcases hX with ⟨rfl, u, hu, rfl⟩ | ⟨rfl, rfl⟩
   · refine bind_ok_of true rfl ?_
-    have hT : ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent,
-        incarnation.agreed := w.agreed, incarnation.recv := w.recv,
-        incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) =
+    have hT : ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent, incarnation.agreed := w.agreed, incarnation.recv := w.recv, incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) =
         tsAfter w seg.stamps := by
       rw [tsAfter_frame w seg.stamps]
     have hu' : conn.Conn.unsent mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
-        ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent,
-          incarnation.agreed := w.agreed, incarnation.recv := w.recv,
-          incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) = ok u := by
+        ({ w with incarnation.ts_recent := (tsAfter w seg.stamps).ts_recent, incarnation.agreed := w.agreed, incarnation.recv := w.recv, incarnation.recv_cold := (tsAfter w seg.stamps).recv_cold } : conn.Conn Bf Rn) = ok u := by
       rw [hT]; exact hu
     sorry
   · refine bind_ok_of false rfl ?_
