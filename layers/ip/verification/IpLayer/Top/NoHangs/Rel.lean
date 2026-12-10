@@ -67,7 +67,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       ip_prepare_spec_at mem c e4 e6 g4 g6 s q now hrq.inv hrq.v6_entries
         (hrq.inv.unfinished hrq.runsInit) e
     exact ⟨q, q1, ag, ds, es, P⟩
-  have pullNothing : ∀ {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {now : U64} {p},
+  have pullNothing : ∀ {s s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} (now : U64) {p},
       Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull
         mem s now = ok (p, s') → p = .Nothing ∧ s' = s := by
     intro s s' now p e
@@ -81,7 +81,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w →
       w.val ≤ now.val → False := by
     intro now s s' w early ⟨l, h, rel⟩ ⟨s₁, e, pl⟩ hw hle
-    obtain ⟨-, rfl⟩ := pullNothing pl
+    obtain ⟨-, rfl⟩ := pullNothing now pl
     obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
     have := P.wake_gt rfl hw early
     omega
@@ -100,8 +100,8 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     intro now s s' sent early ⟨l, h, rel⟩ st
     obtain ⟨q, hrq⟩ := id rel
     cases st with
-    | taken e => cases (pullNothing e).1
-    | up e => cases (pullNothing e).1
+    | taken e => cases (pullNothing now e).1
+    | up e => cases (pullNothing now e).1
     | emit e len w =>
       have := emit_burst_lt mem hrq e len w
       split_ifs <;> omega
@@ -129,7 +129,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     intro now s s' w early ⟨l, h, rel⟩ hw hle st
     obtain ⟨q, hrq⟩ := id rel
     cases st with
-    | taken e => cases (pullNothing e).1
+    | taken e => cases (pullNothing now e).1
     | @unsent s₁ _ hd f e u =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
       have hlt := unsent_burst_lt mem (why := f) hrq e u
@@ -146,7 +146,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       exact P.rank_le
   · -- a due IP's rest does not raise the rank
     intro now s s' w early ⟨l, h, rel⟩ hw hle ⟨s₁, e, pl⟩
-    obtain ⟨-, rfl⟩ := pullNothing pl
+    obtain ⟨-, rfl⟩ := pullNothing now pl
     obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
     exact P.rank_le
   · -- a due IP that sends nothing while the layer below decides nothing rests with a lower rank
@@ -155,10 +155,10 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | nil =>
       obtain ⟨l, h, rel⟩ := p
       obtain ⟨s₂, e, pl⟩ := re
-      obtain ⟨-, rfl⟩ := pullNothing pl
+      obtain ⟨-, rfl⟩ := pullNothing now pl
       obtain ⟨q, q1, ag, ds, es, P⟩ := post rel e
       exact Or.inr (P.rank_lt_of_due rfl hw hle early)
-    | taken e _ => cases (pullNothing e).1
+    | taken e _ => cases (pullNothing now e).1
     | rest re2 hw2 hle2 _ _ => exact (noRest early p re2 hw2 hle2).elim
 
 end IpLayerNoHangs
