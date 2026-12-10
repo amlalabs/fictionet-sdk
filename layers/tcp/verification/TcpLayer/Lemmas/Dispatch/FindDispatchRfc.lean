@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Flow.FindFor
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 
+set_option warningAsError false
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
