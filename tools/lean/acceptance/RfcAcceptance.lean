@@ -715,7 +715,10 @@ a notation, a local `def` or `abbrev` is checked as written out.
   - exactly one constructor answer, `new a₁ … aₙ = ok (some s₀)` or
     `new a₁ … aₙ = ok s₀`, where `new` is a function of an Aeneas
     translation and `a₁ … aₙ` (the configuration) and `s₀` (the start
-    state) are binders;
+    state) are binders; the related state may also be reached by a chain of
+    translated calls of the same translation, each taking the previously
+    built state. An optional call has identity in the absent case and the
+    translated call in the present case, both reaching the related state;
   - lawfulness of the storage the user supplies: an application of one of
     `storageForms`, forms of `core/verification`, whose arguments name only
     binders the constructor or the form's layers take, never `s₀`;
@@ -1145,6 +1148,74 @@ def constructorAnswer (ctx : RfcAcceptance.Context) (xs : Array Expr) (t : Expr)
         unless config.any (·.containsFVar s.fvarId!) do return some (c, config, s)
   return none
 
+/-- A state-transform argument is supplied by the theorem, a translated
+dictionary, or a constructor packing supplied values. -/
+partial def suppliedArgument (ctx : RfcAcceptance.Context) (xs : Array Expr)
+    (a : Expr) : MetaM Bool := do
+  if xs.contains a then return true
+  if ← dictionary ctx a then return true
+  let .const c _ := a.getAppFn | return false
+  unless (← getEnv).find? c matches some (.ctorInfo _) do return false
+  let mut supplied := false
+  for arg in a.getAppArgs do
+    if ← notValue arg then continue
+    unless ← suppliedArgument ctx xs arg do return false
+    supplied := true
+  return supplied
+
+/-- A translated call from the previous state, returning a distinct state
+of the same type. It belongs to the constructor's translation. -/
+def stateCall (ctx : RfcAcceptance.Context) (xs : Array Expr)
+    (constructor : Name) (previous t : Expr) : MetaM (Option Expr) := do
+  let some (call, args, next) ← constructorAnswer ctx xs t | return none
+  unless (← constSource ctx call) == (← constSource ctx constructor) do return none
+  unless args.contains previous && next != previous do return none
+  unless ← isDefEq (← inferType previous) (← inferType next) do return none
+  for a in args do
+    unless ← suppliedArgument ctx xs a do return none
+  return some next
+
+/-- A state-building hypothesis may be a translated call, or an optional
+call with identity in the absent branch and the same result in the present
+branch. An equality alone is not a state-building hypothesis. -/
+def stateStep (ctx : RfcAcceptance.Context) (xs : Array Expr)
+    (constructor : Name) (previous t : Expr) : MetaM (Option Expr) := do
+  if let some next ← stateCall ctx xs constructor previous t then return some next
+  let (``Option.casesOn, #[_, _, choice, absent, present]) := t.getAppFnArgs | return none
+  unless xs.contains choice do return none
+  let some (_, l, r) := absent.eq? | return none
+  let next := if l == previous then r else if r == previous then l else previous
+  unless xs.contains next && next != previous do return none
+  let .lam n ty body bi := present | return none
+  withLocalDecl n bi ty fun value => do
+    let result ← stateCall ctx (xs.push value) constructor previous (body.instantiate1 value)
+    return if result == some next then some next else none
+
+/-- The hypotheses and states on a constructor path. -/
+structure StartPath where
+  used : Array Expr := #[]
+  states : Array Expr := #[]
+
+/-- Find paths from a constructor answer to the related state. Each step
+consumes a distinct hypothesis and never revisits a state. Two paths are
+enough to detect ambiguity. -/
+def startPaths (ctx : RfcAcceptance.Context) (xs hyps : Array Expr)
+    (constructor : Name) (current target : Expr) (path : StartPath) :
+    Nat → MetaM (Array StartPath)
+  | 0 => pure (if current == target then #[path] else #[])
+  | fuel + 1 => do
+    if current == target then return #[path]
+    let mut paths := #[]
+    for h in hyps do
+      if path.used.contains h then continue
+      let some next ← stateStep ctx xs constructor current (← inferType h) | continue
+      if path.states.contains next then continue
+      let more ← startPaths ctx xs hyps constructor next target
+        { used := path.used.push h, states := path.states.push next } fuel
+      paths := paths ++ more
+      if paths.size > 1 then return paths
+    return paths
+
 /-- The antecedents of the implications of `e`, in positive position, as
 text (printed where their binders are in scope), leaving out those that
 apply a binder (a relation's `Rel s l h`). -/
@@ -1331,16 +1402,32 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
     -- relates to the empty log when it does.
     let related ← startOf xs body
     let mut answer : Option (Expr × Name × Array Expr × Expr) := none
-    let mut answers := 0
+    let mut acceptedPath : StartPath := {}
+    let mut candidates : Array (Expr × Name × Array Expr × Expr) := #[]
     for h in hyps do
       if let some a ← constructorAnswer ctx xs (← inferType h) then
-        unless related.all (· == a.2.2) do continue
-        answers := answers + 1
-        if answer.isNone then answer := some (h, a)
+        candidates := candidates.push (h, a)
+    let mut answers := 0
+    for candidate in candidates do
+      let (h, c, _, s) := candidate
+      -- A call from a state built by another candidate is a step, not a
+      -- second constructor. Do not let it bypass that earlier answer.
+      let mut derived := false
+      for other in candidates do
+        if other.1 == h then continue
+        let next ← stateCall ctx xs other.2.1 other.2.2.2 (← inferType h)
+        if next == some s then derived := true
+      if derived then continue
+      let path : StartPath := { used := #[h], states := #[s] }
+      let paths ← startPaths ctx xs hyps c s (related.getD s) path hyps.size
+      answers := answers + paths.size
+      if answer.isNone && !paths.isEmpty then
+        answer := some candidate
+        acceptedPath := paths[0]!
     if answers > 1 then
       found := found.refuse
         s!"B1 (hypotheses): {answers} hypotheses are constructor answers; the start state is built by one"
-    let start := answer.map fun (_, _, _, s) => s
+    let start := acceptedPath.states.back?
     match answer with
     | none =>
       found := found.refuse
@@ -1349,6 +1436,8 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
       found := { found with constructor := some c }
       found := found.note
         s!"constructor: {← h.fvarId!.getUserName}, {c} on {← namesIn xs (mkAppN (mkConst c) config)} builds {← s.fvarId!.getUserName}"
+      for step in acceptedPath.used.toList.drop 1 do
+        found := found.note s!"initialization: {← step.fvarId!.getUserName}"
       for a in config do
         -- A trait-impl dictionary is fixed by monomorphisation, not by the
         -- configuration.
@@ -1362,7 +1451,7 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
     let users := (match answer with | some (_, _, config, _) => config.toList | none => []) ++
       machines.toList
     for h in hyps do
-      if answer.any (·.1 == h) then continue
+      if acceptedPath.used.contains h then continue
       let t ← inferType h
       let name := (← h.fvarId!.getUserName).eraseMacroScopes
       let head := t.getAppFn.constName?
@@ -1374,7 +1463,8 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
         let mut others := #[]
         for x in xs do
           if !t.containsFVar x.fvarId! || (← isTypeLike (← inferType x)) then continue
-          if start == some x || !users.any (·.containsFVar x.fvarId!) then others := others.push x
+          if acceptedPath.states.contains x || !users.any (·.containsFVar x.fvarId!) then
+            others := others.push x
         if others.isEmpty then
           found := found.note s!"storage: {name}, {head.get!}"
           found ← checkLiterals found s!"hypothesis {name}" t
@@ -1382,7 +1472,7 @@ def checkStatement (ctx : RfcAcceptance.Context) (type : Expr) : MetaM Found := 
           found := found.refuse
             s!"B1 (hypotheses): {name} is a storage form on {← namesIn others t}, which is not storage the constructor or the layer takes: {← short t}"
       else if ← isForm livenessForms then
-        if start.any (t.containsFVar ·.fvarId!) then
+        if acceptedPath.states.any (t.containsFVar ·.fvarId!) then
           found := found.refuse s!"B1 (hypotheses): {name} is a liveness form on the start state: {← short t}"
         else
           found := found.note s!"liveness: {name}, {head.get!}"
