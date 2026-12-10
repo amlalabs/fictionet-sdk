@@ -56,6 +56,10 @@ theorem Host.settle_owed_sizes
   run_walk h
   all_goals
     rw [(Counted.run_pure_ok h).1]
-    first | exact ⟨rfl, rfl, rfl⟩ | exact Host.tick_sizes memoryMemoryInst _ now (by assumption)
+    first
+    | exact ⟨rfl, rfl, rfl⟩
+    | match goal with
+      | hTick : (Host.tick _ _ _).run = ok (_, _) =>
+        exact Host.tick_sizes memoryMemoryInst _ _ hTick
 
 end fictionet_layer_ip.Counted
