@@ -374,6 +374,29 @@ theorem Down.ite {α : Type u} {p : Prop} [Decidable p] {a b : Result α} {t u :
   · simp only [h, ↓reduceIte]; exact ha h
   · simp only [h, ↓reduceIte]; exact hb h
 
+/-! A bind after an `if` goes into its branches, at the head of one side
+only: the walk uses these when the other side does not bind the same `if`. -/
+
+theorem Up.bind_ite_left {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : Result α}
+    {k : α → Result β} {t : C β} (h : Up (if p then Std.bind a k else Std.bind b k) t) :
+    Up (Std.bind (if p then a else b) k) t := by
+  rw [result_bind_ite']; exact h
+
+theorem Down.bind_ite_left {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : Result α}
+    {k : α → Result β} {t : C β} (h : Down (if p then Std.bind a k else Std.bind b k) t) :
+    Down (Std.bind (if p then a else b) k) t := by
+  rw [result_bind_ite']; exact h
+
+theorem Up.bind_ite_right {α : Type u} {β : Type v} {p : Prop} [Decidable p] {m : Result β}
+    {a b : C α} {u : α → C β} (h : Up m (if p then C.bind a u else C.bind b u)) :
+    Up m (C.bind (if p then a else b) u) := by
+  rw [c_bind_ite]; exact h
+
+theorem Down.bind_ite_right {α : Type u} {β : Type v} {p : Prop} [Decidable p] {m : Result β}
+    {a b : C α} {u : α → C β} (h : Down m (if p then C.bind a u else C.bind b u)) :
+    Down m (C.bind (if p then a else b) u) := by
+  rw [c_bind_ite]; exact h
+
 /-! ## Loops: the partial correctness the fixpoint inductions use -/
 
 unseal Result
@@ -731,15 +754,38 @@ macro "count_step" : tactic => `(tactic| first
   | (with_reducible apply Counted.Down.ite <;> intro)
   | (dsimp only)
   | (simp only [Counted.uncurry_proj])
-  -- A bind after an `if` goes into its branches only when the two sides
-  -- differ in shape; where both bind the same `if`, `bind` above pairs
-  -- them once, rather than walking the rest of the body once per branch.
-  | (simp only [Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_ite])
+  -- A bind after an `if` goes into its branches only at the head of a side
+  -- whose shape differs from the other's; where both bind the same `if`,
+  -- `bind` above pairs them once, rather than walking the rest of the body
+  -- once per branch.
+  | with_reducible apply Counted.Up.bind_ite_left | with_reducible apply Counted.Down.bind_ite_left
+  | with_reducible apply Counted.Up.bind_ite_right | with_reducible apply Counted.Down.bind_ite_right
   | count_cases
   | count_ite)
 
-/-- Walk an original body and its twin side by side. -/
-macro "count_walk" : tactic => `(tactic| repeat' count_step)
+open Lean Elab Tactic in
+/-- Walk an original body and its twin side by side: `count_step` on each
+goal and then on the goals it leaves, as `repeat'` does, but over a work
+list, so a long body does not nest one call per step. -/
+elab "count_walk" : tactic => do
+  let step ← `(tactic| count_step)
+  let mut work := (← getGoals)
+  let mut stuck : Array MVarId := #[]
+  let mut fuel := 100000
+  while !work.isEmpty && fuel > 0 do
+    fuel := fuel - 1
+    let g := work.head!
+    work := work.tail
+    if ← g.isAssigned then continue
+    let s ← saveState
+    setGoals [g]
+    try
+      evalTactic step
+      work := (← getGoals) ++ work
+    catch _ =>
+      s.restore
+      stuck := stuck.push g
+  setGoals (stuck.toList ++ work)
 
 -- An original action may return its value through a redundant bind, while
 -- the elaborated counted action returns it directly.
