@@ -90,7 +90,7 @@ theorem Tcp.take_cookie_ack_eq
       ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 /-- At `mtu = 0`, `Tcp::take_with_mtu` is `take_with_ce`. -/
-theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
+theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
     (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (syns : Syns) (ce : Bool) (now : U64) :
     fictionet_layer_tcp.Tcp.take_with_mtu mem s network bytes syns ce now 0#u32 =
