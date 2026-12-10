@@ -221,7 +221,7 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 /-! ## The processed row's records -/
 
 /-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
-theorem synRecvGoRowRecords [noCookie : NoCookieKey cookieKey] : (SynRecvGoRowRecords cookieKey) :=
+theorem synRecvGoRowRecords : (SynRecvGoRowRecords cookieKey) :=
   TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
     TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads
@@ -464,7 +464,7 @@ theorem outcomeTakenPlus [noCookie : NoCookieKey cookieKey] (goRecords : (SynRec
 
 /-- The marked crossing SYN,ACK over the carried relation
 (`TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus`). -/
-theorem crossingTakenPlus : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
+theorem crossingTakenPlus [noCookie : NoCookieKey cookieKey] : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey) :=
   TcpLayerTopRowsInvPlusArriveSynRecvCrossingTaken.crossingTakenPlus
 
 /-- Route 12 (sent, due, branch 5): RTO backoff; the row stays SYN-RECEIVED and the

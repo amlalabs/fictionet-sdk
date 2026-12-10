@@ -132,7 +132,7 @@ theorem entry_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss
   TcpLayerTopCloseArriveClosingGoEntry.entry_out H hiu hadv hent hsack
 
 /-- Class C: an advancing ACK entering fast recovery (the SACK entry). -/
-theorem classC_out (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
+theorem classC_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   entry_out H hC.1 hC.2.2.2 ⟨hC.2.2.1, fun h0 => hC.2.1 h0.1⟩ hsack
 

@@ -153,7 +153,7 @@ theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
 /-- `TcpLayerTopCloseArrivalRoute.arrive_close_transport` at a named witness: the group
 discard keeps the row table at `cs` (`arrive_transport_group_records`), and the unicast
 branch is given at the witness. -/
-theorem arrive_close_transport_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_close_transport_records
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
