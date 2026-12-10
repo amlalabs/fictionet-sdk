@@ -1,17 +1,28 @@
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.NoHangs.PrepareSilent
 import TcpLayer.Lemmas.NoHangs.DeferredMove
+import TcpLayer.Lemmas.NoHangs.Deferred.PrepareWork
+import TcpLayer.Lemmas.NoHangs.Deferred.WorkMove
 
 /-! # `deferred` lowers `nhWork` and `nhSilent`
 
-`deferred_work_lt`: a segment `prepare` answered and the layer below
-answered "later" for. `prepare` does not raise `retryBurst`; when it cleared
-older deferral marks the clock moved on or `L5` fell, so `retryBurst` fell.
-Otherwise a row's deferral marks it `COLD_DEFERRED`: a row not marked
+`deferred_work_lt_of_fresh`: a segment `prepare` answered and the layer
+below answered "later" for, when it is a row's or a reset not already
+deferred (`DEFERRED_OWED` clear). `prepare` keeps `WorkLe`
+(`prepare_work_le`): it does not raise `retryBurst`, and raises
+`tailHead` (the owed head not deferred, the rows marked deferred that owe
+again) only when `retryBurst` falls; clearing older deferral marks lowers
+`retryBurst` (`L5`, or the clock moved on). The deferral then lowers
+`retryBurst`, or `tailHead` (`deferred_move_work_lt`): a row not marked
 before was not closed (a closed row offers no segment of its own) and its
-`tickingCount` falls to 0, lowering `retryBurst`; a row marked before owed
-again and owes no more (`coldOwes`). The owed head's deferral sets
-`DEFERRED_OWED` (`owedLive`).
+`tickingCount` falls to 0; a row marked before owed again and owes no more
+(`coldOwes`); the owed head's deferral sets `DEFERRED_OWED` (`owedLive`).
+
+`deferred_work_lt` as typed also covers the head reset `prepare` offers
+again at the clock's ceiling with `DEFERRED_OWED` set at that time
+(`prepare_reset_fresh`, not proved: false there). `deferred` then leaves the
+host as it was and `nhWork` is kept: `layers/tcp/tests/suite/no_hangs.rs`
+(`deferred_reset_at_far_clock_repeats`).
 
 `deferred_silent_lt`: it lowers `nhSilent now`: the row's deferral bit (or
 the head's) falls with the mark set at the time the moves run, and the
@@ -26,14 +37,27 @@ open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
--- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
-set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
 variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+
+theorem deferred_work_lt_of_fresh {s s₁ s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+    {h : List LayerEv} (now : U64)
+    {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
+    (rel : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
+    (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s')
+    (fresh : s₁.prepared = .Reset → (s₁.deferred_mask &&& DEFERRED_OWED) = 0#u8) :
+    nhWork mem now s' < nhWork mem now s := by
+  have hp := prepare_work_le mem rel hprep
+  rcases deferred_move_work_lt now rel hprep hdef fresh with h1 | ⟨h1, t1⟩
+  · exact nhWork_lt_of_burst mem (lt_of_lt_of_le h1 (WorkLe.le mem hp))
+  · rcases hp with h2 | ⟨h2, t2⟩
+    · exact nhWork_lt_of_burst mem (lt_of_le_of_lt h1 h2)
+    · exact nhWork_lt_of_tail mem (h1.trans h2) (tail_lt_of_tailHead mem (lt_of_lt_of_le t1 t2))
 
 theorem deferred_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
@@ -42,8 +66,9 @@ theorem deferred_work_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hdef : (tcpTakes mem).LayerInst.deferred s₁ now = ok s') :
-    nhWork mem now s' < nhWork mem now s := by
-  sorry
+    nhWork mem now s' < nhWork mem now s :=
+  have _ := nextRel
+  deferred_work_lt_of_fresh now rel hprep hdef (prepare_reset_fresh rel hprep)
 
 theorem deferred_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h : List LayerEv} (now : U64)
@@ -57,6 +82,7 @@ theorem deferred_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv
   Nat.lt_of_lt_of_le (deferred_move_silent_lt now early rel hprep nextRel hdef)
     (prepare_silent_le now early rel hprep)
 
+#print axioms deferred_work_lt_of_fresh
 #print axioms deferred_work_lt
 #print axioms deferred_silent_lt
 

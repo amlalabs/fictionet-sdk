@@ -798,7 +798,7 @@ variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `offerTail` (the plan step of `Tcp.offer` and `Tcp.offer_after_tick`) on a
 well-formed row never raises `burst`. -/
-private theorem offerTail_burst_le
+theorem offerTail_burst_le
     (laws : TcpStorageLaws mem)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now : U64) (o : Option Usize)
     (row : conn.Conn Bf Rn) (back0 : Option (conn.Conn Bf Rn) → Rw)
@@ -982,7 +982,7 @@ private theorem offerTail_burst_le
 /-- `Tcp.offer_after_tick` on a well-formed row that is due never raises `burst`: the tick
 either moves the clock forward or never raises the row's burst, and the plan step after it
 is `offerTail`. -/
-private theorem offer_after_tick_burst_le
+theorem offer_after_tick_burst_le
     (laws : TcpStorageLaws mem)
     (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now eff : U64) (o : Option Usize)
     (row : conn.Conn Bf Rn)
@@ -1096,7 +1096,7 @@ private theorem offer_after_tick_burst_le
     le_trans hb hb1, by rw [hclk1] at hcl; omega, hcn,
     fun ho j hj => (hoth ho j hj).trans (hoth1 j hj), hsome⟩
 
-private theorem offer_burst_le
+theorem offer_burst_le
     (laws : TcpStorageLaws mem)
     (s s1 : Tcp M Bf Rn Rw Ow) (at_ n : Usize) (now : U64) (o : Option Usize)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
@@ -1168,7 +1168,7 @@ private theorem offer_burst_le
     · simp only [hwfar, ↓reduceIte] at h
       exact offerTail_burst_le mem laws s s1 at_ n now o row back0 hcnt hat hmut0 hwf h
 
-private theorem choose_rows_cold_loop_burst_le
+theorem choose_rows_cold_loop_burst_le
     (laws : TcpStorageLaws mem) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count at_ seen : Usize)
       (o : Option (Usize × Usize)),
@@ -1307,7 +1307,7 @@ private theorem choose_rows_cold_loop_burst_le
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
       exact ⟨fun keep => keep, le_refl _, hcnt, fun _ _ hc => by cases hc⟩
 
-private theorem choose_len_loop0_burst_le
+theorem choose_len_loop0_burst_le
     (laws : TcpStorageLaws mem) :
     ∀ (fuel : Nat) (s s1 : Tcp M Bf Rn Rw Ow) (now : U64) (count start at_ : Usize)
       (o : Option Usize),

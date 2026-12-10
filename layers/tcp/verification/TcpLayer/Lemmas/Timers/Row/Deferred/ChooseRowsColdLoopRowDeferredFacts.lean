@@ -36,6 +36,7 @@ import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
+import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -307,7 +308,7 @@ private theorem offerTail_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
+          (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true)) := by
   unfold offerTail at h
   cases howes : row.owes with
   | false =>
@@ -365,10 +366,36 @@ private theorem offerTail_row_deferred_facts
                 mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
                 { row with owes := true, reset := r } c s.key s.built b3 (effNow s now) res planned)
               hfl1
+        have howes_sel : selected.owes = true := by
+          change offerReplanLocal mem s (effNow s now) c b3 res = ok (b4, selected, flags) at replanned
+          unfold offerReplanLocal at replanned
+          have first := (TcpLayerNoHangs.plan_row_cold_owes
+            mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+            mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+            (effNow s now) s.key { row with owes := true, reset := r } c s.built b3 res planned).2
+          split at replanned
+          · rename_i again
+            obtain ⟨⟨code, cand, packet⟩, second, result⟩ := bind_ok_inv replanned
+            obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj result)
+            have c_owes : c.owes = true := by
+              rcases first with e | ⟨_, h0⟩
+              · exact e
+              · rw [again] at h0
+                exact absurd h0 (by rewrite [PLAN_AGAIN_eq]; decide)
+            rcases (TcpLayerNoHangs.plan_row_cold_owes
+              mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
+              mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
+              (effNow s now) s.key c _ b3 _ _ second).2 with e | ⟨_, h0⟩
+            · rw [e]; exact c_owes
+            · rw [hfl1] at h0; exact absurd h0 (by decide)
+          · obtain ⟨rfl, rfl, rfl⟩ := Prod.mk.inj (ok_inj replanned)
+            rcases first with e | ⟨_, h0⟩
+            · exact e
+            · rw [hfl1] at h0; exact absurd h0 (by decide)
         obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj h)
         obtain ⟨_, hread1⟩ := hRows.2.1 s.rows at_ row back hmut selected
-        refine Or.inr ⟨rfl, rfl, rfl, rfl, selected, ?_, hsel.2.1, hsel.1, hsel.2.2⟩
+        refine Or.inr ⟨rfl, rfl, rfl, rfl, selected, ?_, hsel.2.1, hsel.1, hsel.2.2, howes_sel⟩
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some selected)) at_ = ok (some selected)
         rw [hread1 at_]; simp
     | false =>
@@ -389,7 +416,7 @@ private theorem offer_after_tick_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
+          (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true)) := by
   obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
   obtain ⟨r, hr⟩ := hpres
   rw [hr] at hrow0; obtain rfl := ok_inj hrow0
@@ -424,7 +451,7 @@ private theorem offer_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val ∧ SynSeated c) := by
+          (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true)) := by
   simp only [TcpEffect.Tcp.offer_eq] at h
   obtain ⟨o0, back0, _, hmut0⟩ := hRows.1 s.rows at_
   rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
@@ -466,7 +493,7 @@ theorem choose_rows_cold_loop_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
+          (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
   intro fuel s s1 now count at_ seen o hfuel hat hloop ridx len ho
   obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps_lt mem
     (fun t => effNow t now = effNow s now ∧ t.deferred_mask = s.deferred_mask ∧
@@ -500,7 +527,7 @@ theorem choose_len_loop0_row_deferred_facts
         s1.deferred_at = s.deferred_at ∧
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
-          (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
+          (effNow s now).val ≤ c.now.val ∧ (SynSeated c ∧ c.owes = true) := by
   intro fuel
   induction fuel with
   | zero =>
