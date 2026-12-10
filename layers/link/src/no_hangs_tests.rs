@@ -341,17 +341,17 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                     String::from("a due rest raised the proof rank"),
                 );
             }
-            if let (Some(r0), true) = (proof_starts, w != u64::MAX) {
-                if checked && proof_rank(l) >= r0 {
-                    note(
-                        seen,
-                        checked,
-                        format!(
-                            "due, quiet, rested at {w} with proof rank {} from {r0}",
-                            proof_rank(l)
-                        ),
-                    );
-                }
+            if let (Some(r0), true) = (proof_starts, w != u64::MAX)
+                && proof_rank(l) >= r0
+            {
+                note(
+                    seen,
+                    checked,
+                    format!(
+                        "due, quiet, rested at {w} with proof rank {} from {r0}",
+                        proof_rank(l)
+                    ),
+                );
             }
             if let (Some((rank0, p0, flags0, n)), true) = (starts, w != u64::MAX) {
                 if checked {
