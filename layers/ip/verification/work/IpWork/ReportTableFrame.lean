@@ -37,7 +37,7 @@ theorem v4.report_table_sizes
     first
     | have hf := v4.send_table_sizes _ _ _ _ _ _ _ hRun
       exact hf
-    | rw [(Counted.run_pure_ok hRun).1]
+    | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem v6.report_table_sizes
@@ -64,7 +64,7 @@ theorem v6.report_table_sizes
     first
     | have hf := v6.send_table_sizes _ _ _ _ _ _ _ _ hRun
       exact hf
-    | rw [(Counted.run_pure_ok hRun).1]
+    | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem v4.timed_out_table_sizes
@@ -93,7 +93,7 @@ theorem v4.timed_out_table_sizes
     first
     | have hf := v4.send_table_sizes _ _ _ _ _ _ _ hRun
       exact hf
-    | rw [(Counted.run_pure_ok hRun).1]
+    | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem v6.timed_out_table_sizes
@@ -122,7 +122,7 @@ theorem v6.timed_out_table_sizes
     first
     | have hf := v6.report_table_sizes _ _ _ _ _ _ _ _ hRun
       exact hf
-    | rw [(Counted.run_pure_ok hRun).1]
+    | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 end fictionet_layer_ip.Counted
