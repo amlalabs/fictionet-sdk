@@ -15,6 +15,21 @@
 //! * `work = 1000 * potential + 10 * owed_up_len + 10 * owed_len +
 //!   2 * ready DAD solicitations + [no deferral at the clock]`;
 //! * `rank = 4 * potential + 2 * [arp_due stale] + [due stale]`.
+//!
+//! And the measures the Lean proof uses, built on what the link's
+//! `MeetsRfc.progress` proof already has:
+//! * `proof_rank = 4 * (coreWakeRank + unresolved ARP rows) +
+//!   2 * [arp_due < next_arp] + [due < next_due]`: no silent move and no
+//!   rest of a due link raises it, and a quiet due rest with a later finite
+//!   wake lowers it;
+//! * the work, in order: `burst` (`linkBurst * 2^67 + dadRetryRank`),
+//!   which `emit` and `unsent` lower and nothing raises; whether the layer
+//!   below deferred at the clock, which `deferred` sets; then `pullsLeft`,
+//!   which a pull that hands up lowers (`LinkDriven.pullsLeft_lowers`).
+//!
+//! The second test calls the link at the times it asks to be woken with a
+//! layer below that takes every frame, so the quiet due rests
+//! `NoHangs.wakes` is about are many.
 
 #![allow(clippy::pedantic, clippy::nursery)]
 
@@ -101,9 +116,110 @@ fn rank(l: &Link<Arrays>) -> u64 {
     4 * potential(l) + 2 * u64::from(l.arp_due != l.next_arp()) + u64::from(l.due != l.next_due())
 }
 
-#[derive(PartialEq, Eq, Clone, Copy)]
+/// `LinkLayerWakeProgress.coreWakeRank`: 10 while a Router Solicitation
+/// is timed, 10 per live router, 10 per tentative address, each Neighbor
+/// Cache row's `cacheSlotWeight`, 100 per Neighbor Discovery message owed.
+fn core_wake_rank(l: &Link<Arrays>) -> u128 {
+    let mut r = 0u128;
+    if l.nd.solicit_at != u64::MAX {
+        r += 10;
+    }
+    r += 10 * l.nd.routers.iter().filter(|r| r.address != 0).count() as u128;
+    r += 10
+        * l.nd.own[..l.nd.own_len]
+            .iter()
+            .filter(|o| matches!(o.state, OwnState::Tentative))
+            .count() as u128;
+    for n in l.nd.cache.iter().filter(|n| n.address != 0) {
+        r += if n.failed {
+            1
+        } else {
+            match n.entry.reach {
+                Reach::Reachable => 60,
+                Reach::Delay => 40,
+                Reach::Incomplete | Reach::Probe => {
+                    4 * 4u128.saturating_sub(u128::from(n.sent))
+                        + u128::from(matches!(n.want_ns, crate::nd::Solicit::Nothing)) * 2
+                }
+                Reach::Stale => 0,
+            }
+        };
+    }
+    let size = l.owed.len();
+    for k in 0..l.owed_len {
+        if matches!(
+            l.owed[crate::ring_at(l.owed_start, k, size)],
+            crate::Owed::Nd(_)
+        ) {
+            r += 100;
+        }
+    }
+    r
+}
+
+/// The rank `link_no_hangs` uses, built on the measures the link's
+/// `MeetsRfc.progress` proof already has: `4 * (coreWakeRank + unresolved
+/// ARP rows) + 2 * [arp_due < next_arp] + [due < next_due]`.
+fn proof_rank(l: &Link<Arrays>) -> u128 {
+    let unresolved = l
+        .neighbours
+        .iter()
+        .filter(|n| matches!(n.kept, Kept::Unresolved))
+        .count() as u128;
+    4 * (core_wake_rank(l) + unresolved)
+        + 2 * u128::from(l.arp_due < l.next_arp())
+        + u128::from(l.due < l.next_due())
+}
+
+/// `linkBurst * 2^67 + dadRetryRank`, the burst `MeetsRfc.progress` proves
+/// `emit` and `unsent` lower: `linkBurst = coreWakeRank + owed_len +
+/// tentative addresses with no solicitation sent + Router Solicitations
+/// left + ARP requests left`; `dadRetryRank` the tentative addresses with
+/// none sent, `2^64` if none refused, else `2^64 - 1 - t` for the last
+/// refusal at `t`.
+fn burst(l: &Link<Arrays>) -> u128 {
+    let own = &l.nd.own[..l.nd.own_len];
+    let tentative = |o: &&crate::nd::Own| matches!(o.state, OwnState::Tentative);
+    let unsent = own
+        .iter()
+        .filter(tentative)
+        .filter(|o| o.dad.sent == 0)
+        .count() as u128;
+    let rs = if l.nd.solicit_at == u64::MAX {
+        0
+    } else {
+        3u128.saturating_sub(u128::from(l.nd.solicitations))
+    };
+    let arp: u128 = l
+        .neighbours
+        .iter()
+        .filter(|n| matches!(n.kept, Kept::Unresolved) && matches!(n.want, crate::Want::Yes))
+        .map(|n| 3u128.saturating_sub(u128::from(n.sent)))
+        .sum();
+    let link_burst = core_wake_rank(l) + l.owed_len as u128 + unsent + rs + arp;
+    let retry: u128 = own
+        .iter()
+        .filter(tentative)
+        .filter(|o| o.dad.sent == 0)
+        .map(|o| match o.refused {
+            When::Never => 1u128 << 64,
+            When::At(t) => (1u128 << 64) - 1 - u128::from(t),
+        })
+        .sum();
+    (link_burst << 67) + retry
+}
+
+/// Whether the layer below deferred a frame at the clock a call at `now`
+/// moves the link to.
+fn deferred_at_clock(l: &Link<Arrays>, now: u64) -> bool {
+    let a = at_clock(l, now);
+    matches!(a.deferred, When::At(t) if t == a.now)
+}
+
+#[derive(PartialEq, Eq, Clone, Copy, Debug)]
 enum Move {
-    Sent,
+    Emitted,
+    Up,
     Unsent,
     Deferred,
     Taken,
@@ -164,6 +280,14 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         }
     };
     mark(l, &mut starts);
+    let mut proof_starts: Option<u128> = None;
+    let proof_mark = |l: &Link<Arrays>, ps: &mut Option<u128>| {
+        if l.wake() <= now {
+            let r = proof_rank(l);
+            *ps = Some(ps.map_or(r, |p| p.min(r)));
+        }
+    };
+    proof_mark(l, &mut proof_starts);
     let mut silent = 0u64;
     seen.at_end += u64::from(checked && l.now >= u64::MAX - 1);
     loop {
@@ -172,6 +296,8 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
             seen.note(String::from("many moves"));
         }
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
+        let (burst_before, deferred_before, proof_rank_before) =
+            (burst(l), deferred_at_clock(l, now), proof_rank(l));
         let m = if let Some(h) = l.prepare(now) {
             match if takes_all { 2 } else { rng.below(4) } {
                 0 => {
@@ -185,14 +311,14 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                 _ => {
                     let mut out = vec![0u8; h.len];
                     l.emit(now, &mut out);
-                    Move::Sent
+                    Move::Emitted
                 }
             }
         } else {
             match l.pull(now) {
                 Pulled::Nothing => Move::Rested,
                 Pulled::Taken => Move::Taken,
-                Pulled::Up(_) => Move::Sent,
+                Pulled::Up(_) => Move::Up,
             }
         };
         if m == Move::Rested {
@@ -207,6 +333,25 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
             }
             if due_here && rank(l) > rank_before {
                 note(seen, checked, String::from("a due rest raised the rank"));
+            }
+            if due_here && proof_rank(l) > proof_rank_before {
+                note(
+                    seen,
+                    checked,
+                    String::from("a due rest raised the proof rank"),
+                );
+            }
+            if let (Some(r0), true) = (proof_starts, w != u64::MAX) {
+                if checked && proof_rank(l) >= r0 {
+                    note(
+                        seen,
+                        checked,
+                        format!(
+                            "due, quiet, rested at {w} with proof rank {} from {r0}",
+                            proof_rank(l)
+                        ),
+                    );
+                }
             }
             if let (Some((rank0, p0, flags0, n)), true) = (starts, w != u64::MAX) {
                 if checked {
@@ -234,6 +379,23 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
             }
             break;
         }
+        // The proof's work: `burst` first, then the deferral at the clock,
+        // then (for a record handed up) `pullsLeft`, which
+        // `LinkDriven.pullsLeft_lowers` proves falls.
+        let (b, d) = (burst(l), deferred_at_clock(l, now));
+        let falls = match m {
+            Move::Emitted | Move::Unsent => b < burst_before,
+            Move::Up => b <= burst_before && d == deferred_before,
+            Move::Deferred => b < burst_before || (b == burst_before && !deferred_before && d),
+            Move::Taken | Move::Rested => true,
+        };
+        if !falls {
+            note(
+                seen,
+                checked,
+                format!("the proof's work did not fall ({m:?})"),
+            );
+        }
         if work(l, now) >= before {
             note(
                 seen,
@@ -241,7 +403,8 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                 format!(
                     "a move kept work ({}) at {}",
                     match m {
-                        Move::Sent => "sent",
+                        Move::Emitted => "emitted",
+                        Move::Up => "handed up",
                         Move::Unsent => "unsent",
                         Move::Deferred => "deferred",
                         _ => "taken",
@@ -256,9 +419,11 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         }
         if m != Move::Taken {
             starts = None;
+            proof_starts = None;
         }
         mark(l, &mut starts);
-        if m == Move::Sent {
+        proof_mark(l, &mut proof_starts);
+        if matches!(m, Move::Emitted | Move::Up) {
             silent = 0;
         } else {
             silent += 1;
@@ -267,6 +432,13 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                     seen,
                     checked,
                     String::from("a due silent move raised the rank"),
+                );
+            }
+            if due_here && proof_rank(l) > proof_rank_before {
+                note(
+                    seen,
+                    checked,
+                    String::from("a due silent move raised the proof rank"),
                 );
             }
         }
