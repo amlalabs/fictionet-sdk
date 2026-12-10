@@ -543,7 +543,9 @@ theorem finish_synSent_due_closed_plus
         rw [hclkAfter] at hAt_f hOT_f
         exact finish_after_tick_plus now eff _ heff_clk hAt hOT harr_f hPlus_f hAt_f hOT_f
     · obtain ⟨owed', view, raw⟩ :=
-        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
+        TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec
+          (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans
+            hPlus_after.clock_inv.cookies_none) mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg
           hfind_s0 htick unmatched resetFlag
       have arrived := hpublic .Closed { after with owed := owed' } raw
