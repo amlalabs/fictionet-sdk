@@ -76,7 +76,7 @@ the steps before the text leave; then across `arrive_text`
 (`TcpLayerTopHandshakeSynSentEstText.SynAckAfter` and its `TextShape`,
 `synAck_text_keep`). The new log's endpoint trace (`htr`, with the urgent
 report `urg` if any) gives `est_fin_none`. -/
-theorem synAck_text_procRowOk {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_text_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc inc' : Inc Msg}
