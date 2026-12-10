@@ -167,6 +167,7 @@ theorem v6.gather_capacity_work
                               · unfold v6.gatherBound
                                 try cost_norm
                                 scalar_tac
+                          · omega
                         · unfold v6.gatherBound
                           try cost_norm
                           scalar_tac
@@ -174,6 +175,7 @@ theorem v6.gather_capacity_work
                       try cost_norm
                       scalar_tac
                   · unfold v6.gatherBound
+                    try cost_norm
                     omega
                 · omega
     · unfold v6.gatherBound
