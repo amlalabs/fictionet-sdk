@@ -25,3 +25,4 @@ import LinkWork.Loops.RingUpdate
 import LinkWork.Ring
 import LinkWork.Loops.AddressMaintenance
 import LinkWork.Loops.RouterQuery
+import LinkWork.Loops.CapacityCounts
