@@ -34,14 +34,13 @@ theorem config_gen_hash_work (v4 : U32) (v6 : U128) (s4 s6 : Usize) :
   bound_done
 
 theorem Stack.configure6_work (self : Stack) (R V : Nat)
-    (hlen : self.link.nd.own_len.val ≤ 4)
     (routerCost : Bounded (fictionet_layer_link.Counted.nd.Nd.default_router Mem self.link.nd) R)
     (revalidateCost : ∀ host : AddressHost, Bounded
       (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host self.last_now) V) :
     Bounded (Stack.configure6 self) (40 + self.addrs6_len.val * 15 + R + V) := by
   unfold Stack.configure6
   have loop := Stack.configure6_loop_configured_work self.addrs6 self.addrs6_len self.link
-    { self.ip.host with v6_len := 0#usize } 0#usize hlen
+    { self.ip.host with v6_len := 0#usize } 0#usize
   have first := Stack.first_addresses_work
   have all := Stack.all_addresses_work
   have rotate := rotl64_work
@@ -54,11 +53,10 @@ theorem Stack.configure6_work (self : Stack) (R V : Nat)
   bound_done_split
 
 theorem Stack.configure6_configured_router_work (self : Stack) (V : Nat)
-    (hlen : self.link.nd.own_len.val ≤ 4)
     (revalidateCost : ∀ host : AddressHost, Bounded
       (fictionet_layer_ip.Counted.Host.revalidate_owed6 ipMem host self.last_now) V) :
     Bounded (Stack.configure6 self) (40 + self.addrs6_len.val * 15 + 38 + V) :=
-  Stack.configure6_work self 38 V hlen
+  Stack.configure6_work self 38 V
     (fictionet_layer_link.Counted.nd.Nd.default_router_configured_work self.link.nd)
     revalidateCost
 
