@@ -63,19 +63,17 @@ theorem Tcp.take_fast_ack_state_eq
           let i10 ← lift (i9 ||| arrive.CWR)
           let i11 ← lift (i10 ||| arrive.ACK)
           let i12 ← lift (flags &&& i11)
-          let i13 := Slice.len bytes
-          let i14 ← seq.wire row.incarnation.recv.next
-          let (i15, b1) ←
+          let i13 ← seq.wire row.incarnation.recv.next
+          let (i14, b1) ←
             match row.incarnation.idle with
             | conn.Idle.Off => ok (conn.Idle.Off, true)
             | conn.Idle.On => ok (conn.Idle.On, false)
           let b2 ← seq.reached row.incarnation.timers.wake now
-          if (((((((((((b && ((data_offset = 5#usize) || (data_offset = 8#usize)))
-            && (i5 = header_len)) && (i12 = arrive.ACK)) && (i13 <=
-            row.incarnation.tx_max_len)) && (seq_wire = i14)) && (row.early.len =
-            0#usize)) && b1) && (row.incarnation.last_keep_alive = seq.FAR)) &&
-            (row.incarnation.send.window > 0#u64)) && (window > 0#u16)) && (¬ b2))
-            && (¬ row.incarnation.tw_at_far)
+          if ((((((((((b && ((data_offset = 5#usize) || (data_offset = 8#usize)))
+            && (i5 = header_len)) && (i12 = arrive.ACK)) && (seq_wire = i13)) &&
+            (row.early.len = 0#usize)) && b1) && (row.incarnation.last_keep_alive =
+            seq.FAR)) && (row.incarnation.send.window > 0#u64)) && (window >
+            0#u16)) && (¬ b2)) && (¬ row.incarnation.tw_at_far)
           then
             let (a, opt_ok, opt_sum, stamps) ←
               if data_offset = 8#usize
@@ -84,27 +82,27 @@ theorem Tcp.take_fast_ack_state_eq
                 let o0 ← be32 bytes 20#usize
                 let o1 ← be32 bytes 24#usize
                 let o2 ← be32 bytes 28#usize
-                let i16 ← lift (core.convert.num.FromU64U32.from o0)
-                let i17 ← lift (core.convert.num.FromU64U32.from o1)
-                let i18 ← i16 + i17
-                let i19 ← lift (core.convert.num.FromU64U32.from o2)
-                let sum ← i18 + i19
+                let i15 ← lift (core.convert.num.FromU64U32.from o0)
+                let i16 ← lift (core.convert.num.FromU64U32.from o1)
+                let i17 ← i15 + i16
+                let i18 ← lift (core.convert.num.FromU64U32.from o2)
+                let sum ← i17 + i18
                 let (ok_ts, ts) ←
                   if o0 = 16844810#u32
                   then ok (true, some (o1, o2))
                   else
                     do
-                    let i20 ← o0 >>> 16#i32
-                    let i21 ← lift (UScalar.cast .U16 o2)
-                    if (i20 = 2058#u32) && (i21 = 0#u16)
+                    let i19 ← o0 >>> 16#i32
+                    let i20 ← lift (UScalar.cast .U16 o2)
+                    if (i19 = 2058#u32) && (i20 = 0#u16)
                     then
-                      let i22 ← o0 <<< 16#i32
-                      let i23 ← o1 >>> 16#i32
-                      let i24 ← lift (i22 ||| i23)
-                      let i25 ← o1 <<< 16#i32
-                      let i26 ← o2 >>> 16#i32
-                      let i27 ← lift (i25 ||| i26)
-                      ok (true, some (i24, i27))
+                      let i21 ← o0 <<< 16#i32
+                      let i22 ← o1 >>> 16#i32
+                      let i23 ← lift (i21 ||| i22)
+                      let i24 ← o1 <<< 16#i32
+                      let i25 ← o2 >>> 16#i32
+                      let i26 ← lift (i24 ||| i25)
+                      ok (true, some (i23, i26))
                     else ok (false, none)
                 let b3 ←
                   arrive.Conn.paws_rejects_fields
@@ -116,9 +114,9 @@ theorem Tcp.take_fast_ack_state_eq
                       row
                         with
                         incarnation :=
-                          { row.incarnation with state := s, idle := i15 }
+                          { row.incarnation with state := s, idle := i14 }
                     } flags ts
-                let (b4, i20, o3) ←
+                let (b4, i19, o3) ←
                   if ok_ts
                   then
                     do
@@ -127,7 +125,7 @@ theorem Tcp.take_fast_ack_state_eq
                                else ok true
                     ok (b5, sum, ts)
                   else ok (false, sum, ts)
-                ok (row.incarnation.agreed, b4, i20, o3)
+                ok (row.incarnation.agreed, b4, i19, o3)
               else
                 do
                 let (s1, b3) ←
@@ -141,21 +139,32 @@ theorem Tcp.take_fast_ack_state_eq
               if (row.incarnation.send.una < ack) && (ack <=
                 row.incarnation.send.max)
               then
-                let i16 := Slice.len bytes
-                let i17 ← lift (UScalar.cast .U64 i16)
-                let i18 ← row.incarnation.tx_base_sum + i17
-                let i19 ← lift (core.convert.num.FromU64U32.from seq_wire)
-                let i20 ← i18 + i19
-                let i21 ← lift (core.convert.num.FromU64U32.from ack_wire)
-                let i22 ← i20 + i21
-                let i23 ← lift (core.convert.num.FromU64U32.from w3)
+                let i15 ←
+                  fictionet_proto_tcp.segment.pseudo_const
+                    row.incarnation.ends.network
+                let i16 ←
+                  lift (core.convert.num.FromU64U16.from
+                    row.incarnation.ends.local_port)
+                let i17 ← i15 + i16
+                let i18 ←
+                  lift (core.convert.num.FromU64U16.from
+                    row.incarnation.ends.remote_port)
+                let i19 ← i17 + i18
+                let i20 := Slice.len bytes
+                let i21 ← lift (UScalar.cast .U64 i20)
+                let i22 ← i19 + i21
+                let i23 ← lift (core.convert.num.FromU64U32.from seq_wire)
                 let i24 ← i22 + i23
-                let i25 ← lift (core.convert.num.FromU64U32.from w4)
+                let i25 ← lift (core.convert.num.FromU64U32.from ack_wire)
                 let i26 ← i24 + i25
-                let hdr_total ← i26 + opt_sum
-                let i27 ← fictionet_codec.checksum.Internet.of_total hdr_total
-                let i28 ← fictionet_codec.checksum.Internet.value i27
-                if i28 != 0#u16
+                let i27 ← lift (core.convert.num.FromU64U32.from w3)
+                let i28 ← i26 + i27
+                let i29 ← lift (core.convert.num.FromU64U32.from w4)
+                let i30 ← i28 + i29
+                let hdr_total ← i30 + opt_sum
+                let i31 ← fictionet_codec.checksum.Internet.of_total hdr_total
+                let i32 ← fictionet_codec.checksum.Internet.value i31
+                if i32 != 0#u16
                 then
                   let t :=
                     row_mut_back (some
@@ -166,12 +175,12 @@ theorem Tcp.take_fast_ack_state_eq
                             {
                               row.incarnation
                                 with
-                                state := s, idle := i15, agreed := a
+                                state := s, idle := i14, agreed := a
                             }
                       })
                   ok (some Arrived.Dropped, { self with rows := t })
                 else
-                  let i29 ← if now > row.now
+                  let i33 ← if now > row.now
                               then ok now
                               else ok row.now
                   let b3 ←
@@ -202,9 +211,9 @@ theorem Tcp.take_fast_ack_state_eq
                               {
                                 row.incarnation
                                   with
-                                  state := s, idle := i15, agreed := a
+                                  state := s, idle := i14, agreed := a
                               },
-                            now := i29
+                            now := i33
                         } seq_wire window ack
                     else
                       ok
@@ -215,13 +224,13 @@ theorem Tcp.take_fast_ack_state_eq
                               {
                                 row.incarnation
                                   with
-                                  state := s, idle := i15, agreed := a
+                                  state := s, idle := i14, agreed := a
                               },
-                            now := i29
+                            now := i33
                         }
-                  let i30 ← lift (core.convert.num.FromU64U16.from window)
-                  let offered ← i30 <<< row1.incarnation.agreed.send_shift
-                  let i31 ←
+                  let i34 ← lift (core.convert.num.FromU64U16.from window)
+                  let offered ← i34 <<< row1.incarnation.agreed.send_shift
+                  let i35 ←
                     if offered > row1.incarnation.send.max_window
                     then ok offered
                     else ok row1.incarnation.send.max_window
@@ -241,7 +250,7 @@ theorem Tcp.take_fast_ack_state_eq
                                 has_rx_ack_window := true,
                                 last_rx_ack_window := window,
                                 send :=
-                                  { row1.incarnation.send with max_window := i31 }
+                                  { row1.incarnation.send with max_window := i35 }
                             }
                       } ack stamps
                   let row3 ←
@@ -263,7 +272,7 @@ theorem Tcp.take_fast_ack_state_eq
                     | arrive.Step.Go => ok true
                     | arrive.Step.Drop => ok false
                     | arrive.Step.Reset _ => ok false
-                  let (r, ka, i32, a1, s2, r1, rc, b5) ←
+                  let (r, ka, i36, a1, s2, r1, rc, b5) ←
                     if b4
                     then
                       do
@@ -271,7 +280,7 @@ theorem Tcp.take_fast_ack_state_eq
                         match row4.incarnation.agreed.stamps with
                         | conn.Stamps.Off => ok (conn.Stamps.Off, false)
                         | conn.Stamps.On => ok (conn.Stamps.On, true)
-                      let (i33, r2, rc1) ←
+                      let (i37, r2, rc1) ←
                         if b6
                         then
                           match stamps with
@@ -281,41 +290,41 @@ theorem Tcp.take_fast_ack_state_eq
                           | some p =>
                             do
                             let (value, _) := p
-                            let (i34, rc2) ←
+                            let (i38, rc2) ←
                               if row4.incarnation.recv.next <=
                                 row4.incarnation.last_ack_sent
                               then
                                 do
                                 let b7 ←
                                   seq.le32 row4.incarnation.ts_recent value
-                                let (i35, i36) ←
+                                let (i39, i40) ←
                                   if b7
                                   then ok (value, row4.now)
                                   else
                                     do
-                                    let i37 ←
+                                    let i41 ←
                                       seq.sub0 row4.now
                                         row4.incarnation.recv_cold.ts_recent_at
-                                    let i38 ← arrive.TS_IDLE_LIMIT_MS
-                                    if i37 > i38
+                                    let i42 ← arrive.TS_IDLE_LIMIT_MS
+                                    if i41 > i42
                                     then ok (value, row4.now)
                                     else
                                       ok (row4.incarnation.ts_recent,
                                         row4.incarnation.recv_cold.ts_recent_at)
-                                ok (i35,
+                                ok (i39,
                                   {
                                     row4.incarnation.recv_cold
                                       with
-                                      ts_recent_at := i36
+                                      ts_recent_at := i40
                                   })
                               else
                                 ok (row4.incarnation.ts_recent,
                                   row4.incarnation.recv_cold)
-                            ok (i34, row4.incarnation.recv, rc2)
+                            ok (i38, row4.incarnation.recv, rc2)
                         else
                           ok (row4.incarnation.ts_recent, row4.incarnation.recv,
                             row4.incarnation.recv_cold)
-                      let i34 ←
+                      let i38 ←
                         conn.Conn.unsent
                           memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
                           memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -328,7 +337,7 @@ theorem Tcp.take_fast_ack_state_eq
                                 {
                                   row4.incarnation
                                     with
-                                    ts_recent := i33,
+                                    ts_recent := i37,
                                     agreed :=
                                       { row4.incarnation.agreed with stamps := s3 },
                                     recv := r2,
@@ -350,12 +359,12 @@ theorem Tcp.take_fast_ack_state_eq
                         | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
                         | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
                       let b10 ←
-                        if ((((row4.incarnation.ack_owed || (i34 > 0#u64)) || (¬
+                        if ((((row4.incarnation.ack_owed || (i38 > 0#u64)) || (¬
                           b7)) || (¬ b8)) || b9) || (row4.incarnation.send.next =
                           row4.incarnation.send.iss)
                         then ok true
                         else ok row4.owes
-                      ok (r3, ka1, i33,
+                      ok (r3, ka1, i37,
                         { row4.incarnation.agreed with stamps := s3 },
                         { row4.incarnation.send with fin := f }, r2, rc1, b10)
                     else
@@ -382,7 +391,7 @@ theorem Tcp.take_fast_ack_state_eq
                                   with
                                   resend := r,
                                   keep_alive_owed := ka,
-                                  ts_recent := i32,
+                                  ts_recent := i36,
                                   agreed := a1,
                                   send := s2,
                                   recv := r1,
@@ -404,7 +413,7 @@ theorem Tcp.take_fast_ack_state_eq
                                   with
                                   resend := r,
                                   keep_alive_owed := ka,
-                                  ts_recent := i32,
+                                  ts_recent := i36,
                                   agreed := a1,
                                   send := s2,
                                   recv := r1,
@@ -423,7 +432,7 @@ theorem Tcp.take_fast_ack_state_eq
                           {
                             row.incarnation
                               with
-                              state := s, idle := i15, agreed := a
+                              state := s, idle := i14, agreed := a
                           }
                     })
                 ok (none, { self with rows := t })
@@ -434,7 +443,7 @@ theorem Tcp.take_fast_ack_state_eq
                     row
                       with
                       incarnation :=
-                        { row.incarnation with state := s, idle := i15, agreed := a
+                        { row.incarnation with state := s, idle := i14, agreed := a
                         }
                   })
               ok (none, { self with rows := t })
@@ -444,7 +453,7 @@ theorem Tcp.take_fast_ack_state_eq
                 {
                   row
                     with
-                    incarnation := { row.incarnation with state := s, idle := i15 }
+                    incarnation := { row.incarnation with state := s, idle := i14 }
                 })
             ok (none, { self with rows := t })
     ) : Result ((Option Arrived) × (Tcp M Clause0_Buffer Clause0_Runs

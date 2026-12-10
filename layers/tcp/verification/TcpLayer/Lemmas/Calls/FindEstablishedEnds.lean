@@ -129,10 +129,29 @@ local notation "inArrival(" d ", " n ", " seg ")" =>
 
 variable {M Bf Rn Rw Ow : Type}
 
-/-- A row `find_for` picks in ESTABLISHED has the segment's ends: in
-ESTABLISHED it answers `Connection` exactly when `same_ends` holds, and it
-never answers `Listener`. -/
-theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
+/-- A row neither CLOSED nor LISTEN that `matches_row` reads as `Connection`
+has the segment's ends: in those states it answers `Connection` exactly when
+`same_ends` holds. -/
+theorem connection_ends {B E : Type} (row : conn.Conn B E) (ends : conn.Ends)
+    (hcl : row.incarnation.state ≠ .Closed) (hli : row.incarnation.state ≠ .Listen)
+    (hm : matches_row row ends = ok .Connection) :
+    row.incarnation.ends = ends := by
+  simp only [TcpEffect.matches_row_eq] at hm
+  cases hc : row.incarnation.state
+  all_goals first
+    | exact absurd hc hcl
+    | exact absurd hc hli
+    | (rw [hc] at hm
+       simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
+       obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
+       cases b2 with
+       | false => simp at hm
+       | true => exact same_ends_true _ _ hb2)
+
+/-- A row `find_for` picks in a state other than CLOSED and LISTEN has the
+segment's ends: in those states it answers `Connection` exactly when
+`same_ends` holds, and it never answers `Listener`. -/
+theorem find_connection_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) (idx : Usize) (row : conn.Conn Bf Rn)
@@ -140,7 +159,7 @@ theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (hfind : Tcp.find_for mem s network sp dp = ok (some idx))
     (hidx : rs[idx.val]? = some (some row))
-    (hst : row.state = .Established) :
+    (hcl : row.incarnation.state ≠ .Closed) (hli : row.incarnation.state ≠ .Listen) :
     row.ends = ends := by
   obtain ⟨_, -, picks⟩ := (TcpLayerFindFor.find_for_effect s network sp dp _).mp hfind
   obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp hidx
@@ -154,28 +173,18 @@ theorem find_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       subst same
       rw [← TcpLayerCalls.matches_peer_eq_matches_row row network sp dp ends hends]
       exact hm
-  change row.incarnation.state = .Established at hst
   cases picks with
-  | connection _ ans _ =>
-    have hm := answered .Connection ans
-    simp only [TcpEffect.matches_row_eq] at hm
-    rw [hst] at hm
-    simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
-    obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
-    cases b2 with
-    | false => simp at hm
-    | true => exact same_ends_true _ _ hb2
+  | connection _ ans _ => exact connection_ends row ends hcl hli (answered .Connection ans)
   | listener _ ans _ _ =>
     obtain ⟨m', hm', -, hmL⟩ := TcpLayerDispatch.matches_row_spec row ends
     rw [answered .Listener ans] at hm'
     obtain rfl := ok_inj hm'
-    have listen := (hmL.mp rfl).1
-    rw [hst] at listen
-    cases listen
+    exact absurd (hmL.mp rfl).1 hli
 
-/-- A row the flow table names in ESTABLISHED has the segment's ends: the
-table names only a place whose row `matches_peer` reads as `Connection`. -/
-theorem filed_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
+/-- A row the flow table names in a state other than CLOSED and LISTEN has
+the segment's ends: the table names only a place whose row `matches_peer`
+reads as `Connection`. -/
+theorem filed_connection_ends {mem : memory.Memory M Bf Rn Rw Ow}
     (s : Tcp M Bf Rn Rw Ow) (rs : List (Option (conn.Conn Bf Rn)))
     (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) (ends : conn.Ends)
     (hends : ends_of network sp dp = ok ends) (idx : Usize) (row : conn.Conn Bf Rn)
@@ -183,7 +192,7 @@ theorem filed_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (rs[i.val]?.join))
     (filed : Tcp.find_filed mem s network sp dp = ok (some idx))
     (hidx : rs[idx.val]? = some (some row))
-    (hst : row.state = .Established) :
+    (hcl : row.incarnation.state ≠ .Closed) (hli : row.incarnation.state ≠ .Listen) :
     row.ends = ends := by
   obtain ⟨_, -, -, ans⟩ := TcpLayerFlow.find_filed_connection filed
   obtain ⟨hi, -⟩ := List.getElem?_eq_some_iff.mp hidx
@@ -195,14 +204,101 @@ theorem filed_established_ends {mem : memory.Memory M Bf Rn Rw Ow}
       subst same
       rw [← TcpLayerCalls.matches_peer_eq_matches_row row network sp dp ends hends]
       exact hm
-  change row.incarnation.state = .Established at hst
-  simp only [TcpEffect.matches_row_eq] at hm
-  rw [hst] at hm
-  simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hm
-  obtain ⟨b2, hb2, hm⟩ := bind_ok_inv hm
-  cases b2 with
-  | false => simp at hm
-  | true => exact same_ends_true _ _ hb2
+  exact connection_ends row ends hcl hli hm
+
+/-- The header fields `parseHeader` reads from octets whose first words
+`take`'s header prediction read: the ports, the data offset (5 or 8 words,
+all of them present), and no SYN when the control bits are exactly ACK. -/
+theorem take_fast_header_facts (bytes : Slice U8) (w0 w3 i2 i4 i5 : U32) (header_len : Usize)
+    (h20 : 20 ≤ bytes.length)
+    (hw0 : be32 bytes 0#usize = ok w0)
+    (hi2 : w0 >>> 16#i32 = ok i2)
+    (hw3 : be32 bytes 12#usize = ok w3)
+    (hi4 : w3 >>> 28#i32 = ok i4)
+    (hi5 : w3 >>> 16#i32 = ok i5)
+    (hhlen : UScalar.cast UScalarTy.Usize i4 * 4#usize = ok header_len)
+    (hdo_cases : UScalar.cast UScalarTy.Usize i4 = 5#usize ∨ UScalar.cast UScalarTy.Usize i4 = 8#usize)
+    (hhl_le_len : header_len.val ≤ bytes.length)
+    (hfl_eq : UScalar.cast UScalarTy.U8 (i5 &&& 255#u32) &&&
+        (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK) =
+      arrive.ACK) :
+    let h := TcpProtoSpec.parseHeader ⟪bytes.val⟫
+    (header_len.val = 20 ∨ header_len.val = 32) ∧
+    h.srcPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 i2).val ∧
+    h.dstPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val ∧
+    h.dataOffset = header_len.val / 4 ∧
+    h.flags.syn = false := by
+  intro h
+  obtain ⟨-, hw0v, -⟩ := be32_facts bytes 0#usize 0 rfl w0 hw0
+  obtain ⟨-, hw3v, -⟩ := be32_facts bytes 12#usize 12 rfl w3 hw3
+  simp only [Nat.reduceAdd] at hw0v hw3v
+  have hb_lt : ∀ k : Nat, (bytes.val[k]! : U8).val < 256 := fun k => by
+    have := (bytes.val[k]! : U8).hBounds; simpa using this
+  have h20' : 20 ≤ bytes.val.length := h20
+  have hi2v : i2.val = bytes.val[0]!.val * 256 + bytes.val[1]!.val := by
+    have := TcpLayerSegmentOut.shr32_ok w0 16#i32 16 rfl (by decide) i2 hi2
+    rw [show (2 : Nat) ^ 16 = 65536 by decide] at this
+    rw [this, hw0v]; have := hb_lt 0; have := hb_lt 1; have := hb_lt 2; have := hb_lt 3; omega
+  have hspv : (UScalar.cast UScalarTy.U16 i2).val = bytes.val[0]!.val * 256 + bytes.val[1]!.val := by
+    rw [UScalar.cast_val_eq, hi2v]; simp only [UScalarTy.numBits]
+    have := hb_lt 0; have := hb_lt 1; exact Nat.mod_eq_of_lt (by omega)
+  have hdpv : (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val = bytes.val[2]!.val * 256 + bytes.val[3]!.val := by
+    rw [UScalar.cast_val_eq, UScalar.val_and]
+    change (w0.val &&& (2 ^ 16 - 1)) % 65536 = _
+    rw [Nat.and_two_pow_sub_one_eq_mod, hw0v, show (2 : Nat) ^ 16 = 65536 by decide]
+    have := hb_lt 0; have := hb_lt 1; have := hb_lt 2; have := hb_lt 3; omega
+  have hi4v : i4.val = bytes.val[12]!.val / 16 := by
+    have := TcpLayerSegmentOut.shr32_ok w3 28#i32 28 rfl (by decide) i4 hi4
+    rw [show (2 : Nat) ^ 28 = 268435456 by decide] at this
+    rw [this, hw3v]; have := hb_lt 12; have := hb_lt 13; have := hb_lt 14; have := hb_lt 15; omega
+  have hdo_val : (UScalar.cast UScalarTy.Usize i4).val = bytes.val[12]!.val / 16 := by
+    rw [UScalar.cast_val_eq, hi4v]; simp only [UScalarTy.numBits]
+    have := hb_lt 12; exact Nat.mod_eq_of_lt (by omega)
+  have hi5v : i5.val = bytes.val[12]!.val * 256 + bytes.val[13]!.val := by
+    have := TcpLayerSegmentOut.shr32_ok w3 16#i32 16 rfl (by decide) i5 hi5
+    rw [show (2 : Nat) ^ 16 = 65536 by decide] at this
+    rw [this, hw3v]; have := hb_lt 12; have := hb_lt 13; have := hb_lt 14; have := hb_lt 15; omega
+  have hflv : (UScalar.cast UScalarTy.U8 (i5 &&& 255#u32)).val = bytes.val[13]!.val := by
+    rw [UScalar.cast_val_eq, UScalar.val_and]
+    change (i5.val &&& (2 ^ 8 - 1)) % 256 = _
+    rw [Nat.and_two_pow_sub_one_eq_mod, hi5v, show (2 : Nat) ^ 8 = 256 by decide]
+    have := hb_lt 12; have := hb_lt 13; omega
+  have hhl_val : header_len.val = (UScalar.cast UScalarTy.Usize i4).val * 4 := by
+    have := TcpLayerArrive.mul_ok _ _ _ hhlen; simpa using this
+  have hhl_cases : header_len.val = 20 ∨ header_len.val = 32 := by
+    rcases hdo_cases with h5 | h8
+    · left; rw [hhl_val, h5]; rfl
+    · right; rw [hhl_val, h8]; rfl
+  have hsrc : h.srcPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 i2).val := by
+    simp only [h, TcpProtoSpec.parseHeader, hspv]
+    have := TcpSegmentRfc.be16At_tb bytes.val 0 (by omega)
+    simpa [TcpSegmentRfc.tb] using congrArg UInt16.ofNat this
+  have hdst : h.dstPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val := by
+    simp only [h, TcpProtoSpec.parseHeader, hdpv]
+    have := TcpSegmentRfc.be16At_tb bytes.val 2 (by omega)
+    simpa [TcpSegmentRfc.tb] using congrArg UInt16.ofNat this
+  have hdo_eq : h.dataOffset = header_len.val / 4 := by
+    simp only [h, TcpProtoSpec.parseHeader, hhl_val]
+    have := TcpSegmentRfc.byteAt_tb bytes.val 12 (by omega)
+    simp only [TcpSegmentRfc.tb] at this
+    rw [this, ← hdo_val]; omega
+  have hsyn_false : h.flags.syn = false := by
+    have hfl_b := congrArg UScalar.val hfl_eq
+    rw [UScalar.val_and, hflv] at hfl_b
+    have hmask : (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK).val = 247 := by
+      simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq, UScalar.val_or]
+    have hack16 : arrive.ACK.val = 16 := arrive.ACK_val
+    rw [hmask, hack16] at hfl_b
+    have htb : bytes.val[13]!.val.testBit 1 = false := by
+      have := congrArg (fun n => n.testBit 1) hfl_b
+      rw [Nat.testBit_and, show Nat.testBit 247 1 = true by decide,
+        show Nat.testBit 16 1 = false by decide] at this
+      simpa using this
+    simp only [h, TcpProtoSpec.parseHeader, TcpProtoSpec.Flags.ofNat]
+    have := TcpSegmentRfc.byteAt_tb bytes.val 13 (by omega)
+    simp only [TcpSegmentRfc.tb] at this
+    rw [this]; exact htb
+  exact ⟨hhl_cases, hsrc, hdst, hdo_eq, hsyn_false⟩
 
 theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (row_tx_base_sum : U64) (row_tx_max_len : Usize) (pc : U64)
@@ -301,22 +397,6 @@ theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     change (w0.val &&& (2 ^ 16 - 1)) % 65536 = _
     rw [Nat.and_two_pow_sub_one_eq_mod, hw0v, show (2 : Nat) ^ 16 = 65536 by decide]
     have := hb_lt 0; have := hb_lt 1; have := hb_lt 2; have := hb_lt 3; omega
-  have hi4v : i4.val = bytes.val[12]!.val / 16 := by
-    have := TcpLayerSegmentOut.shr32_ok w3 28#i32 28 rfl (by decide) i4 hi4
-    rw [show (2 : Nat) ^ 28 = 268435456 by decide] at this
-    rw [this, hw3v]; have := hb_lt 12; have := hb_lt 13; have := hb_lt 14; have := hb_lt 15; omega
-  have hdo_val : (UScalar.cast UScalarTy.Usize i4).val = bytes.val[12]!.val / 16 := by
-    rw [UScalar.cast_val_eq, hi4v]; simp only [UScalarTy.numBits]
-    have := hb_lt 12; exact Nat.mod_eq_of_lt (by omega)
-  have hi5v : i5.val = bytes.val[12]!.val * 256 + bytes.val[13]!.val := by
-    have := TcpLayerSegmentOut.shr32_ok w3 16#i32 16 rfl (by decide) i5 hi5
-    rw [show (2 : Nat) ^ 16 = 65536 by decide] at this
-    rw [this, hw3v]; have := hb_lt 12; have := hb_lt 13; have := hb_lt 14; have := hb_lt 15; omega
-  have hflv : (UScalar.cast UScalarTy.U8 (i5 &&& 255#u32)).val = bytes.val[13]!.val := by
-    rw [UScalar.cast_val_eq, UScalar.val_and]
-    change (i5.val &&& (2 ^ 8 - 1)) % 256 = _
-    rw [Nat.and_two_pow_sub_one_eq_mod, hi5v, show (2 : Nat) ^ 8 = 256 by decide]
-    have := hb_lt 12; have := hb_lt 13; omega
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr_ok
   obtain ⟨⟨hdo_cases, hhl_le⟩, hfl_eq⟩ := hhdr_ok
   have hhl_val : header_len.val = (UScalar.cast UScalarTy.Usize i4).val * 4 := by
@@ -327,35 +407,8 @@ theorem take_fast_decode_facts (network : fictionet_proto_tcp.segment.Network)
     rcases hdo_cases with h5 | h8
     · left; rw [hhl_val, h5]; rfl
     · right; rw [hhl_val, h8]; rfl
-  have hsrc : h.srcPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 i2).val := by
-    simp only [h, TcpProtoSpec.parseHeader, hspv]
-    have := TcpSegmentRfc.be16At_tb bytes.val 0 (by omega)
-    simpa [TcpSegmentRfc.tb] using congrArg UInt16.ofNat this
-  have hdst : h.dstPort = UInt16.ofNat (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val := by
-    simp only [h, TcpProtoSpec.parseHeader, hdpv]
-    have := TcpSegmentRfc.be16At_tb bytes.val 2 (by omega)
-    simpa [TcpSegmentRfc.tb] using congrArg UInt16.ofNat this
-  have hdo_eq : h.dataOffset = header_len.val / 4 := by
-    simp only [h, TcpProtoSpec.parseHeader, hhl_val]
-    have := TcpSegmentRfc.byteAt_tb bytes.val 12 (by omega)
-    simp only [TcpSegmentRfc.tb] at this
-    rw [this, ← hdo_val]; omega
-  have hsyn_false : h.flags.syn = false := by
-    have hfl_b := congrArg UScalar.val hfl_eq
-    rw [UScalar.val_and, hflv] at hfl_b
-    have hmask : (arrive.SYN ||| arrive.RST ||| arrive.FIN ||| arrive.URG ||| arrive.ECE ||| arrive.CWR ||| arrive.ACK).val = 247 := by
-      simp [arrive.SYN_eq, arrive.RST_eq, arrive.FIN_eq, arrive.URG_eq, arrive.ECE_eq, arrive.CWR_eq, arrive.ACK_eq, UScalar.val_or]
-    have hack16 : arrive.ACK.val = 16 := arrive.ACK_val
-    rw [hmask, hack16] at hfl_b
-    have htb : bytes.val[13]!.val.testBit 1 = false := by
-      have := congrArg (fun n => n.testBit 1) hfl_b
-      rw [Nat.testBit_and, show Nat.testBit 247 1 = true by decide,
-        show Nat.testBit 16 1 = false by decide] at this
-      simpa using this
-    simp only [h, TcpProtoSpec.parseHeader, TcpProtoSpec.Flags.ofNat]
-    have := TcpSegmentRfc.byteAt_tb bytes.val 13 (by omega)
-    simp only [TcpSegmentRfc.tb] at this
-    rw [this]; exact htb
+  obtain ⟨-, hsrc, hdst, hdo_eq, hsyn_false⟩ := take_fast_header_facts bytes w0 w3 i2 i4 i5 header_len
+    h20 hw0 hi2 hw3 hi4 hi5 hhlen hdo_cases hhl_le_len hfl_eq
   -- Option parsing and option checksum sum mod 65535.
   have hopt_facts : (∃ os, TcpProtoSpec.parseOptions (TcpProtoSpec.optionArea ⟪bytes.val⟫) = .ok os) ∧
       opt_sum.val % 65535 = (Wire.words16 ((bytes.val.drop 20).take (header_len.val - 20))).sum % 65535 := by

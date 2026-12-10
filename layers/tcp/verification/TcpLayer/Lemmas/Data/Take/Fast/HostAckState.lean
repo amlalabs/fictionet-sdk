@@ -345,7 +345,6 @@ structure AckStateRow (row : conn.Conn Bf Rn) : Prop where
   una_max : row.incarnation.send.una.val ≤ row.incarnation.send.max.val
   max_lim : row.incarnation.send.max.val < seq.LIMIT.val
   send_shift : row.incarnation.agreed.send_shift.val ≤ 14
-  tx_cache : TxChecksumAndMtuOk row
 
 theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -372,8 +371,7 @@ theorem ackStateRow_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       iss_una := hY.iss_le_una
       una_max := by omega
       max_lim := hY.max_lt_limit
-      send_shift := hY.send_shift_le
-      tx_cache := hY.tx_checksum_mtu }
+      send_shift := hY.send_shift_le }
 
 end TcpLayerTopDataTakeFastHostAckState
 
