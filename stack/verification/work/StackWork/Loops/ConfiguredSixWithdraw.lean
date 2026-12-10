@@ -13,10 +13,8 @@ private def configured (link : ArrayLink) : Prop :=
   link.owed_start.val < 8 ∧ link.owed_len.val ≤ 8 ∧ link.nd.own_len.val ≤ 4
 
 private noncomputable def withdrawWork : Nat :=
-  1 + (1 + ((2 + 8 * (9 + 3 * 8)) + (1 + (8 + (12 + (1 +
-    (1 + (fictionet_layer_link.Counted.nd.Nd.owned.cost + (4 + 2 +
-      8 * (1 + fictionet_layer_link.Counted.discovery.Link.ns_ready_at.cost +
-        fictionet_layer_link.Counted.discovery.active_at.cost) + 2))))))))))
+  1 + (1 + ((2 + 8 * (9 + 3 * 8)) + (1 + (8 + (12 +
+    (1 + fictionet_layer_link.Counted.discovery.Link.configured_due_cost))))))
 
 theorem Stack.configure_ipv6_withdraw_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
