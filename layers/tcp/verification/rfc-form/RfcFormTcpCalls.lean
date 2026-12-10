@@ -871,18 +871,18 @@ section Bridge
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
-theorem controlOnly_of_listenSynNeedsReset {log : List (CallsEv Message)}
+theorem controlOnly_of_listenSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : listenSynNeedsReset cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inl needsReset)))⟩
 
-theorem controlOnly_of_synSentSynNeedsReset {log : List (CallsEv Message)}
+theorem controlOnly_of_synSentSynNeedsReset {cookies : Option Cookie.Tag} {log : List (CallsEv Message)}
     {cs : Nat → List (Inc Message)} {src dst : Address} {input : SegmentIn}
-    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs)
+    (reads : HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies)
     (needsReset : synSentSynNeedsReset cs (toHostLog log) src dst input) :
-    (form Message cfgOf secret tolPpm cfg).controlOnly log (.host (.segment src dst input)) :=
+    (form Message cfgOf secret tolPpm cfg cookies).controlOnly log (.host (.segment src dst input)) :=
   ⟨cs, reads, Or.inr (Or.inl (Or.inr (Or.inr needsReset)))⟩
 
 /-- Every `Allowed` log of `HostCalls.form` projects directly to an `Allowed`
@@ -1161,9 +1161,9 @@ theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t :
     · rw [ht]; exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih hmem) (Nat.le_max_right _ _)
 
-theorem nonDecreasing_append_const {l extra : List (CallsEv Message)} {t : Nat}
+theorem nonDecreasing_append_const {cookies : Option Cookie.Tag} {l extra : List (CallsEv Message)} {t : Nat}
     (hnd : NonDecreasing l)
-    (ht : (form Message cfgOf secret tolPpm cfg).latest l ≤ t)
+    (ht : (form Message cfgOf secret tolPpm cfg cookies).latest l ≤ t)
     (hex : ∀ e ∈ extra, e.time = some t) :
     NonDecreasing (l ++ extra) := by
   unfold NonDecreasing at hnd ⊢

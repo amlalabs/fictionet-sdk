@@ -98,10 +98,10 @@ private theorem proj_entries_listenCarried {M : Type} (a : Agreed) (l : List (Ev
 
 /-- In `HostReads`, if a record `nm` has `c ∈ cs nm` and `phase c.agreed c.proto ≠ .start`,
 then every `.sent` or `.received` event in `c.proto` carries `c.pair`'s `(localPort, remotePort)`. -/
-theorem hostReads_proto_ports_match_pair {Secret M : Type}
+theorem hostReads_proto_ports_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm,
       phase c.agreed c.proto ≠ .start →
@@ -256,10 +256,10 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
 
 /-- In `HostReads`, every `.sent` or `.received` entry in `entries c.log`
 (including `c.carried`!) carries `c.pair`'s `(localPort, remotePort, localAddress)`. -/
-theorem hostReads_entries_ends_match_pair {Secret M : Type}
+theorem hostReads_entries_ends_match_pair {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm, ∀ en ∈ entries c.log,
       (∀ x m, en = .sent x m →
@@ -286,10 +286,10 @@ private theorem proto_extend_eq {M : Type} (c : Inc M) (e : Ev M) :
 protocol projection does not end in a `.toListen` reception (e.g., `.user`,
 `.sent`, `.wire .closed`, `.report`, or any `.received` with `action ≠ .toListen`)
 preserves `IncReopens` (via `ReopenOkUntimed`). -/
-theorem incReopens_extendLast_nonToListen {Secret M : Type}
+theorem incReopens_extendLast_nonToListen {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (_ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
@@ -432,10 +432,10 @@ theorem incReopens_extendLast_nonToListen {Secret M : Type}
 
 /-- Extending the last incarnation `c` of `pre ++ [c]` with a non-received, non-SYN
 event `e` preserves `IncReopens`. -/
-theorem incReopens_extendLast_closeAbort {Secret M : Type}
+theorem incReopens_extendLast_closeAbort {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
