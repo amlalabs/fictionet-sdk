@@ -81,7 +81,7 @@ theorem Link.withdraw4_configured_work (self : ArrayLink) (address : U32) :
     have shiftCost : Bounded (Link.withdraw4_loop self.addresses_len at_ self.addresses.to_slice) 4 := by
       apply (Link.withdraw4_loop_storage_rounds_le self.addresses_len at_ self.addresses.to_slice).mono
       simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.addresses.property]
-      omega
+      scalar_tac
     apply (Bounded.bind (K₂ := D) shiftCost)
     intro shifted
     apply Bounded.bind_lift
