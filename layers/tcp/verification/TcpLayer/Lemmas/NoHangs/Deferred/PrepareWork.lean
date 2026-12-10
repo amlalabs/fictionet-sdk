@@ -14,6 +14,7 @@ writes the row back unchanged; clearing the deferral marks lowers
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerStepClock
   TcpLayerTopTimersBurstRows TcpLayerTopTimersProgress TcpLayerTopTimersBurstHost
