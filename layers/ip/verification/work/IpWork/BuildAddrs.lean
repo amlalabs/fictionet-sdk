@@ -16,23 +16,32 @@ variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
 private theorem empty4_len (s : Slice Cidr4)
     (h : lift (Array.to_slice (Std.Array.empty Cidr4)) = ok s) :
     (Slice.len s).val = 0 := by
-  simp only [lift, ok.injEq] at h
+  simp only [Aeneas.Std.lift, ok.injEq] at h
   subst s
   rfl
 
 private theorem empty6_len (s : Slice Cidr6)
     (h : lift (Array.to_slice (Std.Array.empty Cidr6)) = ok s) :
     (Slice.len s).val = 0 := by
-  simp only [lift, ok.injEq] at h
+  simp only [Aeneas.Std.lift, ok.injEq] at h
   subst s
   rfl
 
 private theorem singleton6_len (cidr : Cidr6) (s : Slice Cidr6)
     (h : lift (Array.to_slice (Array.make 1#usize [cidr])) = ok s) :
     (Slice.len s).val = 1 := by
-  simp only [lift, ok.injEq] at h
+  simp only [Aeneas.Std.lift, ok.injEq] at h
   subst s
   rfl
+
+private theorem update4_len (s t : Slice Cidr4) (i : Usize) (x : Cidr4)
+    (h : Slice.update s i x = ok t) : t.length = s.length := by
+  unfold Slice.update at h
+  split at h
+  · simp at h
+  · simp only [ok.injEq] at h
+    subst t
+    simp [Slice.length, Slice.from_val, List.length_set]
 
 theorem Host.add4.work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
@@ -42,6 +51,7 @@ theorem Host.add4.work
       (Slice.len s).val ≤ n) :
     Bounded (Host.add4 mem self cidr) (3 + n * (2 + n * 2)) := by
   have emptyLen := empty6_len
+  have updateFrame := update4_len
   unfold Host.add4
   bound_walk_split
   bound_prep
