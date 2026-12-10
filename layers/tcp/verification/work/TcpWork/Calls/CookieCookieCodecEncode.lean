@@ -34,7 +34,7 @@ theorem cookie.CookieCodec.encode.work (self : cookie.CookieCodec) (ends : conn.
         fictionet_core.Counted.siphash.init.cost + fictionet_core.Counted.siphash.compress.cost +
         fictionet_core.Counted.siphash.finalize.cost) := by
   have sip := fictionet_core.Counted.siphash.siphash24.work
-  have prefix := @array_index_to_len
+  have hpre := @array_index_to_len
   unfold cookie.CookieCodec.encode
   bound_done
 

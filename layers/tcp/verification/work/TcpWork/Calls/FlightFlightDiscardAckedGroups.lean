@@ -35,7 +35,7 @@ theorem flight.Flight.discard_acked_groups_loop_len (i : Std.Usize) (una : Std.U
   rw [flight.Flight.discard_acked_groups_loop] at h
   run_walk h
   all_goals first
-    | (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; simp only; omega)
+    | (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; (try simp only); omega)
     | ((try bound_saturate); have := ih _ (by scalar_tac) _ _ rfl _ _ h; scalar_tac)
 
 /-- `discard_acked_groups` leaves at most the groups it was given. -/
@@ -49,7 +49,7 @@ theorem flight.Flight.discard_acked_groups_len {E : Type _}
   unfold flight.Flight.discard_acked_groups at h
   run_walk h
   all_goals first
-    | (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; simp only; omega)
+    | (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; (try simp only); omega)
     | (unfold flight.Flight.clear_groups at h; run_walk h
        all_goals (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; simp))
     | (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h

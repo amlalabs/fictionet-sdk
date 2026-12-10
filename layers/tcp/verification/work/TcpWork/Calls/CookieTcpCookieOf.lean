@@ -16,7 +16,8 @@ theorem cookie.Tcp.cookie_of.work {M : Type _} {Clause0_Buffer : Type _} {Clause
     (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (ends : conn.Ends)
     (seg : arrive.Seg) (now : Std.U64) :
     Bounded (cookie.Tcp.cookie_of memoryMemoryInst self ends seg now)
-      (2 + cookie.MSS_MASK.cost + cookie.mss_table.cost + 2 * (100 + fictionet_core.Counted.siphash.fold_key.cost +
+      (2 + cookie.MSS_MASK.cost + cookie.mss_table.cost +
+        2 * (100 + fictionet_core.Counted.siphash.fold_key.cost +
         50 * (fictionet_core.Counted.siphash.siphash24_loop0.body.cost +
           fictionet_core.Counted.siphash.siphash24_loop1.body.cost) +
         fictionet_core.Counted.siphash.init.cost + fictionet_core.Counted.siphash.compress.cost +
