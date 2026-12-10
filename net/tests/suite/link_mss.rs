@@ -179,6 +179,18 @@ fn tcp_segments_fit_an_ethernet_link_below_1500() {
     carries_5000_octets(Medium::Ethernet, 1014);
 }
 
+#[test]
+fn tcp_carries_data_over_a_9000_octet_ethernet_link() {
+    // Ethernet frames of up to 9014 octets: an IP MTU of 9000. Each end
+    // offers an MSS no larger than what it can receive (RFC 9293 3.7.1,
+    // MUST-67: at most MMS_R - 20, MMS_R the largest transport message it
+    // can receive and reassemble), so a segment of the size the server
+    // offered reaches it. DST seed 300001415053 (MTU 9000): the server
+    // offered 8960, dropped the 3702-octet frame of a 3648-octet segment,
+    // and never acknowledged it.
+    carries_5000_octets(Medium::Ethernet, 9014);
+}
+
 fn carries_5000_octets(medium: Medium, mtu: usize) {
     let mut w = World::new(medium, mtu);
     let data: Vec<u8> = (0..5000).map(|i| i as u8).collect();
