@@ -129,8 +129,9 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
       (fun j => (row' j).trans (hrow0 j).symm) (ck'.trans hck0.symm) (csa'.trans hcsa0.symm)
       (o'.trans ho0.symm) (os'.trans hos0.symm) (ol'.trans hol0.symm) hx
   rcases TcpLayerCookieCongr.overflow_cases (laws := laws) hov with
-    ⟨rfl, rfl⟩ | rfl | ⟨rfl, rfl⟩ | ⟨rfl, hview, hshape⟩
-  · have hnone := TcpLayerCookieCongr.overflowNone_of_one hclk heq0' hsg hov
+    ⟨hr, hs2⟩ | hr | ⟨hr, hs2⟩ | ⟨hr, hview, hshape⟩
+  · subst hr; rw [hs2] at hov
+    have hnone := TcpLayerCookieCongr.overflowNone_of_one hclk heq0' hsg hov
     by_cases room : s.owed_len.val < ((owedLaw laws).view s.owed).length
     · obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
         arrive_transport_closed now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
@@ -143,14 +144,17 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
       exact arrive_transport_untaken now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
         hprep hnet_of hdec hign full hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
         (TcpLayerCookieCongr.overflowUntaken_of_none hnone)
-  · obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
+  · subst hr
+    obtain ⟨next, events, arrived, _, related, atTime, onTime⟩ :=
       arrive_transport_cookie now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
         hnet_of hdec hsyns hign hfind hrec_raw hseg_hdr hrep hbytes_eq hloc_eq hnot_broadcast
         hbcast_eq hsrcv_eq hnet_pair hbelow_eq htake_arr (twin hov)
     exact ⟨.Done, next, arrived, trivial, .inl ⟨events, related, atTime, onTime,
       (fun held => by cases held), (fun _ up => by cases up)⟩⟩
-  · exact hheld eff s0 sg hclk heq0' hsg hov
+  · subst hr; rw [hs2] at hov
+    exact hheld eff s0 sg hclk heq0' hsg hov
   · -- The owed ring is full: a cookie would have been queued otherwise.
+    subst hr
     have full : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
       generalize hp : ((some Arrived.Untaken, s2) : Option Arrived × Tcp M Bf Rn Rw Ow) = p at hov
       cases (TcpEffect.Cookie.cookie_overflow_effect mem s0 net decoded sg eff 0#u32 p).mp hov with
