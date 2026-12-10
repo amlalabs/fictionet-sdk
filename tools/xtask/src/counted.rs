@@ -412,18 +412,21 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
     let body = if let Some(body) = body.strip_prefix(" do\n") {
         body.to_string()
     } else {
-        // A scalar constant can translate to a Result expression without a
-        // do block. Only a closed literal expression is accepted here: a
-        // named call must still go through its twin, never a zero-cost lift.
+        // A constant can translate to a Result expression without a do
+        // block. A direct `ok` returns its pure value; a closed scalar
+        // expression is a primitive action. Other named Result actions
+        // still need twins and must not be lifted here.
         let expression = body.trim();
-        if loop_
-            || !binders.trim().is_empty()
-            || expression.is_empty()
-            || !tokens(expression).is_empty()
-        {
+        if loop_ || !binders.trim().is_empty() || expression.is_empty() {
             return None;
         }
-        format!("  _root_.Counted.lift ({expression})")
+        if expression.split_whitespace().next() == Some("ok") {
+            format!("  {expression}")
+        } else if tokens(expression).is_empty() {
+            format!("  _root_.Counted.lift ({expression})")
+        } else {
+            return None;
+        }
     };
     Some(Fun {
         ns: ns.to_string(),
@@ -1170,6 +1173,21 @@ mod tests {
             )
             .is_none()
         );
+    }
+
+    #[test]
+    fn direct_result_values_have_counted_twins() {
+        let parsed = parse_def(
+            "def amount : Result Std.Usize := ok (UScalar.cast .Usize core.num.U16.MAX)",
+            "fictionet_example",
+            "FictionetExample.Amount",
+            false,
+        )
+        .expect("a translated direct Result value");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains("_root_.Counted.tick"));
+        assert!(result.contains("pure (UScalar.cast .Usize core.num.U16.MAX)"));
+        assert!(!result.contains("_root_.Counted.lift"));
     }
 
     #[test]
