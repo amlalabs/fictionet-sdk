@@ -10,7 +10,8 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
-variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+variable {M : Type _} {A4 : Type _} {A6 : Type _} {R4 : Type _} {R6 : Type _}
+  {Sl : Type _} {Re : Type _} {Ms : Type _} {Mb : Type _} {P4 : Type _} {P6 : Type _}
 
 theorem icmp.Icmp.move_message_loop_rounds_le
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
