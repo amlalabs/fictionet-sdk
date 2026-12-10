@@ -190,6 +190,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         ∃ ticks, x.d.rttSampleTicks = some ticks ∧ ticks.toNat < 2147483648 ∧ r = ticks.toNat)))
     (hrtt_none : rtt = none →
       ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+        (cookie = false ∨ s.seg.header.flags.syn = false) →
         streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
         RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
         ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧

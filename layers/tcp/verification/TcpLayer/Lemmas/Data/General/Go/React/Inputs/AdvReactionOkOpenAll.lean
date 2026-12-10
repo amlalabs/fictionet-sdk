@@ -615,6 +615,7 @@ theorem adv_reaction_ok_initial {cookie : Bool} {M : Type} (lcfg : LocalConfig) 
     (notRepair : repairs a tr x = false)
     (rttWitness : ∀ r, optRtt = some r → ReceiveRttWitness a tr x r)
     (rttObligation : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →

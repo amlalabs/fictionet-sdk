@@ -496,6 +496,7 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧

@@ -51,14 +51,14 @@ theorem rowRecovery_synRecv_retry_advice {row : conn.Conn Bf Rn} {inc inc1 inc2 
     (recoverMax : row.congestion.recover.val + 1 = row.send.max.val) :
     RowRecovery (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
-  have answered := rowRecovery_synRecv_nonProc (inc' := inc1) (x := x) (m := m) eff row.ack_owed
+  have answered := rowRecovery_synRecv_nonProc (flag := flag) (inc' := inc1) (x := x) (m := m) eff row.ack_owed
     true row.challenge row.ecn.ece_owed row.cold_mask eff old hne (.inr (.inl hact)) hag hlog rfl
     hnest
   have quietL : ∀ e ∈ [Entry.negativeAdvice t], Quiet e := fun e he => by
     rw [List.mem_singleton] at he; subst he; exact TcpLayerTopAdviceEntry.quiet t
   have advised := answered.append_quiet (es := [.negativeAdvice t]) id rfl rfl rfl rfl rfl rfl rfl
     rfl rfl hag2 hlog2 quietL id rfl
-    (fun prior => karnUnsampled_snoc prior id rfl rfl rfl rfl hag2 hlog2 (fun _ _ => nofun))
+    (fun prior => karnUnsampled_snoc (flag := flag) prior id rfl rfl rfl rfl hag2 hlog2 (fun _ _ => nofun))
     (fun prior => rtoEst_of_same prior id rfl (by
       rw [hag2, hlog2, TcpLayerTopAdviceEntry.rtoAfter_snoc]))
     (fun prior => lastSendLe_of_same prior id rfl (by
