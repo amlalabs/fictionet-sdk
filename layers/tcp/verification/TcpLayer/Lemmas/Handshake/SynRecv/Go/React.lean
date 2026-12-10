@@ -221,13 +221,13 @@ run leaves: the congestion record is the processed row's congestion state `c'`, 
 answers an ECN-Echo (`ece_bit`) on a connection that may mark (`hmay`), after an arrival that
 leaves the connection open (it is processed, and the log after it is not LAST-ACK: `hla`), and
 the window is not yet reduced (`hcut`): `adv_reaction_initial_ecn_cut`. -/
-theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
+theorem first_adv_reaction {cookie : Bool}(rb : Usize) (key : Std.Array U8 32#usize) (net : Network)
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {c c' : conn.Conn Bf Rn} {inc : Inc Msg}
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed)
+      (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
