@@ -47,11 +47,46 @@ def Tcp.choose_rows_cold_loop
       else Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count at1 seen1
     | some len =>
       match self1.prepared with
-      | Prepared.Nothing =>
-        Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count «at» seen
+      | Prepared.Nothing => ok (none, self1)
       | Prepared.Reset =>
-        Tcp.choose_rows_cold_loop memoryMemoryInst
-          { self1 with prepared := Prepared.Nothing } now count «at» seen
+        let (o1, self2) ←
+          Tcp.offer memoryMemoryInst
+            { self1 with prepared := Prepared.Nothing } «at» now
+        match o1 with
+        | none =>
+          let seen1 ← seen + 1#usize
+          let at1 ← «at» + 1#usize
+          if at1 = count
+          then
+            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count 0#usize
+              seen1
+          else
+            Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
+              seen1
+        | some len1 =>
+          match self2.prepared with
+          | Prepared.Nothing =>
+            let seen1 ← seen + 1#usize
+            let at1 ← «at» + 1#usize
+            if at1 = count
+            then
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count
+                0#usize seen1
+            else
+              Tcp.choose_rows_cold_loop memoryMemoryInst self2 now count at1
+                seen1
+          | Prepared.Reset =>
+            let seen1 ← seen + 1#usize
+            let at1 ← «at» + 1#usize
+            if at1 = count
+            then
+              Tcp.choose_rows_cold_loop memoryMemoryInst
+                { self2 with prepared := Prepared.Nothing } now count 0#usize
+                seen1
+            else
+              Tcp.choose_rows_cold_loop memoryMemoryInst
+                { self2 with prepared := Prepared.Nothing } now count at1 seen1
+          | Prepared.Row row => ok (some (row, len1), self2)
       | Prepared.Row row => ok (some (row, len), self1)
   else ok (none, self)
 partial_fixpoint

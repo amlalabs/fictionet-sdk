@@ -16,23 +16,13 @@
 
 use std::collections::VecDeque;
 
-use crate::common::{A_TO_B, B_TO_A, Opens, checksum, prepare};
+use crate::common::{A_TO_B, B_TO_A, Heap, Opens, checksum, prepare};
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Run, Syns, Tcp, layout,
-    runs_for,
+    Arenas, Bound, Config, Conn, Ends, FAR, NO_RESET, Run, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-
-struct Heap;
-
-impl Memory for Heap {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = Vec<Owed>;
-}
 
 type Host = Tcp<Heap>;
 
@@ -132,6 +122,10 @@ const MOVES_CAP: usize = 1_000_000;
 
 /// The moves at `now` with no input between them, until the layer rests
 /// with a wake after `now` (or no wake). `out` is where emitted segments go.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one poll's driver state, passed as is"
+)]
 fn poll(
     h: &mut Host,
     now: u64,
@@ -147,7 +141,9 @@ fn poll(
     let mut buf = vec![0u8; 70000];
     for moves in 0.. {
         if moves >= MOVES_CAP {
-            seen.hangs.push(format!("{tag}: {MOVES_CAP} moves at {now}, silent {silent}"));
+            seen.hangs.push(format!(
+                "{tag}: {MOVES_CAP} moves at {now}, silent {silent}"
+            ));
             return;
         }
         seen.moves += 1;
@@ -155,11 +151,9 @@ fn poll(
         let due_before = wake_before <= now;
         let rank_before = rank(h);
         // A report owed goes up (`Step.up`).
-        if h.reports_owed && rng.chance(50) {
-            if let Pulled::Up(_) = Takes::pull(h, now) {
-                silent = 0;
-                continue;
-            }
+        if h.reports_owed && rng.chance(50) && matches!(Takes::pull(h, now), Pulled::Up(_)) {
+            silent = 0;
+            continue;
         }
         let silent_move;
         match prepare(h, now) {
@@ -179,11 +173,7 @@ fn poll(
                         silent_move = false;
                     }
                     2 => {
-                        Layer::unsent(
-                            h,
-                            now,
-                            fictionet_interface_datagrams::SendRefusal::NoRoute,
-                        );
+                        Layer::unsent(h, now, fictionet_interface_datagrams::SendRefusal::NoRoute);
                         silent_move = true;
                     }
                     _ => {
@@ -215,7 +205,8 @@ fn poll(
                             .push(format!("{tag}: rest at {now} left wake {w}"));
                         silent += 1;
                         if silent > ticks {
-                            seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                            seen.over_ticks
+                                .push(format!("{tag}: {silent} > {ticks} at {now}"));
                             return;
                         }
                         continue;
@@ -252,7 +243,8 @@ fn poll(
                 seen.silent_max_ratio = ratio;
             }
             if silent > ticks {
-                seen.over_ticks.push(format!("{tag}: {silent} > {ticks} at {now}"));
+                seen.over_ticks
+                    .push(format!("{tag}: {silent} > {ticks} at {now}"));
                 return;
             }
         }
@@ -322,7 +314,8 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     for step in 0..300 {
         match rng.below(12) {
             0 => {
-                let gap = [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
+                let gap =
+                    [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
                 now += gap;
             }
             1 => {
@@ -396,17 +389,17 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             _ => {
                 // The wire: some segments each way, some lost.
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_b.pop_front() {
-                        if rng.chance(90) {
-                            let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_b.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = b.take(&A_TO_B, &seg, Syns::Taken, now);
                     }
                 }
                 for _ in 0..rng.below(6) {
-                    if let Some(seg) = to_a.pop_front() {
-                        if rng.chance(90) {
-                            let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
-                        }
+                    if let Some(seg) = to_a.pop_front()
+                        && rng.chance(90)
+                    {
+                        let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
                     }
                 }
                 // The peer reads what it got.
@@ -427,12 +420,16 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
             other if step % 3 == 0 => other,
             _ => Below::Mixed,
         };
-        poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+        poll(
+            &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+        );
         // Polled again at its own wake when that has come by the next time.
         let w = Layer::wake(&a);
         if w > now && w < now + 5000 && rng.chance(40) {
             now = w;
-            poll(&mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag);
+            poll(
+                &mut a, now, below_now, &mut rng, ticks, &mut to_b, seen, &tag,
+            );
         }
     }
 }
@@ -466,16 +463,27 @@ fn report(seen: &Seen) {
 fn check(below: Below, seeds: u64) {
     let mut seen = Seen::default();
     for seed in 1..=seeds {
-        for &(connections, bytes, resets) in &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)] {
+        for &(connections, bytes, resets) in
+            &[(1usize, 2048usize, 4usize), (3, 4096, 2), (2, 16384, 1)]
+        {
             run(seed, connections, bytes, resets, below, &mut seen);
         }
     }
     report(&seen);
     assert!(seen.hangs.is_empty(), "moves at one time that never end");
     assert!(seen.over_ticks.is_empty(), "silent runs past ticks");
-    assert!(seen.late_rests.is_empty(), "a rest left a wake that has come");
-    assert!(seen.rank_raised.is_empty(), "a due layer's move raised the rank");
-    assert!(seen.rank_kept.is_empty(), "a due layer rested later with its rank kept");
+    assert!(
+        seen.late_rests.is_empty(),
+        "a rest left a wake that has come"
+    );
+    assert!(
+        seen.rank_raised.is_empty(),
+        "a due layer's move raised the rank"
+    );
+    assert!(
+        seen.rank_kept.is_empty(),
+        "a due layer rested later with its rank kept"
+    );
 }
 
 #[test]
@@ -519,9 +527,24 @@ fn no_hangs_large_flight_refused() {
     let ticks = ticks(a.rows.count(), a.owed.len());
     let mut rng = Rng(7);
     let mut wire = VecDeque::new();
-    poll(&mut a, now, Below::Refuses, &mut rng, ticks, &mut wire, &mut seen, "large flight");
-    println!("sent {sent} octets; cwnd-limited silent run {}", seen.silent_max);
+    poll(
+        &mut a,
+        now,
+        Below::Refuses,
+        &mut rng,
+        ticks,
+        &mut wire,
+        &mut seen,
+        "large flight",
+    );
+    println!(
+        "sent {sent} octets; cwnd-limited silent run {}",
+        seen.silent_max
+    );
     report(&seen);
-    assert!(seen.silent_max > 1, "the flight is refused segment by segment");
+    assert!(
+        seen.silent_max > 1,
+        "the flight is refused segment by segment"
+    );
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
 }

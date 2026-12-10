@@ -15,6 +15,7 @@ mod connection_setup;
 mod cubic_reno_friendly;
 #[cfg(feature = "cubic")]
 mod cubic_sync;
+mod deferred_reset_far_clock;
 mod deferred_reset_order;
 mod duplicate_ack_ends_round;
 mod early_recovery_ack;
