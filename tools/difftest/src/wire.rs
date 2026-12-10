@@ -138,6 +138,9 @@ pub struct Ip {
     pub header_ok: bool,
     /// The packet's total length.
     pub total_len: usize,
+    /// The octets after the headers: for a fragment, its piece of the
+    /// fragmentable part.
+    pub data_len: usize,
     /// What it carries.
     pub transport: Transport,
 }
@@ -335,6 +338,7 @@ fn ipv4(b: &[u8]) -> Option<Ip> {
         dont_fragment: flags & 0x4000 != 0,
         header_ok,
         total_len: total,
+        data_len: end - ihl,
         transport,
     })
 }
@@ -377,6 +381,7 @@ fn ipv6(b: &[u8]) -> Option<Ip> {
         dont_fragment: false,
         header_ok: total <= b.len(),
         total_len: total,
+        data_len: end.saturating_sub(at),
         transport,
     })
 }

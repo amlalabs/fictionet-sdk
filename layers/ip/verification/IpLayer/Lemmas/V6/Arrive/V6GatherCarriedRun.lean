@@ -210,6 +210,6 @@ theorem v6_gather_abandoned_overlap
   have hrun := overlap_run r4 hab
   exact fin ⟨.Done, { s with host := host_eff, reasm := r4 }, hrun,
     Or.inr (Or.inl { done := rfl, clock := heff_val, core := hostSameCore_refl host_eff,
-                     next := ⟨q1, hstep1 hnfin_next, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩ })⟩
+                     next := ⟨q1, ⟨_, Or.inl rfl, hstep1 hnfin_next⟩, Or.inl ⟨hinv4, hinv6_4, rfl⟩⟩ })⟩
 
 end IpLayerV6

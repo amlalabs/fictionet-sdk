@@ -477,6 +477,11 @@ fn tcp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                     ),
                 ));
             }
+            if class == Class::Stuck
+                && let Some(f) = syn_never_sent(s, out, i)
+            {
+                j.findings.push(f);
+            }
         } else if class == Class::Stuck
             && !(spoil.iter().any(|(r, _)| *r == "dad-duplicate")
                 || stuck_allowed(side, out.peer_ended[i]))
@@ -586,6 +591,65 @@ pub enum Expect {
     Never(&'static str, &'static str),
     /// Either (rule, RFC).
     Either(&'static str, &'static str),
+}
+
+/// How many complete copies of inbound UDP item `item` the wire carries.
+///
+/// 1 for a datagram sent whole; for one sent in fragments, how many times
+/// RFC 791 3.2's reassembly procedure completes it when the plan's
+/// fragments are replayed in arrival order. The procedure frees the
+/// buffer when the datagram is complete ("(16) free all reassembly
+/// resources for this BUFID"), so a later fragment of the same BUFID
+/// starts a new one ("(6) ELSE IF no buffer with BUFID is allocated (7)
+/// THEN allocate reassembly resources"). Timers are left out, so this is
+/// the most a host can deliver. It reads the wire, not a stack.
+#[must_use]
+pub fn copies(item: UdpItem) -> u64 {
+    let Udp::Inbound {
+        size,
+        fragments: Some(plan),
+        ..
+    } = item.udp
+    else {
+        return 1;
+    };
+    let datagram = vec![0u8; size + 8];
+    let (pieces, mut schedule, _) = super::world::fragment_schedule(&datagram, &plan);
+    // Arrival order: by sending time; a tie keeps the sending order.
+    schedule.sort_by_key(|&(at, _)| at);
+    let blocks = datagram.len().div_ceil(8);
+    // The buffer: the Fragment Received Bit Table and the Total Data
+    // Length, while one is allocated.
+    let mut buffer: Option<(Vec<bool>, Option<usize>)> = None;
+    let mut done = 0;
+    for &(_, k) in &schedule {
+        let p = &pieces[k];
+        // (2)-(5): a whole datagram flushes the buffer and is submitted.
+        if p.offset == 0 && !p.more {
+            buffer = None;
+            done += 1;
+            continue;
+        }
+        // (6)-(10).
+        let (rcvbt, tdl) = buffer.get_or_insert_with(|| (vec![false; blocks], None));
+        let first = p.offset / 8;
+        let last = (p.offset + p.data.len()).div_ceil(8).min(blocks);
+        for bit in rcvbt.iter_mut().take(last).skip(first) {
+            *bit = true;
+        }
+        if !p.more {
+            *tdl = Some(p.offset + p.data.len());
+        }
+        // (12)-(16).
+        if let Some(t) = *tdl
+            && t > 0
+            && rcvbt.iter().take(t.div_ceil(8)).all(|b| *b)
+        {
+            buffer = None;
+            done += 1;
+        }
+    }
+    done
 }
 
 /// How long an IPv6 address stays tentative here: duplicate address
@@ -822,6 +886,120 @@ fn fragment_zero_delivered(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> b
         })
 }
 
+/// How long a reassembly is kept (RFC 1122 3.3.2, RFC 8200 4.5: 60 s).
+const REASSEMBLY_US: i64 = 60_000_000;
+
+/// A reassembly buffer of `may_be_evicted`'s model.
+struct Buffer {
+    /// When its first fragment came.
+    first: i64,
+    /// One flag per eight data octets held.
+    blocks: Vec<bool>,
+    /// The data length, once the last fragment came.
+    total: Option<usize>,
+    /// IPv6: given up on an overlap, kept until its timeout (RFC 5722 4).
+    abandoned: bool,
+}
+
+/// What placing a fragment did to its buffer.
+enum Placed {
+    /// The buffer stays.
+    Kept,
+    /// The buffer is gone: complete, or (IPv4) discarded on a partial
+    /// overlap.
+    Gone,
+}
+
+/// Places a fragment of `len` data octets at `offset` in `b`: an IPv6
+/// overlap abandons the buffer (RFC 5722 4); an IPv4 copy of held octets is
+/// ignored and a partial overlap discards the buffer (#438's ruling); a
+/// buffer with every block up to its end frees (RFC 791 3.2).
+fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Placed {
+    let (first, last) = (offset / 8, (offset + len).div_ceil(8));
+    if b.blocks.len() < last {
+        b.blocks.resize(last, false);
+    }
+    let held = b.blocks[first..last].iter().filter(|x| **x).count();
+    if b.abandoned || (v6 && held > 0) {
+        b.abandoned = true;
+        return Placed::Kept;
+    }
+    if held > 0 {
+        return if held == last - first {
+            Placed::Kept
+        } else {
+            Placed::Gone
+        };
+    }
+    for bit in &mut b.blocks[first..last] {
+        *bit = true;
+    }
+    if !more {
+        b.total = Some(offset + len);
+    }
+    match b.total {
+        Some(t)
+            if b.blocks.len() >= t.div_ceil(8)
+                && b.blocks.iter().take(t.div_ceil(8)).all(|x| *x) =>
+        {
+            Placed::Gone
+        }
+        _ => Placed::Kept,
+    }
+}
+
+/// Whether the reassembly of UDP item `i` may have been given up before its
+/// timeout to make room: while it was unfinished, a fragment of another
+/// datagram arrived that would start a new reassembly when every slot of the
+/// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to
+/// `fictionet_stack::REASSEMBLY_DATA` octets; a piece past that takes no
+/// slot) held an unfinished one (#438). An evicted reassembly did not time
+/// out, so it owes no Time Exceeded (RFC 792 code 1, RFC 1122 3.3.2 tie it
+/// to the timer). The fragments the stack under test received are replayed
+/// in arrival order through RFC 791 3.2's procedure (`place`): a buffer per
+/// datagram, freed when complete, given up at the timeout; a fragment of a
+/// datagram with no buffer starts one.
+fn may_be_evicted(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let id = udp_fragment_id(s, i);
+    let id = if v6 { id } else { id & 0xffff };
+    let data_max = fictionet_stack::REASSEMBLY_DATA;
+    let mut buffers: Vec<((std::net::IpAddr, std::net::IpAddr, u32), Buffer)> = Vec::new();
+    let mut mine: Option<(std::net::IpAddr, std::net::IpAddr, u32)> = None;
+    for &(at, src, dst, x, offset, len, more) in &out.fragments_in {
+        buffers.retain(|(_, b)| at < b.first + REASSEMBLY_US);
+        let key = (src, dst, x);
+        let offset = offset as usize;
+        // A piece past what one slot holds is refused before it takes a slot.
+        if len > data_max || offset > data_max - len {
+            continue;
+        }
+        if x == id && offset == 0 && mine.is_none() && src.is_ipv6() == v6 {
+            mine = Some(key);
+        }
+        let slot = if let Some(k) = buffers.iter().position(|(kk, _)| *kk == key) {
+            k
+        } else {
+            if buffers.len() >= fictionet_layer_ip::SLOTS
+                && mine.is_some_and(|m| buffers.iter().any(|(kk, _)| *kk == m))
+            {
+                return true;
+            }
+            let fresh = Buffer {
+                first: at,
+                blocks: Vec::new(),
+                total: None,
+                abandoned: false,
+            };
+            buffers.push((key, fresh));
+            buffers.len() - 1
+        };
+        if let Placed::Gone = place(&mut buffers[slot].1, offset, len, more, src.is_ipv6()) {
+            buffers.remove(slot);
+        }
+    }
+    false
+}
+
 /// Round 14: the ICMP Time Exceeded (code 1, fragment reassembly time
 /// exceeded) the stack under test sent quoting UDP item `i`'s first
 /// fragment.
@@ -987,6 +1165,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && !near
                         && fragment_zero_delivered(s, out, i, v6)
                         && !time_exceeded_for(s, out, i, v6)
+                        && !may_be_evicted(s, out, i, v6)
                     {
                         j.findings.push(finding(
                             "reassembly-time-exceeded",
@@ -1007,18 +1186,31 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         ));
                     }
                 }
+                // Each complete copy the wire carried may be delivered
+                // (RFC 791 3.2 frees the buffer on completion; RFC 768:
+                // "delivery and duplicate protection are not guaranteed").
+                let copies = copies(*item);
                 match expect(*item) {
-                    Expect::Once if delivered != 1 => j.findings.push(finding(
-                        "udp-delivery",
-                        "RFC 768, RFC 791 3.2, RFC 8200 4.5",
-                        Level::Must,
-                        who,
-                        name.clone(),
-                        format!(
-                            "delivered {delivered} times, once expected ({:?})",
-                            item.udp
-                        ),
-                    )),
+                    Expect::Once if delivered == 0 || delivered > copies => {
+                        j.findings.push(finding(
+                            "udp-delivery",
+                            "RFC 768, RFC 791 3.2, RFC 8200 4.5",
+                            Level::Must,
+                            who,
+                            name.clone(),
+                            if copies == 1 {
+                                format!(
+                                    "delivered {delivered} times, once expected ({:?})",
+                                    item.udp
+                                )
+                            } else {
+                                format!(
+                                    "delivered {delivered} times, 1 to {copies} expected (the complete copies on the wire) ({:?})",
+                                    item.udp
+                                )
+                            },
+                        ));
+                    }
                     Expect::Never(rule, rfc) if delivered > 0 => j.findings.push(finding(
                         rule,
                         rfc,
@@ -1030,13 +1222,16 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                             item.udp
                         ),
                     )),
-                    Expect::Either(..) if delivered > 1 => j.findings.push(finding(
+                    Expect::Either(..) if delivered > copies => j.findings.push(finding(
                         "udp-delivered-twice",
-                        "RFC 768",
+                        "RFC 791 3.2 (one datagram per complete copy)",
                         Level::Must,
                         who,
                         name.clone(),
-                        format!("delivered {delivered} times ({:?})", item.udp),
+                        format!(
+                            "delivered {delivered} times, the wire carried {copies} complete copies ({:?})",
+                            item.udp
+                        ),
                     )),
                     _ => {}
                 }
@@ -1120,6 +1315,71 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
     }
 }
 
+/// A listener left in LISTEN because the peer, whose part was the active
+/// OPEN, never put a SYN of the connection on the wire, nor asked the link
+/// for the listener's address of that family (so the listener had nothing
+/// to answer). An active OPEN sends a SYN (RFC 9293 3.10.1); the hang is
+/// the peer's. smoltcp 0.14 holds every neighbour request behind one
+/// global silence (`iface/neighbor.rs` `silent_until`), so a neighbour that
+/// never answers starves the rest (300001416027: ARP for 10.0.0.1 never
+/// sent while the Neighbor Solicitation for an address the listener's DAD
+/// found duplicated took the one request a second).
+fn syn_never_sent(s: &Scenario, out: &Outcome, i: usize) -> Option<Finding> {
+    let c = &s.conns[i];
+    let side = &out.subject[i];
+    // Still listening when the run ended (the world's close at the end
+    // moves it to CLOSED).
+    if c.open != Open::SubjectListens
+        || !side.entered(TcpState::Listen)
+        || side.entered(TcpState::SynReceived)
+        || side.synchronized()
+    {
+        return None;
+    }
+    let listener = crate::scenarios::subject_ip(c.v6);
+    let mut asked = false;
+    for e in out
+        .events
+        .iter()
+        .filter(|e| e.sent && e.direction == Direction::In)
+    {
+        match wire::parse(&e.frame).map(|f| f.packet) {
+            Some(Packet::Arp { op: 1, target, .. }) if target == listener => asked = true,
+            Some(Packet::Ip(ip)) => match &ip.transport {
+                Transport::Tcp(t)
+                    if t.has(flag::SYN) && t.sport == c.peer_port && t.dport == c.subject_port =>
+                {
+                    return None;
+                }
+                Transport::Icmp {
+                    kind: 135, body, ..
+                } if body.len() >= 20
+                    && body[4..20]
+                        .try_into()
+                        .is_ok_and(|a: [u8; 16]| std::net::IpAddr::from(a) == listener) =>
+                {
+                    asked = true;
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    (!asked).then(|| {
+        finding(
+            "syn-never-sent",
+            "RFC 9293 3.10.1 (an active OPEN sends a SYN); RFC 1122 2.3.2.1 (ARP requests limited per destination)",
+            Level::Must,
+            Who::Peer,
+            format!("conn {i}"),
+            format!(
+                "the peer's OPEN at {} us never sent a SYN, nor asked for {listener}",
+                c.peer_at
+            ),
+        )
+    })
+}
+
 /// A Packet Too Big delivered: to whom, when, the MTU it gives (at least
 /// the family's floor), and the quoted packet's ports and destination.
 struct Told {
@@ -1139,7 +1399,8 @@ struct Told {
 #[allow(clippy::too_many_lines, reason = "one pass over the frames")]
 fn ptb_rule(out: &Outcome, j: &mut Judged) {
     let mut told: Vec<Told> = Vec::new();
-    let mut flagged = [false; 2];
+    // Per side: [the quoted connection's MUST, another connection's SHOULD].
+    let mut flagged = [[false; 2]; 2];
     for e in &out.events {
         let Some(f) = wire::parse(&e.frame) else {
             continue;
@@ -1201,17 +1462,24 @@ fn ptb_rule(out: &Outcome, j: &mut Judged) {
         };
         let df = ip.src.is_ipv6() || ip.dont_fragment;
         let side = usize::from(e.direction == Direction::In);
-        if !df || flagged[side] {
+        if !df || flagged[side] == [true, true] {
             continue;
         }
         let sender = e.direction;
         let late = |k: &&Told| e.time_us > k.at + 1_000_000 && ip.total_len > k.mtu;
-        if let Some(&Told { at, mtu, ports, .. }) = told
+        let own = (t.sport, t.dport);
+        // A Packet Too Big that quoted this connection comes first: ignoring
+        // it breaks the MUST, whatever one quoting another connection says,
+        // and a SHOULD flagged first must not hide it (300001417433).
+        let quoted = told
             .iter()
-            .find(|k| k.who == sender && k.dst == ip.dst && late(k))
+            .filter(|k| k.who == sender && k.dst == ip.dst && late(k))
+            .min_by_key(|k| k.ports != own);
+        if let Some(&Told { at, mtu, ports, .. }) = quoted
+            && !flagged[side][usize::from(ports != own)]
         {
-            let same = ports == (t.sport, t.dport);
-            flagged[side] = true;
+            let same = ports == own;
+            flagged[side][usize::from(!same)] = true;
             j.findings.push(finding(
                 if same {
                     "packet-too-big-ignored"
@@ -1965,6 +2233,75 @@ mod tests {
     use super::super::world::Injected;
     use super::*;
 
+    use super::super::plan::Fragments;
+
+    fn fragmented(size: usize, f: Fragments) -> UdpItem {
+        UdpItem {
+            at: 0,
+            udp: Udp::Inbound {
+                v6: false,
+                to: To::Own,
+                size,
+                open: true,
+                checksum: Checksum::Right,
+                fragments: Some(f),
+            },
+        }
+    }
+
+    const PLAIN: Fragments = Fragments {
+        size: 8,
+        order: 0,
+        duplicate: None,
+        missing: None,
+        overlap: None,
+        late: None,
+        odd_middle: false,
+    };
+
+    /// Seed 300000498840, udp 4 (#414): an overlapping piece X = 0..16 and
+    /// the last piece 16..18 complete the datagram after two frames; the
+    /// three original pieces that follow complete a second copy.
+    #[test]
+    fn overlap_then_the_pieces_are_two_copies() {
+        let f = Fragments {
+            order: 1,
+            duplicate: Some(2),
+            overlap: Some((0, true)),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(10, f)), 2);
+    }
+
+    #[test]
+    fn one_set_of_fragments_is_one_copy() {
+        assert_eq!(copies(fragmented(100, PLAIN)), 1);
+        let reversed_dup = Fragments {
+            order: 1,
+            duplicate: Some(0),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(100, reversed_dup)), 1);
+        let missing = Fragments {
+            missing: Some(3),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(100, missing)), 0);
+    }
+
+    /// A datagram that fits in one piece is sent whole (offset 0, More
+    /// Fragments clear); its duplicate is a second copy (RFC 791 3.2
+    /// steps (2)-(5)).
+    #[test]
+    fn a_whole_datagram_sent_twice_is_two_copies() {
+        let f = Fragments {
+            size: 64,
+            duplicate: Some(0),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(10, f)), 2);
+    }
+
     /// A default-profile scenario whose first connection is a passive open
     /// with no spoiler of its own, and an outcome where the stack under
     /// test stays in LISTEN and the peer's connect is over.
@@ -1989,6 +2326,140 @@ mod tests {
             }
         }
         unreachable!("no passive open without spoilers")
+    }
+
+    fn v4(ip: std::net::IpAddr) -> [u8; 4] {
+        match ip {
+            std::net::IpAddr::V4(a) => a.octets(),
+            std::net::IpAddr::V6(_) => unreachable!("an IPv4 address"),
+        }
+    }
+
+    /// A frame the peer sent (`In`), lost or not.
+    fn peer_sent(time_us: i64, frame: Vec<u8>) -> crate::monitor::Event {
+        crate::monitor::Event {
+            time_us,
+            direction: Direction::In,
+            sent: true,
+            frame,
+            dropped: true,
+        }
+    }
+
+    /// The peer's IPv4 TCP segment of `len` data octets, `flags`, from
+    /// `sport` to `dport` (DF set).
+    fn peer_segment(sport: u16, dport: u16, flags: u8, len: usize) -> Vec<u8> {
+        let peer = v4(crate::scenarios::peer_ip(false));
+        let subject = v4(crate::scenarios::subject_ip(false));
+        wire::build_tcp4(
+            ([2, 0, 0, 0, 0, 2], [2, 0, 0, 0, 0, 1]),
+            peer,
+            subject,
+            &wire::Segment {
+                sport,
+                dport,
+                seq: 1000,
+                ack: 0,
+                flags,
+                window: 65535,
+                payload: vec![0; len],
+                options: Vec::new(),
+                bad_checksum: false,
+            },
+        )
+    }
+
+    #[test]
+    fn a_listener_the_peer_never_sent_a_syn_to_is_the_peers_hang() {
+        // 300001416027, 300001416956 (ours>smol): smoltcp holds every
+        // neighbour request behind one global silence; the Neighbor
+        // Solicitation for an address the listener's DAD found duplicated
+        // takes the one request a second, so smoltcp never asks for
+        // 10.0.0.1 and never sends the SYN of its IPv4 connect.
+        let (mut s, mut out) = listener_left_listening();
+        s.conns[0].v6 = false;
+        assert!(
+            spoilers(&s, &out, 0).is_empty(),
+            "{:?}",
+            spoilers(&s, &out, 0)
+        );
+        let peer_never_sent = |out: &Outcome| {
+            judge(&s, out)
+                .findings
+                .iter()
+                .any(|f| f.rule == "syn-never-sent" && f.who == Who::Peer && f.item == "conn 0")
+        };
+        assert!(peer_never_sent(&out), "{:?}", judge(&s, &out).findings);
+        // The peer asked for the listener's address: the listener had
+        // something to answer, so the rule says nothing.
+        let (_, mut asked) = listener_left_listening();
+        let peer = v4(crate::scenarios::peer_ip(false));
+        let subject = v4(crate::scenarios::subject_ip(false));
+        let mut arp = vec![0xff; 6];
+        arp.extend_from_slice(&[2, 0, 0, 0, 0, 2, 0x08, 0x06, 0, 1, 0x08, 0, 6, 4, 0, 1]);
+        arp.extend_from_slice(&[2, 0, 0, 0, 0, 2]);
+        arp.extend_from_slice(&peer);
+        arp.extend_from_slice(&[0; 6]);
+        arp.extend_from_slice(&subject);
+        arp.resize(60, 0);
+        asked.events.push(peer_sent(10, arp));
+        assert!(!peer_never_sent(&asked));
+        // The peer sent its SYN (lost on the way): nor then.
+        let c = &s.conns[0];
+        out.events.push(peer_sent(
+            10,
+            peer_segment(c.peer_port, c.subject_port, flag::SYN, 0),
+        ));
+        assert!(!peer_never_sent(&out));
+    }
+
+    #[test]
+    fn a_packet_too_big_ignored_on_its_own_connection_is_flagged_after_another_one() {
+        // 300001417433 (ours>smol): smoltcp keeps sending 1500-octet
+        // packets after a Packet Too Big of 1400 quoting its connection A.
+        // Its first late packet is on connection B (the estimate SHOULD be
+        // the route's); the later ones on A break the MUST and must be
+        // flagged too, or the hang they cause goes to the stack under test.
+        let quoted = peer_segment(40001, 30001, flag::ACK, 1460)[14..].to_vec();
+        let ptb = super::super::frames::icmp_error(
+            super::super::world::router_ip(false),
+            crate::scenarios::peer_ip(false),
+            (3, 4),
+            1400,
+            &quoted,
+        );
+        let out = Outcome {
+            events: vec![
+                crate::monitor::Event {
+                    time_us: 100,
+                    direction: Direction::Out,
+                    sent: false,
+                    frame: super::super::frames::ethernet(
+                        [2, 0, 0, 0, 0, 9],
+                        [2, 0, 0, 0, 0, 2],
+                        &ptb,
+                    ),
+                    dropped: false,
+                },
+                peer_sent(1_200_000, peer_segment(40003, 30003, flag::ACK, 1460)),
+                peer_sent(2_000_000, peer_segment(40001, 30001, flag::ACK, 1460)),
+            ],
+            ..Outcome::default()
+        };
+        let mut j = Judged::default();
+        ptb_rule(&out, &mut j);
+        let rules: Vec<(&str, Level, Who)> = j
+            .findings
+            .iter()
+            .map(|f| (f.rule, f.level, f.who))
+            .collect();
+        assert_eq!(
+            rules,
+            [
+                ("packet-too-big-not-per-route", Level::Should, Who::Peer),
+                ("packet-too-big-ignored", Level::Must, Who::Peer),
+            ]
+        );
     }
 
     fn icmp(d: Direction, icmp: Icmp, receiver_synchronized: bool) -> Injected {
@@ -2185,7 +2656,7 @@ mod tests {
         (s, out)
     }
 
-    fn inbound(to: To, open: bool, fragments: Option<super::super::plan::Fragments>) -> Udp {
+    fn inbound(to: To, open: bool, fragments: Option<Fragments>) -> Udp {
         Udp::Inbound {
             v6: false,
             to,
@@ -2223,7 +2694,7 @@ mod tests {
     )]
     fn a_reassembly_timed_out_after_fragment_zero_without_time_exceeded_is_found() {
         use crate::scenarios::{peer_ip, subject_ip};
-        let f = super::super::plan::Fragments {
+        let f = Fragments {
             size: 256,
             order: 0,
             duplicate: None,
