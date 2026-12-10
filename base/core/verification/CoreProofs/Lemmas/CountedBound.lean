@@ -958,8 +958,22 @@ elab "bound_back_len" : tactic => withMainContext do
   unless added do throwError "bound_back_len: nothing to add"
   replaceMainGoal [g]
 
+/-- An explicit bind with a known primitive action needs no normalization
+of its continuation before the first bound is taken. The ordinary walk
+handles all other action heads. -/
+elab "bound_direct_bind" : tactic => withMainContext do
+  let tgt ← instantiateMVars (← getMainTarget)
+  let some (t, _) := boundedParts? tgt | throwError "bound_direct_bind: not a bound"
+  unless t.isAppOfArity ``C.bind 4 do throwError "bound_direct_bind: not an explicit bind"
+  let m := t.getArg! 2
+  unless m.isAppOf ``Counted.lift || m.isAppOf ``Counted.storage ||
+      m.isAppOf ``Counted.tick do
+    throwError "bound_direct_bind: not a primitive action"
+  evalTactic (← `(tactic| first | bound_pair | bound_bind))
+
 /-- One step of the walk. -/
 macro "bound_step" : tactic => `(tactic| first
+  | bound_direct_bind
   | bound_pair
   | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit, Counted.c_pure_bind_value])
   | bound_bind
@@ -1015,6 +1029,7 @@ macro "bound_prep" : tactic =>
 /-- `bound_step`, casing first on the variable a bound `match` reads. -/
 macro "bound_step_split" : tactic => `(tactic| first
   | bound_bind_match
+  | bound_direct_bind
   | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind_explicit, Counted.c_pure_bind_value, Counted.c_bind_assoc])
   | bound_step)
 
