@@ -62,6 +62,7 @@ import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Frame.ButKarn
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -434,7 +435,7 @@ log is in SYN-RECEIVED (`phase_eq`), which holds no FIN of ours
 data end (`TcpLayerTier1.eceDataEnd`) is SND.MAX, past ISS. -/
 theorem synRecv_go_iss_lt_dataEnd {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {nm : Nat} {l : List (CallsEv Msg)} {c : conn.Conn B E} {inc : Inc Msg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (state : c.incarnation.state = .SynReceived)
     (hlt : c.send.iss.val < c.send.max.val) :
     c.send.iss.val + 1 ≤ (TcpLayerTier1.eceDataEnd c.send).val := by
@@ -483,7 +484,7 @@ theorem synRecv_go_ecn_sync
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (env : TcpLayerTopHandshakeSynRecvClassifyEnv.SynRecvEnv (bufLaw laws) (runsLaw laws) c
       inc.agreed inc.proto rs)
     (hmax1 : c.send.max.val ≤ c.send.iss.val + 1)

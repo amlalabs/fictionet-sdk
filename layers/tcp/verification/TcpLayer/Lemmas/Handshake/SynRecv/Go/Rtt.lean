@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.TxTsval
+import TcpLayer.Lemmas.Frame.ButKarn
 
 /-! # The RTO state of the processed SYN-RECEIVED row (`TcpLayerTopHandshakeSynRecvGoRtt`)
 
@@ -127,7 +128,7 @@ theorem establishing_ack_rto_sync
     {inc : Inc Msg} {x : Rx} {m : RecvMore} {t : Nat} {optRtt : Option Nat}
     {es2 : List (Entry Msg)} {stamps : Option (U32 × U32)} {ack : U64} {tv : U32}
     {valid : (RttProofs.config xr.rtt_config).Valid}
-    (matched : RowMatchesInc lwB lwE l nm c inc) (four : HasFourTuple c.state)
+    (matched : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm c inc) (four : HasFourTuple c.state)
     (beforeOpen : established inc.agreed inc.proto = false)
     (afterEstablished : established inc.agreed (inc.proto ++ [.received x]) = true)
     (reaction : ∀ e ∈ es2, ReactEntry e) (noSamples : ∀ e ∈ es2, e.isRtt = false)
@@ -280,7 +281,7 @@ theorem synRecv_go_rto_sync {M Rw Ow : Type}
     (state : c.incarnation.state = .SynReceived)
     {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn (bufLaw laws) (runsLaw laws) l nm c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
     (hui : c.send.una = c.send.iss)
     -- the receive premises of `open_tail_shape`

@@ -475,7 +475,7 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
           rw [hseg.window, UInt16.toNat_ofNat']
           have hb : sg.window.val < 65536 := sg.window.hBounds
           exact (Nat.mod_eq_of_lt hb).symm
-        exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0 hrec.1 hft hnss
+        exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft hnss
           hcong0.mss_eq hcong0.prev_loss_zero noLoss noCong hui
           (by have := env.flight_le; omega) rfl hack hnew (by rw [k_una]; exact huna')
           (by rw [k_una]; exact hadv) (by rw [k_una, k_max]; exact hhi) k_max (t_agr.trans ackKept.agreed_kept)
@@ -569,7 +569,7 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
         (l' := l ++ procEv (slotRecordId at_ c) inc.pair (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
           advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg (some cv) false [])
         (nm' := slotRecordId at_ c') (x := (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))) (m := m) (t := c.now.val)
-        hmatch0 hft hnest (hafter q).2 hes2 hes2_rtt began cfg obs htvx hnative
+        hmatch0.butKarn hft hnest (hafter q).2 hes2 hes2_rtt began cfg obs htvx hnative
         (hNB.rtt_min_floor at_ c hslot).2 hrb.w_rtt_contained
       rw [← hsplitB] at hrtoE
       -- the RTO range of the processed row (`begin_data_rto_range`, then the sample)

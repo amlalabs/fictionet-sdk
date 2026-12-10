@@ -149,6 +149,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
       obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
         TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
           decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
+          (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
           clockAfter kept reads rows notBefore dueInv seated
       exact TcpLayerTopCloseArriveTwListener.finish_after_listener now (effNow start now) _
         clockBefore atTime onTime (publicRun r final run) related atSuffix onSuffix

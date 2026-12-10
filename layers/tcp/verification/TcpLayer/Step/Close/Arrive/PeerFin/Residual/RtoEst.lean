@@ -283,7 +283,7 @@ theorem peerFin_other_rtoEst {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg
       rw [hes_split]
       exact fun _ => (TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync
         (l' := []) (nm' := 0) (x := x) (m := m) (t := x.t) (es2 := es2)
-        hmatch0 hft hnest hestAfter hes2R hes2N began cfg obs htvx hnative
+        hmatch0.butKarn hft hnest hestAfter hes2R hes2N began cfg obs htvx hnative
         (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft)).2
     · -- an advancing ACK past our SYN: the ACK check's sample
       have hiu : c.send.iss.val < c.send.una.val := by
