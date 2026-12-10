@@ -386,7 +386,11 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
       let some last := ms.back? | return none
       let lt ← inferType last
       let ht ← inferType (mkFVar h)
-      let some _ ← runEq? lt | return none
+      let some (t1, _, _) ← runEq? lt | return none
+      let some (t2, _, _) ← runEq? ht | return none
+      if t1.getAppFn.constName? == t2.getAppFn.constName? && t1.getAppFn.constName?.isSome then
+        unless ← withReducible (isDefEq lt ht) do
+          throwError "explore: DEBUG {t1.getAppFn} {t2.getAppFn} {t1.getAppNumArgs} {t2.getAppNumArgs}{indentExpr lt}{indentExpr ht}"
       unless ← withReducible (isDefEq lt ht) do return none
       last.mvarId!.assign (mkFVar h)
       for m in ms do
