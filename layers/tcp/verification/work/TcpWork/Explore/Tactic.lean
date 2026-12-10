@@ -629,9 +629,9 @@ elab "explore_def " id:ident : command => do
               throwError "explore_def: {twin}: the bound reads more than the sizes:{indentExpr T}"
             let _ := xs
             mkLambdaFVars ps T
-    let name := twin ++ Name.mkSimple "K"
-    addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk name [] (← inferType K)) K
-      ReducibilityHints.abbrev DefinitionSafety.safe [name]))
+    let kname := twin ++ Name.mkSimple "K"
+    addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk kname [] (← inferType K)) K
+      ReducibilityHints.abbrev DefinitionSafety.safe [kname]))
 elab "explore_keep " h:ident : tactic => explore true h.getId
 
 end fictionet_layer_tcp.Counted.Explore
