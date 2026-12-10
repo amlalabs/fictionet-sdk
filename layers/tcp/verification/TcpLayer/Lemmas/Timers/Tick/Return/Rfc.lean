@@ -268,7 +268,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ retAll now.val fresh) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
+      (entries inc.log ++ retAll now.val fresh) inc.start.isReopened (cookie := cookie) ∧
     RetransmittedOnExpiry inc.agreed (entries inc.log ++ retAll now.val fresh) ∧
     ActiveOpenSentOk net inc.agreed (entries inc.log ++ retAll now.val fresh) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial

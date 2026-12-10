@@ -271,7 +271,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.sent tx more]) inc.start.isReopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.sent tx more]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+      (entries inc.log ++ [.sent tx more]) inc.start.isReopened (cookie := cookie) := by
   exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent
     cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
     tx more endpoint noPending entryTime (fun h => by rw [noReset] at h; cases h)

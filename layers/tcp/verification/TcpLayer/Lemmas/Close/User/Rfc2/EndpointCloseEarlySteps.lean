@@ -27,7 +27,8 @@ an early `CLOSE` in `LISTEN` (`Phase.start`) or `SYN-SENT` (`Phase.synSent`):
 Wait: `hno_pre` is `NoPendingEndpointObligations` on the *pre-call* prefix `pre`
 (so intermediate steps 1 & 2 work even while the pending early-CLOSE obligation
 for `pre.length` is being discharged!). -/
-private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) : Prop :=
+private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M))
+    (cookie : Bool := false) : Prop :=
   (∀ i x m, tr[i]? = some (.received x m) → x.d.action = .reset → i + 1 < tr.length) ∧
   (∀ i ti cl, tr[i]? = some (.wire (.closed ti cl)) → (cl = .finished ∨ cl = .timeWaitDone ∨ cl = .handOff) →
     i + 1 < tr.length) ∧
@@ -67,7 +68,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
       (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
       c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
       c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss) ∧
-  PendingRttSamplesOkWith false a tr ∧
+  PendingRttSamplesOkWith cookie a tr ∧
   (∀ i ti, tr[i]? = some (.timerExpired ti) → userTimeoutExpiredAt a (tr.take i) ti = true →
     i + 2 < tr.length) ∧
   (∀ i ti, tr[i]? = some (.wire (.closed ti .timeout)) →
@@ -77,14 +78,14 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
         ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
-private theorem endpoint_snoc_close_early_core
+private theorem endpoint_snoc_close_early_core {cookie : Bool}
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)
     (he_kind : e = .user t .close ∨ e = .wire (.closed t .userClose) ∨ e = .report t .closing)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno_other : NoPendingOther cfg a tr)
+    (hno_other : NoPendingOther cfg a tr cookie)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
     (hre_pres : ∀ j < tr.length, (∀ t0, tr[j]? ≠ some (.wire (.closed t0 .userClose))) →
@@ -842,7 +843,7 @@ private theorem endpoint_snoc_close_early_core
   · exact ⟨hIsn.1.snoc_nonSend hne_sent,
       hIsn.2.snoc (by rcases he_kind with rfl | rfl | rfl <;> intro _ same <;> cases same)⟩
 
-private theorem noPending_other_snoc {M : Type}
+private theorem noPending_other_snoc {cookie : Bool} {M : Type}
     {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry M)} {e : Entry M}
     (hre_pres : ∀ j < tr.length, (∀ t0, tr[j]? ≠ some (.wire (.closed t0 .userClose))) →
       reactionEnd (tr ++ [e]) j = reactionEnd tr j)
@@ -852,8 +853,8 @@ private theorem noPending_other_snoc {M : Type}
     (hne_loss : ∀ ti y, e ≠ .lossDetected ti y)
     (hne_cl_to : ∀ ti, e ≠ .wire (.closed ti .timeout))
     (hne_cl_fin : ∀ ti c, (c = .finished ∨ c = .timeWaitDone ∨ c = .handOff) → e ≠ .wire (.closed ti c))
-    (hno : NoPendingOther cfg a tr) :
-    NoPendingOther cfg a (tr ++ [e]) := by
+    (hno : NoPendingOther cfg a tr cookie) :
+    NoPendingOther cfg a (tr ++ [e]) cookie := by
   set tr' := tr ++ [e]
   obtain ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoR2, hNoLoss1, hNoRepairs,
     hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩ := hno
@@ -979,7 +980,7 @@ theorem endpoint_close_early_steps {Secret M : Type}
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
       NoPendingEndpointObligations cfg a tr3 reopened (cookie := cookie)) := by
   intro tr1 tr2 tr3
-  have hno_other0 : NoPendingOther cfg a tr :=
+  have hno_other0 : NoPendingOther cfg a tr cookie :=
     ⟨hno.1, hno.2.1, hno.2.2.1, hno.2.2.2.1, hno.2.2.2.2.2.1, hno.2.2.2.2.2.2.1,
       hno.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.1,
       hno.2.2.2.2.2.2.2.2.2.2.1, hno.2.2.2.2.2.2.2.2.2.2.2⟩

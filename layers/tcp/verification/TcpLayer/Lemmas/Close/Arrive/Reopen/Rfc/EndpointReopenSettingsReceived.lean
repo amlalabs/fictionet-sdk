@@ -666,7 +666,7 @@ theorem endpoint_reopen_settings_received {cookie : Bool}{Secret Message : Type}
     (hthrottle : y.d.throttled = false) (hhost : y.d.hostThrottled = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received y m]) true (cookie := cookie) ∧
       NoPendingEndpointObligations cfg a (tr ++ [.received y m]) true (cookie := cookie) := by
-  have ⟨htr, hno⟩ := endpoint_reopen_settings_prefix cfgOf secret net tolPpm cfg a tr
+  have ⟨htr, hno⟩ := endpoint_reopen_settings_prefix (cookie := cookie) cfgOf secret net tolPpm cfg a tr
     hcfg hts hempty hsettings htimes
   have ⟨hproj, hloss, habort⟩ := settings_prefix_protocol a tr hsettings
   have hkey : ∀ i (e : Entry Message), tr[i]? = some e → e.setting = true :=

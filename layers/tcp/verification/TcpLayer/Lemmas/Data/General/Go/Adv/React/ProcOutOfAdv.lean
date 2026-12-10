@@ -215,7 +215,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
         inc.start.isReopened offer handed cookie ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+        inc.start.isReopened (cookie := cookie) := by
   have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla hntw hports rfl
     (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hcompat hrecv
@@ -282,7 +282,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
         inc.start.isReopened offer handed cookie ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) :=
+        inc.start.isReopened (cookie := cookie) :=
   go_slice_trace_proc rb key net lwB lwE (x := x) (m := m)
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     env.time_wait (by rw [env.phase]; intro h; cases h) hm hcompat hla htr hrecv hact hsyn hchallenge
@@ -355,7 +355,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
         inc.start.isReopened offer handed cookie ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+        inc.start.isReopened (cookie := cookie) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by

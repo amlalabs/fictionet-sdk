@@ -3137,7 +3137,7 @@ theorem synRecv_go_rowMatchesInc {cookie : Bool} {M Rw Ow : Type}
     (hwire : ∀ t, Entry.wire (.closeRequested t) ∉ entries inc.log)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := cookie))
     -- the events after the old log open nothing for the record
     (hawaits : awaitsAt nm (toHostLog (l ++ r)) = awaitsAt nm (toHostLog l))
     -- the fields still named
@@ -3644,7 +3644,7 @@ theorem synRecv_go_procRowOk {cookie : Bool}    {mem : memory.Memory M B E Rw Ow
     (hclk : clk.val ≤ s'.clock.val)
     -- no endpoint obligation pending after the arrival and its reactions
     (hnpo : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := cookie))
     -- the arrival and its reactions open nothing for the record
     (hawaits : awaitsAt (slotRecordId at_ c)
       (toHostLog (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)) =

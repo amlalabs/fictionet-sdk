@@ -135,7 +135,7 @@ theorem endpointFinished_snoc_closed_abort {cookie : Bool}    {Secret M : Type} 
       (∃ k tx, i < k ∧ (proj tr)[k]? = some (.sent tx) ∧ tx.t < r.t + ackDelayMs ∧
         acksRx a ((proj tr).take i) r tx = true) ∨
       t < r.t + ackDelayMs) :
-    EndpointFinished cfgOf secret net tolPpm cfg a (tr ++ [Entry.wire (.closed t .abort)]) reopened := by
+    EndpointFinished cfgOf secret net tolPpm cfg a (tr ++ [Entry.wire (.closed t .abort)]) reopened (cookie := cookie) := by
   have hvft : ValidFinishedTrace cfgOf secret net tolPpm a (proj (tr ++ [Entry.wire (.closed t .abort)])) := by
     rw [proj_snoc_closed]
     exact validFinishedTrace_snoc_closed_abort cfgOf secret net tolPpm a (proj tr) t
@@ -145,7 +145,8 @@ theorem endpointFinished_snoc_closed_abort {cookie : Bool}    {Secret M : Type} 
   have hstep := endpointTraceUntimed_and_noPending_snoc_reclaim_or_abort
     cfgOf secret net tolPpm cfg a tr reopened t (.wire (.closed t .abort)) (Or.inr rfl)
     htr hno ht hvu (fun _ => ⟨j_recl, hrecl_lt, hrecl_at, hno_icmp_after⟩)
-  have hEp : EndpointTrace cfgOf secret net tolPpm cfg a (tr ++ [Entry.wire (.closed t .abort)]) reopened :=
+  have hEp : EndpointTrace cfgOf secret net tolPpm cfg a (tr ++ [Entry.wire (.closed t .abort)]) reopened
+      (cookie := cookie) :=
     (endpointTrace_iff_untimed_and_ackDeadlines _ _ _ _ _ _ _ _).mpr
       ⟨hstep.1, ((validTrace_iff_untimed_and_ackDeadlines _ _ _ _ _ _).mp hvft.1).2⟩
   have hend' : ended (proj (tr ++ [Entry.wire (.closed t .abort)])) = true := by

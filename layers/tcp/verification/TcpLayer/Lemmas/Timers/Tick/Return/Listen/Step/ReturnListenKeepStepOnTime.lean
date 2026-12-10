@@ -170,14 +170,14 @@ theorem return_listen_trace_with_abandoned {l : List (CallsEv Msg)} {nm : Nat}
     (htr' : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed (entries inc.log ++ retAll t fresh) inc.start.isReopened offer handed cookie)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ retAll t fresh) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
+      (entries inc.log ++ retAll t fresh) inc.start.isReopened (cookie := cookie)) :
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row))
       inc.start.isReopened offer handed cookie ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row))
-      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+      inc.start.isReopened (cookie := cookie) := by
   let before := entries inc.log ++ retAll t fresh
   by_cases pos : 0 < row.send_buffer.len.val
   · let amt := core.num.U64.saturating_add row.reports.abandoned

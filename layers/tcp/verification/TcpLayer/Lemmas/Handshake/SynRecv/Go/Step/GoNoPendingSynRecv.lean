@@ -176,7 +176,7 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
         inc.start.isReopened offer handed cookie ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+        inc.start.isReopened (cookie := cookie) := by
   have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htime last
@@ -346,7 +346,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       rs) :
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m ::
-        (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
+        (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened (cookie := cookie) := by
   have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨-, hN⟩ := hstep htr'.1 htr'.2

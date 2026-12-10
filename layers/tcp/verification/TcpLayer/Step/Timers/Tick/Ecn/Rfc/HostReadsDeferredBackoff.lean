@@ -280,7 +280,7 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
     let history := entries inc.log ++ deferredBackoffEntries row now
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
       (fun _ => []) false cookie ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened (cookie := cookie) ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
   dsimp only [deferredBackoffEntries]
   refine TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0 tcpEndpointConfig

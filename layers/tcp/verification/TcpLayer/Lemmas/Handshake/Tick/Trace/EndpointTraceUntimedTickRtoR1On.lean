@@ -1084,7 +1084,7 @@ private theorem endpointTraceUntimed_and_noPending_tick {cookie : Bool}    {Secr
           fun x m same => hmisc.2.1 x m (same ▸ member)⟩) hTsOffer
     · exact TcpLayerTopHandshakeReclaim.property_append_of_snoc hChallenge
         (fun _ e member prior => ChallengeThrottleOk.snoc_nonReceive prior ((fun x m eq => hmisc.2.1 x m (eq ▸ member))))
-    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false false net (cfgOf secret) a q reopened) hIsn.1
+    · refine ⟨TcpLayerTopHandshakeReclaim.property_append_of_snoc (P := fun q => IsnClockDrivenOkWith false cookie net (cfgOf secret) a q reopened) hIsn.1
         (fun _ e member prior => IsnClockDrivenOkWith.snoc_nonSend prior ((fun x m eq => hmisc.1 x m (eq ▸ member)))), hIsn.2.append ?_⟩
       cases kind <;> simp [suf, TickKind.suffix]
   -- NoPendingEndpointObligations
