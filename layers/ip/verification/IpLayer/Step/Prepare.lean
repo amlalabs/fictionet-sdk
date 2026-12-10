@@ -79,6 +79,9 @@ structure PreparePost
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)
   /-- No answer and no deferral at the call's clock: the owed queue, settled at the call's time, holds no message. -/
   none_left : o = none → ¬ DeferredNow s' now → ¬ IpLayerFrontFitting.LeftOwed mem s.host (callNow now)
+  /-- Deferred at the call's clock: no answer, and the messages the owed queue, settled at the call's time, holds stay owed. -/
+  none_left_deferred : DeferredNow s' now → IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
+    o = none ∧ q'.owed ≠ [] ∧ s'.host.icmp.len ≠ 0#usize
   owed_nil_none : q'.owed = [] → o = none
   none_owed_nil : o = none → ¬ DeferredNow s' now → q'.owed = []
   /-- The answer is the header of the first owed frame, which fits its path. -/
@@ -295,6 +298,25 @@ theorem ip_prepare_out
     | cons f rest =>
       obtain ⟨hd, hsome, _⟩ := hcons_o f rest hq2
       rw [ho] at hsome; cases hsome
+  have hleft_deferred : DeferredNow s2 now → IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
+      o = none ∧ q2.owed ≠ [] ∧ s2.host.icmp.len ≠ 0#usize := by
+    intro hdn hleft
+    have hleft_c : IpLayerFrontFitting.LeftOwed mem h0c (callNow now) := by
+      rw [hc_eq]
+      exact IpLayerFrontFitting.leftOwed_clock mem s.host ww1 h0c.now (callNow now) hc_max hleft
+    have hpos := hsettlePost.left hleft_c
+    have hlen1 := hinv1.owed.frames_len
+    have hlen2 := hinv2.owed.frames_len
+    have hq2ne : q2.owed ≠ [] := by
+      intro hq2
+      rw [hx] at hq2
+      have hq1nil : q1.owed = [] := (List.append_eq_nil_iff.mp hq2).1
+      rw [hq1nil] at hlen1
+      change 0 = h1.icmp.len.val at hlen1
+      omega
+    refine ⟨ho_dead hdn, hq2ne, fun hz => hq2ne ?_⟩
+    rw [hz] at hlen2
+    exact List.eq_nil_of_length_eq_zero (by simpa using hlen2)
   have hcnt_s2 : s2.host.icmp.count = s.host.icmp.count := by
     rw [hcnt2, hcnt_h1, hc_icmp]
   refine ⟨{
@@ -305,6 +327,7 @@ theorem ip_prepare_out
       deferred_eq := hexpPost.deferred_eq, deferred_none := ho_dead, now_idle := ?_,
       now_moved := ?_, active_eq := hact2, owed_len_le := ?_, reasm_sub := ?_, earliest_gt := ?_,
       progress := ?_, runs := ?_, silent := ?_, none_left := ?_,
+      none_left_deferred := hleft_deferred,
       owed_nil_none := ?_, none_owed_nil := hnone_nil, front := ?_, not_due := ?_ } }⟩
   all_goals try rw [← callNow_val]
   · rw [hww2, hww_h1, hc_ww]; exact hww1_ne0

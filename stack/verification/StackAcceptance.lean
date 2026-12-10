@@ -208,6 +208,14 @@ def stackWithReadyOwed : Stack :=
         owed := Std.Array.repeat 8#usize readyNdOwed
         owed_len := 1#usize } }
 
+/-- `stackWithArpDue` with a frame deferred by the layer below at the link's time. -/
+def stackWithArpDueDeferred : Stack :=
+  { stackWithArpDue with link := { stackWithArpDue.link with deferred := .At 1000#u64 } }
+
+/-- `stackWithReadyOwed` with a frame deferred by the layer below at the link's time. -/
+def stackWithReadyOwedDeferred : Stack :=
+  { stackWithReadyOwed with link := { stackWithReadyOwed.link with deferred := .At 1000#u64 } }
+
 /-- Valid 42-byte unpadded Ethernet/IPv4 ARP request (RFC 826: `hrd=1, pro=0x0800, hln=6, pln=4`). -/
 def arp42 : Slice U8 :=
   Slice.from
@@ -346,6 +354,20 @@ theorem ready_owed_prepares :
     simp [h2] at h)
   (pin := 1251102387735732299)
 
+/-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
+
+#rfc_acceptance StackDifftest.needs_link_drain_complete_rfc_deferred
+  (witness := ⟨stackWithArpDueDeferred, by decide, rfl, rfl, trivial⟩)
+  (mutant tx.Stack.needs_link_drain :=
+    fun s => ok ((s.link.owed_len > 0#usize) || (s.last_now >= s.link.due)))
+  (refutes := fun claim => by
+    obtain ⟨⟨_, -, -, -, hiff⟩, -⟩ := claim stackWithArpDueDeferred (by decide) rfl rfl
+    have h := hiff.mpr (Or.inr (by decide))
+    simp only [stackWithArpDueDeferred, stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
+    have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
+    simp [h2] at h)
+  (pin := 4540098160037169609)
+
 /-! ### 3. `has_link_owed_iff_ready_rfc` -/
 
 #rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc
@@ -359,6 +381,20 @@ theorem ready_owed_prepares :
     have hfalse := hiff.mpr hcap
     simp at hfalse)
   (pin := 11129707091793410454)
+
+/-! ### 3a. `has_link_owed_iff_ready_rfc_deferred` -/
+
+#rfc_acceptance StackDifftest.has_link_owed_iff_ready_rfc_deferred
+  (witness := ⟨stackWithReadyOwedDeferred, rfl, rfl, rfl, rfl, trivial⟩)
+  (mutant tx.Stack.has_link_owed := fun _ => ok false)
+  (refutes := fun claim => by
+    obtain ⟨hiff, -⟩ := claim stackWithReadyOwedDeferred rfl rfl rfl rfl
+    have hcap : Link.Nd.Host.QueueCapacity stackWithReadyOwedDeferred.link.owed_len.val := by
+      unfold Link.Nd.Host.QueueCapacity
+      decide
+    have hfalse := hiff.mpr hcap
+    simp at hfalse)
+  (pin := 10723274670343883936)
 
 /-- Empty-row check: an always-true `has_link_owed` implementation is rejected on `baseStack`. -/
 theorem has_link_owed_rejects_always_true :
