@@ -841,8 +841,7 @@ private theorem take_fast_finish_good {mem : memory.Memory M Bf Rn Rw Ow}
     (hholds : CodecMeaning.Holds sum_all (TcpSegmentRfc.pseudoBytes network bytes.length ++ bytes.val))
     (hv : fictionet_codec.checksum.Internet.value sum_all = ok v)
     (hv0 : v = 0#u16)
-    (harr : arrived = .Row idx)
-    (noKey : s.cookies = none := by cookie_none) :
+    (harr : arrived = .Row idx) :
     let sClk := TcpLayerStepClock.stepped s now
     (∃ e, arrived = .Dropped ∧
         (s' = sClk ∨ ∃ idx r back st',

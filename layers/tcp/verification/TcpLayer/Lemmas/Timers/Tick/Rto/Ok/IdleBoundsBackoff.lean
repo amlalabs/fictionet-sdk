@@ -289,10 +289,8 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
       (entries (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).log) inc.start.isReopened offer handed
       ((inc.own ++ (rtoEntries inc r c' now).map Ev.entry).any Ev.isRebuilt)
     rw [extendMany_log, TcpLayerTopTimersTickRtoRmiLog.entries_append_map]
-    first
-      | exact h1.withCookie _
-      | exact h1.cookie_eq (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
-          obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
+    exact h1.cookie_eq (TcpLayerCookie.any_isRebuilt_append (fun _ m => by
+      obtain ⟨_, _, rfl⟩ := List.mem_map.mp m; rfl)).symm
 
 end
 
