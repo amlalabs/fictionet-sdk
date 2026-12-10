@@ -733,18 +733,18 @@ theorem open_active_ecn_spec {B E : Type}
 
 #print axioms open_active_ecn_spec
 
-/-- `accept_syn_spec`, and the row `accept_syn` makes offers an unscaled window
+/-- At any device MTU `mtu`: `accept_syn_spec`, and the row `accept_syn` makes offers an unscaled window
 (`offer_syn_window`: `RCV.NXT + min(room, 65535)`, RFC 7323 section 2.2) and has the
 cold send fields `start_sending` clears (`SendCold::EMPTY`: no awaited crossing). -/
-theorem accept_syn_full_spec {B E : Type}
+theorem accept_syn_with_mtu_full_spec {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (lw : PoolProofs.Lawful bR bM)
     (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
     (sack_perm : fictionet_proto_tcp.segment.Permitted)
-    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) (mtu : U32) :
     ∃ c' : conn.Conn B E,
-      (user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c' ∧
+      (user.Conn.accept_syn_with_mtu bR bM eR eM c mss ws sack_perm seg ends now mtu = ok c' ∧
       c'.state = .SynReceived ∧
       c'.generation = c.generation ∧
       c'.ends = ends ∧
@@ -794,7 +794,7 @@ theorem accept_syn_full_spec {B E : Type}
       (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
       c'.congestion.recovery = .None ∧
       c'.retrans.negative_advice_owed = false := by
-  simp only [TcpEffect.accept_syn_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow]
+  simp only [TcpEffect.accept_syn_with_mtu_eq, TcpEffect.synRow, TcpEffect.irsRowMtu, TcpEffect.synReceivedRow]
   obtain ⟨pc, hpc, hpc_le⟩ := pseudo_const_spec ends.network
   rw [hpc, bind_ok]
   simp only [lift, bind_ok]
@@ -835,7 +835,7 @@ theorem accept_syn_full_spec {B E : Type}
     agree_full_spec bR bM eR eM
       { s1 with
         incarnation.last_ack_sent := i8,
-        incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network 0#u32 },
+        incarnation.agreed := { s1.agreed with receive_mss := TcpEffect.deviceMss ends.network mtu },
         incarnation.retrans := { s1.retrans with first_handoff := .None },
         incarnation.challenge := conn.ChallengeLimit.DEFAULT,
         incarnation.recv := { s1.recv with next := i8, edge := i8, irs := i7, urgent := i8 },
@@ -920,4 +920,67 @@ theorem accept_syn_full_spec {B E : Type}
 #print axioms accept_syn_full_spec
 #print axioms agree_full_spec
 
+
+/-- `accept_syn_spec`, and the row `accept_syn` makes offers an unscaled window
+(`offer_syn_window`: `RCV.NXT + min(room, 65535)`, RFC 7323 section 2.2) and has the
+cold send fields `start_sending` clears (`SendCold::EMPTY`: no awaited crossing). -/
+theorem accept_syn_full_spec {B E : Type}
+    (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (lw : PoolProofs.Lawful bR bM)
+    (c : conn.Conn B E) (mss : Option U16) (ws : Option U8)
+    (sack_perm : fictionet_proto_tcp.segment.Permitted)
+    (seg : arrive.Seg) (ends : conn.Ends) (now : U64) :
+    ∃ c' : conn.Conn B E,
+      (user.Conn.accept_syn bR bM eR eM c mss ws sack_perm seg ends now = ok c' ∧
+      c'.state = .SynReceived ∧
+      c'.generation = c.generation ∧
+      c'.ends = ends ∧
+      c'.bound = c.bound ∧
+      c'.now = now ∧
+      c'.owes = true ∧
+      c'.changed = true ∧
+      TxChecksumAndMtuOk c' ∧
+      c'.ack_owed = false ∧
+      c'.isn = .Due ∧
+      c'.reset = c.reset ∧
+      c'.reports = c.reports ∧
+      c'.send.iss = seq.CYCLE ∧
+      c'.send.una = seq.CYCLE ∧
+      c'.send.next = seq.CYCLE ∧
+      c'.send.max = seq.CYCLE ∧
+      c'.send.window.val = seg.window.val ∧
+      c'.send.fin = .None ∧
+      c'.send_buffer.storage = c.send_buffer.storage ∧
+      c'.send_buffer.start = 0#usize ∧
+      c'.send_buffer.len = 0#usize ∧
+      c'.recv.irs.val = seq.CYCLE.val + seg.seq.val ∧
+      c'.recv.next.val = seq.CYCLE.val + seg.seq.val + 1 ∧
+      c'.recv.next.val ≤ c'.recv.edge.val ∧
+      c'.recv_buffer.storage = c.recv_buffer.storage ∧
+      c'.recv_buffer.start = 0#usize ∧
+      c'.recv_buffer.len = 0#usize ∧
+      c'.early.rows = c.early.rows ∧
+      c'.early.len = 0#usize ∧
+      c'.recv.fin = false ∧
+      c'.sacked.rows = c.sacked.rows ∧
+      c'.sacked.len = 0#usize ∧
+      c'.agreed.send_shift.val ≤ 14 ∧
+      c'.agreed.receive_shift.val ≤ 14 ∧
+      c'.timers.retransmit = seq.FAR ∧
+      c'.timers.persist = seq.FAR ∧
+      c'.timers.time_wait = seq.FAR ∧
+      c'.timers.ack = seq.FAR ∧
+      c'.timers.wake.val =
+        min c'.timers.retransmit.val (min c'.timers.persist.val
+          (min c'.timers.time_wait.val (min c'.timers.ack.val c'.timers.idle.val))) ∧
+      (c'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0) ∧
+      c'.recv.edge.val ≤ c'.recv.next.val + 65535 ∧
+      c'.send_cold = conn.SendCold.EMPTY ∧
+      c'.send.max_window.val = seg.window.val ∧ c'.send.wl1 = c'.recv.irs ∧
+      c'.send.wl2 = c'.send.iss ∧ c'.opened = c.opened ∧
+      (c'.congestion.repair = .Sack ↔ c'.agreed.sack = .On) ∧
+      c'.congestion.recovery = .None ∧
+      c'.retrans.negative_advice_owed = false :=
+  accept_syn_with_mtu_full_spec bR bM eR eM lw c mss ws sack_perm seg ends now 0#u32
 end TcpLayerTopHandshakeConnOps
