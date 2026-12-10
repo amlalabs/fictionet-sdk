@@ -71,6 +71,7 @@ theorem discovery.Link.timers_loop0_work
 theorem nd.Nd.drop_router_configured_work (self : ArrayNd) (router : U128) :
     Bounded (nd.Nd.drop_router Mem self router) 10 := by
   unfold nd.Nd.drop_router
+  change Bounded _ (1 + 9)
   apply Bounded.bind_tick
   bound_ite
   · exact Bounded.pure_le _ _
