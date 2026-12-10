@@ -56,6 +56,74 @@ theorem multicast.leave_group6_loop_rounds_le (groups : Slice U128) (n : Usize)
       bound_done
     · bound_done
 
+theorem multicast.leave_group4_configured_work (rows : Slice U32) (n : Usize)
+    (group : U32) (hlen : n.val ≤ 8) :
+    Bounded (multicast.leave_group4 rows n group)
+      (1 + (multicast.is_reportable_group4.cost + 8)) := by
+  unfold multicast.leave_group4
+  apply Bounded.bind_tick
+  apply Bounded.bind (K₂ := 8) (multicast.is_reportable_group4.bounded group)
+  intro b
+  cases b with
+  | false => exact Bounded.pure_le _ _
+  | true =>
+    apply (multicast.leave_group4_loop_rounds_le rows n group 0#usize false).mono
+    scalar_tac
+
+theorem Host.leave_group4_configured_work
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U32)
+    (hlen : self.groups4_len.val ≤ 8) :
+    Bounded (Host.leave_group4 mem self group)
+      (1 + (1 + (multicast.is_reportable_group4.cost + 8))) := by
+  have worker := fun rows => multicast.leave_group4_configured_work rows self.groups4_len group hlen
+  unfold Host.leave_group4
+  apply Bounded.bind_tick
+  apply Bounded.bind_lift
+  intro pair _
+  rcases pair with ⟨rows, back⟩
+  have cost := worker rows
+  rw [← Nat.add_zero (1 + (multicast.is_reportable_group4.cost + 8))]
+  apply Bounded.bind (K₂ := 0) cost
+  intro out
+  rcases out with ⟨removed, rows', len⟩
+  exact Bounded.pure _
+
+theorem multicast.leave_group6_configured_work (rows : Slice U128) (n : Usize)
+    (group : U128) (hlen : n.val ≤ 8) :
+    Bounded (multicast.leave_group6 rows n group)
+      (1 + (multicast.is_reportable_group6.cost + 8)) := by
+  unfold multicast.leave_group6
+  apply Bounded.bind_tick
+  apply Bounded.bind (K₂ := 8) (multicast.is_reportable_group6.bounded group)
+  intro b
+  cases b with
+  | false => exact Bounded.pure_le _ _
+  | true =>
+    apply (multicast.leave_group6_loop_rounds_le rows n group 0#usize false).mono
+    scalar_tac
+
+theorem Host.leave_group6_configured_work
+    {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
+    (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
+    (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (group : U128)
+    (hlen : self.groups6_len.val ≤ 8) :
+    Bounded (Host.leave_group6 mem self group)
+      (1 + (1 + (multicast.is_reportable_group6.cost + 8))) := by
+  have worker := fun rows => multicast.leave_group6_configured_work rows self.groups6_len group hlen
+  unfold Host.leave_group6
+  apply Bounded.bind_tick
+  apply Bounded.bind_lift
+  intro pair _
+  rcases pair with ⟨rows, back⟩
+  have cost := worker rows
+  rw [← Nat.add_zero (1 + (multicast.is_reportable_group6.cost + 8))]
+  apply Bounded.bind (K₂ := 0) cost
+  intro out
+  rcases out with ⟨removed, rows', len⟩
+  exact Bounded.pure _
+
 end fictionet_layer_ip.Counted
 
 counted_work fictionet_layer_ip.Counted.multicast.leave_group4
