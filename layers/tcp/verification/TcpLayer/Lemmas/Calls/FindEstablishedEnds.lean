@@ -235,6 +235,8 @@ theorem take_fast_header_facts (bytes : Slice U8) (w0 w3 i2 i4 i5 : U32) (header
   have hb_lt : ∀ k : Nat, (bytes.val[k]! : U8).val < 256 := fun k => by
     have := (bytes.val[k]! : U8).hBounds; simpa using this
   have h20' : 20 ≤ bytes.val.length := h20
+  have hpow32 : 4294967296 ≤ 2 ^ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with e | e <;> rw [e] <;> norm_num
   have hi2v : i2.val = bytes.val[0]!.val * 256 + bytes.val[1]!.val := by
     have := TcpLayerSegmentOut.shr32_ok w0 16#i32 16 rfl (by decide) i2 hi2
     rw [show (2 : Nat) ^ 16 = 65536 by decide] at this
