@@ -255,4 +255,62 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       rfl, rfl, rfl⟩
   exact ⟨tcpTopRel_of_rowsEquiv heq2 hRel', hAt, hOT⟩
 
+/-- The second no-row exit, for the sites where the tick closed the row the
+first lookup found and the relation holds at the host `s` the tick left
+(log `l ++ events`): the second lookup found nothing on `s`, and
+`cookie_overflow` queued a cookie there. -/
+theorem cookie_queued_step_at {mem : memory.Memory M Bf Rn Rw Ow}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
+    {cookieKey : Option TcpCookieKey}
+    {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
+    (now eff : U64) (net : fictionet_proto_tcp.segment.Network)
+    (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (arr : Arriving)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hclk : s.clock = eff) (hnow : callTime now ≤ eff.val)
+    (hover : cookie.Tcp.cookie_overflow mem s net decoded sg eff 0#u32 = ok (some .Cookie, s2))
+    -- The arrival read as the spec's `Arriving`.
+    (hsrc : arr.seg.header.srcPort = UInt16.ofNat decoded.fields.source_port.val)
+    (hdst : arr.seg.header.dstPort = UInt16.ofNat decoded.fields.destination_port.val)
+    (hseq : arr.seg.header.seq = UInt32.ofNat sg.seq.val)
+    (hfl : arr.seg.header.flags = Flags.ofNat sg.flags.val)
+    (hrep : TcpSegmentRfc.Rep decoded.options arr.seg.options)
+    (hpair : ∀ ends : conn.Ends,
+      ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
+      arr.pair = endsToPair ends ∧
+      network arr.pair = some (TcpSegmentRfc.netOf ends.network) ∧
+      arr.destination = (match ends.network with
+        | .V4 l _ => AddressesRoutes.Address.v4 l.bv
+        | .V6 l _ => AddressesRoutes.Address.v6 l.bv) ∧
+      arr.source = (match ends.network with
+        | .V4 _ r => AddressesRoutes.Address.v4 r.bv
+        | .V6 _ r => AddressesRoutes.Address.v6 r.bv))
+    (hloc : arr.s.ip.localAddress = arr.destination) (hacc : arr.Accepted)
+    (hdisc : discardsIngress arr.arrival = false)
+    -- No TCB and no record in LISTEN takes the pair: what the lookup finding
+    -- nothing reads as.
+    (hno : ∀ cs,
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+        (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l →
+      arr.pair ∉ (held cs (toHostLog l)).tcbs ∧
+        ∀ w ∈ (held cs (toHostLog l)).listening, ¬ w.takes arr.pair)
+    -- The layer calls of the arrival.
+    (hbelow : ∀ t r bs, (CallsEv.cookieOwe t arr r bs : CallsEv Msg).below =
+      tookBelow tcpReading h xs)
+    (habove : ∀ t r bs, (CallsEv.cookieOwe t arr r bs : CallsEv Msg).above =
+      tookAbove tcpReading h xs)
+    (hup : ∀ t r bs, List.Forall₂ tcpReading.up (ups xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).up)
+    (hdown : ∀ t r bs,
+      List.Forall₂ tcpReading.down (downs xs) (CallsEv.cookieOwe t arr r bs : CallsEv Msg).down) :
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    ∃ (r : Segment) (bs : Bytes),
+      TcpTopRel mem laws config key cookieKey s2 (l ++ [.cookieOwe (form.clock l now) arr r bs])
+        (h ++ xs) ∧
+      form.At (form.clock l now) [.cookieOwe (form.clock l now) arr r bs] ∧
+      OnTime form l [.cookieOwe (form.clock l now) arr r bs] (form.clock l now) (form.clock l now) := by
+  subst hclk
+  exact cookie_queued_step (s := s) (after := s) now s.clock net decoded sg arr hRel
+    (Nat.max_eq_left hnow).symm (tcpRowsEquiv_refl mem s) hover hsrc hdst hseq hfl hrep hpair hloc hacc
+    hdisc hno hbelow habove hup hdown
+
 end TcpLayerStepCookieQueued
