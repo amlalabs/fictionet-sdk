@@ -113,7 +113,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `DestinationUnicast b`) across all four open data states (`Established`,
 `FinWait1`, `FinWait2`, `CloseWait`) from `challengeCountOk`,
 `openDataGoInputs`, and `unaIssCrossingOffers`. -/
-theorem dataStillDue_of_open_go [noCookie : NoCookieKey cookieKey]
+theorem dataStillDue_of_open_go
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -153,8 +153,6 @@ theorem dataStillDue_of_open_go [noCookie : NoCookieKey cookieKey]
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b _ proto dg src dst net bytes sy ce base effective at_ row
     r t prelude hb_eq haddr hnet hbytes hsy hce unicast hclk_le hfar relP clockP targets openRow hfixed hper
   let L1 : List (CallsEv Msg) := l ++ prelude
@@ -578,7 +576,7 @@ theorem dataStillDue_of_open_go [noCookie : NoCookieKey cookieKey]
     have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some final) := by
       change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) at_ = _
       rw [eread']; simp
-    let go : (OpenDataGoStep none) := openDataGoStep_of_inputs openDataGoInputs
+    let go : (OpenDataGoStep cookieKey) := openDataGoStep_of_inputs openDataGoInputs
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       go (m := m) relP hR hRows hNb hDue hslot
         openRow hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm
@@ -613,7 +611,7 @@ theorem dataStillDue_of_open_go [noCookie : NoCookieKey cookieKey]
     let esP : List (CallsEv Msg) := procEv (slotRecordId at_ row) inc.pair
       (TcpLayerTopDataGeneralRx.openRx row row.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
       rest
-    have relA : TcpTopRel mem laws config key none afterP (L1 ++ esP) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key cookieKey afterP (L1 ++ esP) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS'
     rw [clockP] at atS' onS'
     exact ⟨at_, afterP, esP, htake, relA, atS', onS'⟩

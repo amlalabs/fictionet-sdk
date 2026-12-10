@@ -258,7 +258,7 @@ theorem activeOpen_of_openCall_not_listens {Message : Type}
 
 /-- The native nonprocessing SYN-SENT branches work on the actual folded
 receive base as well as the direct CE route, given `row.agreed.stamps = .Off` directly. -/
-theorem arrive_synSent_quiet_nonProcess_of_stampsOff [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_nonProcess_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -279,8 +279,6 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff [noCookie : NoCookieKey coo
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -693,7 +691,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff [noCookie : NoCookieKey coo
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -749,7 +747,7 @@ theorem arrive_synSent_quiet_nonProcess_of_stampsOff [noCookie : NoCookieKey coo
     rw [clock] at related atTime onTime
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
-theorem arrive_synSent_quiet_of_stampsOff [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -768,8 +766,6 @@ theorem arrive_synSent_quiet_of_stampsOff [noCookie : NoCookieKey cookieKey]
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   exact arrive_synSent_quiet_nonProcess_of_stampsOff rel target state (.inl sent) quiet controls stampsOff
 
 /-- True when the quiet SYN-SENT row has a checked native arrival branch. -/

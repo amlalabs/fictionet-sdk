@@ -93,7 +93,7 @@ theorem take_with_ce_spec (mem : memory.Memory M Bf Rn Rw Ow)
       if ce then Tcp.take_with_ce mem s net bytes sy true now else Tcp.take mem s net bytes sy now := by
   cases ce <;> simp [TcpLayerTakeWithCe.take_with_ce_eq]
 
-theorem arrive_replyRst_synRecv_arm [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_replyRst_synRecv_arm {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -147,8 +147,6 @@ theorem arrive_replyRst_synRecv_arm [noCookie : NoCookieKey cookieKey] {mem : me
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none) = false) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hclk := hrel.clock_inv
   have heff_le : s.clock.val ≤ eff.val := by rw [F.eff_eq]; exact Nat.le_max_right _ _
@@ -238,7 +236,7 @@ theorem arrive_replyRst_synRecv_arm [noCookie : NoCookieKey cookieKey] {mem : me
   -- The receiver's decision and the step.
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyRst false rs.queued none
-  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := F.clock_eq.symm
+  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
   have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
     rw [hbelow, ← hpair, show x.input segIn.ip = segIn from TcpLayerTopHandshakeSynRecvArmOtherRx.input_arrOf _ _ _ _ _ _ _ _ _ _ F.source_eq]; rfl
@@ -288,10 +286,10 @@ theorem arrive_replyRst_synRecv_arm [noCookie : NoCookieKey cookieKey] {mem : me
     rw [h0]
     exact (hm.ecn_sync hft).2.2.2.1
   -- The reset's TSval: the row's timestamp clock with Timestamps in use, else 0.
-  have htsv := resetTsval_ok (c := c1') (t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+  have htsv := resetTsval_ok (c := c1') (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl
     F.clock_eq.symm
-  have hitem := owedItem_replyRst_ts item x segIn.ip ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+  have hitem := owedItem_replyRst_ts item x segIn.ip ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     present ecr (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
     hm hft hnetR (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
     (by
