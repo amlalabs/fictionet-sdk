@@ -102,8 +102,7 @@ theorem inc_proto_time_le_of_host_le {Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem closed_inc_ended_timed_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -119,10 +118,8 @@ theorem closed_inc_ended_timed_of_rowsInv [noCookie : NoCookieKey cookieKey]
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) →
       AckDeadlinesOkCalls l nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l nm inc.agreed inc.proto := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hrec
-  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := by
+  have hle : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := by
     rw [← hclock.clock_eq]
     exact inc_proto_time_le_of_host_le hreads hclock.host_time_le hnm inc hinc
   exact closed_inc_ackDeadlines_and_finished_of_recoverable hrec hreads hnm hinc hend
@@ -149,8 +146,7 @@ theorem linked_init_ended :
 finishes every live record in `l'` (reusing `hrec` on unchanged live records and
 `hmod_live` on modified live records) and drains all owed resets and pending reports
 at time `t`. -/
-theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem recoverable_of_tcpTopInv_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {t : Nat}
@@ -179,11 +175,9 @@ theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
     (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   classical
-  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
+  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
     recoverable_of_ge hrec hle_l
   have ht' : s'.clock.val ≤ t := by rw [hclock'.clock_eq]; exact hle'
   have hlive_last : ∀ nm ∈ names (toHostLog l'), ∀ c ∈ cs' nm,
@@ -252,8 +246,7 @@ theorem recoverable_of_tcpTopInv_step [noCookie : NoCookieKey cookieKey]
 
 /-- A recorded user entry that preserves the selected incarnation's protocol
 history carries the existing recovery obligations across its actual host write. -/
-theorem onTime_snoc_entry_step [noCookie : NoCookieKey cookieKey]
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem onTime_snoc_entry_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
@@ -283,8 +276,6 @@ theorem onTime_snoc_entry_step [noCookie : NoCookieKey cookieKey]
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t hrec
   let cs' : Nat → List (Inc Msg) := fun n =>
     if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
@@ -357,8 +348,7 @@ theorem onTime_snoc_entry_step [noCookie : NoCookieKey cookieKey]
 
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
-theorem onTime_snoc_dataUser_step [noCookie : NoCookieKey cookieKey]
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem onTime_snoc_dataUser_step {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {now : U64}
@@ -384,8 +374,6 @@ theorem onTime_snoc_dataUser_step [noCookie : NoCookieKey cookieKey]
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
     show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
     rw [← List.append_assoc, entries_snoc_entry]
