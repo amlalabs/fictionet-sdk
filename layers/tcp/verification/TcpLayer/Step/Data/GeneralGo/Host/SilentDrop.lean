@@ -127,7 +127,7 @@ theorem take_general_silent_drop_row
 
 /-- The actual silent-drop host certificate supplies the complete state
 frame for the existing receive-history and timing step. -/
-theorem take_general_silent_drop_step_rel
+theorem take_general_silent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

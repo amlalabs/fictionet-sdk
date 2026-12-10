@@ -120,7 +120,7 @@ option agreement of the non-crossing case is vacuous (the SYNs crossed), and
 the record's ACK deadlines (RFC 9293 section 3.8.6.3, MUST-40) carry over from
 `Recoverable` before the step to the log read under `a'`, which reads every
 prefix the ACK rules look at as the record's `Agreed` does. -/
-theorem crossing_log {mem : memory.Memory M Bf Rn Rw Ow}
+theorem crossing_log [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -140,13 +140,15 @@ theorem crossing_log {mem : memory.Memory M Bf Rn Rw Ow}
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey)) :
     TcpLayerTopHandshakeSynRecvCrossingArm.SynRecvCrossingLog mem config key cookieKey l now cs
       (slotRecordId at_ row) init inc x m (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine ⟨hreads, ?_, ?_⟩
   · intro h0
     rw [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc_proto,
       TcpLayerTopDataArriveRfcCore.crossingSyns_snoc_nonProcess _ _ hne, hc] at h0
     cases h0
   · intro hrec
-    have ht : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have ht : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     obtain ⟨hdl, -, -⟩ := TcpLayerTopRecoverable.ackDeadlines_and_live_of_rel_recoverable
       hrel.clock_inv hR hRows ht hrec

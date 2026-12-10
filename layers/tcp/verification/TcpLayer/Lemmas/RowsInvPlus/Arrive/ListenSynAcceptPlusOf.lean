@@ -53,7 +53,7 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
     otherCS run nzMss clean protoOld logNew protoNew
 
 /-- A passive-SYN accept at a listener keeps the carried relation. -/
-theorem tcpTopInvPlus_of_listenSynAccept [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
+theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)} {h' : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {decoded : fictionet_proto_tcp.segment.Decoded}
     (rows : RowsInvPlus mem laws config key cookieKey s cs l)

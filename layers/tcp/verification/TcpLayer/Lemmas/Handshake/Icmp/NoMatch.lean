@@ -79,7 +79,7 @@ theorem canonical_last {mem : memory.Memory M Bf Rn Rw Ow}
 /-- RFC 9293 §3.9.2.2 (MUST-54): when no row of the native table holds the
 pair `p` as a TCB, no reading of the host log holds `p` as a TCB, so an ICMP
 error quoting `p` may be set aside (`UnmatchedIcmpOk`). -/
-theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -88,6 +88,8 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (noSlot : ∀ i row, SlotSome mem s i row → HasFourTuple row.state → endsToPair row.ends ≠ p) :
     ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       p ∉ (held cs' (toHostLog l)).tcbs := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro cs' reads' held'
   obtain ⟨cs, hreads, hrows, -, -⟩ := hRel.witness
   have heldCs := Uniq.held_tcbs_sub hreads reads'
@@ -101,7 +103,7 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `icmp_unmatched_of_no_slot` in the form `connection_spec` gives when no
 row holds the quoted ends. -/
-theorem icmp_unmatched_of_no_connection [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_connection {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
