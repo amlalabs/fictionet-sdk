@@ -774,7 +774,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
       have hsamp := (rttSamplingPossible_append a tr [.wire (.closed t cause)] i j hjlt0).mp
         (by simpa only [htr1_def] using
           (rttSamplingPossible_append a tr1 [rpt] i j hjlt).mp hsampling)
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       rw [hre_eq j hjlt0, hre1_tr j hjlt0]
       exact ⟨k, hik, hkre, tk, r, by rw [getElem?_snoc_lt (by omega), hget1 k hklt]; exact hk⟩
@@ -1625,7 +1625,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
       rw [take_snoc_le tr e (by omega)] at hss honce
       rw [take_snoc_le tr e (by omega), take_snoc_le tr e (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj hck hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x n' hij hi hj (Or.inl rfl) hss honce hout hsamp
       have hklt := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_nonReaction tr e hnr hjlt], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
     · intro i j x n z n' y hij hi hj hss1 hocc1 hss2 hocc2 hnsa hreach hpa hmid

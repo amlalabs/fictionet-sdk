@@ -29,7 +29,7 @@ variable {Message : Type}
 
 /-! ## `EndpointTraceUntimed` snoc preservation for `.timerExpired` and `.negativeAdvice` -/
 
-theorem endpointTraceUntimed_snoc_timerOrAdvice Secret : Type}
+theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}

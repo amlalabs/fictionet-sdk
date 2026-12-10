@@ -347,7 +347,7 @@ theorem r2_negAdv_rfc {Secret M : Type}
   have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
   obtain ⟨htr1, hno1, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net tolPpm cfg a tr reopened t
-      .negativeAdvice htr (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _) ht (fun h => by cases h)
+      .negativeAdvice htr hno ht (fun h => by cases h)
       (by dsimp only [TimerAuxEntry.toEntry]; rw [hproj]; exact hvalid0) trivial trivial
   dsimp only [TimerAuxEntry.toEntry] at htr1 hno1
   obtain ⟨hut, hcond⟩ := r2_cond_snoc_negAdv cfg a tr t wirePosition
