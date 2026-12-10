@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.memory_Config
 public import FictionetLayerTcpCounted.memory_Layout
+public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.memory_reset_rows_loop
 public import FictionetLayerTcpCounted.memory_sat_mul_usize
 public import CoreProofs.Lemmas.CountedBound
@@ -49,7 +50,7 @@ def Tcp.new
   _root_.Counted.tick.{0}
   let countedLength4 : Std.Usize := 4#usize
   let countedLength256 : Std.Usize := 256#usize
-  let i ← _root_.Counted.lift (memory.MAX_HALF)
+  let i ← memory.MAX_HALF
   if (config.receive_bytes > i) || (config.send_bytes > i)
   then _root_.Counted.C.pure none
   else
@@ -134,6 +135,7 @@ theorem Tcp.new.up
   (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (key : Array Std.U8 32#usize)  :
     Up (fictionet_layer_tcp.Tcp.new memoryMemoryInst config arenas key) (Tcp.new memoryMemoryInst config arenas key) := by
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.up
   have := @fictionet_layer_tcp.Counted.memory.layout.up
   have := @fictionet_layer_tcp.Counted.memory.buffers_fit.up
   have := @fictionet_layer_tcp.Counted.memory.reset_rows.up
@@ -148,6 +150,7 @@ theorem Tcp.new.down
   (arenas : memory.Arenas M Clause0_Buffer Clause0_Runs Clause0_Rows
   Clause0_Owed) (key : Array Std.U8 32#usize)  :
     Down (fictionet_layer_tcp.Tcp.new memoryMemoryInst config arenas key) (Tcp.new memoryMemoryInst config arenas key) := by
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.down
   have := @fictionet_layer_tcp.Counted.memory.layout.down
   have := @fictionet_layer_tcp.Counted.memory.buffers_fit.down
   have := @fictionet_layer_tcp.Counted.memory.reset_rows.down

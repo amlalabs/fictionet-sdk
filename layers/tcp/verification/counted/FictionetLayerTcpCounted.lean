@@ -205,6 +205,7 @@ public import FictionetLayerTcpCounted.icmp_Reading
 public import FictionetLayerTcpCounted.icmp_plateau_below
 public import FictionetLayerTcpCounted.memory_Config
 public import FictionetLayerTcpCounted.memory_Layout
+public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.memory_reset_rows_loop
 public import FictionetLayerTcpCounted.memory_sat_mul_usize
 public import FictionetLayerTcpCounted.network_of

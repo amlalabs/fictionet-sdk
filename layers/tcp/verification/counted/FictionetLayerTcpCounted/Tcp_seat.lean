@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.Tcp_seat
 public import FictionetLayerTcpCounted.conn_Conn_reset_closed_in_place
+public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
@@ -28,7 +29,7 @@ def Tcp.seat
   let i ←
     ring.Ring.capacity memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.recv_buffer
-  let i1 ← _root_.Counted.lift (memory.MAX_HALF)
+  let i1 ← memory.MAX_HALF
   let i2 ←
     ring.Ring.capacity memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
       memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst row.send_buffer
@@ -54,6 +55,7 @@ theorem Tcp.seat.up
   («at» : Std.Usize) (row : conn.Conn Clause0_Buffer Clause0_Runs)  :
     Up (fictionet_layer_tcp.Tcp.seat memoryMemoryInst self «at» row) (Tcp.seat memoryMemoryInst self «at» row) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.up
   have := @fictionet_layer_tcp.Counted.conn.Conn.reset_closed_in_place.up
   unfold fictionet_layer_tcp.Tcp.seat Tcp.seat
   count_walk
@@ -66,6 +68,7 @@ theorem Tcp.seat.down
   («at» : Std.Usize) (row : conn.Conn Clause0_Buffer Clause0_Runs)  :
     Down (fictionet_layer_tcp.Tcp.seat memoryMemoryInst self «at» row) (Tcp.seat memoryMemoryInst self «at» row) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.down
   have := @fictionet_layer_tcp.Counted.conn.Conn.reset_closed_in_place.down
   unfold fictionet_layer_tcp.Tcp.seat Tcp.seat
   count_walk

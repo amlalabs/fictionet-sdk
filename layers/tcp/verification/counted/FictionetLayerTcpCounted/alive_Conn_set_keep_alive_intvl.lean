@@ -3,6 +3,7 @@ module
 public import FictionetLayerTcp.Groups.alive_Conn_set_keep_alive_intvl
 public import FictionetLayerTcpCounted.alive_Conn_keep_alive_eligible
 public import FictionetLayerTcpCounted.assemble_Run
+public import FictionetLayerTcpCounted.seq_FAR
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -29,7 +30,7 @@ def alive.Conn.set_keep_alive_intvl
     then _root_.Counted.C.pure 1#u64
     else
       counted_do
-      let i ← _root_.Counted.lift (alive.MAX_IDLE_MS)
+      let i ← alive.MAX_IDLE_MS
       if interval_ms > i
       then _root_.Counted.C.pure i
       else _root_.Counted.C.pure interval_ms
@@ -70,6 +71,7 @@ theorem alive.Conn.set_keep_alive_intvl.up
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (interval_ms : Std.U64)  :
     Up (fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms) (alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms) := by
+  have := @fictionet_layer_tcp.Counted.alive.MAX_IDLE_MS.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.up
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.up
   unfold fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl alive.Conn.set_keep_alive_intvl
@@ -82,6 +84,7 @@ theorem alive.Conn.set_keep_alive_intvl.down
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (interval_ms : Std.U64)  :
     Down (fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms) (alive.Conn.set_keep_alive_intvl coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self interval_ms) := by
+  have := @fictionet_layer_tcp.Counted.alive.MAX_IDLE_MS.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.idle_on.down
   have := @fictionet_layer_tcp.Counted.alive.Conn.arm_idle.down
   unfold fictionet_layer_tcp.alive.Conn.set_keep_alive_intvl alive.Conn.set_keep_alive_intvl

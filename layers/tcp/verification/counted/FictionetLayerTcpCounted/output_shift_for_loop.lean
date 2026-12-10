@@ -38,7 +38,7 @@ def output.shift_for_loop
   then
     _root_.Counted.tick.{0}
     let shift1 ← _root_.Counted.lift (shift + 1#u8)
-       output.shift_for_loop capacity shift1
+    output.shift_for_loop capacity shift1
   else _root_.Counted.C.pure shift
 partial_fixpoint
 

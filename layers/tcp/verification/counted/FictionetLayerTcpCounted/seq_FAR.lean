@@ -13,6 +13,12 @@ set_option linter.unreachableTactic false
 
 namespace fictionet_layer_tcp.Counted
 
+def alive.MAX_IDLE_MS :
+  C Std.U64
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.lift (seq.FAR / 4#u64)
+
 def alive.clamp_idle_ms (ms : Std.U64) :
   C Std.U64
   := counted_do
@@ -22,18 +28,34 @@ def alive.clamp_idle_ms (ms : Std.U64) :
   else
     if ms = 0#u64
     then _root_.Counted.C.pure 1#u64
-    else let i ← _root_.Counted.lift (alive.MAX_IDLE_MS)
+    else let i ← alive.MAX_IDLE_MS
          if ms > i
          then _root_.Counted.C.pure i
          else _root_.Counted.C.pure ms
 
+theorem alive.MAX_IDLE_MS.up  :
+    Up (fictionet_layer_tcp.alive.MAX_IDLE_MS ) (alive.MAX_IDLE_MS ) := by
+  unfold fictionet_layer_tcp.alive.MAX_IDLE_MS alive.MAX_IDLE_MS
+  count_walk
+
+theorem alive.MAX_IDLE_MS.down  :
+    Down (fictionet_layer_tcp.alive.MAX_IDLE_MS ) (alive.MAX_IDLE_MS ) := by
+  unfold fictionet_layer_tcp.alive.MAX_IDLE_MS alive.MAX_IDLE_MS
+  count_walk
+
+theorem alive.MAX_IDLE_MS.erase  :
+    Erases (fictionet_layer_tcp.alive.MAX_IDLE_MS ) (alive.MAX_IDLE_MS ) :=
+  Erases.of (alive.MAX_IDLE_MS.up ) (alive.MAX_IDLE_MS.down )
+
 theorem alive.clamp_idle_ms.up (ms : Std.U64)  :
     Up (fictionet_layer_tcp.alive.clamp_idle_ms ms) (alive.clamp_idle_ms ms) := by
+  have := @fictionet_layer_tcp.Counted.alive.MAX_IDLE_MS.up
   unfold fictionet_layer_tcp.alive.clamp_idle_ms alive.clamp_idle_ms
   count_walk
 
 theorem alive.clamp_idle_ms.down (ms : Std.U64)  :
     Down (fictionet_layer_tcp.alive.clamp_idle_ms ms) (alive.clamp_idle_ms ms) := by
+  have := @fictionet_layer_tcp.Counted.alive.MAX_IDLE_MS.down
   unfold fictionet_layer_tcp.alive.clamp_idle_ms alive.clamp_idle_ms
   count_walk
 
@@ -43,4 +65,5 @@ theorem alive.clamp_idle_ms.erase (ms : Std.U64)  :
 
 end fictionet_layer_tcp.Counted
 
+counted_cost fictionet_layer_tcp.Counted.alive.MAX_IDLE_MS
 counted_cost fictionet_layer_tcp.Counted.alive.clamp_idle_ms

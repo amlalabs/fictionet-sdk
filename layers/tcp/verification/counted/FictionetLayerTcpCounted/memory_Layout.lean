@@ -2,6 +2,7 @@
 module
 public import FictionetLayerTcp.Groups.memory_Layout
 public import FictionetLayerTcpCounted.assemble_Runs_capacity
+public import FictionetLayerTcpCounted.memory_MAX_HALF
 public import FictionetLayerTcpCounted.output_shift_for_loop
 public import FictionetLayerTcpCounted.ring_Ring_capacity
 public import CoreProofs.Lemmas.CountedBound
@@ -31,7 +32,7 @@ def memory.row_fits
   let tx_cap ←
     ring.Ring.capacity coreconvertAsRefBSliceU8Inst
       coreconvertAsMutBSliceU8Inst row.send_buffer
-  let i ← _root_.Counted.lift (memory.MAX_HALF)
+  let i ← memory.MAX_HALF
   if (((rx_cap < layout.receive_bytes) || (rx_cap > i)) || (tx_cap <
     layout.send_bytes)) || (tx_cap > i)
   then _root_.Counted.C.pure false
@@ -111,6 +112,7 @@ theorem memory.row_fits.up
   assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout)  :
     Up (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.up
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.up
   have := @fictionet_layer_tcp.Counted.output.shift_for.up
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.up
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
@@ -124,6 +126,7 @@ theorem memory.row_fits.down
   assemble.Run)) (row : conn.Conn B E) (layout : memory.Layout)  :
     Down (fictionet_layer_tcp.memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) (memory.row_fits coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout) := by
   have := @fictionet_layer_tcp.Counted.ring.Ring.capacity.down
+  have := @fictionet_layer_tcp.Counted.memory.MAX_HALF.down
   have := @fictionet_layer_tcp.Counted.output.shift_for.down
   have := @fictionet_layer_tcp.Counted.assemble.Runs.capacity.down
   unfold fictionet_layer_tcp.memory.row_fits memory.row_fits
