@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Kept
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the ten fields together
 
@@ -132,7 +133,7 @@ theorem synAck_ten {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
   intro f hf
   simp only [synAckTen, List.mem_cons, List.not_mem_nil, or_false] at hf
   rcases hf with rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl | rfl
-  · exact synAck_no_pending_obl hno
+  · exact synAck_no_pending_obl (by exact_flag hno)
   · exact synAck_agreed_scaling_sync h hnp hact hsyn hws hts
   · exact synAck_agreed_sack_sync h hnp hact hsyn hsp
       (fun s hs => (hm.syn_sent_syns hst s hs).2.2.2.2.2)
