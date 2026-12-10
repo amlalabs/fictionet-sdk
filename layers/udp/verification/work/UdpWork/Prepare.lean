@@ -31,15 +31,15 @@ theorem Udp.next_sender_maybe_deferred_rows {M : Type _} {Me Pa Ro Ad : Type _}
     (h : (Udp.next_sender_maybe_deferred mem self now).run = ok ((o, s2), c)) :
     s2 = self ∨ ∃ c', (Udp.clear_deferred mem self).run = ok (s2, c') := by
   unfold Udp.next_sender_maybe_deferred at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   split at h
-  · obtain ⟨s1, c1, _, h1, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv h
-    rw [Counted.run_pure, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+  · obtain ⟨s1, c1, _, h1, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    rw [Counted.run_pure_value, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨⟨-, rfl⟩, -⟩ := h
     exact Or.inr ⟨c1, h1⟩
-  · obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv h
-    rw [Counted.run_pure, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
+  · obtain ⟨o', _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    rw [Counted.run_pure_value, ok.injEq, Prod.mk.injEq, Prod.mk.injEq] at h
     obtain ⟨⟨-, rfl⟩, -⟩ := h
     exact Or.inl rfl
 
@@ -57,7 +57,7 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
     · exact hc
     · exact hcd _ _ h'
   unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  simp only [Counted.c_pure_bind]
+  simp only [Counted.c_pure_bind_value]
   bound_done
 
 end fictionet_layer_udp.Counted

@@ -297,10 +297,15 @@ theorem run_bind_inv {α β : Type u} {m : C α} {k : α → C β} {r : β} {c :
 
 theorem run_pure {α : Type u} (x : α) : (Pure.pure x : C α).run = ok (x, 0) := rfl
 
+theorem run_pure_value {α : Type u} (x : α) : (C.pure x).run = ok (x, 0) := rfl
+
 theorem run_pure_ok {α : Type u} {x y : α} {c : Nat} (h : (Pure.pure x : C α).run = ok (y, c)) :
     y = x ∧ c = 0 := by
   rw [run_pure, ok.injEq, Prod.mk.injEq] at h
   exact ⟨h.1.symm, h.2.symm⟩
+
+theorem run_pure_value_ok {α : Type u} {x y : α} {c : Nat}
+    (h : (C.pure x).run = ok (y, c)) : y = x ∧ c = 0 := run_pure_ok h
 
 theorem run_lift_ok {α : Type u} {m : Result α} {a : α} {c : Nat}
     (h : (Counted.lift m).run = ok (a, c)) : m = ok a := by
@@ -335,6 +340,10 @@ theorem c_pure_bind_explicit {α : Type u} {β : Type v} (x : α) (k : α → C 
 /-- Legacy monad notation for the same left identity. -/
 theorem c_pure_bind {α β : Type u} (x : α) (k : α → C β) : (Pure.pure x >>= k) = k x :=
   c_pure_bind_explicit x k
+
+/-- The left identity for an explicit counted value. -/
+theorem c_pure_bind_value {α : Type u} {β : Type v} (x : α) (k : α → C β) :
+    C.bind (C.pure x) k = k x := c_pure_bind_explicit x k
 
 /-! ## Loops Aeneas writes with `loop` -/
 
@@ -874,7 +883,7 @@ elab "bound_bind_match" : tactic => withMainContext do
   let mut out := []
   for sg in gs.toList do
     setGoals [sg.mvarId]
-    try evalTactic (← `(tactic| simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit]))
+    try evalTactic (← `(tactic| simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit, Counted.c_pure_bind_value]))
     catch _ => pure ()
     out := out ++ (← getGoals)
   replaceMainGoal out
@@ -952,7 +961,7 @@ elab "bound_back_len" : tactic => withMainContext do
 /-- One step of the walk. -/
 macro "bound_step" : tactic => `(tactic| first
   | bound_pair
-  | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit, Counted.c_pure_bind_value])
   | bound_bind
   | bound_ite
   | bound_leaf
@@ -1006,7 +1015,7 @@ macro "bound_prep" : tactic =>
 /-- `bound_step`, casing first on the variable a bound `match` reads. -/
 macro "bound_step_split" : tactic => `(tactic| first
   | bound_bind_match
-  | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind_explicit, Counted.c_bind_assoc])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind_explicit, Counted.c_pure_bind_value, Counted.c_bind_assoc])
   | bound_step)
 
 /-- `bound_walk` with `bound_step_split`. -/
