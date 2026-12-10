@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Frame.Fields
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,7 +63,7 @@ theorem pending_report_pullable_of_clear {cookie : Bool}{inc : Inc Msg} {x : Rx}
         (procInc inc (Entry.received x m :: es)).start.isReopened (cookie := cookie) → P := by
   intro h
   rw [procInc_entries] at h
-  exact (h clear).elim
+  exact (h (by exact_flag clear)).elim
 
 #print axioms pending_report_pullable_of_clear
 
