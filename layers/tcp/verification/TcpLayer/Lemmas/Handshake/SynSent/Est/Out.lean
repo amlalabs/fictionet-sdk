@@ -98,7 +98,7 @@ theorem synAck_procOut [noCookie : NoCookieKey cookieKey]
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
         (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
-        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
+        (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (cookie := inc.own.any Ev.isRebuilt))
     (hxt : x.t = t)
     (hours : crossingSyns inc.proto = false →
       ∀ s1 ∈ ourSyns inc.proto, ∀ s2 ∈ ourSyns inc.proto, s1.wsValues.isEmpty = s2.wsValues.isEmpty)
@@ -137,7 +137,7 @@ theorem synAck_procOut [noCookie : NoCookieKey cookieKey]
       simp [reactCall] at hr
     rest_urgent := fun n hn => by cases hn
     reads := TcpLayerTopHandshakeSynSentEstHost.synAck_hostReads a' hR hnm hcs hstart hnp hend hph
-      htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete (fun n hn => (htr n hn).withCookie _)
+      htime hact (toHostLog_reactCalls _ _) hfits hdispatch complete (fun n hn => by exact_flag (htr n hn))
     carried := rfl
     agreed := fun hs => absurd hs
       (by rw [TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc hnp]; simp)

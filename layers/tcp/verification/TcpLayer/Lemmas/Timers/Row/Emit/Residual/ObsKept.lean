@@ -260,7 +260,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Extended `Obs.Kept` proof** for all 11 observer groups in `emitAllKeptObs` across
 `emitCallsEvs ... emitAuxNil` and `[.entry (.sent tx more)]`. -/
 theorem emit_obs_kept_all
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+{cookie : Bool}    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {inc : Inc Msg} {planSeq : U64} {tx : Tx} {more : SendMore}
@@ -271,7 +271,7 @@ theorem emit_obs_kept_all
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff)
+      staleOffer handedOff (cookie := cookie))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))

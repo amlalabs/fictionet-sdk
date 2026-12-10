@@ -298,7 +298,6 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
   have hnest : established inc.agreed inc.proto = false := by
     unfold established; rw [hss0.2.2.2.1, hui]; simp
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 _ hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
   rw [hnet] at hnet'
   obtain rfl := Option.some.inj hnet'
   have records := htr.congestion_records

@@ -27,12 +27,12 @@ namespace TcpLayerTopCloseArriveTwRfc
 
 /-- Non-reset `TIME-WAIT` arrival (`x.d.action ∈ { .dropSilent, .replyAck, .process }`):
 preserves `EndpointTraceUntimed` and `NoPendingEndpointObligations`. -/
-theorem endpoint_snoc_tw_stay {Secret M : Type}
+theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
@@ -61,7 +61,7 @@ theorem endpoint_snoc_tw_stay {Secret M : Type}
         | opts => ∀ o ∈ opts, x.d.timestampOffer = o.getD (tsOfferSetting a tr reopened)
       else x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff (cookie := cookie) ∧
     NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
   have het' := endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
     hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt hnsyn hCap' hAg' hrecv hnabort hm_loc hm_rr offer challenge

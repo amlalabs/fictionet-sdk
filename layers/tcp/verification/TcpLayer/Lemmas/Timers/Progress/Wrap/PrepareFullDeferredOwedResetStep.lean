@@ -155,7 +155,7 @@ theorem prepare_owed_reset_spec
   simp only [uncurry_apply_pair, hs2_owed, hs2_start, (owedLaw laws).as_ref, bind_ok, ho, hr]
   rfl
 
-private theorem prepare_reset_continuations [noCookie : NoCookieKey cookieKey]
+private theorem prepare_reset_continuations
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -181,8 +181,6 @@ private theorem prepare_reset_continuations [noCookie : NoCookieKey cookieKey]
           Rel s'' (l ++ es') h ∧
           r.At (r.clock l now) es' ∧
           OnTime r l es' (r.clock l now) (r.clock l now)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   have sendHead : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)
       (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)) =
@@ -240,8 +238,6 @@ theorem prepare_owed_reset_step [noCookie : NoCookieKey cookieKey]
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake s' = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   obtain ⟨s2, o, rq, hs2_or, hs2_owed, hs2_start, hs2_len, hs2_clk, hs2_da, ho_eq, hrq, hprep⟩ :=
     prepare_owed_reset_spec mem now hRel hpos hno_block
@@ -249,7 +245,7 @@ theorem prepare_owed_reset_step [noCookie : NoCookieKey cookieKey]
     TcpLayerTopTimersReset.step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key)
       now hRel
   set es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [] with hes
-  have hRel2 : TcpTopRel mem laws config key none s2 (l ++ es) h := by
+  have hRel2 : TcpTopRel mem laws config key cookieKey s2 (l ++ es) h := by
     rcases hs2_or with rfl | hcl
     · exact hRel1
     · obtain ⟨s', hcl', hR'⟩ := TcpLayerTopTimersDeferred.clear_deferred_keeps (mem := mem) hRel1
@@ -257,7 +253,7 @@ theorem prepare_owed_reset_step [noCookie : NoCookieKey cookieKey]
       obtain rfl := ok_inj hcl'
       exact hR'
   let s3 : Tcp M Bf Rn Rw Ow := { s2 with prepared := Prepared.Reset }
-  have hRel3 : TcpTopRel mem laws config key none s3 (l ++ es) h := by
+  have hRel3 : TcpTopRel mem laws config key cookieKey s3 (l ++ es) h := by
     obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel2.witness
     exact { kept := hRel2.kept
             clock_inv := { hRel2.clock_inv with }
@@ -320,12 +316,10 @@ theorem prepare_records_of_empty_queue_offers_at_prior [noCookie : NoCookieKey c
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r
   let time := r.clock l now
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
-    ∃ events, TcpTopRel mem laws config key none state (l ++ events) h ∧
+    ∃ events, TcpTopRel mem laws config key cookieKey state (l ++ events) h ∧
       r.At time events ∧ OnTime r l events time time ∧
       ∀ len, length = some len → Selected len state (l ++ events)
   have initial : Ready none s := by
@@ -363,7 +357,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior [noCookie : NoCookieKey c
     prepare_of_row_offers_when_empty mem now rel count counted empty Ready initial clocked cleared advance
   cases header with
   | none =>
-    have keptFinal : TcpTopRel mem laws config key none { after with prepared := .Nothing } (l ++ events) h := by
+    have keptFinal : TcpTopRel mem laws config key cookieKey { after with prepared := .Nothing } (l ++ events) h := by
       obtain ⟨cs, reads, rows, notBefore, due⟩ := kept.witness
       exact { kept := kept.kept
               clock_inv := { kept.clock_inv with }
@@ -381,7 +375,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior [noCookie : NoCookieKey c
 
 /-- Finish a native length selection which has already chosen a reset.
 Both the public header and its continuations use the same queue head. -/
-theorem prepare_selected_reset [noCookie : NoCookieKey cookieKey]
+theorem prepare_selected_reset
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (len : Usize)
@@ -410,8 +404,6 @@ theorem prepare_selected_reset [noCookie : NoCookieKey cookieKey]
           Rel after' (l ++ es') h ∧
           r.At (r.clock l now) es' ∧
           OnTime r l es' (r.clock l now) (r.clock l now)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   obtain ⟨request, send⟩ := TcpLayerHost.send_of_owed_ok head len
   have run : m.LayerInst.prepare s now =
@@ -642,8 +634,6 @@ theorem prepare_full_deferred_owed_reset_step [noCookie : NoCookieKey cookieKey]
           Rel after' (l ++ es ++ es') h ∧
           r.At (r.clock (l ++ es) now) es' ∧
           OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
   let clocked := TcpLayerStepClock.stepped s now

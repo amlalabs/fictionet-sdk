@@ -47,7 +47,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_transport_untaken [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -80,14 +80,14 @@ theorem arrive_transport_untaken [noCookie : NoCookieKey cookieKey] {mem : memor
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes :=
+      by exact TcpLayerCookieCongr.overflowUntaken_of_none (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.toArriveObl_of_rowsSame
     (arrive_transport_untaken_with now proto dg srcA dstA net bytes syns ce segIn decoded seg hRel
       hprep hnet_of hdec hign hfull hfind hrec_raw hseg_hdr hbytes_eq hbelow_eq htake_arr
-      hreads hrows hnb hdue)
+      hreads hrows hnb hdue hans)
 
 end TcpLayerTopHandshakeArriveDispatch

@@ -335,12 +335,12 @@ theorem rowEmitStepResidual_of_minimal [noCookie : NoCookieKey cookieKey]
   have htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened (hostStaleOffer (toHostLog l) cs nm inc)
-      (hostHandedOff (toHostLog l) cs nm inc) := by
+      (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt) := by
     have hrec0 := hR.1 nm hrm0.in_names
     rw [hcs_nm] at hrec0
     obtain ⟨net0, hnet0, _, htr⟩ := hrec0.2.2.2.2.2.2.2.2 inc (by simp)
     obtain rfl : net0 = rowNet row.ends.network := Option.some.inj (hnet0.symm.trans hnet_eq)
-    exact htr.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hrm0.in_names (by rw [hcs_nm]; simp))
+    exact htr
   rcases id htr0 with
     ⟨_, _, _, _, hvu0,
      _, _, _, _, _,

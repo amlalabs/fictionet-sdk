@@ -314,3 +314,62 @@ theorem cookie_evOk {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws m
     TcpSegmentRfc.netOf ends.network, rfl, hnet, hok⟩
 
 end TcpLayerStepCookieQueued
+
+namespace TcpLayerStepCookieQueued
+
+variable {M Bf Rn Rw Ow : Type}
+
+/-- The second no-row exit (`lib.rs` 1489): the tick closed the row the
+first lookup found, the second lookup found nothing on the host `after` the
+tick left, and `cookie_overflow` queued a cookie there: `take_general`
+answers `Cookie` with the host `cookie_overflow` left. -/
+theorem take_general_cookie_queued_gone {mem : memory.Memory M Bf Rn Rw Ow}
+    {s s1 after s2 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now eff : U64} {at_ : Usize}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+    (clock : Tcp.step_clock mem s now = ok (eff, s1))
+    (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
+    (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+    (keep : syn_ignored sg.flags syns network = ok false)
+    (find : Tcp.find_for mem s1 network decoded.fields.source_port
+      decoded.fields.destination_port = ok (some at_))
+    (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, after))
+    (findAgain : Tcp.find_for mem after network decoded.fields.source_port
+      decoded.fields.destination_port = ok none)
+    (overflow : cookie.Tcp.cookie_overflow mem after network decoded sg eff 0#u32 =
+      ok (some .Cookie, s2)) :
+    Tcp.take_general mem s network bytes syns ce now = ok (.Cookie, s2) :=
+  TcpLayerTakeGeneral.of_run mem
+    (.kept clock decode seg keep (.goneCookie find tick findAgain overflow))
+
+/-- `take_general` answers `Cookie` only at one of the two no-row exits: on
+the host `after` that the lookup found nothing on (the clocked host itself,
+or the host the tick left once it closed the row the first lookup found),
+`cookie_overflow` queued a cookie and left the host `take_general` answers. -/
+theorem take_general_cookie_inv {mem : memory.Memory M Bf Rn Rw Ow}
+    {s s' : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64}
+    (h : Tcp.take_general mem s network bytes syns ce now = ok (.Cookie, s')) :
+    ∃ (eff : U64) (s1 after : Tcp M Bf Rn Rw Ow) (decoded : fictionet_proto_tcp.segment.Decoded)
+      (sg : arrive.Seg),
+      Tcp.step_clock mem s now = ok (eff, s1) ∧
+      fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded) ∧
+      arrive.seg_of decoded (Slice.len bytes) = ok sg ∧
+      syn_ignored sg.flags syns network = ok false ∧
+      (after = s1 ∨ ∃ at_, Tcp.find_for mem s1 network decoded.fields.source_port
+          decoded.fields.destination_port = ok (some at_) ∧
+        Tcp.tick_row_for_take mem s1 at_ eff = ok (true, after)) ∧
+      Tcp.find_for mem after network decoded.fields.source_port
+        decoded.fields.destination_port = ok none ∧
+      cookie.Tcp.cookie_overflow mem after network decoded sg eff 0#u32 = ok (some .Cookie, s') := by
+  have run := (TcpLayerTakeGeneral.take_general_effect mem s network bytes syns ce now _ _).mp h
+  cases run with
+  | kept clock decode seg keep found =>
+    cases found with
+    | cookie find overflow => exact ⟨_, _, _, _, _, clock, decode, seg, keep, .inl rfl, find, overflow⟩
+    | goneCookie find tick findAgain overflow =>
+      exact ⟨_, _, _, _, _, clock, decode, seg, keep, .inr ⟨_, find, tick⟩, findAgain, overflow⟩
+    | row _ _ _ atRow => cases atRow
+    | moved _ _ _ _ atRow => cases atRow
+
+end TcpLayerStepCookieQueued
