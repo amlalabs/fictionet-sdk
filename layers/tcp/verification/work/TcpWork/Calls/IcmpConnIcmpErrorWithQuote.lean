@@ -1,6 +1,6 @@
 import FictionetLayerTcpCounted.icmp_Conn_sent_unacknowledged
 import TcpWork.Calls.FlightFlightBeginRetry
-import Mathlib.Tactic.SplitIfs
+import TcpLayer.Effect.Icmp.PathMtu
 
 /-! # The work of `icmp.Conn.icmp_error_with_quote`
 
@@ -24,10 +24,12 @@ theorem icmp.Conn.path_mtu_flight {B : Type _} {E : Type _}
       coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mtu quoted_total_len
       quoted_ihl_bytes).run = ok (s1, c) → s1.flight = self.flight := by
   intro s1 c h
-  unfold icmp.Conn.path_mtu at h
-  run_walk h
-  iterate 12 (all_goals (try ((first | split_ifs at h | split at h) <;> run_walk h)))
-  all_goals (obtain ⟨rfl, -⟩ := Counted.run_pure_ok h; rfl)
+  have hd := icmp.Conn.path_mtu.down coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
+    coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mtu quoted_total_len
+    quoted_ihl_bytes
+  unfold Counted.Down at hd
+  cases (TcpEffect.path_mtu_effect _ _ _ _ self mtu quoted_total_len quoted_ihl_bytes s1).mp
+    (hd s1 c h) <;> rfl
 
 theorem icmp.Conn.icmp_error_with_quote.work {B : Type _} {E : Type _}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))

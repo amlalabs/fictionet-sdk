@@ -35,7 +35,7 @@ theorem cookie.Tcp.cookie_overflow.work {M : Type _} {Clause0_Buffer : Type _}
         fictionet_core.Counted.siphash.finalize.cost)) := by
   have scan := Tcp.persistent_listener_slot.work memoryMemoryInst self network
     decoded.fields.destination_port hc
-  have cookie := cookie.Tcp.cookie_of.work
+  have cookie := cookie.Tcp.cookie_of.work memoryMemoryInst self
   have synAck := cookie.CookieCodec.syn_ack.work
   unfold cookie.Tcp.cookie_overflow
   bound_done
