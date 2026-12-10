@@ -728,38 +728,65 @@ elab "count_direct_bind" : tactic => withMainContext do
   setGoals (cont :: rest)
   evalTactic (← `(tactic| intro; beta_reduce))
 
+open Lean Meta Elab Tactic in
+/-- The head constant of `e` when no reducible unfolding can change it: not
+reducible and not a projection (a class method such as `Bind.bind`). -/
+meta def rigidHead (e : Expr) : MetaM (Option Name) := do
+  let .const n _ := (← instantiateMVars e).consumeMData.getAppFn | return none
+  if (← getReducibilityStatus n) == .reducible then return none
+  if (← getEnv).isProjectionFn n then return none
+  return some n
+
+open Lean Meta Elab Tactic in
+/-- `with_reducible apply l`, refused at once when a side of the goal and the
+same side of `l`'s conclusion have different rigid heads, which reducible
+unification cannot match. On a large body, trying each lemma against the
+whole goal costs more than the walk itself. -/
+elab "count_apply " l:ident : tactic => withMainContext do
+  let tgt ← instantiateMVars (← getMainTarget)
+  let c ← mkConstWithFreshMVarLevels (← realizeGlobalConstNoOverloadWithInfo l)
+  let (_, _, concl) ← forallMetaTelescope (← inferType c)
+  let a := tgt.getAppArgs
+  let b := concl.getAppArgs
+  if let (some x, some y) := (← rigidHead tgt, ← rigidHead concl) then
+    if x != y || a.size != b.size then throwError "count_apply: {l} does not apply"
+    for i in [0:a.size] do
+      if let (some p, some q) := (← rigidHead a[i]!, ← rigidHead b[i]!) then
+        if p != q then throwError "count_apply: {l} does not apply"
+  evalTactic (← `(tactic| with_reducible apply $l))
+
 /-- One step of the side-by-side walk. -/
 macro "count_step" : tactic => `(tactic| first
   | count_hyp
   | count_direct_bind
   | count_pair
-  | with_reducible apply Counted.Up.tick | with_reducible apply Counted.Down.tick
-  | (with_reducible apply Counted.Up.loop; intro; beta_reduce)
-  | (with_reducible apply Counted.Down.loop; intro; beta_reduce)
-  | with_reducible apply Counted.Up.pure | with_reducible apply Counted.Down.pure
-  | with_reducible apply Counted.Up.storage | with_reducible apply Counted.Down.storage
-  | with_reducible apply Counted.Up.copy_from_slice
-  | with_reducible apply Counted.Down.copy_from_slice
-  | with_reducible apply Counted.Up.fill | with_reducible apply Counted.Down.fill
+  | count_apply Counted.Up.tick | count_apply Counted.Down.tick
+  | (count_apply Counted.Up.loop; intro; beta_reduce)
+  | (count_apply Counted.Down.loop; intro; beta_reduce)
+  | count_apply Counted.Up.pure | count_apply Counted.Down.pure
+  | count_apply Counted.Up.storage | count_apply Counted.Down.storage
+  | count_apply Counted.Up.copy_from_slice
+  | count_apply Counted.Down.copy_from_slice
+  | count_apply Counted.Up.fill | count_apply Counted.Down.fill
   | count_lift
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
       Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure, Counted.c_bind_pure_value])
-  | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
-  | (with_reducible apply Counted.Up.ite <;> intro)
-  | (with_reducible apply Counted.Down.ite <;> intro)
+  | (count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
+  | (count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
+  | (count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
+  | (count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
+  | (count_apply Counted.Up.ite <;> intro)
+  | (count_apply Counted.Down.ite <;> intro)
   | (dsimp only)
   | (simp only [Counted.uncurry_proj])
   -- A bind after an `if` goes into its branches only at the head of a side
   -- whose shape differs from the other's; where both bind the same `if`,
   -- `bind` above pairs them once, rather than walking the rest of the body
   -- once per branch.
-  | with_reducible apply Counted.Up.bind_ite_left | with_reducible apply Counted.Down.bind_ite_left
-  | with_reducible apply Counted.Up.bind_ite_right | with_reducible apply Counted.Down.bind_ite_right
+  | count_apply Counted.Up.bind_ite_left | count_apply Counted.Down.bind_ite_left
+  | count_apply Counted.Up.bind_ite_right | count_apply Counted.Down.bind_ite_right
   | count_cases
   | count_ite)
 
