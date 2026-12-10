@@ -12,6 +12,14 @@ set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
 
+private theorem run_ite_result {α : Type _} {p : Prop} [Decidable p]
+    {yes no : C α} {out : α} {cost : Nat}
+    (h : (if p then yes else no).run = ok (out, cost)) :
+    yes.run = ok (out, cost) ∨ no.run = ok (out, cost) := by
+  split at h
+  · exact Or.inl h
+  · exact Or.inr h
+
 theorem v4.report_table_sizes
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
@@ -58,7 +66,16 @@ theorem v6.report_table_sizes
     out.v4_len = host.v4_len ∧ out.v6_len = host.v6_len ∧
       out.routes4_len = host.routes4_len ∧ out.routes6_len = host.routes6_len ∧
       out.groups4_len = host.groups4_len ∧ out.groups6_len = host.groups6_len := by
-  cases report <;> unfold v6.report at hRun
+  unfold v6.report at hRun
+  run_walk hRun
+  all_goals
+    first
+    | have hf := v6.send_table_sizes _ _ _ _ _ _ _ _ hRun
+      exact hf
+    | rw [(Counted.run_pure_value_ok hRun).1]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | skip
+  all_goals rcases run_ite_result hRun with hRun | hRun
   all_goals run_walk hRun
   all_goals
     first
