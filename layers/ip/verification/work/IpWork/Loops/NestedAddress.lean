@@ -44,7 +44,7 @@ theorem v4.Host.addressed4_loop_rounds_le
   induction k using Nat.strong_induction_on generalizing cast j with
   | _ k ih =>
     subst hk
-    rw [v4.Host.addressed4_loop]
+    rw [v4.Host.addressed4_loop.eq_def]
     bound_ite
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next j i (by scalar_tac)
