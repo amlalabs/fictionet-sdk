@@ -34,6 +34,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Tcp.SynIgnored
+import TcpLayer.Lemmas.Data.General.Predicted.Spec
 import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Arrive.ArriveOpenWith
 import TcpLayer.Effect.Arrive.ArriveOpenGeneral
@@ -129,6 +130,7 @@ theorem arrive_row_with_ack_state (row c1 X : conn.Conn B E) (key : Std.Array U8
     rw [TcpEffect.arrive_open_general_eq] at hgen
     have unmarked := TcpLayerTopHandshakeSynRecvKeepsAwaited.generalKeepsAwaited bR bM eR eM c1 X seg
       bytes _ _ false rep hsr.1 (by rw [hsr.2]; nofun) hsyn hrst hgen
+    show (do let row2 ← arrive.Conn.crossing_syn_ack bR bM eR eM X seg; ok (rep, row2)) = ok (rep, X)
     rw [TcpLayerArrive.crossing_syn_ack_inactive bR bM eR eM X seg unmarked, bind_ok]
 
 end row
