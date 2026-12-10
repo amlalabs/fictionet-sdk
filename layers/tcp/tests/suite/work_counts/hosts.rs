@@ -132,9 +132,19 @@ const TO_B: Network = Network::V4 {
 /// One call's counts on `n` rows, printed, with its row reads checked against
 /// `per_row` reads a round and `extra` reads besides, and its `count` reads
 /// against `counts`.
-fn check(name: &str, n: usize, (c, r): (usize, usize), per_row: usize, extra: usize, counts: usize) {
+fn check(
+    name: &str,
+    n: usize,
+    (c, r): (usize, usize),
+    per_row: usize,
+    extra: usize,
+    counts: usize,
+) {
     std::println!("{name}: rows {n}: count reads {c}, row reads {r}");
-    assert!(r <= per_row * n + extra, "{name}: {r} row reads on {n} rows");
+    assert!(
+        r <= per_row * n + extra,
+        "{name}: {r} row reads on {n} rows"
+    );
     assert!(c <= counts, "{name}: {c} count reads on {n} rows");
 }
 
