@@ -117,14 +117,15 @@ elab "keep_saturate" : tactic => do
     out := out ++ [g1]
   setGoals out
 
+open Aeneas Aeneas.Std in
 /-- A slice of an array, taken up to a bound, is no longer than the array. -/
-theorem len_le_array_index_range_to {T : Type _} {N : Aeneas.Std.Usize} {a : Aeneas.Std.Array T N}
-    {r : core.ops.range.RangeTo Aeneas.Std.Usize} {x : Aeneas.Std.Slice T}
+theorem len_le_array_index_range_to {T : Type _} {N : Usize} {a : Array T N}
+    {r : core.ops.range.RangeTo Usize} {x : Slice T}
     (h : core.array.Array.index (core.ops.index.IndexSlice
-      (core.slice.index.SliceIndexRangeToUsizeSlice T)) a r = Aeneas.Std.Result.ok x) :
+      (core.slice.index.SliceIndexRangeToUsizeSlice T)) a r = Result.ok x) :
     x.length ≤ N.val := by
   have := Counted.len_le_index_range_to (s := a.to_slice) h
-  simpa [Aeneas.Std.Array.to_slice, Aeneas.Std.Slice.length] using this
+  simpa [Array.to_slice, Slice.length] using this
 
 /-- For each sum `x + y = ok z` or difference `x - y = ok z` of machine
 integers, add what it says of the values; for each slice of an array up to
