@@ -4,18 +4,20 @@ import CoreProofs.Lemmas.CountedBound
 
 `run_walk` splits an `if` or a `match` with `split`, which rewrites the whole
 hypothesis with `simp`: on a large twin (`output.Conn.sent`) that runs past
-`simp`'s step limit. `run_tree h` takes the run `h` apart without `simp`: a
-bind by `run_bind_inv_explicit`, an `if` by `run_ite_inv` (or `run_dite_inv`),
-a `match` by casing its discriminant, and the head of the action reduced
-(beta, `let`, a `match` on a constructor) before each step. Each branch of the
-run becomes a goal, with what each lifted step or callback answered kept as
-`hpart`. -/
+`simp`'s step limit, and an `if` a bind runs (`let x ← if …`) is left whole.
+`run_tree h` takes the run `h` apart without `simp`, down every branch: an
+`if` (or a bound `if`) by `run_ite_inv` (`run_bind_ite_inv`), a bind of a
+bind or of a `pure` by reassociating, a `match` by casing its discriminant,
+any other bind by `run_bind_inv_explicit`, keeping what the bound step
+answered as `hpart`; the head of the action is reduced (beta, `let`, a
+`match` on a constructor) before each step. Each branch of the run becomes a
+goal. -/
 
 open Aeneas Aeneas.Std Result
 
 namespace Counted
 
-universe u
+universe u v w
 
 theorem run_ite_inv {α : Type u} {p : Prop} [Decidable p] {a b : C α} {x : α} {c : Nat}
     (h : (if p then a else b).run = ok (x, c)) :
@@ -31,61 +33,107 @@ theorem run_dite_inv {α : Type u} {p : Prop} [Decidable p] {a : p → C α} {b 
   · exact Or.inl ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
   · exact Or.inr ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
 
+theorem run_bind_ite_inv {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a b : C α}
+    {k : α → C β} {x : β} {c : Nat} (h : (C.bind (if p then a else b) k).run = ok (x, c)) :
+    (p ∧ (C.bind a k).run = ok (x, c)) ∨ (¬p ∧ (C.bind b k).run = ok (x, c)) := by
+  rw [c_bind_ite] at h
+  exact run_ite_inv h
+
+theorem run_bind_dite_inv {α : Type u} {β : Type v} {p : Prop} [Decidable p] {a : p → C α}
+    {b : ¬p → C α} {k : α → C β} {x : β} {c : Nat}
+    (h : (C.bind (if hp : p then a hp else b hp) k).run = ok (x, c)) :
+    (∃ hp : p, (C.bind (a hp) k).run = ok (x, c)) ∨
+      (∃ hp : ¬p, (C.bind (b hp) k).run = ok (x, c)) := by
+  by_cases hp : p
+  · exact Or.inl ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
+  · exact Or.inr ⟨hp, by simpa only [hp, ↓reduceDIte] using h⟩
+
+theorem run_bind_assoc_inv {α : Type u} {β : Type v} {γ : Type w} {m : C α} {f : α → C β}
+    {g : β → C γ} {x : γ} {c : Nat} (h : (C.bind (C.bind m f) g).run = ok (x, c)) :
+    (C.bind m (fun a => C.bind (f a) g)).run = ok (x, c) := by
+  rwa [c_bind_assoc] at h
+
+theorem run_bind_pure_inv {α : Type u} {β : Type v} {a : α} {k : α → C β} {x : β} {c : Nat}
+    (h : (C.bind (C.pure a) k).run = ok (x, c)) : (k a).run = ok (x, c) := by
+  rwa [c_pure_bind_value] at h
+
 end Counted
 
 open Lean Meta Elab Tactic in
-/-- Take the counted run `h` apart, branch by branch, without `simp`. -/
+/-- Take the counted run `h` apart, down every branch, without `simp`. -/
 elab "run_tree " h:ident : tactic => do
   let hn := h.getId
   let hi := mkIdent hn
   let mut todo : List MVarId := [← getMainGoal]
   let mut out : Array MVarId := #[]
-  let mut fuel := 4000
+  let mut fuel := 6000
   while fuel > 0 do
     fuel := fuel - 1
     match todo with
     | [] => break
     | g :: rest =>
       todo := rest
-      -- The action `h` runs, its head reduced, and what kind of step it is.
+      -- The action `h` runs and, for a bind, the step it binds, heads reduced.
       let found ← g.withContext do
         let some decl := (← getLCtx).findFromUserName? hn | return none
         let ty ← instantiateMVars decl.type
         let some (_, lhs, rhs) := ty.eq? | return none
         unless lhs.isAppOfArity ``Counted.C.run 2 do return none
         let act := lhs.getArg! 1
-        let act' ← whnfCore act
+        let mut act' ← whnfCore act
+        if act'.isAppOfArity ``Counted.C.bind 4 then
+          let m' ← whnfCore (act'.getArg! 2)
+          act' := mkAppN act'.getAppFn ((act'.getAppArgs).set! 2 m')
         let g' ← if act' == act then pure g else do
           let lhs' := mkAppN lhs.getAppFn ((lhs.getAppArgs).set! 1 act')
           g.replaceLocalDeclDefEq decl.fvarId (mkAppN ty.getAppFn #[ty.getArg! 0, lhs', rhs])
         return some (g', act')
       let some (g, act) := found | out := out.push g; continue
       let env ← getEnv
-      let kind : Option String :=
-        if act.isAppOfArity ``Counted.C.bind 4 then some "bind"
-        else if act.isAppOfArity ``Bind.bind 6 then some "bindStd"
-        else if act.isAppOfArity ``ite 5 then some "ite"
-        else if act.isAppOfArity ``dite 5 then some "dite"
-        else if (isMatcherAppCore? env act).isSome then some "match"
-        else none
-      let some k := kind | out := out.push g; continue
+      -- The term whose `match` to case, if the step is one.
+      let (kind, matchTerm) : String × Expr :=
+        if act.isAppOfArity ``Counted.C.bind 4 then
+          let m := act.getArg! 2
+          if m.isAppOfArity ``ite 5 then ("bindIte", m)
+          else if m.isAppOfArity ``dite 5 then ("bindDite", m)
+          else if m.isAppOfArity ``Counted.C.bind 4 then ("bindBind", m)
+          else if m.isAppOfArity ``Counted.C.pure 2 then ("bindPure", m)
+          else if (isMatcherAppCore? env m).isSome then ("match", m)
+          else ("bind", m)
+        else if act.isAppOfArity ``ite 5 then ("ite", act)
+        else if act.isAppOfArity ``dite 5 then ("dite", act)
+        else if (isMatcherAppCore? env act).isSome then ("match", act)
+        else ("leaf", act)
+      if kind == "leaf" then
+        out := out.push g
+        continue
       setGoals [g]
       let s ← saveState
       try
-        match k with
-        | "bind" | "bindStd" =>
-          if k == "bind" then
-            evalTactic (← `(tactic| obtain ⟨_, _, _, hpart, $hi:ident, -⟩ :=
-              Counted.run_bind_inv_explicit $hi:ident))
-          else
-            evalTactic (← `(tactic| obtain ⟨_, _, _, hpart, $hi:ident, -⟩ :=
-              Counted.run_bind_inv $hi:ident))
+        match kind with
+        | "bind" =>
+          evalTactic (← `(tactic| obtain ⟨_, _, _, hpart, $hi:ident, -⟩ :=
+            Counted.run_bind_inv_explicit $hi:ident))
           for g' in (← getGoals) do
             setGoals [g']
             try evalTactic (← `(tactic| replace hpart := Counted.run_lift_ok hpart)) catch _ =>
               try evalTactic (← `(tactic| replace hpart := Counted.run_storage_ok hpart)) catch _ =>
                 pure ()
             todo := todo ++ (← getGoals)
+        | "bindIte" =>
+          evalTactic (← `(tactic| rcases Counted.run_bind_ite_inv $hi:ident with
+            ⟨_, $hi:ident⟩ | ⟨_, $hi:ident⟩))
+          todo := todo ++ (← getGoals)
+        | "bindDite" =>
+          evalTactic (← `(tactic| rcases Counted.run_bind_dite_inv $hi:ident with
+            ⟨_, $hi:ident⟩ | ⟨_, $hi:ident⟩))
+          todo := todo ++ (← getGoals)
+        | "bindBind" =>
+          evalTactic (← `(tactic| replace $hi:ident := Counted.run_bind_assoc_inv $hi:ident))
+          todo := todo ++ (← getGoals)
+        | "bindPure" =>
+          evalTactic (← `(tactic| replace $hi:ident := Counted.run_bind_pure_inv $hi:ident))
+          todo := todo ++ (← getGoals)
         | "ite" =>
           evalTactic (← `(tactic| rcases Counted.run_ite_inv $hi:ident with
             ⟨_, $hi:ident⟩ | ⟨_, $hi:ident⟩))
@@ -96,14 +144,14 @@ elab "run_tree " h:ident : tactic => do
           todo := todo ++ (← getGoals)
         | _ =>
           -- A `match`: case on its first discriminant that is not a constructor.
-          let some info := isMatcherAppCore? env act | throwError "not a match"
-          let discrs := (act.getAppArgs.extract info.getFirstDiscrPos
-            (info.getFirstDiscrPos + info.numDiscrs))
+          let some info := isMatcherAppCore? env matchTerm | throwError "not a match"
+          let discrs := matchTerm.getAppArgs.extract info.getFirstDiscrPos
+            (info.getFirstDiscrPos + info.numDiscrs)
           let mut done := false
           for d in discrs do
             if done then break
             let d ← instantiateMVars d
-            let dty ← whnfR (← g.withContext (inferType d))
+            let dty ← g.withContext (do whnfR (← inferType d))
             if dty.isAppOf ``UScalar || dty.isAppOf ``IScalar then
               evalTactic (← `(tactic| split at $hi:ident))
               todo := todo ++ (← getGoals)
@@ -112,8 +160,7 @@ elab "run_tree " h:ident : tactic => do
               let subgoals ← g.cases d.fvarId!
               todo := todo ++ (subgoals.toList.map (·.mvarId))
               done := true
-            else if !(← g.withContext (whnfR d)).isApp || d.getAppFn.isConst &&
-                !(← isConstructorApp d) then
+            else if !(← g.withContext (isConstructorApp d)) then
               let (fvs, g') ← g.generalize #[{ expr := d, xName? := `d }]
               let subgoals ← g'.cases fvs[0]!
               todo := todo ++ (subgoals.toList.map (·.mvarId))
