@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A SEND or RECEIVE call keeps the log observers (`TcpLayerTopDataUserKept`)
 
@@ -113,7 +114,7 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [habort]; exact h
     · rw [hlive]; exact h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
   case bytesSent => exact fun _ => trivial
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]

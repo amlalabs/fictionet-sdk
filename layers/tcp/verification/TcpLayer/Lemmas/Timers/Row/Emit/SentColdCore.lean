@@ -657,14 +657,14 @@ theorem endpointTrace_snoc_aux_list {Secret M : Type}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool} :
     ∀ (tr : List (Entry M)) (aux : List TimerAuxEntry),
       EndpointTraceUntimed cfgOf secret net 0 cfg a tr reopened offer handed cookie →
-      NoPendingEndpointObligations cfg a tr reopened →
+      NoPendingEndpointObligations cfg a tr reopened (cookie := cookie) →
       NotInRxOrLossReaction tr →
       (∀ y ∈ tr, y.time ≤ t) →
       AuxTraceChainOk cfgOf secret net cfg a tr t aux →
       EndpointTraceUntimed cfgOf secret net 0 cfg a
         (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened offer handed cookie ∧
       NoPendingEndpointObligations cfg a
-        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened
+        (tr ++ aux.map (TimerAuxEntry.toEntry t)) reopened (cookie := cookie)
   | tr, [], htr, hno, _, _, _ => by simpa using ⟨htr, hno⟩
   | tr, k :: ks, htr, hno, hbar, ht, ⟨hvu, hcond, hrec, hrest⟩ => by
     obtain ⟨htr1, hno1, hbar1⟩ := endpointTraceUntimed_and_noPending_snoc_aux

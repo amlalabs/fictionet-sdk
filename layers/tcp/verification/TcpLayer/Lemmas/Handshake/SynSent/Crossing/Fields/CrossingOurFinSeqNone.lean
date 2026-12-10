@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.PeerWsOffered
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -426,7 +427,7 @@ theorem crossing_no_pending_obl
       inc.start.isReopened) :
     Fld.no_pending_obl.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries, crossingInc_start]
-  exact hno
+  exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _)
 
 /-- A position past the left edge `s + 1` of the window of our SYN is not
 before it (the window is below 2^31). -/

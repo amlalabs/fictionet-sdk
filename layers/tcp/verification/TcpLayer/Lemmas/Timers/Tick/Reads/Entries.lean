@@ -518,7 +518,7 @@ theorem hostReads_append_tick_reopens {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 /-- A successful first handoff records its retry origin in the actual selected
 host incarnation. The endpoint projection stays unchanged. -/
-theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
+theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {L : List (HostEv TcpLayerTopInv.Msg)}
     {cs : Nat → List (Inc TcpLayerTopInv.Msg)} {nm : Nat} {pre : List (Inc TcpLayerTopInv.Msg)}
     {c : Inc TcpLayerTopInv.Msg} (reads : HostReads cfgOf secret tolPpm cfg L cs cookies)
     (named : nm ∈ names L) (last : cs nm = pre ++ [c])
@@ -526,7 +526,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
-    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := cookie))
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
@@ -535,7 +535,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
       (csAppend cs nm pre c [.entry entry]) cookies ∧
-    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
+    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened (cookie := cookie) ∧
     after.proto = c.proto := by
   dsimp only
   have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)
@@ -543,7 +543,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
       cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      t position syn valid done logged empty fresh
+      t position syn valid (TcpProtoSpec.NoPendingEndpointObligations.withCookie done _) logged empty fresh
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -631,7 +631,7 @@ theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveByt
     rw [toHostLog_append]
     rfl
   rw [← host] at records
-  refine ⟨?_, records, pending, projected⟩
+  refine ⟨?_, records, (TcpProtoSpec.NoPendingEndpointObligations.withCookie pending _), projected⟩
   apply TcpLayerTopTimersTickShared.kept_append_silent_list kept
   · intro ev member
     obtain rfl := List.mem_singleton.mp member

@@ -135,7 +135,7 @@ theorem lastRxTsVals_snoc_received (p : List Event) (x : Rx) :
 /-- The arrival `x` (`RxAction.replyRst`) and the reset `rstTx net x.seg t stamp hold`
 (either form of `RstFormOk x.seg`) that answers it, on the last log `inc` of record `nm`: the host's reading,
 the extended log's correctness, and no pending endpoint obligation. -/
-theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
+theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}
@@ -153,7 +153,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     (hnla : lastAck inc.agreed inc.proto = false)
     (hntw : timeWait inc.agreed inc.proto = false)
     (hnab : (entries inc.log).any Entry.abortCall = false)
-    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (hnp : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := cookie))
     (hopen : phase inc.agreed inc.proto ≠ .start ∨
       listens inc.log = false ∧ activeOpen inc.log = true)
     (hflt : (sndState inc.agreed inc.proto).iss.isSome = true →
@@ -202,7 +202,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag
     HostReads cfgOf secret tolPpm cfg log' records' cookies ∧
     inc2.Ok cfgOf secret tolPpm cfg (hostStaleOffer log' records' nm inc2)
       (hostHandedOff log' records' nm inc2) ∧
-    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations cfg inc.agreed (entries inc2.log) inc.start.isReopened (cookie := cookie) ∧
     inc2.proto = (inc.proto ++ [.received x]) ++ [.sent tx] := by
   intro inc1 tx inc2
   have hne : x.d.action ≠ .process := by rw [hact]; decide

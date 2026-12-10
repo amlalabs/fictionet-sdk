@@ -21,7 +21,7 @@ theorem endpoint_snoc_close_sync {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.closeRequested t]))
     (hlv : connectionLive a tr reopened = true)
@@ -30,7 +30,7 @@ theorem endpoint_snoc_close_sync {Secret M : Type}
     (hnss : phase a (proj tr) ≠ .synSent) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.user t .close]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.user t .close]) reopened :=
+    NoPendingEndpointObligations cfg a (tr ++ [.user t .close]) reopened (cookie := cookie) :=
   endpoint_snoc_user_or_abort_close cfgOf secret net tolPpm cfg a tr reopened t (.user t .close)
     (Or.inl rfl) htr hno ht
     (by rw [proj_snoc_close_user]; exact hvalid')

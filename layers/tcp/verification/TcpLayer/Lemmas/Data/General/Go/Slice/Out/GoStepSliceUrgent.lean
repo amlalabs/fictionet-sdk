@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -500,7 +501,7 @@ theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memo
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hnp _)
 
 #print axioms goStep_slice_urgent_reads
 

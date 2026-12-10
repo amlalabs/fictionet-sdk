@@ -79,13 +79,13 @@ private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
 
 /-- No obligation is pending after an arrival that is neither processed nor a
 reset (as `noPendingEndpointObligations_snoc_nonProcessReply`). -/
-theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
+theorem noPendingEndpointObligations_snoc_toListen {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (hne : x.d.action ≠ .process) (hne_rst : x.d.action ≠ .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

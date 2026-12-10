@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -171,7 +172,7 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]
-  exact h
+  exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie h _)
 
 #print axioms synRecv_go_no_pending_obl
 

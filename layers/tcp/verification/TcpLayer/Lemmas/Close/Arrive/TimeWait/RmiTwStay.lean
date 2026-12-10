@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -192,7 +193,7 @@ theorem rmi_tw_stay
   case no_pending_obl =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_pending_obl
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    exact by rw [hag', hent']; exact hno'
+    exact by rw [hag', hent']; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno' _)
   case sent_le_now =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_le_now
     exact fun t ht => by

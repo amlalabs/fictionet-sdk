@@ -26,7 +26,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnq : ie.sourceQuench = false)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -35,7 +35,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened :=
+      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
     (.report t (.icmp ie.ipv6 ie.type ie.code)) htr hno ht (Or.inl rfl)
     (by rw [proj_append2_icmp_report]; exact htr.2.2.2.2.1)
@@ -164,7 +164,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     (pc : CongestionVars) (smss' : Nat)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hpc : congestionNow tr = some pc)
     (hnq : ie.sourceQuench = false)
@@ -175,7 +175,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened :=
+      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
     (.congestion t { pc with smss := smss' }) htr hno ht
     (Or.inr (Or.inr (Or.inl ⟨pc, smss', hpc, hnq, hns, rfl⟩)))

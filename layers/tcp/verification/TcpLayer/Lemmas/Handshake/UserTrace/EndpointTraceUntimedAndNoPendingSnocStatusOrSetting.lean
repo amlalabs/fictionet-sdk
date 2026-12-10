@@ -48,12 +48,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_status_setting_or_release
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (c : UserCall)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ t)
     (hc : IsStatusOrSetting c ∨ c = .release)
     (hlive : c = .status → connectionLive a tr reopened = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.user t c]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [Entry.user t c]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [Entry.user t c]) reopened (cookie := cookie) := by
   let e : Entry M := .user t c
   let tr' : List (Entry M) := tr ++ [e]
   have hnot_open : (∀ l b r, c ≠ .openActive l b r) ∧ (∀ l, c ≠ .openPassive l) := by

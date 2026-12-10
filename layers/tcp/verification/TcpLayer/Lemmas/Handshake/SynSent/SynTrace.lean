@@ -277,7 +277,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     (a a' : Agreed) (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
@@ -303,7 +303,7 @@ theorem endpointTraceUntimed_crossingSyn {Secret M : Type} (cfgOf : Secret → L
     (hag : AgreedOk net.version (cfgOf secret).rcvShiftWanted (proj tr ++ [.received x]) a')
     (hrecv : RecvOk net (cfgOf secret) a' (proj tr) x) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ [.received x m]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a' (tr ++ [.received x m]) reopened := by
+    NoPendingEndpointObligations cfg a' (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hnp : NoProc (proj tr) := noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=
     endpointTraceUntimed_agreed_of_peerSyn_none cfgOf secret net tolPpm cfg a a' reopened htr hno hps hclk
