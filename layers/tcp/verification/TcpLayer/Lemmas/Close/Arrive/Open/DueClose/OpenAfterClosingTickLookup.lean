@@ -323,7 +323,7 @@ theorem open_due_controlOnly
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
+theorem open_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -360,12 +360,7 @@ theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
         (∀ ce, ((seg.flags &&& arrive.RST) != 0#u8) = true → ∃ owed',
           (owedLaw laws).view owed' = (owedLaw laws).view after.owed ∧
           Tcp.take_general mem s net bytes sy ce now =
-            ok (.Closed, { after with owed := owed' })) ∧
-        (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
-          ((seg.flags &&& arrive.RST) != 0#u8) = false →
-          Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+            ok (.Closed, { after with owed := owed' })))) := by
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -395,7 +390,7 @@ theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
     obtain ⟨different, listening⟩ := open_next_listener steppedRows frame steppedSlot four
       currentSlot closed listenerSlot findBefore found
     exact Or.inl ⟨j, listener, different, listenerSlot, listening, found⟩
-  · refine Or.inr ⟨noMatch, ?_, ?_, ?_⟩
+  · refine Or.inr ⟨noMatch, ?_, ?_⟩
     · have afterClock : after.clock = clock := frame.clock.trans (stepped_clock s now)
       have stepAfter : Tcp.step_clock mem after clock = ok (clock, after) :=
         TcpLayerStepClock.step_clock_at_clock mem afterClock
@@ -407,11 +402,6 @@ theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
       exact TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
         s steppedHost after net bytes sy ce now clock decoded seg i step decode segment
         keepSegment findBefore tick noMatch rst
-    · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-      intro ce full noReset
-      exact (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
-        mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
-        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
 private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}
     {a b : conn.Conn Bf Rn} {s : conn.State}

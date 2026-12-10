@@ -140,6 +140,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.WrapPlus
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRowObs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -434,7 +435,7 @@ theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
     rw [← clockMatch]; exact onTime
   rcases lookup with ⟨index, listener, _, slot, listening, found⟩ |
-      ⟨unmatched, restart, receiveReset, untaken⟩
+      ⟨unmatched, restart, receiveReset⟩
   · exact finish_after_closing_tick_listener_plus now (effNow start startNow) startNow proto dg
       rel prepare offerRead addresses network data syns hce decode segment keepSeg broadcastFree
       step findStepped tick found slot listening sameOwed sameLen clockAfter clockMatch kept
@@ -442,25 +443,18 @@ theorem finish_open_after_closing_tick_plus [noCookie : NoCookieKey cookieKey]
       (fun full noRst => controlOf proto dg src dst decoded seg inputEq addresses network data
         decode segment full noRst)
   · cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · obtain ⟨sf, arrived, obs⟩ := publicRun .Untaken after (untaken ce full resetFlag)
-        have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
-          segment (fullBefore full) resetFlag
-        exact finish_open_due_untaken_plus now _ rel (fullBefore full) prepare control
-          arrived obs kept atTime' onTime'
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := kept.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same; apply full; apply UScalar.eq_of_val_eq; rw [Slice.len_val]; exact same
-          omega
-        have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
-            ok (r, next)) :
-            ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
-              TcpObsEq mem { sf with flows := next.flows } next := by
-          apply publicRun r next; rw [restart ce (.inr full)]; exact run
-        exact finish_open_due_closed_plus now (effNow start startNow) proto dg addresses network data
-          decode segment syns keep broadcastFree resetFlag unmatched roomAfter clockAfter clockMatch
-          kept atTime onTime resume
+    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start startNow) =
+          ok (r, next)) :
+          ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
+            TcpObsEq mem { sf with flows := next.flows } next := by
+        apply publicRun r next; rw [restart ce (.inl resetFlag)]; exact run
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus_obs now (effNow start startNow)
+        proto dg addresses network data decode syns hce keep broadcastFree unmatched clockAfter
+        clockMatch kept atTime onTime resume fun full => ?_
+      have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
+      refine ⟨prepare ?_, controlOf proto dg src dst decoded seg inputEq addresses network data
+        decode segment fs resetFlag⟩
+      rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
     · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
       obtain ⟨sf, arrived, obs⟩ := publicRun .Closed { after with owed := owed } raw
       exact finish_open_due_closed_rst_plus now (effNow start startNow) proto dg addresses network data

@@ -44,6 +44,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
 import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -139,7 +140,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, different, slot, listening, found⟩ |
-      ⟨unmatched, restart, receiveReset, untaken⟩
+      ⟨unmatched, restart, receiveReset⟩
   · -- The listener found by the second lookup. The confirm hook runs on it
     -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
     rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
@@ -179,30 +180,18 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
         found slot listening noRst noAck synSet noFin rejected room clockAfter clockBefore kept atTime onTime publicRun
   · -- No row matches after the timeout.
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · have arrived := publicRun .Untaken after (untaken ce full resetFlag)
-        have control := due_control (h := h) (proto := proto) startRel state addresses network data decode segment find
-          startSlot resetFlag
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_untaken now _ rel (fullBefore full)
-          prepare control arrived kept atTime' onTime'
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := kept.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := by
-            intro same
-            apply full
-            apply UScalar.eq_of_val_eq
-            rw [Slice.len_val]
-            exact same
-          omega
-        have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
-            ok (r, next)) :
-            (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
-          apply publicRun r next
-          rw [restart ce (.inr full)]
-          exact run
-        exact TcpLayerTopCloseArriveDue.finish_time_wait_due_closed now (effNow start now) proto dg
-          addresses network data decode syns ceRead keep broadcastFree unmatched roomAfter
-          clockAfter clockBefore kept atTime onTime resume
+    · have resume (r next) (run : Tcp.take_general mem after net bytes sy ce (effNow start now) =
+          ok (r, next)) :
+          (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next) := by
+        apply publicRun r next
+        rw [restart ce (.inl resetFlag)]
+        exact run
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now (effNow start now) proto dg
+        addresses network data decode syns ceRead keep broadcastFree unmatched
+        clockAfter clockBefore kept atTime onTime resume fun full => ?_
+      have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
+      refine ⟨prepare ?_, due_control (h := h) (proto := proto) startRel state addresses network data decode segment find startSlot resetFlag⟩
+      rw [fs, Slice.len_val]; exact rel.clock_inv.owed_cap_pos
     · obtain ⟨owed, view, raw⟩ := receiveReset ce resetFlag
       have arrived := publicRun .Closed { after with owed := owed } raw
       obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',

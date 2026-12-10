@@ -51,6 +51,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -331,22 +332,6 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]; exact full
-  have hAt' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by rw [← heff_clk]; exact hAt
-  have hOT' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by rw [← heff_clk]; exact hOT
-  have finishUntaken (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
-      (control : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
-      (arrived : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, after)) :
-      ArriveOblPlus mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
-    have pos : 0 < s.owed_len.val := by
-      rw [show s.owed_len.val = ((owedLaw laws).view s.owed).length from
-        (congrArg UScalar.val full).trans (Slice.len_val _)]
-      exact hRel_s.clock_inv.owed_cap_pos
-    exact ⟨.Done, after, arrived, trivial,
-      Or.inr ⟨rfl, hprepare pos, control, events, tcpTopInvPlus_of_offered hPlus_after, hAt', hOT'⟩⟩
   rcases TcpLayerTopHandshakeSynRecvTake.find_after_tick_spec laws after slot current true net
       decoded.fields.source_port decoded.fields.destination_port hslot_after with
       ⟨index, listener, listenerSlot, found⟩ | ⟨_, unmatched⟩
@@ -361,196 +346,17 @@ theorem finish_synSent_due_closed_plus [noCookie : NoCookieKey cookieKey]
       (fun _ noRst => hctrl_s noRst)
   · -- No match after tick: CLOSED port path (RST, full-ring offered, or room).
     cases resetFlag : ((seg.flags &&& arrive.RST) != 0#u8)
-    · by_cases full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)
-      · obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-        have untaken := (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
-          (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans
-            (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :))
-          mem laws s0 s0 after net bytes sy ce eff eff decoded seg slot present echo
-          hs0_clk hdec hseg hign_seg stamps hfind_s0 htick unmatched).1 full resetFlag
-        have control := hctrl_s resetFlag
-        exact finishUntaken (fullBefore full) control (hpublic .Untaken after untaken)
-      · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
-          have le := hRel_after.clock_inv.owed_len_le
-          have ne : after.owed_len.val ≠ ((owedLaw laws).view after.owed).length := fun same =>
-            full (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact same))
-          omega
-        have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
-          TcpLayerStepClock.step_clock_at_clock mem hafter_clk
-        have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
-          s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
-          hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
-        obtain ⟨src'', dst'', net'', bytes'', _, _, inputSpec, addresses'', network'', data'',
-          _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
-          arrive_transport_setup mem proto dg h
-        rw [haddr] at addresses''; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj addresses'')
-        rw [hnet] at network''; obtain rfl := Option.some.inj (ok_inj network'')
-        rw [hbytes] at data''; obtain rfl := ok_inj data''
-        obtain ⟨wireSegment, received, header, _⟩ :=
-          TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) hdec
-        have wire : Received (netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
-          cases net <;> exact received
-        have hclkAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
-          unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
-        obtain ⟨_, _, _, offset, _⟩ := TcpLayerTopCloseArriveUntaken.decode_received_ok_hdr_facts hdec
-        obtain ⟨rawSeg, readSeg, gseq, gack, gfl, -, -, _, gtxt, -⟩ :=
-          TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes offset
-        rw [hseg] at readSeg; obtain rfl := ok_inj readSeg
-        have hseg_data_len : seg.text.val = wireSegment.data.length := by
-          have hp := wire.2.2.2.2.2.2.1
-          rw [hp, gtxt]
-          unfold TcpProtoSpec.payload TcpProtoSpec.headerLen
-          have hph := congrArg TcpProtoSpec.Header.dataOffset (wire.2.2.2.2.2.1.symm.trans header)
-          dsimp only [TcpProtoSpec.parseHeader] at hph
-          rw [List.length_drop, hph]; simp only [tcpOcts, List.length_map, Slice.length]
-        have hseg_txt_lt : seg.text.val < 4294967296 := by
-          have hmax := wire.2.1
-          have hmax_le : TcpProtoSpec.maxSegmentLen (netOf net) ≤ 65535 := by
-            cases net <;> simp [netOf, TcpProtoSpec.maxSegmentLen]
-          simp only [tcpOcts, List.length_map] at hmax
-          rw [gtxt, Slice.length]; omega
-        obtain ⟨ends, hends, hel, her, hen⟩ :=
-          TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
-        obtain ⟨rep, hrep, hrf_rst, hrf_ack, hrf_noack⟩ :=
-          TcpLayerDispatch.reset_for_spec seg wireSegment (by rw [header, gseq]) (by rw [header, gfl])
-            hseg_data_len hseg_txt_lt
-        have hrst : wireSegment.header.flags.rst = false := by
-          have nativeRst := TcpLayerArrive.has_rst seg.flags
-          rw [TcpLayerHas.has_eq, resetFlag] at nativeRst
-          rw [header, ← gfl]; exact (ok_inj nativeRst).symm
-        have hrep_ne : rep ≠ .None := by
-          cases ha : wireSegment.header.flags.ack with
-          | true => rw [hrf_ack hrst ha]; simp
-          | false => obtain ⟨a, heq, -⟩ := hrf_noack hrst ha; rw [heq]; simp
-        obtain ⟨s2, howe, hs2_rows, hs2_key, hs2_turn, _, _, hs2_rep, hs2_adv, hs2_dm, hs2_da,
-            hs2_st, hs2_cap, _, hs2_some⟩ :=
-          TcpLayerTopHandshakeSpecs.owe_with_ts_spec_full laws after
-            hRel_after.clock_inv.owed_cap_pos hRel_after.clock_inv.owed_cap_ok
-            hRel_after.clock_inv.owed_start_lt roomAfter ends rep 0#u8 none seg.stamps.isSome 0#u32
-            (TcpLayerTakeGeneral.stampEcr seg)
-            (TcpEffect.reset_for_not_advise hrep)
-        have hs2_clk : s2.clock = eff := (TcpLayerTopHandshakeArriveBase.owe_with_ts_clock howe).trans hafter_clk
-        have howed_len_ne : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
-          intro heq; have hv := congrArg UScalar.val heq
-          rw [Slice.len_val] at hv; omega
-        have htake_after : Tcp.take_general mem after net bytes sy ce eff = ok (.Closed, s2) :=
-          TcpLayerTakeGeneral.of_run mem (.kept stepAfter hdec hseg hign_seg
-            (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _
-              (TcpLayerCookie.key_after_clock mem (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :) stepAfter))
-              ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
-        have harr_f := hpublic .Closed s2 (hrestart.trans htake_after)
-        obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_mss, hitem_rep⟩ :=
-          hs2_some hrep_ne
-        let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, inputSpec, wireSegment⟩
-        have hacc : arr.Accepted :=
-          ⟨netSwap (netOf net), pairNet _ _, by rw [inputBytes]; exact received_swap _ _ _ wire⟩
-        obtain ⟨syns', hsyns', hign_rfc⟩ :=
-          TcpLayerHost.syn_ignored_rfc dg net seg.flags wireSegment (by rw [header, gfl])
-        rw [hsy] at hsyns'; obtain rfl := ok_inj hsyns'
-        rw [gfl, hign] at hign_rfc
-        have hdisc_false : TcpProtoSpec.discardsSyn arr.arrival = false := by
-          let actual : TcpProtoSpec.Arrival :=
-            { segment := wireSegment
-              broadcastDestination :=
-                   dg.directed_broadcast ||
-                     (match dg.link with | .Unicast => false | _ => true) ||
-                     (netSwap (netOf net)).localGroup
-              sourceValid :=
-                   !dg.source_directed_broadcast &&
-                     !dg.source_anycast &&
-                     !(netSwap (netOf net)).remoteGroup
-              sourceUnspecified := unspecifiedSource (netOf net).localAddress }
-          have h1 : TcpProtoSpec.discardsSyn actual = false := by
-            cases net <;> exact (ok_inj hign_rfc).symm
-          have hdisc_congr : ∀ a1 a2 : TcpProtoSpec.Arrival,
-              a1.segment = a2.segment → a1.broadcastDestination = a2.broadcastDestination →
-              a1.sourceValid = a2.sourceValid → a1.sourceUnspecified = a2.sourceUnspecified →
-              TcpProtoSpec.discardsSyn a1 = TcpProtoSpec.discardsSyn a2 := by
-            intro a1 a2 h1s h1b h1v h1u
-            unfold TcpProtoSpec.discardsSyn
-            rw [h1s, h1b, h1v, h1u]
-          exact (hdisc_congr arr.arrival actual rfl broadcast sourceValid
-            (congrArg unspecifiedSource (netOf_source_of_network hnet).symm)).trans h1
-        have hnot_bcast : inputSpec.facts.broadcastDestination = false := broadcast.trans hunicast
-        have hpair_eq : arr.pair =
-            ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
-             ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩ := by
-          simp [HostForm.Arriving.pair, arr, header]
-        have hitem_pair : endsToPair item.ends = arr.pair := by
-          rw [hitem_ends, hpair_eq]
-          cases src with
-          | V4 a =>
-            cases dst with
-            | V4 b =>
-              simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
-              subst hnet; simp only [endsToPair, hen, hel, her, tcpToAddr]
-            | V6 _ => simp [TcpEffect.network_of_eq] at hnet
-          | V6 a =>
-            cases dst with
-            | V4 _ => simp [TcpEffect.network_of_eq] at hnet
-            | V6 b =>
-              simp only [TcpEffect.network_of_eq, lift, bind_ok, ok.injEq, Option.some.injEq] at hnet
-              subst hnet; simp only [endsToPair, hen, hel, her, tcpToAddr]
-        have hnet_arr : HostForm.network arr.pair = some (netSwap (netOf net)) := by
-          rw [hpair_eq]; exact pairNet _ _
-        obtain ⟨r_seg, bs, hrep_ok, hmatch, hsp, hdp, hsq, hak, hfl, -, -⟩ :=
-          TcpLayerTopHandshakeArriveDispatch.build_owed_reset_seg arr (netSwap (netOf net)) item
-            hnet_arr hitem_pair hitem_tos hitem_hop
-        have hrst_ok : TcpProtoSpec.RstFormOk arr.seg r_seg :=
-          TcpLayerTopHandshakeArriveDispatch.rstFormOk_of_reset_for seg wireSegment rep item r_seg
-            (by rw [header, gseq]) (by rw [header, gack]) (by rw [header, gfl]) hseg_data_len
-            hseg_txt_lt hrst hrep (by cases rep <;> exact hitem_rep) hsp hdp hsq hak hfl
-        have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
-          rw [TcpProtoSpec.ClosedOk, hdisc_false]
-          simp only [discardsBroadcast, HostForm.Arriving.arrival, arr, hnot_bcast, hrst,
-            Bool.or_false, Bool.false_eq_true, ↓reduceIte]
-          exact ⟨r_seg, rfl, hrst_ok⟩
-        obtain ⟨csA, readsA, rowsA, nbA, dueA, recA⟩ := hPlus_after.witness_records
-        let tA := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff
-        let ev : CallsEv Msg := .closedOwe tA arr r_seg bs
-        let he : HostEv Msg := .closed tA arr (some (r_seg, bs))
-        obtain ⟨hRel2, hAt_f, hOT_f, hreads1, hrows2, hnb2, hdue2⟩ := step_host_reply_owe_with
-          (s' := s2) (xs := [.below (.Upward (.Transport proto dg))])
-          (hs'_gen := (TcpLayerGeneration.owe_with_ts_generation howe :))
-          (hs'_ck := by
-            obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe
-            rw [h])
-          eff eff ev he arr r_seg bs item hRel_after (by rw [hafter_clk]; clock_max)
-          rfl (fun _ _ hc => by simp [he] at hc) rfl rfl (fun _ => rfl) (fun _ => rfl)
-          (fun _ _ hc => by simp [ev] at hc)
-          (fun cs0 hreads0 hrows0 => by
-            obtain ⟨n_cnt, hcnt, -⟩ := hrows0.count_ok
-            obtain ⟨res, hres, -, hnone⟩ :=
-              TcpLayerTopHandshakeSpecs.find_for_spec laws.rows after n_cnt hcnt net
-                decoded.fields.source_port decoded.fields.destination_port
-            rw [unmatched] at hres; obtain rfl := ok_inj hres
-            refine ⟨inputLocal, hacc, hrep_ok, ?_, ?_, hclosed_ok⟩
-            · intro hmem
-              obtain ⟨j, rj, hsj, hft, hpeq⟩ :=
-                (TcpLayerTopHandshakeArriveDispatch.mem_held_tcbs_iff hreads0 hrows0 arr.pair).mp hmem
-              rw [hpair_eq] at hpeq
-              exact (hnone rfl j rj hsj).1
-                ((TcpLayerTopHandshakeArriveDispatch.matchesPeerConn_iff_endsToPair rj src dst net _ _ hnet).mpr ⟨hft, hpeq⟩)
-            · intro w hw htk
-              obtain ⟨j, rj, hsj, hlis, hweq⟩ :=
-                (TcpLayerTopHandshakeArriveDispatch.mem_held_listening_iff hreads0 hrows0 w).mp hw
-              rw [← hweq, hpair_eq] at htk
-              exact (hnone rfl j rj hsj).2
-                ((TcpLayerTopHandshakeArriveDispatch.matchesPeerListen_iff_takes rj src dst net _ _ hnet).mpr ⟨hlis, htk⟩))
-          (fun _ _ _ hc => by simp [he] at hc)
-          (by simp [ev, arr, CallsEv.below, tookBelow, below])
-          (by simp [ev, CallsEv.above, tookAbove])
-          (by simp [ev, CallsEv.up, ups])
-          (by simp [ev, CallsEv.down, downs])
-          hs2_rows hs2_key hs2_turn hs2_rep hs2_adv hs2_dm hs2_da hs2_clk hs2_st hs2_cap hs2_len
-          roomAfter hs2_old hs2_new hmatch readsA rowsA nbA dueA
-        have hPlus_f : TcpTopInvPlus mem laws config key none s2 (l ++ events ++ [ev])
-            (h ++ [.below (.Upward (.Transport proto dg))]) :=
-          ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue,
-            ⟨csA, hreads1, ⟨hrows2, recordsInv_of_rows_eq recA hs2_rows⟩, hnb2, hdue2⟩,
-            hRel2.no_wire_close, hRel2.no_rtt_cleared, hRel2.open_first⟩
-        rw [hclkAfter] at hAt_f hOT_f
-        exact finish_after_tick_plus now eff _ heff_clk hAt hOT harr_f hPlus_f hAt_f hOT_f
+    · have stepAfter : Tcp.step_clock mem after eff = ok (eff, after) :=
+        TcpLayerStepClock.step_clock_at_clock mem hafter_clk
+      have hrestart := TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_eq mem laws
+        s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk stepAfter hdec hseg
+        hign_seg hfind_s0 htick unmatched (Or.inl resetFlag)
+      refine TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row_plus now eff proto dg haddr hnet
+        hbytes hdec hsy hce hign (by cases net <;> exact hunicast) unmatched hafter_clk heff_clk
+        hPlus_after hAt hOT (fun r next run => hpublic r next (hrestart.trans run)) fun full => ?_
+      have fs := fullBefore (UScalar.eq_of_val_eq (by rw [Slice.len_val]; exact full))
+      refine ⟨hprepare ?_, hctrl_s resetFlag⟩
+      rw [fs, Slice.len_val]; exact hRel_s.clock_inv.owed_cap_pos
     · obtain ⟨owed', view, raw⟩ :=
         TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_rst_spec mem laws
           s0 s0 after net bytes sy ce eff eff decoded seg slot hs0_clk hdec hseg hign_seg

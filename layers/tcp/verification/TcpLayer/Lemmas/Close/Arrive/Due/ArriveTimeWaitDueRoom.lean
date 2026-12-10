@@ -41,6 +41,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.RowsInvPlus.Arrive.AfterTickNoRow
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,7 +63,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- With room in the reset ring, the real closed-port continuation follows
 the timer close. Both bursts belong to the same effective arrival time. -/
-theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
+theorem finish_time_wait_due_closed
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -87,56 +88,9 @@ theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
     (resume : ∀ r next, Tcp.take_general mem after net bytes sy ce clock = ok (r, next) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, next)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  obtain ⟨src', dst', net', bytes', sy', ce', input, addresses', network', data', syns', mark',
-    inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
-      TcpLayerTopHandshakeArriveBase.arrive_transport_setup mem proto dg h
-  rw [addresses] at addresses'
-  obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Result.ok_injective addresses')
-  rw [network] at network'
-  obtain rfl := Option.some.inj (Result.ok_injective network')
-  rw [data] at data'
-  obtain rfl := Result.ok_injective data'
-  rw [syns] at syns'
-  obtain rfl := Result.ok_injective syns'
-  rw [mark] at mark'
-  obtain rfl := Result.ok_injective mark'
-  have localAddress : input.facts.broadcastDestination = false :=
-    broadcast.trans unicast
-  obtain ⟨segment, received, header, _⟩ :=
-    TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
-  have wire : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept segment) := by
-    cases net <;> exact received
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) clock = clock.val := by
-    unfold Rfc.clock
-    rw [← prior.clock_inv.clock_eq, clockAfter]
-    exact max_eq_right (TcpLayerStepClock.callTime_le clock)
-  obtain ⟨next, suffix, _, raw, related, atTime, onTime⟩ :=
-    TcpLayerTopHandshakeArriveDispatch.arrive_transport_closed clock proto dg src dst net bytes sy ce
-      input decoded segment prior network decode syns keepsSyn unmatched room wire header
-      inputBytes inputLocal localAddress broadcast sourceValid pairNet below
-      (fun r next => finish after next clock r localAddress)
-      (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)
-  have took : Tcp.take_with_ce mem after net bytes sy ce clock = ok (.Closed, next) := by
-    cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using raw
-  rw [take_with_ce_no_match_eq mem after net bytes sy ce clock decode unmatched] at took
-  have arrived := resume .Closed next took
-  rw [suffixClock] at atTime onTime
-  refine ⟨.Done, next, arrived, trivial, .inl ⟨events ++ suffix, ?_, ?_, ?_, ?_, ?_⟩⟩
-  · simpa only [answer, ← List.append_assoc] using related
-  · rw [← clockBefore]
-    intro event member time recorded
-    rcases List.mem_append.mp member with before | later
-    · exact priorAt event before time recorded
-    · exact atTime event later time recorded
-  · rw [← clockBefore]
-    intro recoverable
-    simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
-  · intro impossible
-    cases impossible
-  · intro x impossible
-    cases impossible
+  exact TcpLayerTopRowsInvPlusArrive.finish_after_tick_no_row now clock proto dg addresses network
+    data decode syns mark keepsSyn unicast unmatched clockAfter clockBefore prior priorAt priorOnTime
+    resume (fun full => absurd full (Nat.ne_of_lt room))
 
 /-- A due TIME-WAIT arrival with reset ring room continues in the CLOSED
 port path or selects the actual listener found after the timeout. -/
@@ -186,7 +140,7 @@ theorem arrive_time_wait_due_room [noCookie : NoCookieKey cookieKey]
   subst decoded'
   rw [syns] at syns'
   obtain rfl := Result.ok_injective syns'
-  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, restart, _, _⟩
+  rcases lookup with ⟨index, listener, different, slot, listening, found⟩ | ⟨unmatched, restart, _⟩
   · exact .inr ⟨rows, after, events, index, listener, net, decoded.fields.source_port,
       decoded.fields.destination_port, tick, kept, different, slot, listening, found⟩
   · have roomAfter : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
