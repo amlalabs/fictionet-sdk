@@ -238,10 +238,11 @@ theorem heldThen_v4
         let ev_rf : Whole.Ev := .handBack4 s.host.now.val [] .unicast .noTransport []
         have hstep_rf : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q_filt ev_rf q_filt :=
           ⟨Or.inl rfl, by cases q_filt; simp⟩
-        have hrun_fin : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+        have hrun_finC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          exact .snoc hrun_comp hstep_rf
+          exact .snoc hrun_compC hstep_rf
+        have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hkept_fin := kept_step (xs := [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Error pr er))))]) hrun_fin hkept
           (by rw [List.flatMap_cons, List.flatMap_singleton]; rw [hcomp_bel]
               simp [Machines.Calls.tookBelow, ev_rf, Whole.whole, Machines.Rfc.ofSteps])
@@ -527,6 +528,7 @@ theorem heldThen_v6_entries
             · cases heq
       rcases hcases with ⟨pr, dg, which, hu_eq, hwhich⟩ | ⟨pr, er, hu_eq, hwhy_eq⟩
       · obtain ⟨hdg_w, hdg_cast, hacc0, hlim32⟩ := htr6_opt pr dg hu_eq
+        have hrun_comp'C := hrun_compC
         have hrun_comp' := hrun_comp
         have hhr_ok :
             Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
@@ -553,10 +555,11 @@ theorem heldThen_v6_entries
           rw [hrf.refused_ok, bind_tc_ok]
         let hb : Whole.HandBack := match which with | .Protocol => .noTransport | .Port => .noPort
         let ev_rf : Whole.Ev := .handBack6 s.host.now.val (wire hd.unit.val) (castOf hd.cast) hb owe
-        have hrun_fin : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+        have hrun_finC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
             (l ++ [ev_comp, ev_rf]) q_fin := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          cases which <;> exact .snoc hrun_comp' hrf.step
+          cases which <;> exact .snoc hrun_comp'C hrf.step
+        have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hinv6_fin := reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
@@ -600,10 +603,11 @@ theorem heldThen_v6_entries
         let ev_rf : Whole.Ev := .handBack4 s.host.now.val [] .unicast .noTransport []
         have hstep_rf : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q_filt ev_rf q_filt :=
           ⟨Or.inl rfl, by cases q_filt; simp⟩
-        have hrun_fin : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
+        have hrun_finC : Machines.Rfc.Runs (fun q₀ => Whole.State.Initial q₀ ∧ ct q₀) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
             (l ++ [ev_comp, ev_rf]) q_filt := by
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
-          exact .snoc hrun_comp hstep_rf
+          exact .snoc hrun_compC hstep_rf
+        have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
         have hkept_fin := kept_step (xs := [.up (.record hd.u), .above (.refusal (.Neither (.Upward (.Error pr er))))]) hrun_fin hkept
           (by rw [List.flatMap_cons, List.flatMap_singleton]; dsimp only [r] at hcomp_bel; rw [hcomp_bel]
               simp [Machines.Calls.tookBelow, ev_rf, Whole.whole, Machines.Rfc.ofSteps])
