@@ -356,6 +356,15 @@ theorem held_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
   congr 1 <;>
     exact List.flatMap_congr (fun nm _ => by rw [recordAt_insert_non_conn cs pre post he hnc nm])
 
+theorem kept_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
+    (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) :
+    HostForm.kept cs (pre ++ [he] ++ post) = HostForm.kept cs (pre ++ post) := by
+  unfold HostForm.kept
+  rw [names_insert_non_conn pre post he hnc]
+  exact List.flatMap_congr (fun nm _ => by
+    simp only [HostForm.keptAt, subLog_insert_non_conn nm pre post he hnc,
+      awaitsAt_insert_non_conn nm pre post he hnc])
+
 theorem holds_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
     (he : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) (nm : Nat) (w : Lookup.Went Address) :
     HostForm.Holds cs (pre ++ [he] ++ post) nm w ↔ HostForm.Holds cs (pre ++ post) nm w := by
@@ -451,8 +460,10 @@ theorem hostStaleOffer_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post :
           exact tsForNewAt_insert_non_conn cs pre _ he hnc n
 
 theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (HostEv Msg))
-    (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool} :
-    HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin ↔ HostForm.EvOk cs (pre ++ post) e dropSynFin := by
+    (he e : HostEv Msg) (hnc : ∀ n x, he ≠ .conn n x) {dropSynFin : Bool}
+    {cookies : Option TcpProtoSpec.Cookie.Keyed} :
+    HostForm.EvOk cs (pre ++ [he] ++ post) e dropSynFin cookies ↔
+      HostForm.EvOk cs (pre ++ post) e dropSynFin cookies := by
   cases e with
   | conn nm x =>
     simp only [HostForm.EvOk]
@@ -490,7 +501,9 @@ theorem evOk_insert_non_conn (cs : Nat → List (Inc Msg)) (pre post : List (Hos
     simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc]
   | discarded _ _ _ _ _ => rfl
   | refused _ _ _ _ => rfl
-  | cookie _ _ _ | cookieHeld _ _ => simp [HostForm.EvOk]
+  | cookie _ _ _ | cookieHeld _ _ =>
+    simp only [HostForm.EvOk, held_insert_non_conn cs pre post he hnc,
+      kept_insert_non_conn cs pre post he hnc]
 
 theorem mem_toHostLog_of_own_time {recvCap : Usize} {key : Std.Array U8 32#usize}
     {tail : List (CallsEv Msg)}
