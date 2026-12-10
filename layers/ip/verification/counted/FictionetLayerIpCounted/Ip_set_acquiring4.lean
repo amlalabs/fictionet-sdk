@@ -28,12 +28,12 @@ def Ip.set_acquiring4
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if acquiring
   then
-    pure { self with host := { self.host with acquiring4 := Acquiring.OnLink } }
-  else pure { self with host := { self.host with acquiring4 := Acquiring.No } }
+    _root_.Counted.C.pure { self with host := { self.host with acquiring4 := Acquiring.OnLink } }
+  else _root_.Counted.C.pure { self with host := { self.host with acquiring4 := Acquiring.No } }
 
 theorem Ip.set_acquiring4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

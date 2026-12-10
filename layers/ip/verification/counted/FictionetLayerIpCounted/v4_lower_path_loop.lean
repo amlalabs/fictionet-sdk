@@ -34,12 +34,12 @@ def v4.lower_path_loop
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
+  := counted_do
   let s ← _root_.Counted.lift (lift (Array.to_slice plateaus))
   let i := Slice.len s
   if index < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let plateau ← _root_.Counted.lift (Array.index_usize plateaus index)
     if plateau < corrected
     then Host.lower_pmtu4 memoryMemoryInst host destination plateau
@@ -66,14 +66,14 @@ def v4.lower_path
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← routes.is_unicast4 destination
   if b
   then
     let (total, header_len) := t.quoted
     if (total <= 68#u16) || (total <= header_len)
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let announced ← _root_.Counted.lift (lift (UScalar.cast .U16 t.mtu))
       if announced = 0#u16
@@ -84,8 +84,8 @@ def v4.lower_path
         let i2 ← _root_.Counted.lift (lift (core.convert.num.FromU32U16.from total))
         let corrected ←
           if i2 >= estimate
-          then pure (core.num.U16.saturating_sub total header_len)
-          else pure total
+          then _root_.Counted.C.pure (core.num.U16.saturating_sub total header_len)
+          else _root_.Counted.C.pure total
         v4.lower_path_loop memoryMemoryInst host destination corrected
           (Array.make 9#usize [
             32000#u16, 17914#u16, 8166#u16, 4352#u16, 2002#u16, 1492#u16,
@@ -96,8 +96,8 @@ def v4.lower_path
         then
           let i ← _root_.Counted.lift (lift (core.cmp.impls.OrdU16.max announced 68#u16))
           Host.lower_pmtu4 memoryMemoryInst host destination i
-        else pure host
-  else pure host
+        else _root_.Counted.C.pure host
+  else _root_.Counted.C.pure host
 
 def Ip.path_too_big
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -115,22 +115,22 @@ def Ip.path_too_big
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (now1, h) ← Host.tick memoryMemoryInst self.host now
   match t.destination with
   | fictionet_core.addresses.Address.V4 d =>
     let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes d))
     let h1 ← v4.lower_path memoryMemoryInst h i t
-    pure { self with host := h1 }
+    _root_.Counted.C.pure { self with host := h1 }
   | fictionet_core.addresses.Address.V6 d =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize t.mtu))
     if i >= v6.MTU_MIN
     then
       let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes d))
       let h1 ← Host.too_big6 memoryMemoryInst h now1 i1 t.mtu
-      pure { self with host := h1 }
-    else pure { self with host := h }
+      _root_.Counted.C.pure { self with host := h1 }
+    else _root_.Counted.C.pure { self with host := h }
 
 theorem v4.lower_path_loop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

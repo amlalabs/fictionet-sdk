@@ -29,21 +29,21 @@ def Host.next_hop6_v6
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U128)
   (destination : Std.U128) :
   C (Option Std.U128)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← Host.holds6 memoryMemoryInst self source
   if b
   then
     let o ← Host.next_hop6 memoryMemoryInst self destination
     match o with
-    | none => pure none
+    | none => _root_.Counted.C.pure none
     | some a =>
       match a with
-      | fictionet_core.addresses.Address.V4 _ => pure none
+      | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure none
       | fictionet_core.addresses.Address.V6 bytes =>
         let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes bytes))
-        pure (some i)
-  else pure none
+        _root_.Counted.C.pure (some i)
+  else _root_.Counted.C.pure none
 
 theorem Host.next_hop6_v6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

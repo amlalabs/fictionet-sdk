@@ -19,8 +19,8 @@ namespace fictionet_proto_ip.Counted
 def ipv4.put64
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U64) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («at» + 8#usize)
   let (s, index_mut_back) ←
     _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -29,28 +29,28 @@ def ipv4.put64
   let a ← _root_.Counted.lift (lift (core.num.U64.to_be_bytes value))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
   let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-  pure (index_mut_back s2)
+  _root_.Counted.C.pure (index_mut_back s2)
 
 def ipv4.write
   (out : Slice Std.U8) (header : ipv4.Outgoing) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len out
   if i < ipv4.HEADER_MIN
-  then pure (false, out)
+  then _root_.Counted.C.pure (false, out)
   else
     let i1 := Slice.len out
     if i1 > ipv4.TOTAL_MAX
-    then pure (false, out)
+    then _root_.Counted.C.pure (false, out)
     else
       let i2 := Slice.len out
       let total ← _root_.Counted.lift (lift (UScalar.cast .U16 i2))
       let i3 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from header.tos))
       let ver_tos ← _root_.Counted.lift (lift (17664#u16 ||| i3))
       let flags ← if header.dont_fragment
-                    then pure 16384#u16
-                    else pure 0#u16
+                    then _root_.Counted.C.pure 16384#u16
+                    else _root_.Counted.C.pure 0#u16
       let i4 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from header.ttl))
       let i5 ← _root_.Counted.lift (i4 <<< 8#i32)
       let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from header.protocol))
@@ -90,7 +90,7 @@ def ipv4.write
       let i37 ← _root_.Counted.lift (lift (i35 ||| i36))
       let out2 ← ipv4.put64 out1 8#usize i37
       let out3 ← ipv4.put32 out2 16#usize header.destination
-      pure (true, out3)
+      _root_.Counted.C.pure (true, out3)
 
 theorem ipv4.put64.up
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U64)  :

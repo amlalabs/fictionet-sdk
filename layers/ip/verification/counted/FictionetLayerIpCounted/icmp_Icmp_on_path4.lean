@@ -28,8 +28,8 @@ def icmp.Icmp.on_path4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
   (source : Std.U32) (destination : Std.U32) (tos : Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue)
@@ -43,12 +43,12 @@ def icmp.Icmp.on_path4
     _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) s1 { start := base, «end» := i })
   if m.len < 20#usize
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let i1 ← _root_.Counted.lift (Slice.index_usize octets 0#usize)
     let i2 ← _root_.Counted.lift (i1 >>> 4#i32)
     if i2 != 4#u8
-    then pure false
+    then _root_.Counted.C.pure false
     else
       let i3 ← _root_.Counted.lift (Slice.index_usize octets 12#usize)
       let i4 ← _root_.Counted.lift (Slice.index_usize octets 13#usize)
@@ -65,7 +65,7 @@ def icmp.Icmp.on_path4
         _root_.Counted.lift (lift (core.num.U32.from_be_bytes
           (Array.make 4#usize [ i7, i8, i9, i10 ])))
       let i11 ← _root_.Counted.lift (Slice.index_usize octets 1#usize)
-      pure (((«from» = source) && («to» = destination)) && (i11 = tos))
+      _root_.Counted.C.pure (((«from» = source) && («to» = destination)) && (i11 = tos))
 
 def icmp.Icmp.reroute4_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -83,17 +83,17 @@ def icmp.Icmp.reroute4_loop
   (index : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
-  := do
+  := counted_do
   if index < self.len
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let «at» ← icmp.Icmp.place memoryMemoryInst self index
     let b ←
       icmp.Icmp.on_path4 memoryMemoryInst self «at» source destination tos
     let t ←
       if b
       then
-        do
+        counted_do
         let s ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
             self.queue)
@@ -105,12 +105,12 @@ def icmp.Icmp.reroute4_loop
         let s2 ←
           _root_.Counted.lift (Slice.update s1 «at»
             { m with hop := (fictionet_core.addresses.Address.V4 a) })
-        pure (as_mut_back s2)
-      else pure self.queue
+        _root_.Counted.C.pure (as_mut_back s2)
+      else _root_.Counted.C.pure self.queue
     let index1 ← _root_.Counted.lift (index + 1#usize)
     icmp.Icmp.reroute4_loop memoryMemoryInst { self with queue := t } source
       destination tos gateway index1
-  else pure (self.queue, self.bytes, self.count, self.size, self.start, self.len)
+  else _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.size, self.start, self.len)
 partial_fixpoint
 
 def icmp.Icmp.reroute4
@@ -129,12 +129,12 @@ def icmp.Icmp.reroute4
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (t, t1, i, i1, i2, i3) ←
     icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos
       gateway 0#usize
-  pure
+  _root_.Counted.C.pure
     { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 }
 
 theorem icmp.Icmp.on_path4.up
@@ -208,7 +208,7 @@ theorem icmp.Icmp.reroute4_loop.up
   revert self index
   apply fictionet_layer_ip.icmp.Icmp.reroute4_loop.fixpoint_induct (motive := fun countedF => ∀ self index,
     OkThen (countedF self index) (fun countedR => ∃ countedC, (icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos gateway index).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun self index => (up_iff_okThen (recF self index) _).mpr (recIh self index)
@@ -239,7 +239,7 @@ theorem icmp.Icmp.reroute4_loop.down
   revert self index
   apply icmp.Icmp.reroute4_loop.fixpoint_induct (motive := fun countedG => ∀ self index,
     OkThen (countedG self index).run (fun countedP => fictionet_layer_ip.icmp.Icmp.reroute4_loop memoryMemoryInst self source destination tos gateway index = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun self index => (down_iff_okThen _ (recG self index)).mpr (recIh self index)

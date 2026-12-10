@@ -26,10 +26,10 @@ def v4.specific
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (ours : Bool) :
   C fictionet_interface_datagrams.Specific
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if ours
-  then pure fictionet_interface_datagrams.Specific.Destination
+  then _root_.Counted.C.pure fictionet_interface_datagrams.Specific.Destination
   else
     if host.v4_len > 0#usize
     then
@@ -38,8 +38,8 @@ def v4.specific
           host.v4)
       let c ← _root_.Counted.lift (Slice.index_usize s 0#usize)
       let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes c.address))
-      pure (fictionet_interface_datagrams.Specific.Own4 a)
-    else pure fictionet_interface_datagrams.Specific.Unknown
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Specific.Own4 a)
+    else _root_.Counted.C.pure fictionet_interface_datagrams.Specific.Unknown
 
 theorem v4.specific.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

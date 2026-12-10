@@ -15,8 +15,8 @@ namespace fictionet_proto_ip.Counted
 
 def icmp.be32 (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize b «at»)
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
   let i2 ← _root_.Counted.lift (i1 <<< 24#i32)
@@ -33,7 +33,7 @@ def icmp.be32 (b : Slice Std.U8) («at» : Std.Usize) :
   let i13 ← _root_.Counted.lift («at» + 3#usize)
   let i14 ← _root_.Counted.lift (Slice.index_usize b i13)
   let i15 ← _root_.Counted.lift (lift (UScalar.cast .U32 i14))
-  pure (i12 ||| i15)
+  _root_.Counted.C.pure (i12 ||| i15)
 
 theorem icmp.be32.up (b : Slice Std.U8) («at» : Std.Usize)  :
     Up (fictionet_proto_ip.icmp.be32 b «at») (icmp.be32 b «at») := by

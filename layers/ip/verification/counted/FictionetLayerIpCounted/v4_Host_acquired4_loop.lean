@@ -24,10 +24,10 @@ def v4.Host.acquired4_loop
   (c : Config) (i : Std.Usize) (i1 : Std.U32) (i2 : Std.U32)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let b ← v4.source_allowed_by_prefix4 cidr i1 c.loopback
     if b
@@ -39,12 +39,12 @@ def v4.Host.acquired4_loop
         v4.Host.acquired4_loop c i i1 i2 addresses at1
       | some b1 =>
         if b1 = i2
-        then pure false
+        then _root_.Counted.C.pure false
         else
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           v4.Host.acquired4_loop c i i1 i2 addresses at1
-    else pure false
-  else pure true
+    else _root_.Counted.C.pure false
+  else _root_.Counted.C.pure true
 partial_fixpoint
 
 def v4.Host.acquired4
@@ -62,24 +62,24 @@ def v4.Host.acquired4
   (h : fictionet_proto_ip.ipv4.Header)
   (link : fictionet_interface_packets.LinkCast) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match self.acquiring4 with
-    | Acquiring.No => pure false
-    | Acquiring.OnLink => pure true
+    | Acquiring.No => _root_.Counted.C.pure false
+    | Acquiring.OnLink => _root_.Counted.C.pure true
   let b1 ←
     match link with
-    | fictionet_interface_packets.LinkCast.Unicast => pure true
-    | fictionet_interface_packets.LinkCast.Multicast => pure false
-    | fictionet_interface_packets.LinkCast.Broadcast => pure false
+    | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure true
+    | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+    | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
   let b2 ← v4.is_fragment h
   let b3 ← routes.is_unicast4 h.destination
   let i ← _root_.Counted.lift (h.source >>> 28#i32)
   let i1 ← _root_.Counted.lift (h.source >>> 24#i32)
   if ((((((¬ b) || (¬ b1)) || (h.protocol != UDP)) || b2) || (¬ b3)) || (i
     >= 14#u32)) || (i1 = 127#u32)
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
@@ -104,11 +104,11 @@ def v4.acquired
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
     fictionet_interface_packets.Taken)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken_ingress p
   match o with
-  | none => pure fictionet_core.layer.Arrival.Done
+  | none => _root_.Counted.C.pure fictionet_core.layer.Arrival.Done
   | some h =>
     let b ← v4.Host.acquired4 memoryMemoryInst host h link
     if b
@@ -118,10 +118,10 @@ def v4.acquired
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
           { «end» := h.total_len })
       let d ← v4.datagram memoryMemoryInst host h v4.Cast4.Acquiring link s
-      pure (fictionet_core.layer.Arrival.Up
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up
         (fictionet_interface_datagrams.Up.Upward
         (fictionet_interface_datagrams.Upward.Transport h.protocol d)))
-    else pure fictionet_core.layer.Arrival.Done
+    else _root_.Counted.C.pure fictionet_core.layer.Arrival.Done
 
 def v4.arrive
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -143,34 +143,34 @@ def v4.arrive
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken_ingress p
   match o with
-  | none => pure (fictionet_core.layer.Arrival.Done, ip)
+  | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
   | some h =>
     let cast ←
       v4.Host.addressed4 memoryMemoryInst ip.host h.source h.destination link
     let b ←
       match cast with
-      | v4.Cast4.Ours => pure false
-      | v4.Cast4.Broadcast => pure false
-      | v4.Cast4.Multicast => pure false
-      | v4.Cast4.Not => pure true
-      | v4.Cast4.Acquiring => pure false
+      | v4.Cast4.Ours => _root_.Counted.C.pure false
+      | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+      | v4.Cast4.Multicast => _root_.Counted.C.pure false
+      | v4.Cast4.Not => _root_.Counted.C.pure true
+      | v4.Cast4.Acquiring => _root_.Counted.C.pure false
     if b
     then
       let (a, b1) ←
         match ip.host.acquiring4 with
-        | Acquiring.No => pure (Acquiring.No, false)
-        | Acquiring.OnLink => pure (Acquiring.OnLink, true)
+        | Acquiring.No => _root_.Counted.C.pure (Acquiring.No, false)
+        | Acquiring.OnLink => _root_.Counted.C.pure (Acquiring.OnLink, true)
       if b1
       then
         let a1 ←
           v4.acquired memoryMemoryInst { ip.host with acquiring4 := a } link p
-        pure (a1, { ip with host := { ip.host with acquiring4 := a } })
+        _root_.Counted.C.pure (a1, { ip with host := { ip.host with acquiring4 := a } })
       else
-        pure (fictionet_core.layer.Arrival.Done,
+        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
           { ip with host := { ip.host with acquiring4 := a } })
     else
       let b1 ← v4.is_fragment h
@@ -179,7 +179,7 @@ def v4.arrive
       else
         let (a, h1) ←
           v4.deliver memoryMemoryInst ip.host now h { cast, link } p
-        pure (a, { ip with host := h1 })
+        _root_.Counted.C.pure (a, { ip with host := h1 })
 
 theorem v4.Host.acquired4_loop.up
   (c : Config) (i : Std.Usize) (i1 : Std.U32) (i2 : Std.U32)

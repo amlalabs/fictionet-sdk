@@ -16,8 +16,8 @@ namespace fictionet_proto_ip.Counted
 
 def ipv4.be32 (p : Slice Std.U8) («at» : Std.Usize) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize p «at»)
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
   let i2 ← _root_.Counted.lift (i1 <<< 24#i32)
@@ -34,13 +34,13 @@ def ipv4.be32 (p : Slice Std.U8) («at» : Std.Usize) :
   let i13 ← _root_.Counted.lift («at» + 3#usize)
   let i14 ← _root_.Counted.lift (Slice.index_usize p i13)
   let i15 ← _root_.Counted.lift (lift (UScalar.cast .U32 i14))
-  pure (i12 ||| i15)
+  _root_.Counted.C.pure (i12 ||| i15)
 
 def ipv4.fields
   (p : Slice Std.U8) (header_len : Std.Usize) (total_len : Std.Usize) :
   C ipv4.Header
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let flags ← ipv4.be16 p 6#usize
   let i ← _root_.Counted.lift (Slice.index_usize p 1#usize)
   let i1 ← ipv4.be16 p 4#usize
@@ -53,7 +53,7 @@ def ipv4.fields
   let i8 ← ipv4.be16 p 10#usize
   let i9 ← ipv4.be32 p 12#usize
   let i10 ← ipv4.be32 p 16#usize
-  pure
+  _root_.Counted.C.pure
     {
       header_len,
       total_len,

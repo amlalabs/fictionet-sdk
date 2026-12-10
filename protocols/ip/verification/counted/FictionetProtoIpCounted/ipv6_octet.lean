@@ -15,29 +15,29 @@ namespace fictionet_proto_ip.Counted
 
 def ipv6.octet (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len b
   if «at» < i
   then Slice.index_usize b «at»
-  else pure 0#u8
+  else _root_.Counted.C.pure 0#u8
 
 def ipv6.be16 (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← ipv6.octet b «at»
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U16 i))
   let i2 ← _root_.Counted.lift (i1 <<< 8#i32)
   let i3 ← _root_.Counted.lift («at» + 1#usize)
   let i4 ← ipv6.octet b i3
   let i5 ← _root_.Counted.lift (lift (UScalar.cast .U16 i4))
-  pure (i2 ||| i5)
+  _root_.Counted.C.pure (i2 ||| i5)
 
 def ipv6.be32 (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← ipv6.octet b «at»
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
   let i2 ← _root_.Counted.lift (i1 <<< 24#i32)
@@ -54,7 +54,7 @@ def ipv6.be32 (b : Slice Std.U8) («at» : Std.Usize) :
   let i13 ← _root_.Counted.lift («at» + 3#usize)
   let i14 ← ipv6.octet b i13
   let i15 ← _root_.Counted.lift (lift (UScalar.cast .U32 i14))
-  pure (i12 ||| i15)
+  _root_.Counted.C.pure (i12 ||| i15)
 
 theorem ipv6.octet.up (b : Slice Std.U8) («at» : Std.Usize)  :
     Up (fictionet_proto_ip.ipv6.octet b «at») (ipv6.octet b «at») := by

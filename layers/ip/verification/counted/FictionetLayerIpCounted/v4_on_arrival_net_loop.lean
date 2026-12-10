@@ -32,20 +32,20 @@ def v4.on_arrival_net_loop
   (i : Std.Usize) (gateway : Std.U32) (addresses : Slice Cidr4)
   («at» : Std.Usize) (hit : Bool) :
   C Bool
-  := do
+  := counted_do
   if («at» < i) && (¬ hit)
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask4 cidr.prefix
     let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
     let i2 ← _root_.Counted.lift (lift (gateway &&& mask))
     let hit1 ← if i1 = i2
-                 then pure true
-                 else pure hit
+                 then _root_.Counted.C.pure true
+                 else _root_.Counted.C.pure hit
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     v4.on_arrival_net_loop i gateway addresses at1 hit1
-  else pure hit
+  else _root_.Counted.C.pure hit
 partial_fixpoint
 
 def v4.on_arrival_net
@@ -61,8 +61,8 @@ def v4.on_arrival_net
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (gateway : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let addresses ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
       host.v4)
@@ -84,15 +84,15 @@ def v4.handle_redirect
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len message
   if i < 28#usize
-  then pure host
+  then _root_.Counted.C.pure host
   else
     let code ← _root_.Counted.lift (Slice.index_usize message 1#usize)
     if code > 3#u8
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let i1 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
       let i2 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
@@ -114,7 +114,7 @@ def v4.handle_redirect
       let i11 ← _root_.Counted.lift (lift (UScalar.cast .Usize i10))
       let i12 ← _root_.Counted.lift (i11 * 4#usize)
       if (((i5 < 20#usize) || (i7 != 4#u8)) || (i8 < 5#u8)) || (i9 < i12)
-      then pure host
+      then _root_.Counted.C.pure host
       else
         let b ← v4.on_arrival_net memoryMemoryInst host gateway
         if b
@@ -136,38 +136,38 @@ def v4.handle_redirect
               (Array.make 4#usize [ i17, i18, i19, i20 ])))
           let b1 ← Host.is_direct4 memoryMemoryInst host q_src q_dst
           if b1
-          then pure host
+          then _root_.Counted.C.pure host
           else
             let o ←
               Host.next_hop4_for_at memoryMemoryInst host q_src q_dst q_tos
                 host.now
             match o with
-            | none => pure host
+            | none => _root_.Counted.C.pure host
             | some hop =>
               if hop != sender
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 let i21 ←
                   if host.redirect4_set && (((host.redirect4_src != q_src) ||
                     (host.redirect4_dst != q_dst)) || (host.redirect4_tos !=
                     q_tos))
                   then
-                    do
+                    counted_do
                     let o1 ←
                       Host.next_hop4_for_at memoryMemoryInst
                         { host with redirect4_set := false } host.redirect4_src
                         host.redirect4_dst host.redirect4_tos host.now
                     match o1 with
-                    | none => pure host.icmp
+                    | none => _root_.Counted.C.pure host.icmp
                     | some back =>
                       icmp.Icmp.reroute4 memoryMemoryInst host.icmp
                         host.redirect4_src host.redirect4_dst
                         host.redirect4_tos back
-                  else pure host.icmp
+                  else _root_.Counted.C.pure host.icmp
                 let i22 ←
                   icmp.Icmp.reroute4 memoryMemoryInst i21 q_src q_dst q_tos
                     gateway
-                pure
+                _root_.Counted.C.pure
                   {
                     host
                       with
@@ -180,7 +180,7 @@ def v4.handle_redirect
                       redirect4_set := true,
                       redirect4_gw := gateway
                   }
-        else pure host
+        else _root_.Counted.C.pure host
 
 def v4.reassembled
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -202,8 +202,8 @@ def v4.reassembled
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let slot ← reasm.Reassembly.slot memoryMemoryInst ip.reasm «at»
   let (unit, unit_mut_back) ←
     reasm.Reassembly.unit_mut memoryMemoryInst ip.reasm «at»
@@ -219,28 +219,28 @@ def v4.reassembled
     if b1
     then
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
-      pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
     else
       let o1 ← v4.taken s
       let h ←
         match o1 with
-        | none => pure ip.host
+        | none => _root_.Counted.C.pure ip.host
         | some h1 =>
           if h1.protocol = v4.ICMP
           then
-            do
+            counted_do
             let cast ←
               v4.Host.addressed4 memoryMemoryInst ip.host h1.source
                 h1.destination slot.cast
             let b2 ←
               match cast with
-              | v4.Cast4.Ours => pure false
-              | v4.Cast4.Broadcast => pure false
-              | v4.Cast4.Multicast => pure false
-              | v4.Cast4.Not => pure true
-              | v4.Cast4.Acquiring => pure false
+              | v4.Cast4.Ours => _root_.Counted.C.pure false
+              | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+              | v4.Cast4.Multicast => _root_.Counted.C.pure false
+              | v4.Cast4.Not => _root_.Counted.C.pure true
+              | v4.Cast4.Acquiring => _root_.Counted.C.pure false
             if b2
-            then pure ip.host
+            then _root_.Counted.C.pure ip.host
             else
               let message ←
                 _root_.Counted.lift (core.slice.index.Slice.index
@@ -254,11 +254,11 @@ def v4.reassembled
                 let i3 ← _root_.Counted.lift (Slice.index_usize message 1#usize)
                 let b3 ←
                   match cast with
-                  | v4.Cast4.Ours => pure true
-                  | v4.Cast4.Broadcast => pure false
-                  | v4.Cast4.Multicast => pure false
-                  | v4.Cast4.Not => pure false
-                  | v4.Cast4.Acquiring => pure false
+                  | v4.Cast4.Ours => _root_.Counted.C.pure true
+                  | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+                  | v4.Cast4.Multicast => _root_.Counted.C.pure false
+                  | v4.Cast4.Not => _root_.Counted.C.pure false
+                  | v4.Cast4.Acquiring => _root_.Counted.C.pure false
                 if ((kind = 8#u8) && (i3 = 0#u8)) && b3
                 then
                   let i4 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
@@ -278,16 +278,16 @@ def v4.reassembled
                   then
                     v4.handle_redirect memoryMemoryInst ip.host h1.source
                       message
-                  else pure ip.host
-              else pure ip.host
-          else pure ip.host
+                  else _root_.Counted.C.pure ip.host
+              else _root_.Counted.C.pure ip.host
+          else _root_.Counted.C.pure ip.host
       let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-      pure (fictionet_core.layer.Arrival.Done,
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
         { ip with host := h, reasm := r1 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-    pure (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
 
 theorem v4.on_arrival_net_loop.up
   (i : Std.Usize) (gateway : Std.U32) (addresses : Slice Cidr4)
@@ -298,7 +298,7 @@ theorem v4.on_arrival_net_loop.up
   revert «at» hit
   apply fictionet_layer_ip.v4.on_arrival_net_loop.fixpoint_induct (motive := fun countedF => ∀ «at» hit,
     OkThen (countedF «at» hit) (fun countedR => ∃ countedC, (v4.on_arrival_net_loop i gateway addresses «at» hit).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» hit => (up_iff_okThen (recF «at» hit) _).mpr (recIh «at» hit)
@@ -317,7 +317,7 @@ theorem v4.on_arrival_net_loop.down
   revert «at» hit
   apply v4.on_arrival_net_loop.fixpoint_induct (motive := fun countedG => ∀ «at» hit,
     OkThen (countedG «at» hit).run (fun countedP => fictionet_layer_ip.v4.on_arrival_net_loop i gateway addresses «at» hit = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» hit => (down_iff_okThen _ (recG «at» hit)).mpr (recIh «at» hit)

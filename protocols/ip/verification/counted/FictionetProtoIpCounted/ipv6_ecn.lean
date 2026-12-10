@@ -15,11 +15,11 @@ namespace fictionet_proto_ip.Counted
 
 def ipv6.ecn (p : Slice Std.U8) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize p 1#usize)
   let i1 ← _root_.Counted.lift (i >>> 4#i32)
-  pure (i1 &&& 3#u8)
+  _root_.Counted.C.pure (i1 &&& 3#u8)
 
 theorem ipv6.ecn.up (p : Slice Std.U8)  :
     Up (fictionet_proto_ip.ipv6.ecn p) (ipv6.ecn p) := by

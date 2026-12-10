@@ -27,8 +27,8 @@ def Host.pmtu6_entries
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C (Slice Pmtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
       self.pmtu6)
@@ -50,15 +50,15 @@ def Host.payload_max6
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U128) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (_, link) := self.payload_max
   if self.has_pmtu6
   then
     let s ← Host.pmtu6_entries memoryMemoryInst self
     let (_, i) := self.config.path_mtu_expiry_ms
     path_payload6 s link destination self.now i
-  else pure link
+  else _root_.Counted.C.pure link
 
 theorem Host.pmtu6_entries.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

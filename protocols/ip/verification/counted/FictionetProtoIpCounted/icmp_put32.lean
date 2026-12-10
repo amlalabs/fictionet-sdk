@@ -17,8 +17,8 @@ namespace fictionet_proto_ip.Counted
 def icmp.put32
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U32) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («at» + 4#usize)
   let (s, index_mut_back) ←
     _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -27,20 +27,20 @@ def icmp.put32
   let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes value))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
   let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-  pure (index_mut_back s2)
+  _root_.Counted.C.pure (index_mut_back s2)
 
 def icmp.put_fields
   (message : icmp.Message) (out : Slice Std.U8) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match message with
   | icmp.Message.V4EchoReply echo => icmp.put_echo out echo
   | icmp.Message.V4DestinationUnreachable _ next_hop_mtu =>
     let mtu ←
       match next_hop_mtu with
-      | icmp.NextHopMtu.Unused => pure 0#u32
-      | icmp.NextHopMtu.Mtu mtu1 => pure (UScalar.cast .U32 mtu1)
+      | icmp.NextHopMtu.Unused => _root_.Counted.C.pure 0#u32
+      | icmp.NextHopMtu.Mtu mtu1 => _root_.Counted.C.pure (UScalar.cast .U32 mtu1)
     icmp.put32 out 4#usize mtu
   | icmp.Message.V4SourceQuench => icmp.put32 out 4#usize 0#u32
   | icmp.Message.V4Redirect _ gateway =>
@@ -50,7 +50,7 @@ def icmp.put_fields
         { start := 4#usize, «end» := 8#usize })
     let s1 ← _root_.Counted.lift (lift (Array.to_slice gateway))
     let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-    pure (index_mut_back s2)
+    _root_.Counted.C.pure (index_mut_back s2)
   | icmp.Message.V4EchoRequest echo => icmp.put_echo out echo
   | icmp.Message.V4TimeExceeded _ => icmp.put32 out 4#usize 0#u32
   | icmp.Message.V4ParameterProblem _ pointer =>
@@ -75,8 +75,8 @@ def icmp.put_fields
   | icmp.Message.V6ParameterProblem _ word => icmp.put32 out 4#usize word
   | icmp.Message.V6EchoRequest echo => icmp.put_echo out echo
   | icmp.Message.V6EchoReply echo => icmp.put_echo out echo
-  | icmp.Message.V4Unknown _ _ => pure out
-  | icmp.Message.V6Unknown _ _ => pure out
+  | icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure out
+  | icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure out
 
 theorem icmp.put32.up
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U32)  :

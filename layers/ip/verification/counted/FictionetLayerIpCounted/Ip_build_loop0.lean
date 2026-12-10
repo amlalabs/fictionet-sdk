@@ -34,19 +34,19 @@ def Ip.build_loop0
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × Bool)
-  := do
+  := counted_do
   let i := Slice.len addrs4
   if (a4 < i) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c ← _root_.Counted.lift (Slice.index_usize addrs4 a4)
     let (b, h) ← Host.add4 memoryMemoryInst ip.host c
     let ok2 ← if b
-                then pure ok1
-                else pure false
+                then _root_.Counted.C.pure ok1
+                else _root_.Counted.C.pure false
     let a41 ← _root_.Counted.lift (a4 + 1#usize)
     Ip.build_loop0 memoryMemoryInst addrs4 { ip with host := h } ok2 a41
-  else pure (ip, ok1)
+  else _root_.Counted.C.pure (ip, ok1)
 partial_fixpoint
 
 def Ip.build_loop1
@@ -65,19 +65,19 @@ def Ip.build_loop1
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × Bool)
-  := do
+  := counted_do
   let i := Slice.len addrs6
   if (a6 < i) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c ← _root_.Counted.lift (Slice.index_usize addrs6 a6)
     let (b, h) ← Host.add6 memoryMemoryInst ip.host c
     let ok2 ← if b
-                then pure ok1
-                else pure false
+                then _root_.Counted.C.pure ok1
+                else _root_.Counted.C.pure false
     let a61 ← _root_.Counted.lift (a6 + 1#usize)
     Ip.build_loop1 memoryMemoryInst addrs6 { ip with host := h } ok2 a61
-  else pure (ip, ok1)
+  else _root_.Counted.C.pure (ip, ok1)
 partial_fixpoint
 
 def Ip.build_loop2
@@ -96,19 +96,19 @@ def Ip.build_loop2
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × Bool)
-  := do
+  := counted_do
   let i := Slice.len groups4
   if (g4 < i) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize groups4 g4)
     let (b, h) ← Host.join_group4 memoryMemoryInst ip.host i1
     let ok2 ← if b
-                then pure ok1
-                else pure false
+                then _root_.Counted.C.pure ok1
+                else _root_.Counted.C.pure false
     let g41 ← _root_.Counted.lift (g4 + 1#usize)
     Ip.build_loop2 memoryMemoryInst groups4 { ip with host := h } ok2 g41
-  else pure (ip, ok1)
+  else _root_.Counted.C.pure (ip, ok1)
 partial_fixpoint
 
 def Ip.build_loop3
@@ -127,19 +127,19 @@ def Ip.build_loop3
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × Bool)
-  := do
+  := counted_do
   let i := Slice.len groups6
   if (g6 < i) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize groups6 g6)
     let (b, h) ← Host.join_group6 memoryMemoryInst ip.host i1
     let ok2 ← if b
-                then pure ok1
-                else pure false
+                then _root_.Counted.C.pure ok1
+                else _root_.Counted.C.pure false
     let g61 ← _root_.Counted.lift (g6 + 1#usize)
     Ip.build_loop3 memoryMemoryInst groups6 { ip with host := h } ok2 g61
-  else pure (ip, ok1)
+  else _root_.Counted.C.pure (ip, ok1)
 partial_fixpoint
 
 def Ip.build
@@ -159,48 +159,48 @@ def Ip.build
   C (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (core.num.U64.MAX / 2#u64)
   let (i1, i2) := config.path_mtu_expiry_ms
   if ((((config.hop_limit = 0#u8) || (config.reassembly_timeout_ms = 0#u64)) ||
     (config.reassembly_timeout_ms > i)) || (i1 < PATH_MTU_EXPIRY_MS)) || (i2 <
     PATH_MTU_EXPIRY_MIN6_MS)
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let b ← _root_.Counted.lift (core.slice.Slice.is_empty addrs6)
     let min_mtu ← if b
-                    then pure 576#usize
-                    else pure v6.MTU_MIN
+                    then _root_.Counted.C.pure 576#usize
+                    else _root_.Counted.C.pure v6.MTU_MIN
     if (config.mtu < min_mtu) || (config.mtu > LENGTH_MAX)
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i3 ← _root_.Counted.lift (core.num.Usize.MAX / 2#usize)
       if (limits.messages = 0#usize) || (limits.messages > i3)
-      then pure none
+      then _root_.Counted.C.pure none
       else
         if (limits.message_bytes < config.mtu) || (limits.message_bytes >
           LENGTH_MAX)
-        then pure none
+        then _root_.Counted.C.pure none
         else
           let emtu_r ←
             if config.mtu > 576#usize
-            then pure config.mtu
-            else pure 576#usize
+            then _root_.Counted.C.pure config.mtu
+            else _root_.Counted.C.pure 576#usize
           let l ← memory.layout limits
           let i4 ← _root_.Counted.lift (l.data_max + v4.HEADER)
           if (limits.slots = 0#usize) || (i4 < emtu_r)
-          then pure none
+          then _root_.Counted.C.pure none
           else
             if config.any_ip
-            then pure none
+            then _root_.Counted.C.pure none
             else
               let b1 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
               if b1
               then
                 let o ← Ip.new memoryMemoryInst config limits arenas
                 match o with
-                | none => pure none
+                | none => _root_.Counted.C.pure none
                 | some ip =>
                   let (ip1, ok1) ←
                     Ip.build_loop0 memoryMemoryInst addrs4 ip true 0#usize
@@ -213,9 +213,9 @@ def Ip.build
                   if ok4
                   then
                     let ip5 ← Ip.configured memoryMemoryInst ip4
-                    pure (some ip5)
-                  else pure none
-              else pure none
+                    _root_.Counted.C.pure (some ip5)
+                  else _root_.Counted.C.pure none
+              else _root_.Counted.C.pure none
 
 theorem Ip.build_loop0.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -236,7 +236,7 @@ theorem Ip.build_loop0.up
   revert ip ok1 a4
   apply fictionet_layer_ip.Ip.build_loop0.fixpoint_induct (motive := fun countedF => ∀ ip ok1 a4,
     OkThen (countedF ip ok1 a4) (fun countedR => ∃ countedC, (Ip.build_loop0 memoryMemoryInst addrs4 ip ok1 a4).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ip ok1 a4 => (up_iff_okThen (recF ip ok1 a4) _).mpr (recIh ip ok1 a4)
@@ -265,7 +265,7 @@ theorem Ip.build_loop0.down
   revert ip ok1 a4
   apply Ip.build_loop0.fixpoint_induct (motive := fun countedG => ∀ ip ok1 a4,
     OkThen (countedG ip ok1 a4).run (fun countedP => fictionet_layer_ip.Ip.build_loop0 memoryMemoryInst addrs4 ip ok1 a4 = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ip ok1 a4 => (down_iff_okThen _ (recG ip ok1 a4)).mpr (recIh ip ok1 a4)
@@ -310,7 +310,7 @@ theorem Ip.build_loop1.up
   revert ip ok1 a6
   apply fictionet_layer_ip.Ip.build_loop1.fixpoint_induct (motive := fun countedF => ∀ ip ok1 a6,
     OkThen (countedF ip ok1 a6) (fun countedR => ∃ countedC, (Ip.build_loop1 memoryMemoryInst addrs6 ip ok1 a6).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ip ok1 a6 => (up_iff_okThen (recF ip ok1 a6) _).mpr (recIh ip ok1 a6)
@@ -339,7 +339,7 @@ theorem Ip.build_loop1.down
   revert ip ok1 a6
   apply Ip.build_loop1.fixpoint_induct (motive := fun countedG => ∀ ip ok1 a6,
     OkThen (countedG ip ok1 a6).run (fun countedP => fictionet_layer_ip.Ip.build_loop1 memoryMemoryInst addrs6 ip ok1 a6 = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ip ok1 a6 => (down_iff_okThen _ (recG ip ok1 a6)).mpr (recIh ip ok1 a6)
@@ -384,7 +384,7 @@ theorem Ip.build_loop2.up
   revert ip ok1 g4
   apply fictionet_layer_ip.Ip.build_loop2.fixpoint_induct (motive := fun countedF => ∀ ip ok1 g4,
     OkThen (countedF ip ok1 g4) (fun countedR => ∃ countedC, (Ip.build_loop2 memoryMemoryInst groups4 ip ok1 g4).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ip ok1 g4 => (up_iff_okThen (recF ip ok1 g4) _).mpr (recIh ip ok1 g4)
@@ -413,7 +413,7 @@ theorem Ip.build_loop2.down
   revert ip ok1 g4
   apply Ip.build_loop2.fixpoint_induct (motive := fun countedG => ∀ ip ok1 g4,
     OkThen (countedG ip ok1 g4).run (fun countedP => fictionet_layer_ip.Ip.build_loop2 memoryMemoryInst groups4 ip ok1 g4 = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ip ok1 g4 => (down_iff_okThen _ (recG ip ok1 g4)).mpr (recIh ip ok1 g4)
@@ -458,7 +458,7 @@ theorem Ip.build_loop3.up
   revert ip ok1 g6
   apply fictionet_layer_ip.Ip.build_loop3.fixpoint_induct (motive := fun countedF => ∀ ip ok1 g6,
     OkThen (countedF ip ok1 g6) (fun countedR => ∃ countedC, (Ip.build_loop3 memoryMemoryInst groups6 ip ok1 g6).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ip ok1 g6 => (up_iff_okThen (recF ip ok1 g6) _).mpr (recIh ip ok1 g6)
@@ -487,7 +487,7 @@ theorem Ip.build_loop3.down
   revert ip ok1 g6
   apply Ip.build_loop3.fixpoint_induct (motive := fun countedG => ∀ ip ok1 g6,
     OkThen (countedG ip ok1 g6).run (fun countedP => fictionet_layer_ip.Ip.build_loop3 memoryMemoryInst groups6 ip ok1 g6 = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ip ok1 g6 => (down_iff_okThen _ (recG ip ok1 g6)).mpr (recIh ip ok1 g6)

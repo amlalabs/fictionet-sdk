@@ -29,16 +29,16 @@ def Host.set_now
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← fictionet_core.Counted.layer.call_time now
   let (p, i1) ←
     if now >= self.last4_until
-    then pure ((0#u32, none), core.num.U64.MAX)
-    else pure (self.last4, self.last4_until)
+    then _root_.Counted.C.pure ((0#u32, none), core.num.U64.MAX)
+    else _root_.Counted.C.pure (self.last4, self.last4_until)
   if now >= self.last6_until
   then
-    pure
+    _root_.Counted.C.pure
       {
         self
           with
@@ -48,7 +48,7 @@ def Host.set_now
           last4_until := i1,
           last6_until := core.num.U64.MAX
       }
-  else pure { self with last4 := p, now := i, last4_until := i1 }
+  else _root_.Counted.C.pure { self with last4 := p, now := i, last4_until := i1 }
 
 theorem Host.set_now.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

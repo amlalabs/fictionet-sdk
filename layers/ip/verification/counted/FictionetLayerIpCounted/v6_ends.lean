@@ -18,15 +18,15 @@ def v6.ends
   (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet
   fictionet_proto_ip.ipv6.Error) (p : Slice Std.U8) :
   C (Option (Std.U128 × Std.U128))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match decoded with
-  | core.result.Result.Ok h => pure (some (h.source, h.destination))
+  | core.result.Result.Ok h => _root_.Counted.C.pure (some (h.source, h.destination))
   | core.result.Result.Err _ =>
     let o ← fictionet_proto_ip.Counted.ipv6.fixed p
     match o with
-    | none => pure none
-    | some f => pure (some (f.source, f.destination))
+    | none => _root_.Counted.C.pure none
+    | some f => _root_.Counted.C.pure (some (f.source, f.destination))
 
 theorem v6.ends.up
   (decoded : core.result.Result fictionet_proto_ip.ipv6.Packet

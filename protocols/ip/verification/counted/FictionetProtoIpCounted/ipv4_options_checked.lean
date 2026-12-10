@@ -22,8 +22,8 @@ namespace fictionet_proto_ip.Counted
 def ipv4.options_checked
   (p : Slice Std.U8) (header_len : Std.Usize) (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength60 : Std.Usize := 60#usize
   let held := Array.repeat countedLength60 0#u8
   let (s, index_mut_back) ←
@@ -37,36 +37,36 @@ def ipv4.options_checked
   let held1 := index_mut_back s2
   let r ← ip.check_v4_option_contents held1 header_len direction
   match r with
-  | core.result.Result.Ok _ => pure true
-  | core.result.Result.Err _ => pure false
+  | core.result.Result.Ok _ => _root_.Counted.C.pure true
+  | core.result.Result.Err _ => _root_.Counted.C.pure false
 
 def ipv4.options_ok
   (p : Slice Std.U8) (header_len : Std.Usize) (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if header_len <= ipv4.HEADER_MIN
-  then pure true
+  then _root_.Counted.C.pure true
   else ipv4.options_checked p header_len direction
 
 def ipv4.decode_other
   (p : Slice Std.U8) (first : Std.U8) (direction : ip.Direction) :
   C (core.result.Result ipv4.Header ipv4.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (first >>> 4#i32)
   if i != 4#u8
-  then pure (core.result.Result.Err ipv4.Error.BadVersion)
+  then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadVersion)
   else
     let i1 ← _root_.Counted.lift (lift (first &&& 15#u8))
     let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
     let header_len ← _root_.Counted.lift (i2 * 4#usize)
     if header_len < ipv4.HEADER_MIN
-    then pure (core.result.Result.Err ipv4.Error.BadIhl)
+    then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadIhl)
     else
       let i3 := Slice.len p
       if i3 < header_len
-      then pure (core.result.Result.Err ipv4.Error.Truncated)
+      then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.Truncated)
       else
         let s ←
           _root_.Counted.lift (core.slice.index.Slice.index
@@ -74,32 +74,32 @@ def ipv4.decode_other
             { «end» := header_len })
         let i4 ← fictionet_codec.Counted.checksum.internet s
         if i4 != 0#u16
-        then pure (core.result.Result.Err ipv4.Error.BadChecksum)
+        then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadChecksum)
         else
           let i5 ← ipv4.be16 p 2#usize
           let total_len ← _root_.Counted.lift (lift (UScalar.cast .Usize i5))
           if total_len < header_len
-          then pure (core.result.Result.Err ipv4.Error.BadTotalLength)
+          then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadTotalLength)
           else
             let i6 := Slice.len p
             if i6 < total_len
-            then pure (core.result.Result.Err ipv4.Error.Truncated)
+            then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.Truncated)
             else
               let b ← ipv4.options_ok p header_len direction
               if b
               then
                 let h ← ipv4.fields p header_len total_len
-                pure (core.result.Result.Ok h)
-              else pure (core.result.Result.Err ipv4.Error.Option)
+                _root_.Counted.C.pure (core.result.Result.Ok h)
+              else _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.Option)
 
 def ipv4.decode
   (p : Slice Std.U8) (direction : ip.Direction) :
   C (core.result.Result ipv4.Header ipv4.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if i < ipv4.HEADER_MIN
-  then pure (core.result.Result.Err ipv4.Error.Truncated)
+  then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.Truncated)
   else
     let w0 ← ipv4.be32 p 0#usize
     let i1 ← _root_.Counted.lift (w0 >>> 24#i32)
@@ -123,16 +123,16 @@ def ipv4.decode
       let i10 ← fictionet_codec.Counted.checksum.Internet.of_total sum
       let i11 ← fictionet_codec.Counted.checksum.Internet.value i10
       if i11 != 0#u16
-      then pure (core.result.Result.Err ipv4.Error.BadChecksum)
+      then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadChecksum)
       else
         let i12 ← _root_.Counted.lift (lift (w0 &&& 65535#u32))
         let total_len ← _root_.Counted.lift (lift (UScalar.cast .Usize i12))
         if total_len < ipv4.HEADER_MIN
-        then pure (core.result.Result.Err ipv4.Error.BadTotalLength)
+        then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.BadTotalLength)
         else
           let i13 := Slice.len p
           if i13 < total_len
-          then pure (core.result.Result.Err ipv4.Error.Truncated)
+          then _root_.Counted.C.pure (core.result.Result.Err ipv4.Error.Truncated)
           else
             let i14 ← _root_.Counted.lift (lift (w1 &&& 65535#u32))
             let flags ← _root_.Counted.lift (lift (UScalar.cast .U16 i14))
@@ -152,7 +152,7 @@ def ipv4.decode
             let i28 ← _root_.Counted.lift (lift (UScalar.cast .U8 i27))
             let i29 ← _root_.Counted.lift (lift (w2 &&& 65535#u32))
             let i30 ← _root_.Counted.lift (lift (UScalar.cast .U16 i29))
-            pure (core.result.Result.Ok
+            _root_.Counted.C.pure (core.result.Result.Ok
               {
                 header_len := ipv4.HEADER_MIN,
                 total_len,

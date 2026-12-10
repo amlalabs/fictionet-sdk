@@ -40,10 +40,10 @@ def v4.source_for_error4_loop
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (dst : Std.U32) (src : Std.U32) (addresses : Slice Cidr4) (i16 : Std.Usize) :
   C Std.U32
-  := do
+  := counted_do
   if i16 < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c1 ← _root_.Counted.lift (Slice.index_usize addresses i16)
     let o ←
       Host.next_hop4_for memoryMemoryInst
@@ -88,13 +88,13 @@ def v4.source_for_error4_loop
         } c1.address src 0#u8
     let b3 := core.option.Option.is_some o
     if b3
-    then pure c1.address
+    then _root_.Counted.C.pure c1.address
     else
       let i17 ← _root_.Counted.lift (i16 + 1#usize)
       v4.source_for_error4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2
         t6 p3 p4 dst src addresses i17
-  else pure dst
+  else _root_.Counted.C.pure dst
 partial_fixpoint
 
 def v4.source_for_error4
@@ -111,12 +111,12 @@ def v4.source_for_error4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (dst : Std.U32)
   (src : Std.U32) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← Host.next_hop4_for memoryMemoryInst host dst src 0#u8
   let b := core.option.Option.is_some o
   if b
-  then pure dst
+  then _root_.Counted.C.pure dst
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref

@@ -19,47 +19,47 @@ def routes.lookup4_loop
   (limit : Std.Usize) (found : Bool) (best_len : Std.U8) (best_gw : Std.U32)
   («at» : Std.Usize) :
   C (Bool × Std.U32)
-  := do
+  := counted_do
   if «at» < limit
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let r ← _root_.Counted.lift (Slice.index_usize table «at»)
     let (found1, best_len1, best_gw1) ←
       if ((r.expires_at > now) && (r.prefix_len <= 32#u8)) && (r.gateway !=
         0#u32)
       then
-        do
+        counted_do
         let mask ← mask4 r.prefix_len
         let i ← _root_.Counted.lift (lift (r.prefix &&& mask))
         let i1 ← _root_.Counted.lift (lift (destination &&& mask))
         if i = i1
         then
           if (¬ found) || (r.prefix_len > best_len)
-          then pure (true, r.prefix_len, r.gateway)
-          else pure (found, best_len, best_gw)
-        else pure (found, best_len, best_gw)
-      else pure (found, best_len, best_gw)
+          then _root_.Counted.C.pure (true, r.prefix_len, r.gateway)
+          else _root_.Counted.C.pure (found, best_len, best_gw)
+        else _root_.Counted.C.pure (found, best_len, best_gw)
+      else _root_.Counted.C.pure (found, best_len, best_gw)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     routes.lookup4_loop table destination now limit found1 best_len1 best_gw1
       at1
-  else pure (found, best_gw)
+  else _root_.Counted.C.pure (found, best_gw)
 partial_fixpoint
 
 def routes.lookup4
   (table : Slice routes.Route4) (len : Std.Usize) (destination : Std.U32)
   (now : Std.U64) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len table
   let limit ← if len < i
-                then pure len
-                else pure (Slice.len table)
+                then _root_.Counted.C.pure len
+                else _root_.Counted.C.pure (Slice.len table)
   let (found, best_gw) ←
     routes.lookup4_loop table destination now limit false 0#u8 0#u32 0#usize
   if found
-  then pure (some best_gw)
-  else pure none
+  then _root_.Counted.C.pure (some best_gw)
+  else _root_.Counted.C.pure none
 
 def Host.next_hop4_v4_at_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -73,16 +73,16 @@ def Host.next_hop4_v4_at_loop
   (t : Clause0_Routes4) (destination : Std.U32) (now : Std.U64)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   C (Option Std.U32)
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask4 cidr.prefix
     let i2 ← _root_.Counted.lift (lift (cidr.address &&& mask))
     let i3 ← _root_.Counted.lift (lift (destination &&& mask))
     if i2 = i3
-    then pure (some destination)
+    then _root_.Counted.C.pure (some destination)
     else
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       Host.next_hop4_v4_at_loop memoryMemoryInst c i i1 t destination now
@@ -95,12 +95,12 @@ def Host.next_hop4_v4_at_loop
       let o ← routes.lookup4 s i1 destination now
       match o with
       | none => if c.gateway4 = 0#u32
-                then pure none
-                else pure (some c.gateway4)
-      | some _ => pure o
+                then _root_.Counted.C.pure none
+                else _root_.Counted.C.pure (some c.gateway4)
+      | some _ => _root_.Counted.C.pure o
     else if c.gateway4 = 0#u32
-         then pure none
-         else pure (some c.gateway4)
+         then _root_.Counted.C.pure none
+         else _root_.Counted.C.pure (some c.gateway4)
 partial_fixpoint
 
 def Host.next_hop4_v4_at
@@ -117,13 +117,13 @@ def Host.next_hop4_v4_at
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U32) (now : Std.U64) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (destination >>> 28#i32)
   let i1 ← _root_.Counted.lift (destination >>> 16#i32)
   if (((destination = core.num.U32.MAX) || (destination = 0#u32)) || (i =
     14#u32)) || (i1 = 43518#u32)
-  then pure (some destination)
+  then _root_.Counted.C.pure (some destination)
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
@@ -141,7 +141,7 @@ theorem routes.lookup4_loop.up
   revert found best_len best_gw «at»
   apply fictionet_layer_ip.routes.lookup4_loop.fixpoint_induct (motive := fun countedF => ∀ found best_len best_gw «at»,
     OkThen (countedF found best_len best_gw «at») (fun countedR => ∃ countedC, (routes.lookup4_loop table destination now limit found best_len best_gw «at»).run = ok (countedR, countedC)))
-  · (iterate 3 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun found best_len best_gw «at» => (up_iff_okThen (recF found best_len best_gw «at») _).mpr (recIh found best_len best_gw «at»)
@@ -161,7 +161,7 @@ theorem routes.lookup4_loop.down
   revert found best_len best_gw «at»
   apply routes.lookup4_loop.fixpoint_induct (motive := fun countedG => ∀ found best_len best_gw «at»,
     OkThen (countedG found best_len best_gw «at»).run (fun countedP => fictionet_layer_ip.routes.lookup4_loop table destination now limit found best_len best_gw «at» = ok countedP.1))
-  · (iterate 3 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 3 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun found best_len best_gw «at» => (down_iff_okThen _ (recG found best_len best_gw «at»)).mpr (recIh found best_len best_gw «at»)

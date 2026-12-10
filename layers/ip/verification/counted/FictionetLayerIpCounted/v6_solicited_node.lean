@@ -25,10 +25,10 @@ namespace fictionet_layer_ip.Counted
 
 def v6.solicited_node (address : Std.U128) :
   C Std.U128
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (address &&& 16777215#u128))
-  pure (338963523518870617245727861372719464448#u128 ||| i)
+  _root_.Counted.C.pure (338963523518870617245727861372719464448#u128 ||| i)
 
 def v6.Host.for_us6_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -56,14 +56,14 @@ def v6.Host.for_us6_loop
   (p3 : (Std.Usize × Std.Usize)) (p4 : (Std.Usize × Std.Usize))
   (destination : Std.U128) (addresses : Slice Cidr6) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if «at» < i1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c1 ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let i16 ← v6.solicited_node c1.address
     if (c1.address = destination) || (i16 = destination)
-    then pure true
+    then _root_.Counted.C.pure true
     else
       let at1 ← _root_.Counted.lift («at» + 1#usize)
       v6.Host.for_us6_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4
@@ -115,7 +115,7 @@ def v6.Host.for_us6_loop
             route_limits := p4
           } destination
       if b3
-      then pure true
+      then _root_.Counted.C.pure true
       else
         if c.any_ip
         then
@@ -159,7 +159,7 @@ def v6.Host.for_us6_loop
               address_limits := p3,
               route_limits := p4
             } destination
-        else pure false
+        else _root_.Counted.C.pure false
     else
       if c.any_ip
       then
@@ -203,7 +203,7 @@ def v6.Host.for_us6_loop
             address_limits := p3,
             route_limits := p4
           } destination
-      else pure false
+      else _root_.Counted.C.pure false
 partial_fixpoint
 
 def v6.Host.for_us6
@@ -220,10 +220,10 @@ def v6.Host.for_us6
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if (destination = v6.ALL_NODES_1) || (destination = v6.ALL_NODES_2)
-  then pure true
+  then _root_.Counted.C.pure true
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
@@ -258,14 +258,14 @@ def v6.arrive
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let decoded ←
     fictionet_proto_ip.Counted.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p
   let o ← v6.ends decoded p
   match o with
-  | none => pure (fictionet_core.layer.Arrival.Done, ip)
+  | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
   | some p1 =>
     let (source, destination) := p1
     let b ← v6.source_ok source
@@ -280,38 +280,38 @@ def v6.arrive
           | fictionet_proto_ip.ipv6.Tail.Upper _ _ =>
             let (a, h1) ←
               v6.deliver memoryMemoryInst ip.host now h link false p
-            pure (a, { ip with host := h1 })
+            _root_.Counted.C.pure (a, { ip with host := h1 })
           | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
             let (a, h1) ←
               v6.deliver memoryMemoryInst ip.host now h link false p
-            pure (a, { ip with host := h1 })
+            _root_.Counted.C.pure (a, { ip with host := h1 })
           | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
             let (a, h1) ←
               v6.deliver memoryMemoryInst ip.host now h link false p
-            pure (a, { ip with host := h1 })
+            _root_.Counted.C.pure (a, { ip with host := h1 })
           | fictionet_proto_ip.ipv6.Tail.Fragment «at» =>
             v6.gather memoryMemoryInst ip now link p h «at»
         | core.result.Result.Err refusal =>
           let o1 ← v6.problem_of refusal
           match o1 with
-          | none => pure (fictionet_core.layer.Arrival.Done, ip)
+          | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
           | some problem =>
             if ip.host.icmp.len >= ip.host.icmp.count
             then
               let h ← Host.settle_owed memoryMemoryInst ip.host now
               if h.icmp.len >= h.icmp.count
               then
-                pure (fictionet_core.layer.Arrival.Done, { ip with host := h })
+                _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h })
               else
                 let (now1, h1) ← Host.tick memoryMemoryInst h now
                 let h2 ← v6.parameter memoryMemoryInst h1 now1 link p problem
-                pure (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
+                _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h2 })
             else
               let (now1, h) ← Host.tick memoryMemoryInst ip.host now
               let h1 ← v6.parameter memoryMemoryInst h now1 link p problem
-              pure (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
-      else pure (fictionet_core.layer.Arrival.Done, ip)
-    else pure (fictionet_core.layer.Arrival.Done, ip)
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with host := h1 })
+      else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
+    else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
 
 theorem v6.solicited_node.up (address : Std.U128)  :
     Up (fictionet_layer_ip.v6.solicited_node address) (v6.solicited_node address) := by

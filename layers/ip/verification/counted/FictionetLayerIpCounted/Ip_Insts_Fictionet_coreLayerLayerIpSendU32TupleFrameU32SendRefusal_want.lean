@@ -31,27 +31,27 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   let s ← Host.header_for memoryMemoryInst self.host request
   let b ←
     match s with
-    | fictionet_core.layer.Sending.Now _ => pure false
-    | fictionet_core.layer.Sending.Later => pure true
-    | fictionet_core.layer.Sending.Never _ => pure false
+    | fictionet_core.layer.Sending.Now _ => _root_.Counted.C.pure false
+    | fictionet_core.layer.Sending.Later => _root_.Counted.C.pure true
+    | fictionet_core.layer.Sending.Never _ => _root_.Counted.C.pure false
   if b
   then
     let eff ← if now1 > self.host.now
-                then pure now1
-                else pure self.host.now
+                then _root_.Counted.C.pure now1
+                else _root_.Counted.C.pure self.host.now
     let i ← _root_.Counted.lift (core.num.U64.MAX - 1000#u64)
     if eff < i
     then
       let i1 ← _root_.Counted.lift (eff + 1000#u64)
-      pure { self with host := { self.host with want_wake := i1 } }
-    else pure { self with host := { self.host with want_wake := 0#u64 } }
-  else pure self
+      _root_.Counted.C.pure { self with host := { self.host with want_wake := i1 } }
+    else _root_.Counted.C.pure { self with host := { self.host with want_wake := 0#u64 } }
+  else _root_.Counted.C.pure self
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

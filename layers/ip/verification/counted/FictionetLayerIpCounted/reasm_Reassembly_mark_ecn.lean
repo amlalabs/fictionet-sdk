@@ -29,8 +29,8 @@ def reasm.Reassembly.mark_ecn
   C (Bool × (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots)
   let (slot, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
@@ -40,7 +40,7 @@ def reasm.Reassembly.mark_ecn
   let i3 ← _root_.Counted.lift (lift (i2 &&& 9#u8))
   let s1 := index_mut_back { slot with ecn := i2 }
   let t := as_mut_back s1
-  pure (i3 != 9#u8, { self with slots := t })
+  _root_.Counted.C.pure (i3 != 9#u8, { self with slots := t })
 
 theorem reasm.Reassembly.mark_ecn.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

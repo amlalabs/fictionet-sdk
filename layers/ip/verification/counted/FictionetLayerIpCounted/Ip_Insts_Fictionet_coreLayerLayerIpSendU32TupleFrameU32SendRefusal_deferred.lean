@@ -29,12 +29,12 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   if now1 > self.host.now
-  then pure { self with deferred_at := now1 }
-  else pure { self with deferred_at := self.host.now }
+  then _root_.Counted.C.pure { self with deferred_at := now1 }
+  else _root_.Counted.C.pure { self with deferred_at := self.host.now }
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

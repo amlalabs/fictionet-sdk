@@ -30,8 +30,8 @@ def reasm.Reassembly.slot
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) :
   C reasm.Slot
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   Slice.index_usize s «at»
@@ -55,8 +55,8 @@ def v6.timed_out
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength0 : Std.Usize := 0#usize
   let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
   let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
@@ -86,7 +86,7 @@ def v6.timed_out
       then
         let i3 ← _root_.Counted.lift (Slice.index_usize tail upper)
         if (i3 < 128#u8) || (i3 = 137#u8)
-        then pure host
+        then _root_.Counted.C.pure host
         else
           let s ← _root_.Counted.lift (lift (Array.to_slice slot.zero_quote))
           v6.report memoryMemoryInst host now slot.cast

@@ -35,20 +35,20 @@ def v6.send
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let («to», «from») := ends
   let s ← _root_.Counted.lift (Array.index_usize data 0#usize)
   let i := Slice.len s
   if i > room
-  then pure host
+  then _root_.Counted.C.pure host
   else
     let s1 ← _root_.Counted.lift (Array.index_usize data 1#usize)
     let i1 := Slice.len s1
     let i2 := Slice.len s
     let i3 ← _root_.Counted.lift (room - i2)
     if i1 > i3
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let s2 ← _root_.Counted.lift (Array.index_usize data 2#usize)
       let i4 := Slice.len s2
@@ -57,7 +57,7 @@ def v6.send
       let i7 := Slice.len s1
       let i8 ← _root_.Counted.lift (i6 - i7)
       if i4 > i8
-      then pure host
+      then _root_.Counted.C.pure host
       else
         let i9 ← _root_.Counted.lift (v6.HEADER + 8#usize)
         let i10 := Slice.len s
@@ -68,17 +68,17 @@ def v6.send
         let length ← _root_.Counted.lift (i13 + i14)
         let o ← Host.next_hop6 memoryMemoryInst host «to»
         match o with
-        | none => pure host
+        | none => _root_.Counted.C.pure host
         | some hop =>
           let (o1, slot_back) ← icmp.Icmp.slot memoryMemoryInst host.icmp
           match o1 with
           | none => let i15 := slot_back none
-                    pure { host with icmp := i15 }
+                    _root_.Counted.C.pure { host with icmp := i15 }
           | some place =>
             let i15 := Slice.len place
             if length > i15
             then let i16 := slot_back o1
-                 pure { host with icmp := i16 }
+                 _root_.Counted.C.pure { host with icmp := i16 }
             else
               let (out, index_mut_back) ←
                 _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -146,21 +146,21 @@ def v6.send
                     let place1 := index_mut_back out6
                     let i23 := slot_back (some place1)
                     let i24 ← icmp.Icmp.push memoryMemoryInst i23 length hop
-                    pure { host with icmp := i24 }
+                    _root_.Counted.C.pure { host with icmp := i24 }
                   else
                     let place1 := index_mut_back out6
                     let i23 := slot_back (some place1)
-                    pure { host with icmp := i23 }
+                    _root_.Counted.C.pure { host with icmp := i23 }
                 | _ =>
                   let out4 := index_mut_back4 s10
                   let place1 := index_mut_back out4
                   let i23 := slot_back (some place1)
-                  pure { host with icmp := i23 }
+                  _root_.Counted.C.pure { host with icmp := i23 }
               | core.result.Result.Err _ =>
                 let out4 := index_mut_back4 s10
                 let place1 := index_mut_back out4
                 let i22 := slot_back (some place1)
-                pure { host with icmp := i22 }
+                _root_.Counted.C.pure { host with icmp := i22 }
 
 theorem v6.send.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

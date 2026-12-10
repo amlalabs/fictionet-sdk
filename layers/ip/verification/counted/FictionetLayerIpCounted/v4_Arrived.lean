@@ -31,39 +31,39 @@ def v4.quoted
   C (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (h.header_len + 8#usize)
   let quote ←
     _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) d { start := i, «end» := h.total_len })
   let i1 := Slice.len quote
   if i1 < 20#usize
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i2 ← _root_.Counted.lift (Slice.index_usize quote 0#usize)
     let ver ← _root_.Counted.lift (i2 >>> 4#i32)
     let i3 ← _root_.Counted.lift (lift (i2 &&& 15#u8))
     let ihl ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
     if (ver != 4#u8) || (ihl < 5#usize)
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let protocol ← _root_.Counted.lift (Slice.index_usize quote 9#usize)
       if protocol = v4.ICMP
-      then pure none
+      then _root_.Counted.C.pure none
       else
         let raw_header ← _root_.Counted.lift (ihl * 4#usize)
         let i4 := Slice.len quote
         let header ←
           if raw_header < i4
-          then pure raw_header
-          else pure (Slice.len quote)
+          then _root_.Counted.C.pure raw_header
+          else _root_.Counted.C.pure (Slice.len quote)
         if protocol = fictionet_proto_ip.ip.protocol.TCP
         then
           let i5 := Slice.len quote
           let i6 ← _root_.Counted.lift (i5 - header)
           if i6 < 8#usize
-          then pure none
+          then _root_.Counted.C.pure none
           else
             let s ←
               _root_.Counted.lift (core.slice.index.Slice.index
@@ -75,13 +75,13 @@ def v4.quoted
             let i10 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.total_len))
             let b ←
               match arrived.cast with
-              | v4.Cast4.Ours => pure true
-              | v4.Cast4.Broadcast => pure false
-              | v4.Cast4.Multicast => pure false
-              | v4.Cast4.Not => pure false
-              | v4.Cast4.Acquiring => pure false
+              | v4.Cast4.Ours => _root_.Counted.C.pure true
+              | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+              | v4.Cast4.Multicast => _root_.Counted.C.pure false
+              | v4.Cast4.Not => _root_.Counted.C.pure false
+              | v4.Cast4.Acquiring => _root_.Counted.C.pure false
             let s1 ← v4.specific memoryMemoryInst host b
-            pure (some (fictionet_interface_datagrams.Up.Upward
+            _root_.Counted.C.pure (some (fictionet_interface_datagrams.Up.Upward
               (fictionet_interface_datagrams.Upward.Error protocol
               {
                 packet := s,
@@ -104,13 +104,13 @@ def v4.quoted
           let i8 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.total_len))
           let b ←
             match arrived.cast with
-            | v4.Cast4.Ours => pure true
-            | v4.Cast4.Broadcast => pure false
-            | v4.Cast4.Multicast => pure false
-            | v4.Cast4.Not => pure false
-            | v4.Cast4.Acquiring => pure false
+            | v4.Cast4.Ours => _root_.Counted.C.pure true
+            | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+            | v4.Cast4.Multicast => _root_.Counted.C.pure false
+            | v4.Cast4.Not => _root_.Counted.C.pure false
+            | v4.Cast4.Acquiring => _root_.Counted.C.pure false
           let s1 ← v4.specific memoryMemoryInst host b
-          pure (some (fictionet_interface_datagrams.Up.Upward
+          _root_.Counted.C.pure (some (fictionet_interface_datagrams.Up.Upward
             (fictionet_interface_datagrams.Upward.Error protocol
             {
               packet := s,

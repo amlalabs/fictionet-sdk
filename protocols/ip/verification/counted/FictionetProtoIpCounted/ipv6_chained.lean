@@ -15,9 +15,9 @@ namespace fictionet_proto_ip.Counted
 
 def ipv6.chained (next : Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
-  pure (((((next = ipv6.HOP_BY_HOP) || (next = ipv6.ROUTING)) || (next =
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (((((next = ipv6.HOP_BY_HOP) || (next = ipv6.ROUTING)) || (next =
     ipv6.DESTINATION)) || (next = ipv6.FRAGMENT)) || (next = ipv6.AH))
 
 theorem ipv6.chained.up (next : Std.U8)  :

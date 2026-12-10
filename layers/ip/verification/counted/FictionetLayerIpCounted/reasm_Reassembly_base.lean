@@ -28,8 +28,8 @@ def reasm.Reassembly.base
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← reasm.slot_bytes self.data_max
   «at» * i
 
@@ -47,8 +47,8 @@ def reasm.Reassembly.unit
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let slot ← _root_.Counted.lift (Slice.index_usize s «at»)
@@ -57,8 +57,8 @@ def reasm.Reassembly.unit
   let start ← _root_.Counted.lift (i1 - slot.head)
   let length ←
     if slot.total = reasm.UNKNOWN
-    then pure slot.reach
-    else pure slot.total
+    then _root_.Counted.C.pure slot.reach
+    else _root_.Counted.C.pure slot.total
   let s1 ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
       self.memory)

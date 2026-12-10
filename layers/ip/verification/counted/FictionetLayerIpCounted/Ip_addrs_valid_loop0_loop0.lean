@@ -17,83 +17,83 @@ namespace fictionet_layer_ip.Counted
 def Ip.addrs_valid_loop0_loop0
   (addrs4 : Slice Cidr4) (ok1 : Bool) (i : Std.U32) (j : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i1 := Slice.len addrs4
   if (j < i1) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let f ← _root_.Counted.lift (Slice.index_usize addrs4 j)
     let ok2 ←
       if f.prefix < 31#u8
       then
-        do
+        counted_do
         let fm ← mask4 f.prefix
         let i2 ← _root_.Counted.lift (lift (f.address &&& fm))
         let i3 ← _root_.Counted.lift (lift (~~~ fm))
         let i4 ← _root_.Counted.lift (lift (i2 ||| i3))
         if i = i4
-        then pure false
-        else pure ok1
-      else pure ok1
+        then _root_.Counted.C.pure false
+        else _root_.Counted.C.pure ok1
+      else _root_.Counted.C.pure ok1
     let j1 ← _root_.Counted.lift (j + 1#usize)
     Ip.addrs_valid_loop0_loop0 addrs4 ok2 i j1
-  else pure ok1
+  else _root_.Counted.C.pure ok1
 partial_fixpoint
 
 def Ip.addrs_valid_loop0
   (addrs4 : Slice Cidr4) (ok1 : Bool) (i : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i1 := Slice.len addrs4
   if (i < i1) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let e ← _root_.Counted.lift (Slice.index_usize addrs4 i)
     let first ← _root_.Counted.lift (e.address >>> 24#i32)
     let ok2 ←
       if (((e.prefix > 32#u8) || (first = 0#u32)) || (first = 127#u32)) ||
         (first >= 224#u32)
-      then pure false
-      else pure ok1
+      then _root_.Counted.C.pure false
+      else _root_.Counted.C.pure ok1
     let ok3 ←
       if ok2
       then
         if e.prefix < 31#u8
         then
-          do
+          counted_do
           let m ← mask4 e.prefix
           let i2 ← _root_.Counted.lift (lift (e.address &&& m))
           let i3 ← _root_.Counted.lift (lift (~~~ m))
           let bcast ← _root_.Counted.lift (lift (i2 ||| i3))
           if bcast = core.num.U32.MAX
-          then pure false
-          else pure ok2
-        else pure ok2
-      else pure ok2
+          then _root_.Counted.C.pure false
+          else _root_.Counted.C.pure ok2
+        else _root_.Counted.C.pure ok2
+      else _root_.Counted.C.pure ok2
     let ok4 ← Ip.addrs_valid_loop0_loop0 addrs4 ok3 e.address 0#usize
     let i2 ← _root_.Counted.lift (i + 1#usize)
     Ip.addrs_valid_loop0 addrs4 ok4 i2
-  else pure ok1
+  else _root_.Counted.C.pure ok1
 partial_fixpoint
 
 def Ip.addrs_valid_loop1
   (addrs6 : Slice Cidr6) (ok1 : Bool) (k : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len addrs6
   if (k < i) && ok1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let e ← _root_.Counted.lift (Slice.index_usize addrs6 k)
     let i1 ← _root_.Counted.lift (e.address >>> 120#i32)
     let ok2 ←
       if (((e.prefix > 128#u8) || (i1 = 255#u128)) || (e.address = 0#u128)) ||
         (e.address = 1#u128)
-      then pure false
-      else pure ok1
+      then _root_.Counted.C.pure false
+      else _root_.Counted.C.pure ok1
     let k1 ← _root_.Counted.lift (k + 1#usize)
     Ip.addrs_valid_loop1 addrs6 ok2 k1
-  else pure ok1
+  else _root_.Counted.C.pure ok1
 partial_fixpoint
 
 def Ip.addrs_valid
@@ -106,8 +106,8 @@ def Ip.addrs_valid
   Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
   Clause0_PathMtu6) (addrs4 : Slice Cidr4) (addrs6 : Slice Cidr6) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let ok1 ← Ip.addrs_valid_loop0 addrs4 true 0#usize
   Ip.addrs_valid_loop1 addrs6 ok1 0#usize
 
@@ -126,8 +126,8 @@ def Host.add4
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (places, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_Addresses4SliceCidr4Inst.as_mut
       self.v4)
@@ -135,7 +135,7 @@ def Host.add4
   let (i1, _) := self.address_limits
   if (self.v4_len >= i) || (self.v4_len >= i1)
   then let t := as_mut_back places
-       pure (false, { self with v4 := t })
+       _root_.Counted.C.pure (false, { self with v4 := t })
   else
     let kept ← _root_.Counted.lift (Slice.index_usize places self.v4_len)
     let places1 ← _root_.Counted.lift (Slice.update places self.v4_len cidr)
@@ -149,11 +149,11 @@ def Host.add4
     if b
     then
       let t := as_mut_back places1
-      pure (true, { self with v4 := t, v4_len := after })
+      _root_.Counted.C.pure (true, { self with v4 := t, v4_len := after })
     else
       let places2 ← _root_.Counted.lift (Slice.update places1 self.v4_len kept)
       let t := as_mut_back places2
-      pure (false, { self with v4 := t })
+      _root_.Counted.C.pure (false, { self with v4 := t })
 
 def Host.add6
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -170,8 +170,8 @@ def Host.add6
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Cidr4)))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice (Array.make 1#usize [ cidr ])))
   let b ← Ip.addrs_valid memoryMemoryInst s s1
@@ -184,13 +184,13 @@ def Host.add6
     let (_, i1) := self.address_limits
     if (self.v6_len >= i) || (self.v6_len >= i1)
     then let t := as_mut_back places
-         pure (false, { self with v6 := t })
+         _root_.Counted.C.pure (false, { self with v6 := t })
     else
       let places1 ← _root_.Counted.lift (Slice.update places self.v6_len cidr)
       let i2 ← _root_.Counted.lift (self.v6_len + 1#usize)
       let t := as_mut_back places1
-      pure (true, { self with v6 := t, v6_len := i2 })
-  else pure (false, self)
+      _root_.Counted.C.pure (true, { self with v6 := t, v6_len := i2 })
+  else _root_.Counted.C.pure (false, self)
 
 theorem Ip.addrs_valid_loop0_loop0.up
   (addrs4 : Slice Cidr4) (ok1 : Bool) (i : Std.U32) (j : Std.Usize)  :
@@ -200,7 +200,7 @@ theorem Ip.addrs_valid_loop0_loop0.up
   revert ok1 j
   apply fictionet_layer_ip.Ip.addrs_valid_loop0_loop0.fixpoint_induct (motive := fun countedF => ∀ ok1 j,
     OkThen (countedF ok1 j) (fun countedR => ∃ countedC, (Ip.addrs_valid_loop0_loop0 addrs4 ok1 i j).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ok1 j => (up_iff_okThen (recF ok1 j) _).mpr (recIh ok1 j)
@@ -218,7 +218,7 @@ theorem Ip.addrs_valid_loop0_loop0.down
   revert ok1 j
   apply Ip.addrs_valid_loop0_loop0.fixpoint_induct (motive := fun countedG => ∀ ok1 j,
     OkThen (countedG ok1 j).run (fun countedP => fictionet_layer_ip.Ip.addrs_valid_loop0_loop0 addrs4 ok1 i j = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ok1 j => (down_iff_okThen _ (recG ok1 j)).mpr (recIh ok1 j)
@@ -242,7 +242,7 @@ theorem Ip.addrs_valid_loop0.up
   revert ok1 i
   apply fictionet_layer_ip.Ip.addrs_valid_loop0.fixpoint_induct (motive := fun countedF => ∀ ok1 i,
     OkThen (countedF ok1 i) (fun countedR => ∃ countedC, (Ip.addrs_valid_loop0 addrs4 ok1 i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ok1 i => (up_iff_okThen (recF ok1 i) _).mpr (recIh ok1 i)
@@ -261,7 +261,7 @@ theorem Ip.addrs_valid_loop0.down
   revert ok1 i
   apply Ip.addrs_valid_loop0.fixpoint_induct (motive := fun countedG => ∀ ok1 i,
     OkThen (countedG ok1 i).run (fun countedP => fictionet_layer_ip.Ip.addrs_valid_loop0 addrs4 ok1 i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ok1 i => (down_iff_okThen _ (recG ok1 i)).mpr (recIh ok1 i)
@@ -283,7 +283,7 @@ theorem Ip.addrs_valid_loop1.up
   revert ok1 k
   apply fictionet_layer_ip.Ip.addrs_valid_loop1.fixpoint_induct (motive := fun countedF => ∀ ok1 k,
     OkThen (countedF ok1 k) (fun countedR => ∃ countedC, (Ip.addrs_valid_loop1 addrs6 ok1 k).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun ok1 k => (up_iff_okThen (recF ok1 k) _).mpr (recIh ok1 k)
@@ -300,7 +300,7 @@ theorem Ip.addrs_valid_loop1.down
   revert ok1 k
   apply Ip.addrs_valid_loop1.fixpoint_induct (motive := fun countedG => ∀ ok1 k,
     OkThen (countedG ok1 k).run (fun countedP => fictionet_layer_ip.Ip.addrs_valid_loop1 addrs6 ok1 k = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun ok1 k => (down_iff_okThen _ (recG ok1 k)).mpr (recIh ok1 k)

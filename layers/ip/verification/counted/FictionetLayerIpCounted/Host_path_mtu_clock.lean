@@ -29,12 +29,12 @@ def Host.path_mtu_clock
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.has_pmtu4 || self.has_pmtu6
   then let (_, self1) ← Host.tick memoryMemoryInst self now
-       pure self1
-  else pure self
+       _root_.Counted.C.pure self1
+  else _root_.Counted.C.pure self
 
 theorem Host.path_mtu_clock.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -16,10 +16,10 @@ namespace fictionet_proto_ip.Counted
 def ipv6.be128_loop
   (b : Slice Std.U8) («at» : Std.Usize) (value : Std.U128) (i : Std.Usize) :
   C Std.U128
-  := do
+  := counted_do
   if i < 16#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (value <<< 8#i32)
     let i2 ← _root_.Counted.lift («at» + i)
     let i3 ← _root_.Counted.lift (Slice.index_usize b i2)
@@ -27,13 +27,13 @@ def ipv6.be128_loop
     let value1 ← _root_.Counted.lift (lift (i1 ||| i4))
     let i5 ← _root_.Counted.lift (i + 1#usize)
     ipv6.be128_loop b «at» value1 i5
-  else pure value
+  else _root_.Counted.C.pure value
 partial_fixpoint
 
 def ipv6.be128 (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U128
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   ipv6.be128_loop b «at» 0#u128 0#usize
 
 theorem ipv6.be128_loop.up
@@ -43,7 +43,7 @@ theorem ipv6.be128_loop.up
   revert value i
   apply fictionet_proto_ip.ipv6.be128_loop.fixpoint_induct (motive := fun countedF => ∀ value i,
     OkThen (countedF value i) (fun countedR => ∃ countedC, (ipv6.be128_loop b «at» value i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun value i => (up_iff_okThen (recF value i) _).mpr (recIh value i)
@@ -60,7 +60,7 @@ theorem ipv6.be128_loop.down
   revert value i
   apply ipv6.be128_loop.fixpoint_induct (motive := fun countedG => ∀ value i,
     OkThen (countedG value i).run (fun countedP => fictionet_proto_ip.ipv6.be128_loop b «at» value i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun value i => (down_iff_okThen _ (recG value i)).mpr (recIh value i)

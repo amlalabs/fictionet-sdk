@@ -15,10 +15,10 @@ namespace fictionet_core.Counted
 
 def layer.call_time (now : Std.U64) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if now < core.num.U64.MAX
-  then pure now
+  then _root_.Counted.C.pure now
   else core.num.U64.MAX - 1#u64
 
 theorem layer.call_time.up (now : Std.U64)  :

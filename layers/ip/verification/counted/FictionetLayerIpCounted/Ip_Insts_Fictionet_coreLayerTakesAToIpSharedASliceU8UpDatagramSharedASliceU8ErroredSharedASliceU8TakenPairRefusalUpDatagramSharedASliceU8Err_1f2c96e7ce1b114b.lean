@@ -31,9 +31,9 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
-  pure (fictionet_core.layer.Pulled.Nothing, self)
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self)
 
 theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.pull.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

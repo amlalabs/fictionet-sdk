@@ -19,10 +19,10 @@ def ipv6.options_loop
   («to» : Std.Usize) (base : Std.Usize) (hop_by_hop : Bool)
   («at» : Std.Usize) :
   C (core.result.Result Unit ipv6.Error)
-  := do
+  := counted_do
   if «at» < «to»
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let kind ← _root_.Counted.lift (Slice.index_usize p «at»)
     if kind = 0#u8
     then
@@ -31,14 +31,14 @@ def ipv6.options_loop
     else
       let i ← _root_.Counted.lift («to» - «at»)
       if i < 2#usize
-      then pure (core.result.Result.Err (ipv6.Error.OptionOverrun «at»))
+      then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionOverrun «at»))
       else
         let i1 ← _root_.Counted.lift («at» + 1#usize)
         let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
         let data ← _root_.Counted.lift (lift (UScalar.cast .Usize i2))
         let i3 ← _root_.Counted.lift (i - 2#usize)
         if data > i3
-        then pure (core.result.Result.Err (ipv6.Error.OptionOverrun i1))
+        then _root_.Counted.C.pure (core.result.Result.Err (ipv6.Error.OptionOverrun i1))
         else
           let r ← ipv6.option RecognizesInst p «at» data hop_by_hop base
           match r with
@@ -46,8 +46,8 @@ def ipv6.options_loop
             let i4 ← 2#usize + data
             let at1 ← _root_.Counted.lift («at» + i4)
             ipv6.options_loop RecognizesInst p «to» base hop_by_hop at1
-          | core.result.Result.Err _ => pure r
-  else pure (core.result.Result.Ok ())
+          | core.result.Result.Err _ => _root_.Counted.C.pure r
+  else _root_.Counted.C.pure (core.result.Result.Ok ())
 partial_fixpoint
 
 def ipv6.options
@@ -55,23 +55,23 @@ def ipv6.options
   («at» : Std.Usize) («to» : Std.Usize) (carrier : ipv6.Carrier)
   (base : Std.Usize) :
   C (core.result.Result Unit ipv6.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let hop_by_hop ←
     match carrier with
-    | ipv6.Carrier.HopByHop => pure true
-    | ipv6.Carrier.Destination => pure false
+    | ipv6.Carrier.HopByHop => _root_.Counted.C.pure true
+    | ipv6.Carrier.Destination => _root_.Counted.C.pure false
   ipv6.options_loop RecognizesInst p «to» base hop_by_hop «at»
 
 def ipv6.missing_jumbo
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8) :
   C ipv6.Error
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   let i1 ← _root_.Counted.lift (ipv6.HEADER + 8#usize)
   if i < i1
-  then pure (ipv6.Error.JumboMalformed 4#usize)
+  then _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
   else
     let i2 ← _root_.Counted.lift (ipv6.HEADER + 1#usize)
     let i3 ← _root_.Counted.lift (Slice.index_usize p i2)
@@ -80,14 +80,14 @@ def ipv6.missing_jumbo
     let «end» ← _root_.Counted.lift (i1 + i5)
     let i6 := Slice.len p
     if i6 < «end»
-    then pure (ipv6.Error.JumboMalformed 4#usize)
+    then _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
     else
       let i7 ← _root_.Counted.lift (ipv6.HEADER + 2#usize)
       let r ←
         ipv6.options RecognizesInst p i7 «end» ipv6.Carrier.HopByHop 0#usize
       match r with
-      | core.result.Result.Ok _ => pure (ipv6.Error.JumboMalformed 4#usize)
-      | core.result.Result.Err error => pure error
+      | core.result.Result.Ok _ => _root_.Counted.C.pure (ipv6.Error.JumboMalformed 4#usize)
+      | core.result.Result.Err error => _root_.Counted.C.pure error
 
 theorem ipv6.options_loop.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)

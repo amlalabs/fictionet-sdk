@@ -21,36 +21,36 @@ namespace fictionet_proto_ip.Counted
 def icmp.kind_and_code
   (message : icmp.Message) :
   C (icmp.Family × Std.U8 × Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match message with
-  | icmp.Message.V4EchoReply _ => pure (icmp.Family.V4, 0#u8, 0#u8)
+  | icmp.Message.V4EchoReply _ => _root_.Counted.C.pure (icmp.Family.V4, 0#u8, 0#u8)
   | icmp.Message.V4DestinationUnreachable code _ =>
-    pure (icmp.Family.V4, 3#u8, code)
-  | icmp.Message.V4SourceQuench => pure (icmp.Family.V4, 4#u8, 0#u8)
-  | icmp.Message.V4Redirect code _ => pure (icmp.Family.V4, 5#u8, code)
-  | icmp.Message.V4EchoRequest _ => pure (icmp.Family.V4, 8#u8, 0#u8)
-  | icmp.Message.V4TimeExceeded code => pure (icmp.Family.V4, 11#u8, code)
-  | icmp.Message.V4ParameterProblem code _ => pure (icmp.Family.V4, 12#u8, code)
-  | icmp.Message.V4TimestampRequest _ => pure (icmp.Family.V4, 13#u8, 0#u8)
-  | icmp.Message.V4TimestampReply _ => pure (icmp.Family.V4, 14#u8, 0#u8)
-  | icmp.Message.V4InformationRequest _ => pure (icmp.Family.V4, 15#u8, 0#u8)
-  | icmp.Message.V4InformationReply _ => pure (icmp.Family.V4, 16#u8, 0#u8)
+    _root_.Counted.C.pure (icmp.Family.V4, 3#u8, code)
+  | icmp.Message.V4SourceQuench => _root_.Counted.C.pure (icmp.Family.V4, 4#u8, 0#u8)
+  | icmp.Message.V4Redirect code _ => _root_.Counted.C.pure (icmp.Family.V4, 5#u8, code)
+  | icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure (icmp.Family.V4, 8#u8, 0#u8)
+  | icmp.Message.V4TimeExceeded code => _root_.Counted.C.pure (icmp.Family.V4, 11#u8, code)
+  | icmp.Message.V4ParameterProblem code _ => _root_.Counted.C.pure (icmp.Family.V4, 12#u8, code)
+  | icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure (icmp.Family.V4, 13#u8, 0#u8)
+  | icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure (icmp.Family.V4, 14#u8, 0#u8)
+  | icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure (icmp.Family.V4, 15#u8, 0#u8)
+  | icmp.Message.V4InformationReply _ => _root_.Counted.C.pure (icmp.Family.V4, 16#u8, 0#u8)
   | icmp.Message.V6DestinationUnreachable code =>
-    pure (icmp.Family.V6, 1#u8, code)
-  | icmp.Message.V6PacketTooBig _ => pure (icmp.Family.V6, 2#u8, 0#u8)
-  | icmp.Message.V6TimeExceeded code => pure (icmp.Family.V6, 3#u8, code)
-  | icmp.Message.V6ParameterProblem code _ => pure (icmp.Family.V6, 4#u8, code)
-  | icmp.Message.V6EchoRequest _ => pure (icmp.Family.V6, 128#u8, 0#u8)
-  | icmp.Message.V6EchoReply _ => pure (icmp.Family.V6, 129#u8, 0#u8)
-  | icmp.Message.V4Unknown kind code => pure (icmp.Family.V4, kind, code)
-  | icmp.Message.V6Unknown kind code => pure (icmp.Family.V6, kind, code)
+    _root_.Counted.C.pure (icmp.Family.V6, 1#u8, code)
+  | icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure (icmp.Family.V6, 2#u8, 0#u8)
+  | icmp.Message.V6TimeExceeded code => _root_.Counted.C.pure (icmp.Family.V6, 3#u8, code)
+  | icmp.Message.V6ParameterProblem code _ => _root_.Counted.C.pure (icmp.Family.V6, 4#u8, code)
+  | icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure (icmp.Family.V6, 128#u8, 0#u8)
+  | icmp.Message.V6EchoReply _ => _root_.Counted.C.pure (icmp.Family.V6, 129#u8, 0#u8)
+  | icmp.Message.V4Unknown kind code => _root_.Counted.C.pure (icmp.Family.V4, kind, code)
+  | icmp.Message.V6Unknown kind code => _root_.Counted.C.pure (icmp.Family.V6, kind, code)
 
 def icmp.write
   (header : icmp.Header) (out : Slice Std.U8) :
   C ((core.result.Result Std.Usize icmp.Error) × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (family, kind, code) ← icmp.kind_and_code header.message
   let r ← icmp.check_sent_code family kind code
   let cf ← _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry.branch r)
@@ -66,28 +66,28 @@ def icmp.write
       | core.ops.control_flow.ControlFlow.Continue val =>
         let i := Slice.len out
         if i < val
-        then pure (core.result.Result.Err icmp.Error.Length, out)
+        then _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Length, out)
         else
           let out1 ← _root_.Counted.lift (Slice.update out 0#usize kind)
           let out2 ← _root_.Counted.lift (Slice.update out1 1#usize code)
           let out3 ← icmp.put16 out2 2#usize header.checksum
           let out4 ← icmp.put_fields header.message out3
-          pure (core.result.Result.Ok val, out4)
+          _root_.Counted.C.pure (core.result.Result.Ok val, out4)
       | core.ops.control_flow.ControlFlow.Break residual =>
         let r3 ←
           _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
             Std.Usize (core.convert.FromSame icmp.Error) residual)
-        pure (r3, out)
+        _root_.Counted.C.pure (r3, out)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           Std.Usize (core.convert.FromSame icmp.Error) residual)
-      pure (r2, out)
+      _root_.Counted.C.pure (r2, out)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       _root_.Counted.lift (core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Std.Usize (core.convert.FromSame icmp.Error) residual)
-    pure (r1, out)
+    _root_.Counted.C.pure (r1, out)
 
 theorem icmp.kind_and_code.up
   (message : icmp.Message)  :

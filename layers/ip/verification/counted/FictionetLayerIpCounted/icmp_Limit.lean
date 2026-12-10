@@ -15,33 +15,33 @@ namespace fictionet_layer_ip.Counted
 
 def icmp.Limit.new :
   C icmp.Limit
-  := do
-  _root_.Counted.tick
-  pure { tokens := icmp.BURST, last := 0#u64 }
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure { tokens := icmp.BURST, last := 0#u64 }
 
 def icmp.Limit.take
   (self : icmp.Limit) (now : Std.U64) :
   C (Bool × icmp.Limit)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now_tick ← _root_.Counted.lift (now / 100#u64)
   let last_tick ← _root_.Counted.lift (self.last / 100#u64)
   let (i, i1) ←
     if now_tick > last_tick
     then
-      do
+      counted_do
       let elapsed ← _root_.Counted.lift (now_tick - last_tick)
       let room ← _root_.Counted.lift (icmp.BURST - self.tokens)
       let i2 ←
         if elapsed >= room
-        then pure icmp.BURST
+        then _root_.Counted.C.pure icmp.BURST
         else self.tokens + elapsed
-      pure (i2, now)
-    else pure (self.tokens, self.last)
+      _root_.Counted.C.pure (i2, now)
+    else _root_.Counted.C.pure (self.tokens, self.last)
   if i = 0#u64
-  then pure (false, { tokens := i, last := i1 })
+  then _root_.Counted.C.pure (false, { tokens := i, last := i1 })
   else let i2 ← _root_.Counted.lift (i - 1#u64)
-       pure (true, { tokens := i2, last := i1 })
+       _root_.Counted.C.pure (true, { tokens := i2, last := i1 })
 
 theorem icmp.Limit.new.up  :
     Up (fictionet_layer_ip.icmp.Limit.new ) (icmp.Limit.new ) := by

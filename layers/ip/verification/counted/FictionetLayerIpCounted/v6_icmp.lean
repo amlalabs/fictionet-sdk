@@ -41,8 +41,8 @@ def v6.icmp
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let r ←
     fictionet_proto_ip.Counted.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes d
@@ -52,7 +52,7 @@ def v6.icmp
     | fictionet_proto_ip.ipv6.Tail.Upper _ «at» =>
       let o ← v6.message_of h «at» d
       match o with
-      | none => pure (fictionet_core.layer.Arrival.Done, host)
+      | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
       | some message =>
         match message with
         | fictionet_proto_ip.icmp.Message.V4EchoReply _ =>
@@ -61,18 +61,18 @@ def v6.icmp
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4SourceQuench =>
           let b ←
             v6.error_kind fictionet_proto_ip.icmp.Message.V4SourceQuench
@@ -80,162 +80,162 @@ def v6.icmp
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4Redirect _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4EchoRequest _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4TimestampReply _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4InformationRequest _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4InformationReply _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
           let b ← v6.error_kind message
           if b
           then
             let i ← _root_.Counted.lift (lift (UScalar.cast .Usize mtu))
             if i < v6.MTU_MIN
-            then pure (fictionet_core.layer.Arrival.Done, host)
+            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
             else
               let o1 ← v6.quoted h «at» fragments d
               match o1 with
-              | none => pure (fictionet_core.layer.Arrival.Done, host)
-              | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+              | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+              | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
           let b ← v6.multicast h.destination
           if b
-          then pure (fictionet_core.layer.Arrival.Done, host)
+          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
           else
             let host1 ← v6.echo memoryMemoryInst host h «at» request d
-            pure (fictionet_core.layer.Arrival.Done, host1)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
         | fictionet_proto_ip.icmp.Message.V6EchoReply _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V4Unknown _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
         | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
           let b ← v6.error_kind message
           if b
           then
             let o1 ← v6.quoted h «at» fragments d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host)
-          else pure (fictionet_core.layer.Arrival.Done, host)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
     | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
-      pure (fictionet_core.layer.Arrival.Done, host)
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
     | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
-      pure (fictionet_core.layer.Arrival.Done, host)
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
     | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
-      pure (fictionet_core.layer.Arrival.Done, host)
-  | core.result.Result.Err _ => pure (fictionet_core.layer.Arrival.Done, host)
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
+  | core.result.Result.Err _ => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
 
 def v6.deliver
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -259,13 +259,13 @@ def v6.deliver
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match h.tail with
   | fictionet_proto_ip.ipv6.Tail.Upper protocol «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if h.end > i
-    then pure (fictionet_core.layer.Arrival.Done, host)
+    then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
     else
       if protocol = v6.ICMP6
       then
@@ -273,7 +273,7 @@ def v6.deliver
         then
           let host1 ← Host.settle_owed memoryMemoryInst host now
           if host1.icmp.len >= host1.icmp.count
-          then pure (fictionet_core.layer.Arrival.Done, host1)
+          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
           else
             let (now1, host2) ← Host.tick memoryMemoryInst host1 now
             v6.icmp memoryMemoryInst host2 now1 fragments d
@@ -282,13 +282,13 @@ def v6.deliver
           v6.icmp memoryMemoryInst host1 now1 fragments d
       else
         let u ← v6.transport h protocol «at» link d
-        pure (fictionet_core.layer.Arrival.Up u, host)
+        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up u, host)
   | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ =>
-    pure (fictionet_core.layer.Arrival.Done, host)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
   | fictionet_proto_ip.ipv6.Tail.NoNext _ =>
-    pure (fictionet_core.layer.Arrival.Done, host)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
   | fictionet_proto_ip.ipv6.Tail.Fragment _ =>
-    pure (fictionet_core.layer.Arrival.Done, host)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
 
 theorem v6.icmp.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

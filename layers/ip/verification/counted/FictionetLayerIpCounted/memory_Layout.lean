@@ -26,14 +26,14 @@ def icmp.Icmp.new
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut queue)
   let s1 ←
     _root_.Counted.fill icmp.Message.Insts.CoreCloneClone s icmp.NO_MESSAGE
   let queue1 := as_mut_back s1
-  pure
+  _root_.Counted.C.pure
     {
       queue := queue1,
       bytes,

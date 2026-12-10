@@ -16,8 +16,8 @@ namespace fictionet_proto_ip.Counted
 def ipv4.put32
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U32) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («at» + 4#usize)
   let (s, index_mut_back) ←
     _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -26,7 +26,7 @@ def ipv4.put32
   let a ← _root_.Counted.lift (lift (core.num.U32.to_be_bytes value))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
   let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-  pure (index_mut_back s2)
+  _root_.Counted.C.pure (index_mut_back s2)
 
 theorem ipv4.put32.up
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U32)  :

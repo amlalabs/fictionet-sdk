@@ -27,19 +27,19 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.host.icmp.len > 0#usize
   then
     if (self.deferred_at = core.num.U64.MAX) || (self.deferred_at <
       self.host.now)
-    then pure 0#u64
+    then _root_.Counted.C.pure 0#u64
     else Ip.wake_deferred memoryMemoryInst self
   else
     let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
     if self.host.want_wake < rw
-    then pure self.host.want_wake
-    else pure rw
+    then _root_.Counted.C.pure self.host.want_wake
+    else _root_.Counted.C.pure rw
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

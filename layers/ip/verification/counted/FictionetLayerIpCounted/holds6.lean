@@ -16,20 +16,20 @@ namespace fictionet_layer_ip.Counted
 def holds6
   (entry : Pmtu6) (now : Std.U64) (expiry_ms : Std.U64) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (core.num.U64.saturating_sub now entry.too_big_at))
-  pure ((entry.mtu != 0#u32) && (i < expiry_ms))
+  _root_.Counted.C.pure ((entry.mtu != 0#u32) && (i < expiry_ms))
 
 def path_payload6
   (entries : Slice Pmtu6) (link : Std.U32) (destination : Std.U128)
   (now : Std.U64) (expiry_ms : Std.U64) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← _root_.Counted.lift (core.slice.Slice.is_empty entries)
   if b
-  then pure link
+  then _root_.Counted.C.pure link
   else
     let i := Slice.len entries
     let i1 ← _root_.Counted.lift (lift (UScalar.cast .U128 i))
@@ -41,9 +41,9 @@ def path_payload6
     then
       let path ← _root_.Counted.lift (lift (core.num.U32.saturating_sub entry.mtu 40#u32))
       if path < link
-      then pure path
-      else pure link
-    else pure link
+      then _root_.Counted.C.pure path
+      else _root_.Counted.C.pure link
+    else _root_.Counted.C.pure link
 
 theorem holds6.up
   (entry : Pmtu6) (now : Std.U64) (expiry_ms : Std.U64)  :

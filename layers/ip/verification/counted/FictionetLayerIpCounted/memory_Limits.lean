@@ -19,18 +19,18 @@ namespace fictionet_layer_ip.Counted
 
 def memory.layout (limits : memory.Limits) :
   C memory.Layout
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let capped ←
     if limits.data_max > reasm.DATA_MAX
-    then pure reasm.DATA_MAX
-    else pure limits.data_max
+    then _root_.Counted.C.pure reasm.DATA_MAX
+    else _root_.Counted.C.pure limits.data_max
   let i ← _root_.Counted.lift (capped / 8#usize)
   let data_max ← _root_.Counted.lift (i * 8#usize)
   let i1 ← reasm.slot_bytes data_max
   let i2 ← _root_.Counted.lift (limits.slots * i1)
   let i3 ← _root_.Counted.lift (limits.messages * limits.message_bytes)
-  pure
+  _root_.Counted.C.pure
     {
       addresses4 := limits.addresses4,
       addresses6 := limits.addresses6,
@@ -60,8 +60,8 @@ def Ip.new
   C (Option (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let need ← memory.layout limits
   let b ← memory.Arenas.fit memoryMemoryInst arenas need
   if b
@@ -73,7 +73,7 @@ def Ip.new
         arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6)
     let r ←
       reasm.Reassembly.new memoryMemoryInst arenas.reassembly arenas.slots need
-    pure (some
+    _root_.Counted.C.pure (some
       {
         host :=
           {
@@ -86,7 +86,7 @@ def Ip.new
         reasm := r,
         deferred_at := core.num.U64.MAX
       })
-  else pure none
+  else _root_.Counted.C.pure none
 
 theorem memory.layout.up (limits : memory.Limits)  :
     Up (fictionet_layer_ip.memory.layout limits) (memory.layout limits) := by

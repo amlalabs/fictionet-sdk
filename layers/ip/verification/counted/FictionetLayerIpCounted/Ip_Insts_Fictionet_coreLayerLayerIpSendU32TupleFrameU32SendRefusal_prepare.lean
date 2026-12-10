@@ -37,61 +37,61 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   let i ←
     if self.host.want_wake != core.num.U64.MAX
     then
-      do
+      counted_do
       let eff ← if now1 > self.host.now
-                  then pure now1
-                  else pure self.host.now
+                  then _root_.Counted.C.pure now1
+                  else _root_.Counted.C.pure self.host.now
       if self.host.want_wake = 0#u64
       then
         let i1 ← _root_.Counted.lift (core.num.U64.MAX - 1#u64)
         if eff < i1
         then eff + 1#u64
-        else pure i1
+        else _root_.Counted.C.pure i1
       else
         if self.host.want_wake <= eff
-        then pure core.num.U64.MAX
-        else pure self.host.want_wake
-    else pure self.host.want_wake
+        then _root_.Counted.C.pure core.num.U64.MAX
+        else _root_.Counted.C.pure self.host.want_wake
+    else _root_.Counted.C.pure self.host.want_wake
   let i1 ← _root_.Counted.lift (lift (self.host.routes4_len ||| self.host.routes6_len))
   let h ←
     if i1 != 0#usize
     then Host.set_now memoryMemoryInst { self.host with want_wake := i } now1
-    else pure { self.host with want_wake := i }
+    else _root_.Counted.C.pure { self.host with want_wake := i }
   let h1 ← Host.path_mtu_clock memoryMemoryInst h now1
   let h2 ←
     if h1.icmp.len != 0#usize
     then Host.settle_owed memoryMemoryInst h1 now1
-    else pure h1
+    else _root_.Counted.C.pure h1
   let self1 ←
     if self.reasm.earliest != core.num.U64.MAX
     then
-      do
+      counted_do
       let eff ← if now1 > h2.now
-                  then pure now1
-                  else pure h2.now
+                  then _root_.Counted.C.pure now1
+                  else _root_.Counted.C.pure h2.now
       let i2 ← reasm.Reassembly.wake memoryMemoryInst self.reasm
       if i2 <= eff
       then Ip.expire memoryMemoryInst { self with host := h2 } eff
-      else pure { self with host := h2 }
-    else pure { self with host := h2 }
+      else _root_.Counted.C.pure { self with host := h2 }
+    else _root_.Counted.C.pure { self with host := h2 }
   if self1.host.icmp.len != 0#usize
   then
     let eff ← if now1 > self1.host.now
-                then pure now1
-                else pure self1.host.now
+                then _root_.Counted.C.pure now1
+                else _root_.Counted.C.pure self1.host.now
     if self1.deferred_at = eff
-    then pure (none, self1)
+    then _root_.Counted.C.pure (none, self1)
     else
       let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-      pure (o, self1)
+      _root_.Counted.C.pure (o, self1)
   else let o ← icmp.Icmp.front memoryMemoryInst self1.host.icmp
-       pure (o, self1)
+       _root_.Counted.C.pure (o, self1)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

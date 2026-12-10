@@ -17,43 +17,43 @@ namespace fictionet_layer_ip.Counted
 
 def reasm.same_key (a : reasm.Key) (b : reasm.Key) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let version ←
     match a.version with
     | reasm.Version.V4 =>
       match b.version with
-      | reasm.Version.V4 => pure true
-      | reasm.Version.V6 => pure false
+      | reasm.Version.V4 => _root_.Counted.C.pure true
+      | reasm.Version.V6 => _root_.Counted.C.pure false
     | reasm.Version.V6 =>
       match b.version with
-      | reasm.Version.V4 => pure false
-      | reasm.Version.V6 => pure true
-  pure ((((version && (a.source = b.source)) && (a.destination = b.destination))
+      | reasm.Version.V4 => _root_.Counted.C.pure false
+      | reasm.Version.V6 => _root_.Counted.C.pure true
+  _root_.Counted.C.pure ((((version && (a.source = b.source)) && (a.destination = b.destination))
     && (a.protocol = b.protocol)) && (a.id = b.id))
 
 def reasm.Reassembly.find_loop
   («at» : Std.Usize) (key : reasm.Key) (slots : Slice reasm.Slot)
   (at1 : Std.Usize) :
   C Std.Usize
-  := do
+  := counted_do
   if at1 < «at»
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let slot ← _root_.Counted.lift (Slice.index_usize slots at1)
     let used ←
       match slot.phase with
-      | reasm.Phase.Free => pure false
-      | reasm.Phase.Gathering => pure true
-      | reasm.Phase.Abandoned => pure true
-      | reasm.Phase.Held => pure false
+      | reasm.Phase.Free => _root_.Counted.C.pure false
+      | reasm.Phase.Gathering => _root_.Counted.C.pure true
+      | reasm.Phase.Abandoned => _root_.Counted.C.pure true
+      | reasm.Phase.Held => _root_.Counted.C.pure false
     let b ← reasm.same_key slot.key key
     if used && b
-    then pure at1
+    then _root_.Counted.C.pure at1
     else
       let at2 ← _root_.Counted.lift (at1 + 1#usize)
       reasm.Reassembly.find_loop «at» key slots at2
-  else pure «at»
+  else _root_.Counted.C.pure «at»
 partial_fixpoint
 
 def reasm.Reassembly.find
@@ -70,8 +70,8 @@ def reasm.Reassembly.find
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (key : reasm.Key) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let slots ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   reasm.Reassembly.find_loop self.count key slots 0#usize
@@ -92,16 +92,16 @@ def Ip.expire_key
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← reasm.Reassembly.find memoryMemoryInst self.reasm key
   if «at» < self.reasm.count
   then
     let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
     if b
     then Ip.end_slot memoryMemoryInst self «at» now
-    else pure self
-  else pure self
+    else _root_.Counted.C.pure self
+  else _root_.Counted.C.pure self
 
 theorem reasm.same_key.up (a : reasm.Key) (b : reasm.Key)  :
     Up (fictionet_layer_ip.reasm.same_key a b) (reasm.same_key a b) := by

@@ -23,29 +23,29 @@ def routes.earliest_expiry6_loop
   (table : Slice routes.Route6) (now : Std.U64) (limit : Std.Usize)
   (earliest : Std.U64) («at» : Std.Usize) :
   C Std.U64
-  := do
+  := counted_do
   if «at» < limit
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let r ← _root_.Counted.lift (Slice.index_usize table «at»)
     let earliest1 ←
       if (r.expires_at > now) && (r.expires_at < earliest)
-      then pure r.expires_at
-      else pure earliest
+      then _root_.Counted.C.pure r.expires_at
+      else _root_.Counted.C.pure earliest
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     routes.earliest_expiry6_loop table now limit earliest1 at1
-  else pure earliest
+  else _root_.Counted.C.pure earliest
 partial_fixpoint
 
 def routes.earliest_expiry6
   (table : Slice routes.Route6) (len : Std.Usize) (now : Std.U64) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len table
   let limit ← if len < i
-                then pure len
-                else pure (Slice.len table)
+                then _root_.Counted.C.pure len
+                else _root_.Counted.C.pure (Slice.len table)
   routes.earliest_expiry6_loop table now limit core.num.U64.MAX 0#usize
 
 def wrap6
@@ -65,61 +65,61 @@ def wrap6
   C ((Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let source ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes s))
   let destination ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes d))
   let (i, i1, o) := host.last6
   let (i2, i3, o1, i4) ←
     if i != source
     then
-      do
+      counted_do
       let o2 ← Host.next_hop6_v6 memoryMemoryInst host source destination
       let i5 ←
         if host.routes6_len > 0#usize
         then
-          do
+          counted_do
           let s1 ←
             _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
               host.routes6)
           routes.earliest_expiry6 s1 host.routes6_len host.now
-        else pure host.last6_until
-      pure (source, destination, o2, i5)
+        else _root_.Counted.C.pure host.last6_until
+      _root_.Counted.C.pure (source, destination, o2, i5)
     else
       if i1 != destination
       then
-        do
+        counted_do
         let o2 ← Host.next_hop6_v6 memoryMemoryInst host source destination
         let i5 ←
           if host.routes6_len > 0#usize
           then
-            do
+            counted_do
             let s1 ←
               _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
                 host.routes6)
             routes.earliest_expiry6 s1 host.routes6_len host.now
-          else pure host.last6_until
-        pure (source, destination, o2, i5)
+          else _root_.Counted.C.pure host.last6_until
+        _root_.Counted.C.pure (source, destination, o2, i5)
       else
         if host.routes6_len != 0#usize
         then
           if host.now >= host.last6_until
           then
-            do
+            counted_do
             let o2 ←
               Host.next_hop6_v6 memoryMemoryInst host source destination
             let i5 ←
               if host.routes6_len > 0#usize
               then
-                do
+                counted_do
                 let s1 ←
                   _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
                     host.routes6)
                 routes.earliest_expiry6 s1 host.routes6_len host.now
-              else pure host.last6_until
-            pure (source, destination, o2, i5)
-          else pure (i, i1, o, host.last6_until)
-        else pure (i, i1, o, host.last6_until)
+              else _root_.Counted.C.pure host.last6_until
+            _root_.Counted.C.pure (source, destination, o2, i5)
+          else _root_.Counted.C.pure (i, i1, o, host.last6_until)
+        else _root_.Counted.C.pure (i, i1, o, host.last6_until)
   let (_, out1) ←
     fictionet_proto_ip.Counted.ipv6.write out
       {
@@ -130,7 +130,7 @@ def wrap6
         source,
         destination
       }
-  pure ({ host with last6 := (i2, i3, o1), last6_until := i4 }, out1)
+  _root_.Counted.C.pure ({ host with last6 := (i2, i3, o1), last6_until := i4 }, out1)
 
 def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -149,16 +149,16 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   let i ← if now1 > self.host.now
-            then pure now1
-            else pure self.host.now
+            then _root_.Counted.C.pure now1
+            else _root_.Counted.C.pure self.host.now
   let (c, hops) ←
     match request.hop_limit with
-    | none => pure (self.host.config, self.host.config.hop_limit)
-    | some h => pure (self.host.config, h)
+    | none => _root_.Counted.C.pure (self.host.config, self.host.config.hop_limit)
+    | some h => _root_.Counted.C.pure (self.host.config, h)
   match request.source with
   | fictionet_core.addresses.Address.V4 s =>
     match request.destination with
@@ -172,7 +172,7 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
           Host.cache_hop4 memoryMemoryInst
             { self.host with config := c, now := i } source destination
             request.tos
-        else pure { self.host with config := c, now := i }
+        else _root_.Counted.C.pure { self.host with config := c, now := i }
       let (_, out1) ←
         fictionet_proto_ip.Counted.ipv4.write out
           {
@@ -184,23 +184,23 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
             source,
             destination
           }
-      pure ({ self with host }, out1)
+      _root_.Counted.C.pure ({ self with host }, out1)
     | fictionet_core.addresses.Address.V6 _ =>
-      pure ({ self with host := { self.host with config := c, now := i } }, out)
+      _root_.Counted.C.pure ({ self with host := { self.host with config := c, now := i } }, out)
   | fictionet_core.addresses.Address.V6 s =>
     match request.destination with
     | fictionet_core.addresses.Address.V4 _ =>
-      pure ({ self with host := { self.host with config := c, now := i } }, out)
+      _root_.Counted.C.pure ({ self with host := { self.host with config := c, now := i } }, out)
     | fictionet_core.addresses.Address.V6 d =>
       let host ←
         if self.host.routes6_len != 0#usize
         then
           Host.set_now memoryMemoryInst
             { self.host with config := c, now := i } now1
-        else pure { self.host with config := c, now := i }
+        else _root_.Counted.C.pure { self.host with config := c, now := i }
       let (host1, out1) ←
         wrap6 memoryMemoryInst host request.tos request.protocol hops s d out
-      pure ({ self with host := host1 }, out1)
+      _root_.Counted.C.pure ({ self with host := host1 }, out1)
 
 theorem routes.earliest_expiry6_loop.up
   (table : Slice routes.Route6) (now : Std.U64) (limit : Std.Usize)
@@ -210,7 +210,7 @@ theorem routes.earliest_expiry6_loop.up
   revert earliest «at»
   apply fictionet_layer_ip.routes.earliest_expiry6_loop.fixpoint_induct (motive := fun countedF => ∀ earliest «at»,
     OkThen (countedF earliest «at») (fun countedR => ∃ countedC, (routes.earliest_expiry6_loop table now limit earliest «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun earliest «at» => (up_iff_okThen (recF earliest «at») _).mpr (recIh earliest «at»)
@@ -228,7 +228,7 @@ theorem routes.earliest_expiry6_loop.down
   revert earliest «at»
   apply routes.earliest_expiry6_loop.fixpoint_induct (motive := fun countedG => ∀ earliest «at»,
     OkThen (countedG earliest «at»).run (fun countedP => fictionet_layer_ip.routes.earliest_expiry6_loop table now limit earliest «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun earliest «at» => (down_iff_okThen _ (recG earliest «at»)).mpr (recIh earliest «at»)

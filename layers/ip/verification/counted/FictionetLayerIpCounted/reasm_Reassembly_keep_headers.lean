@@ -30,8 +30,8 @@ def reasm.Reassembly.keep_headers
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← reasm.Reassembly.base memoryMemoryInst self «at»
   let «end» ← _root_.Counted.lift (i + reasm.HEAD)
   let i1 := Slice.len headers
@@ -51,7 +51,7 @@ def reasm.Reassembly.keep_headers
   let t := as_mut_back s5
   let s6 := index_mut_back1 { s4 with head := i2 }
   let t1 := as_mut_back1 s6
-  pure { self with memory := t, slots := t1 }
+  _root_.Counted.C.pure { self with memory := t, slots := t1 }
 
 theorem reasm.Reassembly.keep_headers.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

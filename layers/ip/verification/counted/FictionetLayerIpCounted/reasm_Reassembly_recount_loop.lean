@@ -22,28 +22,28 @@ def reasm.Reassembly.recount_loop
   (i : Std.Usize) (slots : Slice reasm.Slot) (earliest : Std.U64)
   («at» : Std.Usize) :
   C Std.U64
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let slot ← _root_.Counted.lift (Slice.index_usize slots «at»)
     let used ←
       match slot.phase with
-      | reasm.Phase.Free => pure false
-      | reasm.Phase.Gathering => pure true
-      | reasm.Phase.Abandoned => pure true
-      | reasm.Phase.Held => pure false
+      | reasm.Phase.Free => _root_.Counted.C.pure false
+      | reasm.Phase.Gathering => _root_.Counted.C.pure true
+      | reasm.Phase.Abandoned => _root_.Counted.C.pure true
+      | reasm.Phase.Held => _root_.Counted.C.pure false
     let wake ←
       if slot.deadline = core.num.U64.MAX
       then core.num.U64.MAX - 1#u64
-      else pure slot.deadline
+      else _root_.Counted.C.pure slot.deadline
     let earliest1 ←
       if used && (wake < earliest)
-      then pure wake
-      else pure earliest
+      then _root_.Counted.C.pure wake
+      else _root_.Counted.C.pure earliest
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     reasm.Reassembly.recount_loop i slots earliest1 at1
-  else pure earliest
+  else _root_.Counted.C.pure earliest
 partial_fixpoint
 
 def reasm.Reassembly.recount
@@ -61,13 +61,13 @@ def reasm.Reassembly.recount
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let slots ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let earliest ←
     reasm.Reassembly.recount_loop self.count slots core.num.U64.MAX 0#usize
-  pure { self with earliest }
+  _root_.Counted.C.pure { self with earliest }
 
 def reasm.Reassembly.free
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -85,15 +85,15 @@ def reasm.Reassembly.free
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let s1 ← _root_.Counted.lift (Slice.index_usize s «at»)
   let t ←
     if s1.reach > 0#usize
     then
-      do
+      counted_do
       let i ← reasm.Reassembly.base memoryMemoryInst self «at»
       let i1 ← _root_.Counted.lift (i + reasm.HEAD)
       let blocks ← _root_.Counted.lift (i1 + self.data_max)
@@ -108,8 +108,8 @@ def reasm.Reassembly.free
           { start := blocks, «end» })
       let s4 ← _root_.Counted.fill core.clone.CloneU8 s3 0#u8
       let s5 := index_mut_back s4
-      pure (as_mut_back s5)
-    else pure self.memory
+      _root_.Counted.C.pure (as_mut_back s5)
+    else _root_.Counted.C.pure self.memory
   let (s2, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots)
   let (s3, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s2 «at»)
@@ -134,16 +134,16 @@ def Ip.end_slot
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   let slot ← reasm.Reassembly.slot memoryMemoryInst self.reasm «at»
   let b ←
     match slot.phase with
-    | reasm.Phase.Free => pure false
-    | reasm.Phase.Gathering => pure true
-    | reasm.Phase.Abandoned => pure false
-    | reasm.Phase.Held => pure false
+    | reasm.Phase.Free => _root_.Counted.C.pure false
+    | reasm.Phase.Gathering => _root_.Counted.C.pure true
+    | reasm.Phase.Abandoned => _root_.Counted.C.pure false
+    | reasm.Phase.Held => _root_.Counted.C.pure false
   let h ←
     if b && (slot.head > 0#usize)
     then
@@ -154,9 +154,9 @@ def Ip.end_slot
       | reasm.Version.V6 =>
         v6.timed_out memoryMemoryInst { self.host with now := now1 } 
           self.reasm «at» now1
-    else pure { self.host with now := now1 }
+    else _root_.Counted.C.pure { self.host with now := now1 }
   let r ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
-  pure { self with host := h, reasm := r }
+  _root_.Counted.C.pure { self with host := h, reasm := r }
 
 def Ip.expire_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -176,19 +176,19 @@ def Ip.expire_loop
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
     × Std.U64 × Std.U64)
-  := do
+  := counted_do
   if «at» < self.reasm.count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let b ← reasm.Reassembly.expired memoryMemoryInst self.reasm «at» now
     let self1 ←
       if b
       then Ip.end_slot memoryMemoryInst self «at» now
-      else pure self
+      else _root_.Counted.C.pure self
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Ip.expire_loop memoryMemoryInst self1 now at1
   else
-    pure (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
+    _root_.Counted.C.pure (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
       self.reasm.data_max, self.reasm.holding, self.reasm.earliest,
       self.deferred_at)
 partial_fixpoint
@@ -208,12 +208,12 @@ def Ip.expire
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   let (h, t, t1, i, i1, i2, i3, i4) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
-  pure
+  _root_.Counted.C.pure
     {
       host := h,
       reasm :=
@@ -236,7 +236,7 @@ theorem reasm.Reassembly.recount_loop.up
   revert earliest «at»
   apply fictionet_layer_ip.reasm.Reassembly.recount_loop.fixpoint_induct (motive := fun countedF => ∀ earliest «at»,
     OkThen (countedF earliest «at») (fun countedR => ∃ countedC, (reasm.Reassembly.recount_loop i slots earliest «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun earliest «at» => (up_iff_okThen (recF earliest «at») _).mpr (recIh earliest «at»)
@@ -254,7 +254,7 @@ theorem reasm.Reassembly.recount_loop.down
   revert earliest «at»
   apply reasm.Reassembly.recount_loop.fixpoint_induct (motive := fun countedG => ∀ earliest «at»,
     OkThen (countedG earliest «at»).run (fun countedP => fictionet_layer_ip.reasm.Reassembly.recount_loop i slots earliest «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun earliest «at» => (down_iff_okThen _ (recG earliest «at»)).mpr (recIh earliest «at»)
@@ -453,7 +453,7 @@ theorem Ip.expire_loop.up
   revert self «at»
   apply fictionet_layer_ip.Ip.expire_loop.fixpoint_induct (motive := fun countedF => ∀ self «at»,
     OkThen (countedF self «at») (fun countedR => ∃ countedC, (Ip.expire_loop memoryMemoryInst self now «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun self «at» => (up_iff_okThen (recF self «at») _).mpr (recIh self «at»)
@@ -483,7 +483,7 @@ theorem Ip.expire_loop.down
   revert self «at»
   apply Ip.expire_loop.fixpoint_induct (motive := fun countedG => ∀ self «at»,
     OkThen (countedG self «at»).run (fun countedP => fictionet_layer_ip.Ip.expire_loop memoryMemoryInst self now «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun self «at» => (down_iff_okThen _ (recG self «at»)).mpr (recIh self «at»)

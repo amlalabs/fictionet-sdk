@@ -17,35 +17,35 @@ namespace fictionet_layer_ip.Counted
 def reasm.all_marked_tail_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len blocks
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize blocks «at»)
     if i1 = 0#u8
-    then pure false
+    then _root_.Counted.C.pure false
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          reasm.all_marked_tail_loop blocks at1
-  else pure true
+  else _root_.Counted.C.pure true
 partial_fixpoint
 
 def reasm.all_marked_tail
   (blocks : Slice Std.U8) («from» : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   reasm.all_marked_tail_loop blocks «from»
 
 def reasm.all_marked_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i ← _root_.Counted.lift («at» + 8#usize)
   let i1 := Slice.len blocks
   if i <= i1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i2 ← _root_.Counted.lift (Slice.index_usize blocks «at»)
     let i3 ← _root_.Counted.lift («at» + 1#usize)
     let i4 ← _root_.Counted.lift (Slice.index_usize blocks i3)
@@ -65,15 +65,15 @@ def reasm.all_marked_loop
       _root_.Counted.lift (lift (core.num.U64.from_le_bytes
         (Array.make 8#usize [ i2, i4, i6, i8, i10, i12, i14, i16 ])))
     if word != 72340172838076673#u64
-    then pure false
+    then _root_.Counted.C.pure false
     else reasm.all_marked_loop blocks i
   else reasm.all_marked_tail blocks «at»
 partial_fixpoint
 
 def reasm.all_marked (blocks : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   reasm.all_marked_loop blocks 0#usize
 
 def reasm.Reassembly.complete
@@ -90,16 +90,16 @@ def reasm.Reassembly.complete
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let slot ← _root_.Counted.lift (Slice.index_usize s «at»)
   if slot.head = 0#usize
-  then pure false
+  then _root_.Counted.C.pure false
   else
     if slot.total = reasm.UNKNOWN
-    then pure false
+    then _root_.Counted.C.pure false
     else
       let i ← reasm.Reassembly.base memoryMemoryInst self «at»
       let i1 ← _root_.Counted.lift (i + reasm.HEAD)

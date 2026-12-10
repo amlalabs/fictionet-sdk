@@ -16,55 +16,55 @@ namespace fictionet_layer_ip.Counted
 def v6.error_kind
   (message : fictionet_proto_ip.icmp.Message) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match message with
-    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4SourceQuench => pure false
-    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => pure true
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => pure true
-    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => pure true
-    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => pure true
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => _root_.Counted.C.pure true
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure true
+    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure true
+    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure true
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure false
   if b
-  then pure true
+  then _root_.Counted.C.pure true
   else
     match message with
-    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4SourceQuench => pure false
-    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => pure false
-    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => pure false
-    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure false
+    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure false
     | fictionet_proto_ip.icmp.Message.V6Unknown kind _ =>
       if kind < 128#u8
-      then pure true
-      else pure false
+      then _root_.Counted.C.pure true
+      else _root_.Counted.C.pure false
 
 theorem v6.error_kind.up
   (message : fictionet_proto_ip.icmp.Message)  :

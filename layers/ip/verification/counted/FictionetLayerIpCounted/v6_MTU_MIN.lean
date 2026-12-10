@@ -31,20 +31,20 @@ def Host.link_parameters
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (UScalar.cast .Usize l.link_mtu))
   if i >= v6.MTU_MIN
   then
     let cap ← _root_.Counted.lift (lift (UScalar.cast .U32 self.config.mtu))
     let cap1 ← if l.link_mtu > cap
-                 then pure cap
-                 else pure l.link_mtu
+                 then _root_.Counted.C.pure cap
+                 else _root_.Counted.C.pure l.link_mtu
     let i1 ← Host.mtu6 memoryMemoryInst { self with link_mtu6 := cap1 }
     let (_, i2) ← payload_limits i1
     let (i3, _) := self.payload_max
-    pure { self with payload_max := (i3, i2), link_mtu6 := cap1 }
-  else pure self
+    _root_.Counted.C.pure { self with payload_max := (i3, i2), link_mtu6 := cap1 }
+  else _root_.Counted.C.pure self
 
 theorem Host.link_parameters.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

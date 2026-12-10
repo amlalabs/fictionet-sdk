@@ -17,16 +17,16 @@ def Host.holds4_loop
   (i : Std.Usize) (address : Std.U32) (addresses : Slice Cidr4)
   («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     if c.address = address
-    then pure true
+    then _root_.Counted.C.pure true
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          Host.holds4_loop i address addresses at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def Host.holds4
@@ -42,8 +42,8 @@ def Host.holds4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (address : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let addresses ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
       self.v4)

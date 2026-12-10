@@ -16,64 +16,64 @@ namespace fictionet_proto_ip.Counted
 def icmp.header_length
   (family : icmp.Family) (kind : Std.U8) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match family with
   | icmp.Family.V4 =>
     match kind with
-    | 13#uscalar => pure 20#usize
-    | 14#uscalar => pure 20#usize
-    | 0#uscalar => pure 8#usize
-    | 3#uscalar => pure 8#usize
-    | 4#uscalar => pure 8#usize
-    | 5#uscalar => pure 8#usize
-    | 8#uscalar => pure 8#usize
-    | 11#uscalar => pure 8#usize
-    | 12#uscalar => pure 8#usize
-    | 15#uscalar => pure 8#usize
-    | 16#uscalar => pure 8#usize
-    | _ => pure 4#usize
+    | 13#uscalar => _root_.Counted.C.pure 20#usize
+    | 14#uscalar => _root_.Counted.C.pure 20#usize
+    | 0#uscalar => _root_.Counted.C.pure 8#usize
+    | 3#uscalar => _root_.Counted.C.pure 8#usize
+    | 4#uscalar => _root_.Counted.C.pure 8#usize
+    | 5#uscalar => _root_.Counted.C.pure 8#usize
+    | 8#uscalar => _root_.Counted.C.pure 8#usize
+    | 11#uscalar => _root_.Counted.C.pure 8#usize
+    | 12#uscalar => _root_.Counted.C.pure 8#usize
+    | 15#uscalar => _root_.Counted.C.pure 8#usize
+    | 16#uscalar => _root_.Counted.C.pure 8#usize
+    | _ => _root_.Counted.C.pure 4#usize
   | icmp.Family.V6 =>
     match kind with
-    | 1#uscalar => pure 8#usize
-    | 2#uscalar => pure 8#usize
-    | 3#uscalar => pure 8#usize
-    | 4#uscalar => pure 8#usize
-    | 128#uscalar => pure 8#usize
-    | 129#uscalar => pure 8#usize
-    | _ => pure 4#usize
+    | 1#uscalar => _root_.Counted.C.pure 8#usize
+    | 2#uscalar => _root_.Counted.C.pure 8#usize
+    | 3#uscalar => _root_.Counted.C.pure 8#usize
+    | 4#uscalar => _root_.Counted.C.pure 8#usize
+    | 128#uscalar => _root_.Counted.C.pure 8#usize
+    | 129#uscalar => _root_.Counted.C.pure 8#usize
+    | _ => _root_.Counted.C.pure 4#usize
 
 def icmp.sent_length
   (message : icmp.Message) :
   C (core.result.Result Std.Usize icmp.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match message with
-  | icmp.Message.V4EchoReply _ => pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4EchoReply _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
   | icmp.Message.V4DestinationUnreachable _ _ =>
-    pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4SourceQuench => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4Redirect _ _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4EchoRequest _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4TimeExceeded _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4ParameterProblem _ _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4TimestampRequest _ => pure (core.result.Result.Ok 20#usize)
-  | icmp.Message.V4TimestampReply _ => pure (core.result.Result.Ok 20#usize)
-  | icmp.Message.V4InformationRequest _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4InformationReply _ => pure (core.result.Result.Ok 8#usize)
+    _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4SourceQuench => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure (core.result.Result.Ok 20#usize)
+  | icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure (core.result.Result.Ok 20#usize)
+  | icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4InformationReply _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
   | icmp.Message.V6DestinationUnreachable _ =>
-    pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6PacketTooBig _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6TimeExceeded _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6ParameterProblem _ _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6EchoRequest _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V6EchoReply _ => pure (core.result.Result.Ok 8#usize)
-  | icmp.Message.V4Unknown _ _ => pure (core.result.Result.Err icmp.Error.Type)
+    _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V6EchoReply _ => _root_.Counted.C.pure (core.result.Result.Ok 8#usize)
+  | icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Type)
   | icmp.Message.V6Unknown kind _ =>
     let i ← icmp.header_length icmp.Family.V6 kind
     if i = 4#usize
-    then pure (core.result.Result.Ok 4#usize)
-    else pure (core.result.Result.Err icmp.Error.Type)
+    then _root_.Counted.C.pure (core.result.Result.Ok 4#usize)
+    else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Type)
 
 theorem icmp.header_length.up
   (family : icmp.Family) (kind : Std.U8)  :

@@ -38,8 +38,8 @@ def reasm.Reassembly.covers
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) (start : Std.Usize) («end» : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← reasm.Reassembly.base memoryMemoryInst self «at»
   let i1 ← _root_.Counted.lift (i + reasm.HEAD)
   let blocks ← _root_.Counted.lift (i1 + self.data_max)
@@ -73,14 +73,14 @@ def reasm.Reassembly.place_ipv4
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if «end» > start
   then
     let b ←
       reasm.Reassembly.covers memoryMemoryInst self «at» start «end»
     if b
-    then pure (reasm.Placed.In, self)
+    then _root_.Counted.C.pure (reasm.Placed.In, self)
     else
       reasm.Reassembly.place memoryMemoryInst self «at» start data
         reasm.Overlaps.Refused
@@ -108,11 +108,11 @@ def v4.fragment
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken_ingress p
   match o with
-  | none => pure (fictionet_core.layer.Arrival.Done, ip)
+  | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
   | some h =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize h.fragment_offset))
     let start ← _root_.Counted.lift (i * 8#usize)
@@ -122,20 +122,20 @@ def v4.fragment
     let i1 := Slice.len data
     let b ← _root_.Counted.lift (core.num.Usize.is_multiple_of i1 8#usize)
     if h.more_fragments && (¬ b)
-    then pure (fictionet_core.layer.Arrival.Done, ip)
+    then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
     else
       let i2 := Slice.len data
       if i2 > ip.reasm.data_max
-      then pure (fictionet_core.layer.Arrival.Done, ip)
+      then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
       else
         let i3 := Slice.len data
         let i4 ← _root_.Counted.lift (ip.reasm.data_max - i3)
         if start > i4
-        then pure (fictionet_core.layer.Arrival.Done, ip)
+        then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, ip)
         else
           let eff ← if now > ip.host.now
-                      then pure now
-                      else pure ip.host.now
+                      then _root_.Counted.C.pure now
+                      else _root_.Counted.C.pure ip.host.now
           let i5 := Slice.len data
           let «end» ← _root_.Counted.lift (start + i5)
           let i6 ← _root_.Counted.lift (lift (core.convert.num.FromU128U32.from h.source))
@@ -160,7 +160,7 @@ def v4.fragment
                 protocol := h.protocol
               } eff ip1.host.config.reassembly_timeout_ms
           if «at» = r.count
-          then pure (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
+          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip1 with reasm := r })
           else
             let (b1, r1) ←
               reasm.Reassembly.ends memoryMemoryInst r «at» «end»
@@ -177,12 +177,12 @@ def v4.fragment
                     «end» data
                 let b3 ←
                   match p1 with
-                  | reasm.Placed.In => pure false
-                  | reasm.Placed.Overlap => pure true
+                  | reasm.Placed.In => _root_.Counted.C.pure false
+                  | reasm.Placed.Overlap => _root_.Counted.C.pure true
                 if b3
                 then
                   let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
-                  pure (fictionet_core.layer.Arrival.Done,
+                  _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                     {
                       ip1
                         with
@@ -213,8 +213,8 @@ def v4.fragment
                       let i11 := Slice.len data
                       let qlen ←
                         if i11 < 8#usize
-                        then pure (Slice.len data)
-                        else pure 8#usize
+                        then _root_.Counted.C.pure (Slice.len data)
+                        else _root_.Counted.C.pure 8#usize
                       let (s4, index_mut_back1) ←
                         _root_.Counted.lift (core.array.Array.index_mut
                           (core.ops.index.IndexMutSlice
@@ -249,7 +249,7 @@ def v4.fragment
                               reasm := { r4 with slots := t }
                           } eff «at»
                       else
-                        pure (fictionet_core.layer.Arrival.Done,
+                        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                           {
                             ip1
                               with
@@ -268,7 +268,7 @@ def v4.fragment
                               host := { ip1.host with now := eff }, reasm := r3
                           } eff «at»
                       else
-                        pure (fictionet_core.layer.Arrival.Done,
+                        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                           {
                             ip1
                               with
@@ -286,7 +286,7 @@ def v4.fragment
                             host := { ip1.host with now := eff }, reasm := r3
                         } eff «at»
                     else
-                      pure (fictionet_core.layer.Arrival.Done,
+                      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                         {
                           ip1
                             with
@@ -294,12 +294,12 @@ def v4.fragment
                         })
               else
                 let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
-                pure (fictionet_core.layer.Arrival.Done,
+                _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                   { ip1 with host := { ip1.host with now := eff }, reasm := r3
                   })
             else
               let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
-              pure (fictionet_core.layer.Arrival.Done,
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
                 { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
 
 theorem reasm.Reassembly.covers.up

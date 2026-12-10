@@ -15,11 +15,11 @@ namespace fictionet_layer_ip.Counted
 
 def routes.is_unicast4 (address : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (address >>> 24#i32)
   let i1 ← _root_.Counted.lift (address >>> 28#i32)
-  pure (((i != 0#u32) && (i != 127#u32)) && (i1 < 14#u32))
+  _root_.Counted.C.pure (((i != 0#u32) && (i != 127#u32)) && (i1 < 14#u32))
 
 theorem routes.is_unicast4.up (address : Std.U32)  :
     Up (fictionet_layer_ip.routes.is_unicast4 address) (routes.is_unicast4 address) := by

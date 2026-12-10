@@ -16,10 +16,10 @@ namespace fictionet_proto_ip.Counted
 def ipv6.extension_size
   (next : Std.U8) (length : Std.U8) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if next = ipv6.FRAGMENT
-  then pure 8#usize
+  then _root_.Counted.C.pure 8#usize
   else
     if next = ipv6.AH
     then

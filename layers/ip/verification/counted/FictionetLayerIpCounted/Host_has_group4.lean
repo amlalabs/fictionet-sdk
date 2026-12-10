@@ -27,8 +27,8 @@ def Host.has_group4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (group : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.lift (lift (Array.to_slice self.groups4))
   multicast.has_group4 s self.groups4_len group
 

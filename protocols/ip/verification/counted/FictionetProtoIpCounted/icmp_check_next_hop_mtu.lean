@@ -16,37 +16,37 @@ namespace fictionet_proto_ip.Counted
 def icmp.check_next_hop_mtu
   (message : icmp.Message) :
   C (core.result.Result Unit icmp.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match message with
-  | icmp.Message.V4EchoReply _ => pure (core.result.Result.Ok ())
+  | icmp.Message.V4EchoReply _ => _root_.Counted.C.pure (core.result.Result.Ok ())
   | icmp.Message.V4DestinationUnreachable code next_hop_mtu =>
     match next_hop_mtu with
     | icmp.NextHopMtu.Unused =>
       if code = 4#u8
-      then pure (core.result.Result.Err icmp.Error.Code)
-      else pure (core.result.Result.Ok ())
+      then _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
+      else _root_.Counted.C.pure (core.result.Result.Ok ())
     | icmp.NextHopMtu.Mtu _ =>
       if code = 4#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
-  | icmp.Message.V4SourceQuench => pure (core.result.Result.Ok ())
-  | icmp.Message.V4Redirect _ _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4EchoRequest _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4TimeExceeded _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4ParameterProblem _ _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4TimestampRequest _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4TimestampReply _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4InformationRequest _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4InformationReply _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6DestinationUnreachable _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6PacketTooBig _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6TimeExceeded _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6ParameterProblem _ _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6EchoRequest _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6EchoReply _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V4Unknown _ _ => pure (core.result.Result.Ok ())
-  | icmp.Message.V6Unknown _ _ => pure (core.result.Result.Ok ())
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
+  | icmp.Message.V4SourceQuench => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4InformationReply _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6DestinationUnreachable _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6EchoRequest _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6EchoReply _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure (core.result.Result.Ok ())
+  | icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure (core.result.Result.Ok ())
 
 theorem icmp.check_next_hop_mtu.up
   (message : icmp.Message)  :

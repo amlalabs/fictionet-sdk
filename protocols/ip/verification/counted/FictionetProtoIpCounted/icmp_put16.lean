@@ -16,8 +16,8 @@ namespace fictionet_proto_ip.Counted
 def icmp.put16
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U16) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («at» + 2#usize)
   let (s, index_mut_back) ←
     _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -26,13 +26,13 @@ def icmp.put16
   let a ← _root_.Counted.lift (lift (core.num.U16.to_be_bytes value))
   let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
   let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
-  pure (index_mut_back s2)
+  _root_.Counted.C.pure (index_mut_back s2)
 
 def icmp.put_echo
   (out : Slice Std.U8) (echo : icmp.Echo) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let out1 ← icmp.put16 out 4#usize echo.identifier
   icmp.put16 out1 6#usize echo.sequence
 

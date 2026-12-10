@@ -17,45 +17,45 @@ def ipv6.bounded
   (p : Slice Std.U8) («at» : Std.Usize) (offset : Std.Usize)
   («end» : Std.Usize) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («end» - «at»)
   if offset < i
   then let i1 ← _root_.Counted.lift («at» + offset)
        Slice.index_usize p i1
-  else pure 0#u8
+  else _root_.Counted.C.pure 0#u8
 
 def ipv6.jumbo_value_loop
   (p : Slice Std.U8) («at» : Std.Usize) («to» : Std.Usize)
   (value : Std.U32) (i : Std.Usize) :
   C Std.U32
-  := do
+  := counted_do
   if i < 4#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let byte ← ipv6.bounded p «at» i «to»
     let i1 ← _root_.Counted.lift (value <<< 8#i32)
     let i2 ← _root_.Counted.lift (lift (UScalar.cast .U32 byte))
     let value1 ← _root_.Counted.lift (lift (i1 ||| i2))
     let i3 ← _root_.Counted.lift (i + 1#usize)
     ipv6.jumbo_value_loop p «at» «to» value1 i3
-  else pure value
+  else _root_.Counted.C.pure value
 partial_fixpoint
 
 def ipv6.jumbo_value
   (p : Slice Std.U8) («at» : Std.Usize) («to» : Std.Usize) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   ipv6.jumbo_value_loop p «at» «to» 0#u32 0#usize
 
 def ipv6.find_jumbo_loop
   (p : Slice Std.U8) («to» : Std.Usize) («at» : Std.Usize) :
   C (Option Std.U32)
-  := do
+  := counted_do
   if «at» < «to»
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let kind ← _root_.Counted.lift (Slice.index_usize p «at»)
     if kind = 0#u8
     then let at1 ← _root_.Counted.lift («at» + 1#usize)
@@ -63,14 +63,14 @@ def ipv6.find_jumbo_loop
     else
       let i ← _root_.Counted.lift («to» - «at»)
       if i < 2#usize
-      then pure none
+      then _root_.Counted.C.pure none
       else
         let i1 ← _root_.Counted.lift («at» + 1#usize)
         let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
         let data ← _root_.Counted.lift (lift (UScalar.cast .Usize i2))
         let i3 ← _root_.Counted.lift (i - 2#usize)
         if data > i3
-        then pure none
+        then _root_.Counted.C.pure none
         else
           if kind = ipv6.JUMBO
           then
@@ -78,34 +78,34 @@ def ipv6.find_jumbo_loop
             then
               let i4 ← _root_.Counted.lift («at» + 2#usize)
               let i5 ← ipv6.jumbo_value p i4 «to»
-              pure (some i5)
-            else pure none
+              _root_.Counted.C.pure (some i5)
+            else _root_.Counted.C.pure none
           else
             let i4 ← 2#usize + data
             let at1 ← _root_.Counted.lift («at» + i4)
             ipv6.find_jumbo_loop p «to» at1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def ipv6.find_jumbo
   (p : Slice Std.U8) («at» : Std.Usize) («to» : Std.Usize) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   ipv6.find_jumbo_loop p «to» «at»
 
 def ipv6.jumbo_field (p : Slice Std.U8) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize p 6#usize)
   if i != ipv6.HOP_BY_HOP
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i1 := Slice.len p
     let i2 ← _root_.Counted.lift (ipv6.HEADER + 8#usize)
     if i1 < i2
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i3 ← _root_.Counted.lift (ipv6.HEADER + 1#usize)
       let i4 ← _root_.Counted.lift (Slice.index_usize p i3)
@@ -114,26 +114,26 @@ def ipv6.jumbo_field (p : Slice Std.U8) :
       let «end» ← _root_.Counted.lift (i2 + i6)
       let i7 := Slice.len p
       if i7 < «end»
-      then pure none
+      then _root_.Counted.C.pure none
       else let i8 ← _root_.Counted.lift (ipv6.HEADER + 2#usize)
            ipv6.find_jumbo p i8 «end»
 
 def ipv6.payload_length
   (p : Slice Std.U8) (base : Std.Usize) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if base != 0#usize
-  then pure base
+  then _root_.Counted.C.pure base
   else
     let o ← ipv6.jumbo_field p
     match o with
-    | none => pure 0#usize
+    | none => _root_.Counted.C.pure 0#usize
     | some length =>
       let value ← _root_.Counted.lift (lift (UScalar.cast .Usize length))
       if value > ipv6.PAYLOAD_MAX
-      then pure value
-      else pure 0#usize
+      then _root_.Counted.C.pure value
+      else _root_.Counted.C.pure 0#usize
 
 theorem ipv6.bounded.up
   (p : Slice Std.U8) («at» : Std.Usize) (offset : Std.Usize)
@@ -164,7 +164,7 @@ theorem ipv6.jumbo_value_loop.up
   revert value i
   apply fictionet_proto_ip.ipv6.jumbo_value_loop.fixpoint_induct (motive := fun countedF => ∀ value i,
     OkThen (countedF value i) (fun countedR => ∃ countedC, (ipv6.jumbo_value_loop p «at» «to» value i).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun value i => (up_iff_okThen (recF value i) _).mpr (recIh value i)
@@ -183,7 +183,7 @@ theorem ipv6.jumbo_value_loop.down
   revert value i
   apply ipv6.jumbo_value_loop.fixpoint_induct (motive := fun countedG => ∀ value i,
     OkThen (countedG value i).run (fun countedP => fictionet_proto_ip.ipv6.jumbo_value_loop p «at» «to» value i = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun value i => (down_iff_okThen _ (recG value i)).mpr (recIh value i)

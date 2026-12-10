@@ -20,82 +20,82 @@ namespace fictionet_proto_ip.Counted
 
 def ip.security_level (level : Std.U16) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match level with
-  | 0#uscalar => pure true
-  | 61749#uscalar => pure true
-  | 30874#uscalar => pure true
-  | 48205#uscalar => pure true
-  | 24102#uscalar => pure true
-  | 44819#uscalar => pure true
-  | 55176#uscalar => pure true
-  | 27589#uscalar => pure true
-  | 13794#uscalar => pure true
-  | 39665#uscalar => pure true
-  | 19832#uscalar => pure true
-  | 9405#uscalar => pure true
-  | 4958#uscalar => pure true
-  | 35247#uscalar => pure true
-  | 50390#uscalar => pure true
-  | 57963#uscalar => pure true
-  | _ => pure false
+  | 0#uscalar => _root_.Counted.C.pure true
+  | 61749#uscalar => _root_.Counted.C.pure true
+  | 30874#uscalar => _root_.Counted.C.pure true
+  | 48205#uscalar => _root_.Counted.C.pure true
+  | 24102#uscalar => _root_.Counted.C.pure true
+  | 44819#uscalar => _root_.Counted.C.pure true
+  | 55176#uscalar => _root_.Counted.C.pure true
+  | 27589#uscalar => _root_.Counted.C.pure true
+  | 13794#uscalar => _root_.Counted.C.pure true
+  | 39665#uscalar => _root_.Counted.C.pure true
+  | 19832#uscalar => _root_.Counted.C.pure true
+  | 9405#uscalar => _root_.Counted.C.pure true
+  | 4958#uscalar => _root_.Counted.C.pure true
+  | 35247#uscalar => _root_.Counted.C.pure true
+  | 50390#uscalar => _root_.Counted.C.pure true
+  | 57963#uscalar => _root_.Counted.C.pure true
+  | _ => _root_.Counted.C.pure false
 
 def ip.security_breaks
   (size : Std.U8) (high : Std.U8) (low : Std.U8) (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match direction with
-    | ip.Direction.Receive => pure false
-    | ip.Direction.Deliver => pure false
-    | ip.Direction.Send => pure true
+    | ip.Direction.Receive => _root_.Counted.C.pure false
+    | ip.Direction.Deliver => _root_.Counted.C.pure false
+    | ip.Direction.Send => _root_.Counted.C.pure true
   if b
   then
     if size != 11#u8
-    then pure true
+    then _root_.Counted.C.pure true
     else
       let i ← _root_.Counted.lift (lift (UScalar.cast .U16 high))
       let i1 ← _root_.Counted.lift (i <<< 8#i32)
       let i2 ← _root_.Counted.lift (lift (UScalar.cast .U16 low))
       let i3 ← _root_.Counted.lift (lift (i1 ||| i2))
       let b1 ← ip.security_level i3
-      pure (¬ b1)
-  else pure false
+      _root_.Counted.C.pure (¬ b1)
+  else _root_.Counted.C.pure false
 
 def ip.option_breaks
   (kind : Std.U8) (size : Std.U8) (pointer : Std.U8) (flags : Std.U8)
   (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match kind with
   | 68#uscalar => ip.timestamp_breaks size pointer flags direction
   | 7#uscalar => ip.route_breaks size pointer
   | 131#uscalar => ip.source_route_breaks size pointer direction
   | 137#uscalar => ip.source_route_breaks size pointer direction
-  | 148#uscalar => pure (size != 4#u8)
+  | 148#uscalar => _root_.Counted.C.pure (size != 4#u8)
   | 130#uscalar => ip.security_breaks size pointer flags direction
-  | _ => pure false
+  | _ => _root_.Counted.C.pure false
 
 def ip.next_v4_option
   (header : Array Std.U8 60#usize) («at» : Std.Usize) (length : Std.Usize)
   (direction : ip.Direction) :
   C (core.result.Result Std.Usize ip.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let kind ← ip.octet header «at»
   if kind = 0#u8
-  then pure (core.result.Result.Ok length)
+  then _root_.Counted.C.pure (core.result.Result.Ok length)
   else
     if kind = 1#u8
     then let i ← _root_.Counted.lift («at» + 1#usize)
-         pure (core.result.Result.Ok i)
+         _root_.Counted.C.pure (core.result.Result.Ok i)
     else
       let i ← _root_.Counted.lift («at» + 1#usize)
       if i >= length
-      then pure (core.result.Result.Err ip.Error.Option)
+      then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
       else
         let size ← ip.octet header i
         let i1 ← _root_.Counted.lift («at» + 2#usize)
@@ -103,26 +103,26 @@ def ip.next_v4_option
         let i2 ← _root_.Counted.lift («at» + 3#usize)
         let flags ← ip.octet header i2
         if size < 2#u8
-        then pure (core.result.Result.Err ip.Error.Option)
+        then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
         else
           let i3 ← _root_.Counted.lift (lift (core.convert.num.FromUsizeU8.from size))
           let «end» ← _root_.Counted.lift («at» + i3)
           if «end» > length
-          then pure (core.result.Result.Err ip.Error.Option)
+          then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
           else
             let b ← ip.option_breaks kind size pointer flags direction
             if b
-            then pure (core.result.Result.Err ip.Error.Option)
-            else pure (core.result.Result.Ok «end»)
+            then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
+            else _root_.Counted.C.pure (core.result.Result.Ok «end»)
 
 def ip.check_v4_option_contents_loop
   (header : Array Std.U8 60#usize) (length : Std.Usize)
   (direction : ip.Direction) («at» : Std.Usize) (seen : Std.U8) :
   C (core.result.Result Unit ip.Error)
-  := do
+  := counted_do
   if «at» < length
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← ip.octet header «at»
     let i1 ← _root_.Counted.lift («at» + 1#usize)
     let i2 ← ip.octet header i1
@@ -142,15 +142,15 @@ def ip.check_v4_option_contents_loop
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
         Unit (core.convert.FromSame ip.Error) residual
-  else pure (core.result.Result.Ok ())
+  else _root_.Counted.C.pure (core.result.Result.Ok ())
 partial_fixpoint
 
 def ip.check_v4_option_contents
   (header : Array Std.U8 60#usize) (length : Std.Usize)
   (direction : ip.Direction) :
   C (core.result.Result Unit ip.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   ip.check_v4_option_contents_loop header length direction 20#usize 0#u8
 
 theorem ip.security_level.up (level : Std.U16)  :
@@ -250,7 +250,7 @@ theorem ip.check_v4_option_contents_loop.up
   revert «at» seen
   apply fictionet_proto_ip.ip.check_v4_option_contents_loop.fixpoint_induct (motive := fun countedF => ∀ «at» seen,
     OkThen (countedF «at» seen) (fun countedR => ∃ countedC, (ip.check_v4_option_contents_loop header length direction «at» seen).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» seen => (up_iff_okThen (recF «at» seen) _).mpr (recIh «at» seen)
@@ -272,7 +272,7 @@ theorem ip.check_v4_option_contents_loop.down
   revert «at» seen
   apply ip.check_v4_option_contents_loop.fixpoint_induct (motive := fun countedG => ∀ «at» seen,
     OkThen (countedG «at» seen).run (fun countedP => fictionet_proto_ip.ip.check_v4_option_contents_loop header length direction «at» seen = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» seen => (down_iff_okThen _ (recG «at» seen)).mpr (recIh «at» seen)

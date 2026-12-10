@@ -26,12 +26,12 @@ def icmp.Icmp.place
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (i : Std.Usize) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← _root_.Counted.lift (self.start + i)
   if «at» >= self.count
   then «at» - self.count
-  else pure «at»
+  else _root_.Counted.C.pure «at»
 
 theorem icmp.Icmp.place.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

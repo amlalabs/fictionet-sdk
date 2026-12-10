@@ -36,8 +36,8 @@ def v4.Host.any_ip_ours4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.config.any_ip
   then
     let b ← routes.is_unicast4 destination
@@ -48,10 +48,10 @@ def v4.Host.any_ip_ours4
           self.routes4)
       let o ← routes.lookup4 s self.routes4_len destination self.now
       match o with
-      | none => pure false
+      | none => _root_.Counted.C.pure false
       | some gw => Host.holds4 memoryMemoryInst self gw
-    else pure false
-  else pure false
+    else _root_.Counted.C.pure false
+  else _root_.Counted.C.pure false
 
 def Host.header_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -68,19 +68,19 @@ def Host.header_for
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match send.destination with
   | fictionet_core.addresses.Address.V4 d =>
     match send.source with
     | fictionet_core.addresses.Address.V4 s =>
       let (self1, o, ttl) ←
         match send.hop_limit with
-        | none => pure (self, none, self.config.hop_limit)
-        | some h => pure (self, send.hop_limit, h)
+        | none => _root_.Counted.C.pure (self, none, self.config.hop_limit)
+        | some h => _root_.Counted.C.pure (self, send.hop_limit, h)
       if ttl = 0#u8
       then
-        pure (fictionet_core.layer.Sending.Never
+        _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
           fictionet_interface_datagrams.SendRefusal.Arguments)
       else
         let source ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes s))
@@ -96,19 +96,19 @@ def Host.header_for
             let i1 ← _root_.Counted.lift (destination >>> 24#i32)
             if (i1 = 0#u32) || (i1 = 127#u32)
             then
-              pure (fictionet_core.layer.Sending.Never
+              _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
             else
               let (p, hop) ←
                 if i = 0#u32
                 then
-                  do
+                  counted_do
                   let hop1 ←
                     Host.next_hop4_for_at memoryMemoryInst self1 source
                       destination send.tos self1.now
-                  pure (self1.last4, hop1)
+                  _root_.Counted.C.pure (self1.last4, hop1)
                 else
-                  do
+                  counted_do
                   let (i2, o1) := self1.last4
                   let o2 ←
                     match o1 with
@@ -117,25 +117,25 @@ def Host.header_for
                         destination send.tos self1.now
                     | some _ =>
                       if i2 = destination
-                      then pure o1
+                      then _root_.Counted.C.pure o1
                       else
                         Host.next_hop4_for_at memoryMemoryInst self1 source
                           destination send.tos self1.now
-                  pure (self1.last4, o2)
+                  _root_.Counted.C.pure (self1.last4, o2)
               let hop1 ←
                 match hop with
-                | none => pure none
+                | none => _root_.Counted.C.pure none
                 | some nh =>
-                  do
+                  counted_do
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
-                  pure (some a)
+                  _root_.Counted.C.pure (some a)
               let i2 ←
                 Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
                   destination
               header_to { send with hop_limit := o, options := () } v4.HEADER
                 i2 hop1
           else
-            pure (fictionet_core.layer.Sending.Never
+            _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
               fictionet_interface_datagrams.SendRefusal.Arguments)
         else
           let b ← Host.holds4 memoryMemoryInst self1 source
@@ -144,19 +144,19 @@ def Host.header_for
             let i1 ← _root_.Counted.lift (destination >>> 24#i32)
             if (i1 = 0#u32) || (i1 = 127#u32)
             then
-              pure (fictionet_core.layer.Sending.Never
+              _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
             else
               let (p, hop) ←
                 if i = 0#u32
                 then
-                  do
+                  counted_do
                   let hop1 ←
                     Host.next_hop4_for_at memoryMemoryInst self1 source
                       destination send.tos self1.now
-                  pure (self1.last4, hop1)
+                  _root_.Counted.C.pure (self1.last4, hop1)
                 else
-                  do
+                  counted_do
                   let (i2, o1) := self1.last4
                   let o2 ←
                     match o1 with
@@ -165,18 +165,18 @@ def Host.header_for
                         destination send.tos self1.now
                     | some _ =>
                       if i2 = destination
-                      then pure o1
+                      then _root_.Counted.C.pure o1
                       else
                         Host.next_hop4_for_at memoryMemoryInst self1 source
                           destination send.tos self1.now
-                  pure (self1.last4, o2)
+                  _root_.Counted.C.pure (self1.last4, o2)
               let hop1 ←
                 match hop with
-                | none => pure none
+                | none => _root_.Counted.C.pure none
                 | some nh =>
-                  do
+                  counted_do
                   let a ← fictionet_core.Counted.addresses.Address.v4 nh
-                  pure (some a)
+                  _root_.Counted.C.pure (some a)
               let i2 ←
                 Host.payload_max4 memoryMemoryInst { self1 with last4 := p }
                   destination
@@ -189,10 +189,10 @@ def Host.header_for
               Host.header_any_ip4 memoryMemoryInst self1
                 { send with hop_limit := o, options := () } destination
             else
-              pure (fictionet_core.layer.Sending.Never
+              _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
                 fictionet_interface_datagrams.SendRefusal.Arguments)
     | fictionet_core.addresses.Address.V6 _ =>
-      pure (fictionet_core.layer.Sending.Never
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.Arguments)
   | fictionet_core.addresses.Address.V6 d =>
     let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes d))
@@ -201,7 +201,7 @@ def Host.header_for
     | core.result.Result.Ok hop =>
       let (_, i1) := self.payload_max
       header_to { send with options := () } v6.HEADER i1 hop
-    | core.result.Result.Err answer => pure answer
+    | core.result.Result.Err answer => _root_.Counted.C.pure answer
 
 theorem v4.Host.any_ip_ours4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

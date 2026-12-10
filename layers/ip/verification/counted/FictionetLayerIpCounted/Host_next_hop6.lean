@@ -28,8 +28,8 @@ def Host.next_hop6
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U128) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   Host.next_hop6_at memoryMemoryInst self destination self.now
 
 theorem Host.next_hop6.up

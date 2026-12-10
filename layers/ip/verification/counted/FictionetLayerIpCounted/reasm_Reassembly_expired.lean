@@ -27,21 +27,21 @@ def reasm.Reassembly.expired
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   («at» : Std.Usize) (now : Std.U64) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let slot ← _root_.Counted.lift (Slice.index_usize s «at»)
   let used ←
     match slot.phase with
-    | reasm.Phase.Free => pure false
-    | reasm.Phase.Gathering => pure true
-    | reasm.Phase.Abandoned => pure true
-    | reasm.Phase.Held => pure false
+    | reasm.Phase.Free => _root_.Counted.C.pure false
+    | reasm.Phase.Gathering => _root_.Counted.C.pure true
+    | reasm.Phase.Abandoned => _root_.Counted.C.pure true
+    | reasm.Phase.Held => _root_.Counted.C.pure false
   if used && (slot.first <= now)
   then let i ← _root_.Counted.lift (now - slot.first)
-       pure (i >= slot.timeout_ms)
-  else pure false
+       _root_.Counted.C.pure (i >= slot.timeout_ms)
+  else _root_.Counted.C.pure false
 
 theorem reasm.Reassembly.expired.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

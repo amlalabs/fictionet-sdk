@@ -18,8 +18,8 @@ namespace fictionet_codec.Counted
 def checksum.total_le
   (bytes : Slice Std.U8) (how : checksum.Run) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match how with
   | checksum.Run.Short => checksum.sum_short bytes
   | checksum.Run.Blocks => checksum.total_blocks bytes

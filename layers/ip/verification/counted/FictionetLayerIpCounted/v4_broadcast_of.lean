@@ -24,55 +24,55 @@ namespace fictionet_layer_ip.Counted
 
 def v4.broadcast_of (cidr : Cidr4) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if cidr.prefix >= 31#u8
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let mask ← mask4 cidr.prefix
     let i ← _root_.Counted.lift (lift (cidr.address &&& mask))
     let i1 ← _root_.Counted.lift (lift (~~~ mask))
     let i2 ← _root_.Counted.lift (lift (i ||| i1))
-    pure (some i2)
+    _root_.Counted.C.pure (some i2)
 
 def v4.classify4
   (cast : v4.Cast4) (cidr : Cidr4) (destination : Std.U32) :
   C v4.Cast4
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match cast with
-    | v4.Cast4.Ours => pure false
-    | v4.Cast4.Broadcast => pure false
-    | v4.Cast4.Multicast => pure false
-    | v4.Cast4.Not => pure true
-    | v4.Cast4.Acquiring => pure false
+    | v4.Cast4.Ours => _root_.Counted.C.pure false
+    | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+    | v4.Cast4.Multicast => _root_.Counted.C.pure false
+    | v4.Cast4.Not => _root_.Counted.C.pure true
+    | v4.Cast4.Acquiring => _root_.Counted.C.pure false
   if b
   then
     if cidr.address = destination
-    then pure v4.Cast4.Ours
+    then _root_.Counted.C.pure v4.Cast4.Ours
     else
       let o ← v4.broadcast_of cidr
       match o with
-      | none => pure v4.Cast4.Not
+      | none => _root_.Counted.C.pure v4.Cast4.Not
       | some b1 =>
         if b1 = destination
-        then pure v4.Cast4.Broadcast
-        else pure v4.Cast4.Not
-  else pure cast
+        then _root_.Counted.C.pure v4.Cast4.Broadcast
+        else _root_.Counted.C.pure v4.Cast4.Not
+  else _root_.Counted.C.pure cast
 
 def v4.source_allowed_by_prefix4
   (cidr : Cidr4) (source : Std.U32) (loopback : Bool) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.broadcast_of cidr
   match o with
-  | none => pure ((cidr.address != source) || loopback)
+  | none => _root_.Counted.C.pure ((cidr.address != source) || loopback)
   | some broadcast =>
     if broadcast = source
-    then pure false
-    else pure ((cidr.address != source) || loopback)
+    then _root_.Counted.C.pure false
+    else _root_.Counted.C.pure ((cidr.address != source) || loopback)
 
 def v4.Host.addressed4_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -102,10 +102,10 @@ def v4.Host.addressed4_loop
   (link : fictionet_interface_packets.LinkCast) (cast : v4.Cast4)
   (addresses : Slice Cidr4) («at» : Std.Usize) :
   C v4.Cast4
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let b3 ← v4.source_allowed_by_prefix4 cidr source c.loopback
     if b3
@@ -115,33 +115,33 @@ def v4.Host.addressed4_loop
       v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3
         i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2
         t6 p3 p4 source destination link cast1 addresses at1
-    else pure v4.Cast4.Not
+    else _root_.Counted.C.pure v4.Cast4.Not
   else
     let b3 ←
       match cast with
-      | v4.Cast4.Ours => pure true
-      | v4.Cast4.Broadcast => pure false
-      | v4.Cast4.Multicast => pure false
-      | v4.Cast4.Not => pure false
-      | v4.Cast4.Acquiring => pure false
+      | v4.Cast4.Ours => _root_.Counted.C.pure true
+      | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+      | v4.Cast4.Multicast => _root_.Counted.C.pure false
+      | v4.Cast4.Not => _root_.Counted.C.pure false
+      | v4.Cast4.Acquiring => _root_.Counted.C.pure false
     if b3
     then
       let b4 ←
         match link with
-        | fictionet_interface_packets.LinkCast.Unicast => pure false
-        | fictionet_interface_packets.LinkCast.Multicast => pure false
-        | fictionet_interface_packets.LinkCast.Broadcast => pure true
+        | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure false
+        | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+        | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure true
       if b4
-      then pure v4.Cast4.Not
-      else pure v4.Cast4.Ours
+      then _root_.Counted.C.pure v4.Cast4.Not
+      else _root_.Counted.C.pure v4.Cast4.Ours
     else
       let b4 ←
         match cast with
-        | v4.Cast4.Ours => pure false
-        | v4.Cast4.Broadcast => pure false
-        | v4.Cast4.Multicast => pure false
-        | v4.Cast4.Not => pure true
-        | v4.Cast4.Acquiring => pure false
+        | v4.Cast4.Ours => _root_.Counted.C.pure false
+        | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+        | v4.Cast4.Multicast => _root_.Counted.C.pure false
+        | v4.Cast4.Not => _root_.Counted.C.pure true
+        | v4.Cast4.Acquiring => _root_.Counted.C.pure false
       if b4
       then
         let i16 ← _root_.Counted.lift (destination >>> 28#i32)
@@ -189,26 +189,26 @@ def v4.Host.addressed4_loop
                 route_limits := p4
               } destination
           if b5
-          then pure v4.Cast4.Multicast
+          then _root_.Counted.C.pure v4.Cast4.Multicast
           else
             let b6 ←
               match cast with
-              | v4.Cast4.Ours => pure false
-              | v4.Cast4.Broadcast => pure false
-              | v4.Cast4.Multicast => pure false
-              | v4.Cast4.Not => pure true
-              | v4.Cast4.Acquiring => pure false
+              | v4.Cast4.Ours => _root_.Counted.C.pure false
+              | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+              | v4.Cast4.Multicast => _root_.Counted.C.pure false
+              | v4.Cast4.Not => _root_.Counted.C.pure true
+              | v4.Cast4.Acquiring => _root_.Counted.C.pure false
             if b6
             then
               if c.any_ip
               then
                 let b7 ←
                   match link with
-                  | fictionet_interface_packets.LinkCast.Unicast => pure false
-                  | fictionet_interface_packets.LinkCast.Multicast => pure false
-                  | fictionet_interface_packets.LinkCast.Broadcast => pure true
+                  | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure false
+                  | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+                  | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure true
                 if b7
-                then pure cast
+                then _root_.Counted.C.pure cast
                 else
                   let b8 ←
                     v4.Host.any_ip_ours4 memoryMemoryInst
@@ -252,29 +252,29 @@ def v4.Host.addressed4_loop
                         route_limits := p4
                       } destination
                   if b8
-                  then pure v4.Cast4.Ours
-                  else pure cast
-              else pure cast
-            else pure cast
+                  then _root_.Counted.C.pure v4.Cast4.Ours
+                  else _root_.Counted.C.pure cast
+              else _root_.Counted.C.pure cast
+            else _root_.Counted.C.pure cast
         else
           let b5 ←
             match cast with
-            | v4.Cast4.Ours => pure false
-            | v4.Cast4.Broadcast => pure false
-            | v4.Cast4.Multicast => pure false
-            | v4.Cast4.Not => pure true
-            | v4.Cast4.Acquiring => pure false
+            | v4.Cast4.Ours => _root_.Counted.C.pure false
+            | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+            | v4.Cast4.Multicast => _root_.Counted.C.pure false
+            | v4.Cast4.Not => _root_.Counted.C.pure true
+            | v4.Cast4.Acquiring => _root_.Counted.C.pure false
           if b5
           then
             if c.any_ip
             then
               let b6 ←
                 match link with
-                | fictionet_interface_packets.LinkCast.Unicast => pure false
-                | fictionet_interface_packets.LinkCast.Multicast => pure false
-                | fictionet_interface_packets.LinkCast.Broadcast => pure true
+                | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure false
+                | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+                | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure true
               if b6
-              then pure cast
+              then _root_.Counted.C.pure cast
               else
                 let b7 ←
                   v4.Host.any_ip_ours4 memoryMemoryInst
@@ -318,29 +318,29 @@ def v4.Host.addressed4_loop
                       route_limits := p4
                     } destination
                 if b7
-                then pure v4.Cast4.Ours
-                else pure cast
-            else pure cast
-          else pure cast
+                then _root_.Counted.C.pure v4.Cast4.Ours
+                else _root_.Counted.C.pure cast
+            else _root_.Counted.C.pure cast
+          else _root_.Counted.C.pure cast
       else
         let b5 ←
           match cast with
-          | v4.Cast4.Ours => pure false
-          | v4.Cast4.Broadcast => pure false
-          | v4.Cast4.Multicast => pure false
-          | v4.Cast4.Not => pure true
-          | v4.Cast4.Acquiring => pure false
+          | v4.Cast4.Ours => _root_.Counted.C.pure false
+          | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+          | v4.Cast4.Multicast => _root_.Counted.C.pure false
+          | v4.Cast4.Not => _root_.Counted.C.pure true
+          | v4.Cast4.Acquiring => _root_.Counted.C.pure false
         if b5
         then
           if c.any_ip
           then
             let b6 ←
               match link with
-              | fictionet_interface_packets.LinkCast.Unicast => pure false
-              | fictionet_interface_packets.LinkCast.Multicast => pure false
-              | fictionet_interface_packets.LinkCast.Broadcast => pure true
+              | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure false
+              | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+              | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure true
             if b6
-            then pure cast
+            then _root_.Counted.C.pure cast
             else
               let b7 ←
                 v4.Host.any_ip_ours4 memoryMemoryInst
@@ -384,10 +384,10 @@ def v4.Host.addressed4_loop
                     route_limits := p4
                   } destination
               if b7
-              then pure v4.Cast4.Ours
-              else pure cast
-          else pure cast
-        else pure cast
+              then _root_.Counted.C.pure v4.Cast4.Ours
+              else _root_.Counted.C.pure cast
+          else _root_.Counted.C.pure cast
+        else _root_.Counted.C.pure cast
 partial_fixpoint
 
 def v4.Host.addressed4
@@ -404,21 +404,21 @@ def v4.Host.addressed4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
   (destination : Std.U32) (link : fictionet_interface_packets.LinkCast) :
   C v4.Cast4
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (source >>> 28#i32)
   let i1 ← _root_.Counted.lift (source >>> 24#i32)
   let i2 ← _root_.Counted.lift (destination >>> 24#i32)
   if ((i >= 14#u32) || (i1 = 127#u32)) || (i2 = 127#u32)
-  then pure v4.Cast4.Not
+  then _root_.Counted.C.pure v4.Cast4.Not
   else
     let cast ←
       if (destination = core.num.U32.MAX) || (destination = 0#u32)
-      then pure v4.Cast4.Broadcast
+      then _root_.Counted.C.pure v4.Cast4.Broadcast
       else
         if destination = 3758096385#u32
-        then pure v4.Cast4.Multicast
-        else pure v4.Cast4.Not
+        then _root_.Counted.C.pure v4.Cast4.Multicast
+        else _root_.Counted.C.pure v4.Cast4.Not
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
         self.v4)
@@ -452,31 +452,31 @@ def v4.timed_out
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength68 : Std.Usize := 68#usize
   let slot ← reasm.Reassembly.slot memoryMemoryInst gathered «at»
   let (lc, b) ←
     match slot.cast with
     | fictionet_interface_packets.LinkCast.Unicast =>
-      pure (fictionet_interface_packets.LinkCast.Unicast, true)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Unicast, true)
     | fictionet_interface_packets.LinkCast.Multicast =>
-      pure (fictionet_interface_packets.LinkCast.Multicast, false)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Multicast, false)
     | fictionet_interface_packets.LinkCast.Broadcast =>
-      pure (fictionet_interface_packets.LinkCast.Broadcast, false)
+      _root_.Counted.C.pure (fictionet_interface_packets.LinkCast.Broadcast, false)
   if b
   then
     if (slot.head < v4.HEADER) || (slot.head > 60#usize)
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let unit ← reasm.Reassembly.unit memoryMemoryInst gathered «at»
       let i := Slice.len unit
       if i < slot.head
-      then pure host
+      then _root_.Counted.C.pure host
       else
         let qlen ← if slot.zero < 8#usize
-                     then pure slot.zero
-                     else pure 8#usize
+                     then _root_.Counted.C.pure slot.zero
+                     else _root_.Counted.C.pure 8#usize
         let total ← _root_.Counted.lift (slot.head + qlen)
         let buf := Array.repeat countedLength68 0#u8
         let (s, index_mut_back) ←
@@ -517,7 +517,7 @@ def v4.timed_out
                 { start := slot.head })
             let b2 ← v4.is_icmp_error s6
             if b2
-            then pure host
+            then _root_.Counted.C.pure host
             else
               let «from» ←
                 v4.source_for_error4 memoryMemoryInst host dst src
@@ -527,8 +527,8 @@ def v4.timed_out
             let «from» ← v4.source_for_error4 memoryMemoryInst host dst src
             v4.send memoryMemoryInst host («from», src)
               (fictionet_proto_ip.icmp.Message.V4TimeExceeded 1#u8) quote
-        else pure host
-  else pure host
+        else _root_.Counted.C.pure host
+  else _root_.Counted.C.pure host
 
 theorem v4.broadcast_of.up (cidr : Cidr4)  :
     Up (fictionet_layer_ip.v4.broadcast_of cidr) (v4.broadcast_of cidr) := by
@@ -620,7 +620,7 @@ theorem v4.Host.addressed4_loop.up
   revert cast «at»
   apply fictionet_layer_ip.v4.Host.addressed4_loop.fixpoint_induct (motive := fun countedF => ∀ cast «at»,
     OkThen (countedF cast «at») (fun countedR => ∃ countedC, (v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 source destination link cast addresses «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun cast «at» => (up_iff_okThen (recF cast «at») _).mpr (recIh cast «at»)
@@ -666,7 +666,7 @@ theorem v4.Host.addressed4_loop.down
   revert cast «at»
   apply v4.Host.addressed4_loop.fixpoint_induct (motive := fun countedG => ∀ cast «at»,
     OkThen (countedG cast «at»).run (fun countedP => fictionet_layer_ip.v4.Host.addressed4_loop memoryMemoryInst c t i t1 i1 p t2 l l1 i2 p1 i3 i4 i5 i6 i7 t3 t4 i8 i9 i10 i11 b i12 i13 i14 a a1 t5 p2 b1 b2 i15 a2 t6 p3 p4 source destination link cast addresses «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun cast «at» => (down_iff_okThen _ (recG cast «at»)).mpr (recIh cast «at»)

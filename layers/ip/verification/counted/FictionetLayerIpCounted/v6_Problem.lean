@@ -34,11 +34,11 @@ def v6.parameter
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← fictionet_proto_ip.Counted.ipv6.fixed p
   match o with
-  | none => pure host
+  | none => _root_.Counted.C.pure host
   | some fixed =>
     let pl ← v6.packet_payload_len p fixed.next_header fixed.payload_length
     let invoking ←
@@ -47,9 +47,9 @@ def v6.parameter
         if fixed.next_header = 0#u8
         then
           if pl = 0#usize
-          then pure p
+          then _root_.Counted.C.pure p
           else
-            do
+            counted_do
             let «end» ← _root_.Counted.lift (lift (core.num.Usize.saturating_add v6.HEADER pl))
             let i := Slice.len p
             if «end» < i
@@ -57,9 +57,9 @@ def v6.parameter
               core.slice.index.Slice.index
                 (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
                 { «end» }
-            else pure p
+            else _root_.Counted.C.pure p
         else
-          do
+          counted_do
           let «end» ← _root_.Counted.lift (lift (core.num.Usize.saturating_add v6.HEADER pl))
           let i := Slice.len p
           if «end» < i
@@ -67,16 +67,16 @@ def v6.parameter
             core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
               { «end» }
-          else pure p
+          else _root_.Counted.C.pure p
       else
-        do
+        counted_do
         let «end» ← _root_.Counted.lift (lift (core.num.Usize.saturating_add v6.HEADER pl))
         let i := Slice.len p
         if «end» < i
         then
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p { «end» }
-        else pure p
+        else _root_.Counted.C.pure p
     let o1 ←
       fictionet_proto_ip.Counted.ipv6.upper invoking fixed.next_header v6.HEADER
     match o1 with
@@ -101,7 +101,7 @@ def v6.parameter
         then
           let i2 ← _root_.Counted.lift (Slice.index_usize invoking upper)
           if (i2 < 128#u8) || (i2 = 137#u8)
-          then pure host
+          then _root_.Counted.C.pure host
           else
             let s ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
             let s1 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))

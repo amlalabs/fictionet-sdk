@@ -17,16 +17,16 @@ namespace fictionet_proto_ip.Counted
 
 def icmp.seal4 (message : Slice Std.U8) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len message
   if i < 4#usize
-  then pure (false, message)
+  then _root_.Counted.C.pure (false, message)
   else
     let message1 ← icmp.put16 message 2#usize 0#u16
     let sum ← fictionet_codec.Counted.checksum.internet message1
     let message2 ← icmp.put16 message1 2#usize sum
-    pure (true, message2)
+    _root_.Counted.C.pure (true, message2)
 
 theorem icmp.seal4.up (message : Slice Std.U8)  :
     Up (fictionet_proto_ip.icmp.seal4 message) (icmp.seal4 message) := by

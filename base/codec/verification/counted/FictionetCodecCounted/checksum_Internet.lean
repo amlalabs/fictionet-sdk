@@ -34,23 +34,23 @@ def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
 def checksum.Internet.take
   (self : checksum.Internet) (bytes : Slice Std.U8) (how : checksum.Run) :
   C (Std.Usize × checksum.Internet)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b := core.option.Option.is_some self.odd
   let (self1, «at») ←
     if b
     then
-      do
+      counted_do
       let o ←
         _root_.Counted.lift (core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
           bytes 0#usize)
       match o with
-      | none => pure (self, 0#usize)
+      | none => _root_.Counted.C.pure (self, 0#usize)
       | some byte =>
         let self2 ←
           checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self byte
-        pure (self2, 1#usize)
-    else pure (self, 0#usize)
+        _root_.Counted.C.pure (self2, 1#usize)
+    else _root_.Counted.C.pure (self, 0#usize)
   let rest ←
     _root_.Counted.lift (core.slice.index.Slice.index
       (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) bytes
@@ -67,25 +67,25 @@ def checksum.Internet.take
     _root_.Counted.lift (core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) rest i7)
   let self2 ←
     match o with
-    | none => pure { self1 with sum := i3 }
+    | none => _root_.Counted.C.pure { self1 with sum := i3 }
     | some byte =>
       checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
         { self1 with sum := i3 } byte
   let i8 := Slice.len bytes
-  pure (i8, self2)
+  _root_.Counted.C.pure (i8, self2)
 
 def checksum.Internet.take_long
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   C (Std.Usize × checksum.Internet)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   checksum.Internet.take self bytes checksum.Run.Blocks
 
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.run
   (self : checksum.Internet) (bytes : Slice Std.U8) :
   C (Std.Usize × checksum.Internet)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len bytes
   if i < checksum.SHORT_BYTES
   then checksum.Internet.take self bytes checksum.Run.Short

@@ -17,14 +17,14 @@ namespace fictionet_layer_ip.Counted
 def v4.source_routed_loop
   (options : Slice Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len options
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let kind ← _root_.Counted.lift (Slice.index_usize options «at»)
     if kind = 0#u8
-    then pure false
+    then _root_.Counted.C.pure false
     else
       if kind = 1#u8
       then let at1 ← _root_.Counted.lift («at» + 1#usize)
@@ -33,28 +33,28 @@ def v4.source_routed_loop
         let i1 ← _root_.Counted.lift («at» + 1#usize)
         let i2 := Slice.len options
         if i1 >= i2
-        then pure false
+        then _root_.Counted.C.pure false
         else
           if (kind = 131#u8) || (kind = 137#u8)
-          then pure true
+          then _root_.Counted.C.pure true
           else
             let i3 ← _root_.Counted.lift (Slice.index_usize options i1)
             let len ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
             let len1 ← if len < 2#usize
-                         then pure 2#usize
-                         else pure len
+                         then _root_.Counted.C.pure 2#usize
+                         else _root_.Counted.C.pure len
             let at1 ← _root_.Counted.lift («at» + len1)
             v4.source_routed_loop options at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def v4.source_routed
   (h : fictionet_proto_ip.ipv4.Header) (p : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if h.header_len <= v4.HEADER
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let options ←
       _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
@@ -64,15 +64,15 @@ def v4.source_routed
 def v4.taken_ingress
   (p : Slice Std.U8) :
   C (Option fictionet_proto_ip.ipv4.Header)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken p
   match o with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some h => let b ← v4.source_routed h p
               if b
-              then pure none
-              else pure o
+              then _root_.Counted.C.pure none
+              else _root_.Counted.C.pure o
 
 theorem v4.source_routed_loop.up
   (options : Slice Std.U8) («at» : Std.Usize)  :

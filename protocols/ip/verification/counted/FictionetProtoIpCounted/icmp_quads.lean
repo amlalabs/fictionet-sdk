@@ -18,8 +18,8 @@ namespace fictionet_proto_ip.Counted
 
 def icmp.quads (address : Std.U128) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (address >>> 96#i32)
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
   let i2 ← _root_.Counted.lift (lift (UScalar.cast .U64 i1))
@@ -38,8 +38,8 @@ def icmp.quads (address : Std.U128) :
 def icmp.pseudo6
   (source : Std.U128) (destination : Std.U128) (length : Std.U32) :
   C fictionet_codec.checksum.Internet
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← icmp.quads source
   let i1 ← icmp.quads destination
   let i2 ← _root_.Counted.lift (i + i1)
@@ -52,8 +52,8 @@ def icmp.pseudo6
 def icmp.checksum6
   (source : Std.U128) (destination : Std.U128) (message : Slice Std.U8) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len message
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
   let sum ← icmp.pseudo6 source destination i1
@@ -65,16 +65,16 @@ def icmp.checksum6
 def icmp.seal6
   (source : Std.U128) (destination : Std.U128) (message : Slice Std.U8) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len message
   if i < 4#usize
-  then pure (false, message)
+  then _root_.Counted.C.pure (false, message)
   else
     let message1 ← icmp.put16 message 2#usize 0#u16
     let sum ← icmp.checksum6 source destination message1
     let message2 ← icmp.put16 message1 2#usize sum
-    pure (true, message2)
+    _root_.Counted.C.pure (true, message2)
 
 theorem icmp.quads.up (address : Std.U128)  :
     Up (fictionet_proto_ip.icmp.quads address) (icmp.quads address) := by

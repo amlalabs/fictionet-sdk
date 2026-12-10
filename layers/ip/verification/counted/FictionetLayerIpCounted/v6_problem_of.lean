@@ -16,66 +16,66 @@ namespace fictionet_layer_ip.Counted
 def v6.problem_of
   (refusal : fictionet_proto_ip.ipv6.Error) :
   C (Option v6.Problem)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match refusal with
-  | fictionet_proto_ip.ipv6.Error.Truncated => pure none
-  | fictionet_proto_ip.ipv6.Error.BadVersion => pure none
-  | fictionet_proto_ip.ipv6.Error.ExtOverrun _ => pure none
-  | fictionet_proto_ip.ipv6.Error.OptionOverrun _ => pure none
+  | fictionet_proto_ip.ipv6.Error.Truncated => _root_.Counted.C.pure none
+  | fictionet_proto_ip.ipv6.Error.BadVersion => _root_.Counted.C.pure none
+  | fictionet_proto_ip.ipv6.Error.ExtOverrun _ => _root_.Counted.C.pure none
+  | fictionet_proto_ip.ipv6.Error.OptionOverrun _ => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.OptionUnrecognized «at» action =>
     if action < 2#u8
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
       if «at» > i
-      then pure none
+      then _root_.Counted.C.pure none
       else
         let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-        pure (some { code := 2#u8, pointer := i1, group := (action = 2#u8) })
+        _root_.Counted.C.pure (some { code := 2#u8, pointer := i1, group := (action = 2#u8) })
   | fictionet_proto_ip.ipv6.Error.HopByHopMisplaced «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if «at» > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-      pure (some { code := 1#u8, pointer := i1, group := false })
+      _root_.Counted.C.pure (some { code := 1#u8, pointer := i1, group := false })
   | fictionet_proto_ip.ipv6.Error.RoutingUnrecognized «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if «at» > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-      pure (some { code := 0#u8, pointer := i1, group := false })
+      _root_.Counted.C.pure (some { code := 0#u8, pointer := i1, group := false })
   | fictionet_proto_ip.ipv6.Error.FragmentMisaligned =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if 4#usize > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 4#usize))
-      pure (some { code := 0#u8, pointer := i1, group := false })
+      _root_.Counted.C.pure (some { code := 0#u8, pointer := i1, group := false })
   | fictionet_proto_ip.ipv6.Error.FragmentTooLong «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if «at» > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-      pure (some { code := 0#u8, pointer := i1, group := false })
+      _root_.Counted.C.pure (some { code := 0#u8, pointer := i1, group := false })
   | fictionet_proto_ip.ipv6.Error.FirstFragmentIncomplete =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if 0#usize > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 0#usize))
-      pure (some { code := 3#u8, pointer := i1, group := false })
-  | fictionet_proto_ip.ipv6.Error.IpsecMalformed _ => pure none
+      _root_.Counted.C.pure (some { code := 3#u8, pointer := i1, group := false })
+  | fictionet_proto_ip.ipv6.Error.IpsecMalformed _ => _root_.Counted.C.pure none
   | fictionet_proto_ip.ipv6.Error.JumboMalformed «at» =>
     let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
     if «at» > i
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
-      pure (some { code := 0#u8, pointer := i1, group := false })
+      _root_.Counted.C.pure (some { code := 0#u8, pointer := i1, group := false })
 
 theorem v6.problem_of.up
   (refusal : fictionet_proto_ip.ipv6.Error)  :

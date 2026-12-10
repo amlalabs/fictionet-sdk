@@ -19,21 +19,21 @@ namespace fictionet_proto_ip.Counted
 def ipv4.rejoin
   (unit : Slice Std.U8) (header_len : Std.Usize) (ecn : Std.U8) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if header_len < ipv4.HEADER_MIN
-  then pure (false, unit)
+  then _root_.Counted.C.pure (false, unit)
   else
     if header_len > ipv4.HEADER_MAX
-    then pure (false, unit)
+    then _root_.Counted.C.pure (false, unit)
     else
       let i := Slice.len unit
       if i < header_len
-      then pure (false, unit)
+      then _root_.Counted.C.pure (false, unit)
       else
         let i1 := Slice.len unit
         if i1 > ipv4.TOTAL_MAX
-        then pure (false, unit)
+        then _root_.Counted.C.pure (false, unit)
         else
           let i2 := Slice.len unit
           let total ← _root_.Counted.lift (lift (UScalar.cast .U16 i2))
@@ -53,7 +53,7 @@ def ipv4.rejoin
               { «end» := header_len })
           let sum ← fictionet_codec.Counted.checksum.internet s
           let unit5 ← ipv4.put16 unit4 10#usize sum
-          pure (true, unit5)
+          _root_.Counted.C.pure (true, unit5)
 
 theorem ipv4.rejoin.up
   (unit : Slice Std.U8) (header_len : Std.Usize) (ecn : Std.U8)  :

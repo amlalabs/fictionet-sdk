@@ -17,21 +17,21 @@ namespace fictionet_proto_ip.Counted
 
 def icmp.echo_at (b : Slice Std.U8) :
   C icmp.Echo
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← icmp.be16 b 4#usize
   let i1 ← icmp.be16 b 6#usize
-  pure { identifier := i, sequence := i1 }
+  _root_.Counted.C.pure { identifier := i, sequence := i1 }
 
 def icmp.timestamp_at (b : Slice Std.U8) :
   C icmp.Timestamp
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let e ← icmp.echo_at b
   let i ← icmp.be32 b 8#usize
   let i1 ← icmp.be32 b 12#usize
   let i2 ← icmp.be32 b 16#usize
-  pure { echo := e, originate := i, receive := i1, transmit := i2 }
+  _root_.Counted.C.pure { echo := e, originate := i, receive := i1, transmit := i2 }
 
 theorem icmp.echo_at.up (b : Slice Std.U8)  :
     Up (fictionet_proto_ip.icmp.echo_at b) (icmp.echo_at b) := by

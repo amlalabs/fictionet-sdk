@@ -16,20 +16,20 @@ namespace fictionet_proto_ip.Counted
 def ipv6.rejoin
   (unit : Slice Std.U8) (field : Std.Usize) (next : Std.U8) (ecn : Std.U8) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len unit
   if i < ipv6.HEADER
-  then pure (false, unit)
+  then _root_.Counted.C.pure (false, unit)
   else
     let i1 := Slice.len unit
     let i2 ← _root_.Counted.lift (i1 - ipv6.HEADER)
     if i2 > ipv6.PAYLOAD_MAX
-    then pure (false, unit)
+    then _root_.Counted.C.pure (false, unit)
     else
       let i3 := Slice.len unit
       if field >= i3
-      then pure (false, unit)
+      then _root_.Counted.C.pure (false, unit)
       else
         let i4 := Slice.len unit
         let i5 ← _root_.Counted.lift (i4 - ipv6.HEADER)
@@ -49,7 +49,7 @@ def ipv6.rejoin
         let s1 ← _root_.Counted.lift (lift (Array.to_slice a))
         let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s s1
         let unit3 := index_mut_back s2
-        pure (true, unit3)
+        _root_.Counted.C.pure (true, unit3)
 
 theorem ipv6.rejoin.up
   (unit : Slice Std.U8) (field : Std.Usize) (next : Std.U8) (ecn : Std.U8)  :

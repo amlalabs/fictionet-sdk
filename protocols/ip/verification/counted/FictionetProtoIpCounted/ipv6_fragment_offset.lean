@@ -20,8 +20,8 @@ namespace fictionet_proto_ip.Counted
 def ipv6.fragment_offset
   (q : Slice Std.U8) («at» : Std.Usize) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len q
   let i1 ← ipv6.bounded q «at» 2#usize i
   let high ← _root_.Counted.lift (lift (UScalar.cast .U16 i1))
@@ -35,44 +35,44 @@ def ipv6.fragment_offset
 def ipv6.upper_loop
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
   C (Option (Std.U8 × Std.Usize))
-  := do
+  := counted_do
   if (next = ipv6.NO_NEXT) || (next = ipv6.ESP)
-  then pure none
+  then _root_.Counted.C.pure none
   else
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let b ← ipv6.chained next
     if b
     then
       let i := Slice.len q
       let rest ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub i «at»))
       if rest < 2#usize
-      then pure none
+      then _root_.Counted.C.pure none
       else
         let i1 ← ipv6.fragment_offset q «at»
         if (next = ipv6.FRAGMENT) && (i1 != 0#u16)
-        then pure none
+        then _root_.Counted.C.pure none
         else
           let i2 ← _root_.Counted.lift («at» + 1#usize)
           let i3 ← _root_.Counted.lift (Slice.index_usize q i2)
           let size ← ipv6.extension_size next i3
           let b1 ← ipv6.ah_misaligned next size
           if b1
-          then pure none
+          then _root_.Counted.C.pure none
           else
             if size > rest
-            then pure none
+            then _root_.Counted.C.pure none
             else
               let next1 ← _root_.Counted.lift (Slice.index_usize q «at»)
               let at1 ← _root_.Counted.lift («at» + size)
               ipv6.upper_loop q next1 at1
-    else pure (some (next, «at»))
+    else _root_.Counted.C.pure (some (next, «at»))
 partial_fixpoint
 
 def ipv6.upper
   (q : Slice Std.U8) (next : Std.U8) («at» : Std.Usize) :
   C (Option (Std.U8 × Std.Usize))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   ipv6.upper_loop q next «at»
 
 theorem ipv6.fragment_offset.up
@@ -105,7 +105,7 @@ theorem ipv6.upper_loop.up
   revert next «at»
   apply fictionet_proto_ip.ipv6.upper_loop.fixpoint_induct (motive := fun countedF => ∀ next «at»,
     OkThen (countedF next «at») (fun countedR => ∃ countedC, (ipv6.upper_loop q next «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun next «at» => (up_iff_okThen (recF next «at») _).mpr (recIh next «at»)
@@ -126,7 +126,7 @@ theorem ipv6.upper_loop.down
   revert next «at»
   apply ipv6.upper_loop.fixpoint_induct (motive := fun countedG => ∀ next «at»,
     OkThen (countedG next «at»).run (fun countedP => fictionet_proto_ip.ipv6.upper_loop q next «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun next «at» => (down_iff_okThen _ (recG next «at»)).mpr (recIh next «at»)

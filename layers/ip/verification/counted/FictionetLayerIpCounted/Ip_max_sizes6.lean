@@ -29,20 +29,20 @@ def Ip.max_sizes6
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U128) :
   C (Std.U32 × Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (_, link) := self.host.payload_max
   let reassembly ← fictionet_interface_datagrams.Counted.length self.reasm.data_max
   let receive ← if reassembly > link
-                  then pure reassembly
-                  else pure link
+                  then _root_.Counted.C.pure reassembly
+                  else _root_.Counted.C.pure link
   let i ← _root_.Counted.lift (lift (UScalar.cast .U32 LENGTH_MAX))
   let receive1 ←
     if receive > i
-    then pure (UScalar.cast .U32 LENGTH_MAX)
-    else pure receive
+    then _root_.Counted.C.pure (UScalar.cast .U32 LENGTH_MAX)
+    else _root_.Counted.C.pure receive
   let i1 ← Host.payload_max6 memoryMemoryInst self.host destination
-  pure (receive1, i1)
+  _root_.Counted.C.pure (receive1, i1)
 
 theorem Ip.max_sizes6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -16,34 +16,34 @@ namespace fictionet_layer_ip.Counted
 
 def multicast.is_reportable_group6 (group : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (group >>> 120#i32)
   let i1 ← _root_.Counted.lift (group >>> 112#i32)
   let i2 ← _root_.Counted.lift (lift (UScalar.cast .U8 i1))
   let scope ← _root_.Counted.lift (lift (i2 &&& 15#u8))
-  pure (((i = 255#u128) && (scope >= 2#u8)) && (group != mld.ALL_NODES))
+  _root_.Counted.C.pure (((i = 255#u128) && (scope >= 2#u8)) && (group != mld.ALL_NODES))
 
 def multicast.join_group6
   (groups : Slice Std.U128) (len : Std.Usize) (group : Std.U128) :
   C (Bool × (Slice Std.U128) × Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← multicast.is_reportable_group6 group
   if b
   then
     let b1 ← multicast.has_group6 groups len group
     if b1
-    then pure (true, groups, len)
+    then _root_.Counted.C.pure (true, groups, len)
     else
       let i := Slice.len groups
       if len >= i
-      then pure (false, groups, len)
+      then _root_.Counted.C.pure (false, groups, len)
       else
         let groups1 ← _root_.Counted.lift (Slice.update groups len group)
         let len1 ← _root_.Counted.lift (len + 1#usize)
-        pure (true, groups1, len1)
-  else pure (false, groups, len)
+        _root_.Counted.C.pure (true, groups1, len1)
+  else _root_.Counted.C.pure (false, groups, len)
 
 def Host.join_group6
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -60,12 +60,12 @@ def Host.join_group6
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups6))
   let (b, s1, i) ← multicast.join_group6 s self.groups6_len group
   let a := to_slice_mut_back s1
-  pure (b, { self with groups6_len := i, groups6 := a })
+  _root_.Counted.C.pure (b, { self with groups6_len := i, groups6 := a })
 
 theorem multicast.is_reportable_group6.up (group : Std.U128)  :
     Up (fictionet_layer_ip.multicast.is_reportable_group6 group) (multicast.is_reportable_group6 group) := by

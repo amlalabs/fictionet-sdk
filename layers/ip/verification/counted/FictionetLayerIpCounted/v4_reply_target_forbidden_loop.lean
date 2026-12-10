@@ -19,21 +19,21 @@ def v4.reply_target_forbidden_loop
   (i : Std.Usize) (target : Std.U32) (addresses : Slice Cidr4)
   («at» : Std.Usize) (bad : Bool) :
   C Bool
-  := do
+  := counted_do
   if («at» < i) && (¬ bad)
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let c ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let o ← v4.broadcast_of c
     let bad1 ←
       match o with
-      | none => pure bad
+      | none => _root_.Counted.C.pure bad
       | some b => if b = target
-                  then pure true
-                  else pure bad
+                  then _root_.Counted.C.pure true
+                  else _root_.Counted.C.pure bad
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     v4.reply_target_forbidden_loop i target addresses at1 bad1
-  else pure bad
+  else _root_.Counted.C.pure bad
 partial_fixpoint
 
 def v4.reply_target_forbidden
@@ -49,12 +49,12 @@ def v4.reply_target_forbidden
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (target : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (target >>> 24#i32)
   let i1 ← _root_.Counted.lift (target >>> 28#i32)
   if ((i = 0#u32) || (i = 127#u32)) || (i1 >= 14#u32)
-  then pure true
+  then _root_.Counted.C.pure true
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
@@ -78,11 +78,11 @@ def v4.echo
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (h.source >>> 24#i32)
   if i = 0#u32
-  then pure host
+  then _root_.Counted.C.pure host
   else
     let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
     let data ←
@@ -90,15 +90,15 @@ def v4.echo
         Std.U8) p { start := i1, «end» := h.total_len })
     let b ← v4.reply_target_forbidden memoryMemoryInst host h.source
     if b
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let slot ←
         _root_.Counted.lift (lift (core.num.Usize.saturating_sub host.icmp.size v4.HEADER))
       let (i2, _) := host.payload_max
       let max ← _root_.Counted.lift (lift (UScalar.cast .Usize i2))
       let most ← if max < slot
-                   then pure max
-                   else pure slot
+                   then _root_.Counted.C.pure max
+                   else _root_.Counted.C.pure slot
       let room ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub most 8#usize))
       let i3 := Slice.len data
       let data1 ←
@@ -107,7 +107,7 @@ def v4.echo
           core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) data
             { «end» := room }
-        else pure data
+        else _root_.Counted.C.pure data
       v4.send memoryMemoryInst host (h.destination, h.source)
         (fictionet_proto_ip.icmp.Message.V4EchoReply request) data1
 
@@ -120,7 +120,7 @@ theorem v4.reply_target_forbidden_loop.up
   revert «at» bad
   apply fictionet_layer_ip.v4.reply_target_forbidden_loop.fixpoint_induct (motive := fun countedF => ∀ «at» bad,
     OkThen (countedF «at» bad) (fun countedR => ∃ countedC, (v4.reply_target_forbidden_loop i target addresses «at» bad).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» bad => (up_iff_okThen (recF «at» bad) _).mpr (recIh «at» bad)
@@ -139,7 +139,7 @@ theorem v4.reply_target_forbidden_loop.down
   revert «at» bad
   apply v4.reply_target_forbidden_loop.fixpoint_induct (motive := fun countedG => ∀ «at» bad,
     OkThen (countedG «at» bad).run (fun countedP => fictionet_layer_ip.v4.reply_target_forbidden_loop i target addresses «at» bad = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» bad => (down_iff_okThen _ (recG «at» bad)).mpr (recIh «at» bad)

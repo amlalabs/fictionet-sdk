@@ -16,8 +16,8 @@ namespace fictionet_proto_ip.Counted
 def ipv6.put_fixed
   (out : Slice Std.U8) (header : ipv6.Outgoing) (payload : Std.U16) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (UScalar.cast .U32 header.traffic_class))
   let i1 ← _root_.Counted.lift (i <<< 20#i32)
   let i2 ← _root_.Counted.lift (lift (1610612736#u32 ||| i1))
@@ -55,30 +55,30 @@ def ipv6.put_fixed
   let a3 ← _root_.Counted.lift (lift (core.num.U128.to_be_bytes header.destination))
   let s10 ← _root_.Counted.lift (lift (Array.to_slice a3))
   let s11 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s9 s10
-  pure (index_mut_back3 s11)
+  _root_.Counted.C.pure (index_mut_back3 s11)
 
 def ipv6.write
   (out : Slice Std.U8) (header : ipv6.Outgoing) :
   C (Bool × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len out
   if i < ipv6.HEADER
-  then pure (false, out)
+  then _root_.Counted.C.pure (false, out)
   else
     let i1 := Slice.len out
     let i2 ← _root_.Counted.lift (i1 - ipv6.HEADER)
     if i2 > ipv6.PAYLOAD_MAX
-    then pure (false, out)
+    then _root_.Counted.C.pure (false, out)
     else
       if header.flow_label > 1048575#u32
-      then pure (false, out)
+      then _root_.Counted.C.pure (false, out)
       else
         let i3 := Slice.len out
         let i4 ← _root_.Counted.lift (i3 - ipv6.HEADER)
         let i5 ← _root_.Counted.lift (lift (UScalar.cast .U16 i4))
         let out1 ← ipv6.put_fixed out header i5
-        pure (true, out1)
+        _root_.Counted.C.pure (true, out1)
 
 theorem ipv6.put_fixed.up
   (out : Slice Std.U8) (header : ipv6.Outgoing) (payload : Std.U16)  :

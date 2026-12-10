@@ -19,27 +19,27 @@ namespace fictionet_proto_ip.Counted
 def ipv6.ah
   (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
   C ipv6.Step
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («end» - «at»)
   if i < 12#usize
-  then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
   else
     let i1 ← _root_.Counted.lift («at» + 1#usize)
     let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
     let size ← ipv6.extension_size ipv6.AH i2
     let b ← ipv6.ah_misaligned ipv6.AH size
     if b
-    then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
     else
       if size > i
-      then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+      then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
       else
         let i3 ← _root_.Counted.lift («at» + 4#usize)
         let i4 ← ipv6.be32 p i3
         if i4 = 0#u32
-        then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
-        else pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.AH «at»))
+        then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+        else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.AH «at»))
 
 theorem ipv6.ah.up
   (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :

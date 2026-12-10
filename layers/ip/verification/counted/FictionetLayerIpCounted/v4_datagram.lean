@@ -36,37 +36,37 @@ def v4.datagram
   (h : fictionet_proto_ip.ipv4.Header) (cast : v4.Cast4)
   (link : fictionet_interface_packets.LinkCast) (packet : Slice Std.U8) :
   C (fictionet_interface_datagrams.Datagram (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let ours ←
     match cast with
-    | v4.Cast4.Ours => pure true
-    | v4.Cast4.Broadcast => pure false
-    | v4.Cast4.Multicast => pure false
-    | v4.Cast4.Not => pure false
-    | v4.Cast4.Acquiring => pure false
+    | v4.Cast4.Ours => _root_.Counted.C.pure true
+    | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+    | v4.Cast4.Multicast => _root_.Counted.C.pure false
+    | v4.Cast4.Not => _root_.Counted.C.pure false
+    | v4.Cast4.Acquiring => _root_.Counted.C.pure false
   let b ←
     match cast with
-    | v4.Cast4.Ours => pure false
-    | v4.Cast4.Broadcast => pure true
-    | v4.Cast4.Multicast => pure false
-    | v4.Cast4.Not => pure false
-    | v4.Cast4.Acquiring => pure false
+    | v4.Cast4.Ours => _root_.Counted.C.pure false
+    | v4.Cast4.Broadcast => _root_.Counted.C.pure true
+    | v4.Cast4.Multicast => _root_.Counted.C.pure false
+    | v4.Cast4.Not => _root_.Counted.C.pure false
+    | v4.Cast4.Acquiring => _root_.Counted.C.pure false
   let i ← _root_.Counted.lift (lift (UScalar.cast .U32 h.header_len))
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.total_len))
   let b1 ←
     match cast with
-    | v4.Cast4.Ours => pure false
-    | v4.Cast4.Broadcast => pure false
-    | v4.Cast4.Multicast => pure false
-    | v4.Cast4.Not => pure false
-    | v4.Cast4.Acquiring => pure true
+    | v4.Cast4.Ours => _root_.Counted.C.pure false
+    | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+    | v4.Cast4.Multicast => _root_.Counted.C.pure false
+    | v4.Cast4.Not => _root_.Counted.C.pure false
+    | v4.Cast4.Acquiring => _root_.Counted.C.pure true
   let s ←
     if b1
-    then pure fictionet_interface_datagrams.Specific.Acquiring
+    then _root_.Counted.C.pure fictionet_interface_datagrams.Specific.Acquiring
     else v4.specific memoryMemoryInst host ours
   let b2 ← v4.may_report4 h.source cast link
-  pure
+  _root_.Counted.C.pure
     {
       packet,
       start := i,
@@ -96,23 +96,23 @@ def v4.held
   C (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken unit
   match o with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some h =>
     let c ←
       v4.Host.addressed4 memoryMemoryInst host h.source h.destination cast
     let b ←
       match c with
-      | v4.Cast4.Ours => pure false
-      | v4.Cast4.Broadcast => pure false
-      | v4.Cast4.Multicast => pure false
-      | v4.Cast4.Not => pure true
-      | v4.Cast4.Acquiring => pure false
+      | v4.Cast4.Ours => _root_.Counted.C.pure false
+      | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+      | v4.Cast4.Multicast => _root_.Counted.C.pure false
+      | v4.Cast4.Not => _root_.Counted.C.pure true
+      | v4.Cast4.Acquiring => _root_.Counted.C.pure false
     if b
-    then pure none
+    then _root_.Counted.C.pure none
     else
       if h.protocol != v4.ICMP
       then
@@ -121,7 +121,7 @@ def v4.held
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) unit
             { «end» := h.total_len })
         let d ← v4.datagram memoryMemoryInst host h c cast s
-        pure (some (fictionet_interface_datagrams.Up.Upward
+        _root_.Counted.C.pure (some (fictionet_interface_datagrams.Up.Upward
           (fictionet_interface_datagrams.Upward.Transport h.protocol d)))
       else
         let message ←
@@ -131,11 +131,11 @@ def v4.held
         let i := Slice.len message
         let i1 ← fictionet_codec.Counted.checksum.internet message
         if (i < 8#usize) || (i1 != 0#u16)
-        then pure none
+        then _root_.Counted.C.pure none
         else
           let kind ← _root_.Counted.lift (Slice.index_usize message 0#usize)
           if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
-          then pure none
+          then _root_.Counted.C.pure none
           else
             v4.quoted memoryMemoryInst host h { cast := c, link := cast } unit
 
@@ -154,10 +154,10 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
   C (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.reasm.holding >= self.reasm.count
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref

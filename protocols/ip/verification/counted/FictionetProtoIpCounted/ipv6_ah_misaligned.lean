@@ -15,10 +15,10 @@ namespace fictionet_proto_ip.Counted
 
 def ipv6.ah_misaligned (next : Std.U8) (size : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← _root_.Counted.lift (core.num.Usize.is_multiple_of size 8#usize)
-  pure ((next = ipv6.AH) && ((size < 12#usize) || (¬ b)))
+  _root_.Counted.C.pure ((next = ipv6.AH) && ((size < 12#usize) || (¬ b)))
 
 theorem ipv6.ah_misaligned.up (next : Std.U8) (size : Std.Usize)  :
     Up (fictionet_proto_ip.ipv6.ah_misaligned next size) (ipv6.ah_misaligned next size) := by

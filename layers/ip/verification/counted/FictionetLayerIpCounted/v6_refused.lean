@@ -32,8 +32,8 @@ def v6.refused
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let r ←
     fictionet_proto_ip.Counted.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p
@@ -42,16 +42,16 @@ def v6.refused
     match h.tail with
     | fictionet_proto_ip.ipv6.Tail.Upper protocol _ =>
       if protocol = v6.ICMP6
-      then pure host
+      then _root_.Counted.C.pure host
       else
         let error ←
           match why with
           | Refused.Protocol =>
-            do
+            counted_do
             let i ← _root_.Counted.lift (lift (UScalar.cast .U32 h.field))
-            pure (fictionet_proto_ip.icmp.Message.V6ParameterProblem 1#u8 i)
+            _root_.Counted.C.pure (fictionet_proto_ip.icmp.Message.V6ParameterProblem 1#u8 i)
           | Refused.Port =>
-            pure (fictionet_proto_ip.icmp.Message.V6DestinationUnreachable 4#u8)
+            _root_.Counted.C.pure (fictionet_proto_ip.icmp.Message.V6DestinationUnreachable 4#u8)
         let s ←
           _root_.Counted.lift (core.slice.index.Slice.index
             (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p
@@ -60,10 +60,10 @@ def v6.refused
         let s2 ← _root_.Counted.lift (lift (Array.to_slice (Std.Array.empty Std.U8)))
         v6.report memoryMemoryInst host now cast
           (Array.make 3#usize [ s, s1, s2 ]) { error, group := false }
-    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => pure host
-    | fictionet_proto_ip.ipv6.Tail.NoNext _ => pure host
-    | fictionet_proto_ip.ipv6.Tail.Fragment _ => pure host
-  | core.result.Result.Err _ => pure host
+    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure host
+  | core.result.Result.Err _ => _root_.Counted.C.pure host
 
 theorem v6.refused.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

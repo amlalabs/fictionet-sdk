@@ -28,14 +28,14 @@ def icmp.Icmp.first
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C (fictionet_core.layer.Header (fictionet_interface_packets.Frame
     Std.U32))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue)
   let m ← _root_.Counted.lift (Slice.index_usize s self.start)
   let i ← fictionet_interface_datagrams.Counted.length m.len
-  pure
+  _root_.Counted.C.pure
     {
       len := m.len,
       requested := { next_hop := m.hop, bytes := i, tos := 0#u8 },
@@ -56,12 +56,12 @@ def icmp.Icmp.front
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C (Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32)))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len = 0#usize
-  then pure none
+  then _root_.Counted.C.pure none
   else let h ← icmp.Icmp.first memoryMemoryInst self
-       pure (some h)
+       _root_.Counted.C.pure (some h)
 
 theorem icmp.Icmp.first.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

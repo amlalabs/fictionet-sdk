@@ -17,16 +17,16 @@ namespace fictionet_proto_ip.Counted
 def ipv6.esp
   (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize) :
   C ipv6.Step
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift («end» - «at»)
   if i < 8#usize
-  then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
   else
     let i1 ← ipv6.be32 p «at»
     if i1 = 0#u32
-    then pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
-    else pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.ESP «at»))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.IpsecMalformed «at»))
+    else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Ipsec ipv6.ESP «at»))
 
 theorem ipv6.esp.up
   (p : Slice Std.U8) («end» : Std.Usize) («at» : Std.Usize)  :

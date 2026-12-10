@@ -21,44 +21,44 @@ def Host.is_direct4_loop
   (addresses : Slice Cidr4) («at» : Std.Usize) (matched_src : Bool)
   (direct : Bool) :
   C Bool
-  := do
+  := counted_do
   if («at» < i) && (¬ direct)
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let cidr ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let mask ← mask4 cidr.prefix
     let direct1 ←
       if cidr.prefix < 31#u8
       then
-        do
+        counted_do
         let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
         let i2 ← _root_.Counted.lift (lift (~~~ mask))
         let bcast ← _root_.Counted.lift (lift (i1 ||| i2))
         if bcast = destination
-        then pure true
-        else pure direct
-      else pure direct
+        then _root_.Counted.C.pure true
+        else _root_.Counted.C.pure direct
+      else _root_.Counted.C.pure direct
     let (matched_src1, direct2) ←
       if direct1
-      then pure (matched_src, direct1)
+      then _root_.Counted.C.pure (matched_src, direct1)
       else
         if matched_src
-        then pure (matched_src, direct1)
+        then _root_.Counted.C.pure (matched_src, direct1)
         else
           if cidr.address = source
           then
-            do
+            counted_do
             let i1 ← _root_.Counted.lift (lift (cidr.address &&& mask))
             let i2 ← _root_.Counted.lift (lift (destination &&& mask))
             let b ← if i1 = i2
-                      then pure true
-                      else pure direct1
-            pure (true, b)
-          else pure (matched_src, direct1)
+                      then _root_.Counted.C.pure true
+                      else _root_.Counted.C.pure direct1
+            _root_.Counted.C.pure (true, b)
+          else _root_.Counted.C.pure (matched_src, direct1)
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Host.is_direct4_loop i source destination addresses at1 matched_src1
       direct2
-  else pure direct
+  else _root_.Counted.C.pure direct
 partial_fixpoint
 
 def Host.is_direct4
@@ -75,14 +75,14 @@ def Host.is_direct4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
   (destination : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (source >>> 16#i32)
   let i1 ← _root_.Counted.lift (destination >>> 16#i32)
   let i2 ← _root_.Counted.lift (destination >>> 28#i32)
   if ((((i = 43518#u32) || (i1 = 43518#u32)) || (destination =
     core.num.U32.MAX)) || (destination = 0#u32)) || (i2 = 14#u32)
-  then pure true
+  then _root_.Counted.C.pure true
   else
     let addresses ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
@@ -104,15 +104,15 @@ def Host.next_hop4_for_at
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
   (destination : Std.U32) (tos : Std.U8) (now : Std.U64) :
   C (Option Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← Host.is_direct4 memoryMemoryInst self source destination
   if b
-  then pure (some destination)
+  then _root_.Counted.C.pure (some destination)
   else
     if ((self.redirect4_set && (self.redirect4_src = source)) &&
       (self.redirect4_dst = destination)) && (self.redirect4_tos = tos)
-    then pure (some self.redirect4_gw)
+    then _root_.Counted.C.pure (some self.redirect4_gw)
     else
       if self.routes4_len > 0#usize
       then
@@ -123,13 +123,13 @@ def Host.next_hop4_for_at
         match o with
         | none =>
           if self.config.gateway4 = 0#u32
-          then pure none
-          else pure (some self.config.gateway4)
-        | some _ => pure o
+          then _root_.Counted.C.pure none
+          else _root_.Counted.C.pure (some self.config.gateway4)
+        | some _ => _root_.Counted.C.pure o
       else
         if self.config.gateway4 = 0#u32
-        then pure none
-        else pure (some self.config.gateway4)
+        then _root_.Counted.C.pure none
+        else _root_.Counted.C.pure (some self.config.gateway4)
 
 def Host.next_hop4_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -145,14 +145,14 @@ def Host.next_hop4_for
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (source : Std.U32)
   (destination : Std.U32) (tos : Std.U8) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ←
     Host.next_hop4_for_at memoryMemoryInst self source destination tos self.now
   match o with
-  | none => pure none
+  | none => _root_.Counted.C.pure none
   | some hop => let a ← fictionet_core.Counted.addresses.Address.v4 hop
-                pure (some a)
+                _root_.Counted.C.pure (some a)
 
 def Host.cache_hop4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -170,22 +170,22 @@ def Host.cache_hop4
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (i, b) ←
     if self.redirect4_set
     then
-      do
+      counted_do
       let b1 ←
         if self.icmp.len = 0#usize
         then
           if ((self.redirect4_src = source) && (self.redirect4_dst =
             destination)) && (self.redirect4_tos = tos)
-          then pure self.redirect4_set
-          else pure false
-        else pure self.redirect4_set
-      pure (self.icmp, b1)
-    else pure (self.icmp, self.redirect4_set)
+          then _root_.Counted.C.pure self.redirect4_set
+          else _root_.Counted.C.pure false
+        else _root_.Counted.C.pure self.redirect4_set
+      _root_.Counted.C.pure (self.icmp, b1)
+    else _root_.Counted.C.pure (self.icmp, self.redirect4_set)
   let i1 ← _root_.Counted.lift (source >>> 24#i32)
   let i2 ← _root_.Counted.lift (source >>> 16#i32)
   if ((((self.v4_len = 1#usize) && (¬ b)) && (self.routes4_len = 0#usize)) &&
@@ -195,7 +195,7 @@ def Host.cache_hop4
       Host.next_hop4_for_at memoryMemoryInst
         { self with icmp := i, redirect4_set := b } source destination tos
         self.now
-    pure
+    _root_.Counted.C.pure
       {
         self
           with
@@ -205,7 +205,7 @@ def Host.cache_hop4
           redirect4_set := b
       }
   else
-    pure
+    _root_.Counted.C.pure
       {
         self
           with
@@ -225,7 +225,7 @@ theorem Host.is_direct4_loop.up
   revert «at» matched_src direct
   apply fictionet_layer_ip.Host.is_direct4_loop.fixpoint_induct (motive := fun countedF => ∀ «at» matched_src direct,
     OkThen (countedF «at» matched_src direct) (fun countedR => ∃ countedC, (Host.is_direct4_loop i source destination addresses «at» matched_src direct).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» matched_src direct => (up_iff_okThen (recF «at» matched_src direct) _).mpr (recIh «at» matched_src direct)
@@ -245,7 +245,7 @@ theorem Host.is_direct4_loop.down
   revert «at» matched_src direct
   apply Host.is_direct4_loop.fixpoint_induct (motive := fun countedG => ∀ «at» matched_src direct,
     OkThen (countedG «at» matched_src direct).run (fun countedP => fictionet_layer_ip.Host.is_direct4_loop i source destination addresses «at» matched_src direct = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» matched_src direct => (down_iff_okThen _ (recG «at» matched_src direct)).mpr (recIh «at» matched_src direct)

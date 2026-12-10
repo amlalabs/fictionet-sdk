@@ -16,25 +16,25 @@ namespace fictionet_proto_ip.Counted
 def ip.check_once
   (direction : ip.Direction) (seen : Std.U8) (bit : Std.U8) :
   C (core.result.Result Std.U8 ip.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match direction with
-    | ip.Direction.Receive => pure false
-    | ip.Direction.Deliver => pure false
-    | ip.Direction.Send => pure true
+    | ip.Direction.Receive => _root_.Counted.C.pure false
+    | ip.Direction.Deliver => _root_.Counted.C.pure false
+    | ip.Direction.Send => _root_.Counted.C.pure true
   if b
   then
     let i ← _root_.Counted.lift (lift (seen &&& bit))
     if i != 0#u8
-    then pure (core.result.Result.Err ip.Error.Option)
+    then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
     else
       let all ← _root_.Counted.lift (lift (seen ||| bit))
       let i1 ← _root_.Counted.lift (lift (all &&& 6#u8))
       if i1 = 6#u8
-      then pure (core.result.Result.Err ip.Error.Option)
-      else pure (core.result.Result.Ok all)
-  else pure (core.result.Result.Ok seen)
+      then _root_.Counted.C.pure (core.result.Result.Err ip.Error.Option)
+      else _root_.Counted.C.pure (core.result.Result.Ok all)
+  else _root_.Counted.C.pure (core.result.Result.Ok seen)
 
 theorem ip.check_once.up
   (direction : ip.Direction) (seen : Std.U8) (bit : Std.U8)  :

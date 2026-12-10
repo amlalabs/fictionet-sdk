@@ -19,20 +19,20 @@ def v6.message_of
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)
   :
   C (Option fictionet_proto_ip.icmp.Message)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let message ←
     _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
       Std.U8) d { start := «at», «end» := h.end })
   let i ← fictionet_proto_ip.Counted.icmp.checksum6 h.source h.destination message
   if i != 0#u16
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let r ←
       fictionet_proto_ip.Counted.icmp.read fictionet_proto_ip.icmp.Family.V6 message
     match r with
-    | core.result.Result.Ok read => pure (some read.message)
-    | core.result.Result.Err _ => pure none
+    | core.result.Result.Ok read => _root_.Counted.C.pure (some read.message)
+    | core.result.Result.Err _ => _root_.Counted.C.pure none
 
 theorem v6.message_of.up
   (h : fictionet_proto_ip.ipv6.Packet) («at» : Std.Usize) (d : Slice Std.U8)

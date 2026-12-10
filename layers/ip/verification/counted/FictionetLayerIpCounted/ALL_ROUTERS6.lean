@@ -17,16 +17,16 @@ def initialization6
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit)
   (destination : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (destination >>> 24#i32)
   let b ←
     match send.hop_limit with
-    | none => pure false
+    | none => _root_.Counted.C.pure false
     | some i1 => match i1 with
-                 | 255#uscalar => pure true
-                 | _ => pure false
-  pure (((send.initializing && (send.protocol = fictionet_proto_ip.ipv6.ICMPV6))
+                 | 255#uscalar => _root_.Counted.C.pure true
+                 | _ => _root_.Counted.C.pure false
+  _root_.Counted.C.pure (((send.initializing && (send.protocol = fictionet_proto_ip.ipv6.ICMPV6))
     && b) && ((i = SOLICITED_NODE_PREFIX) || (destination = ALL_ROUTERS6)))
 
 theorem initialization6.up

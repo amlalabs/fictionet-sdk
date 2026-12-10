@@ -15,20 +15,20 @@ namespace fictionet_proto_ip.Counted
 
 def ip.once_bit (kind : Std.U8) (size : Std.U8) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match kind with
   | 130#uscalar => if size = 11#u8
-                   then pure 1#u8
-                   else pure 0#u8
-  | 131#uscalar => pure 2#u8
-  | 137#uscalar => pure 4#u8
-  | 7#uscalar => pure 8#u8
+                   then _root_.Counted.C.pure 1#u8
+                   else _root_.Counted.C.pure 0#u8
+  | 131#uscalar => _root_.Counted.C.pure 2#u8
+  | 137#uscalar => _root_.Counted.C.pure 4#u8
+  | 7#uscalar => _root_.Counted.C.pure 8#u8
   | 136#uscalar => if size = 4#u8
-                   then pure 16#u8
-                   else pure 0#u8
-  | 68#uscalar => pure 32#u8
-  | _ => pure 0#u8
+                   then _root_.Counted.C.pure 16#u8
+                   else _root_.Counted.C.pure 0#u8
+  | 68#uscalar => _root_.Counted.C.pure 32#u8
+  | _ => _root_.Counted.C.pure 0#u8
 
 theorem ip.once_bit.up (kind : Std.U8) (size : Std.U8)  :
     Up (fictionet_proto_ip.ip.once_bit kind size) (ip.once_bit kind size) := by

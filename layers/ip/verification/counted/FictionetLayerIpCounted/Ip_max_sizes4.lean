@@ -28,23 +28,23 @@ def Ip.max_sizes4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (_now : Std.U64)
   (query : (Std.U32 × Std.U32 × Std.U8)) :
   C (Std.U32 × Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let emtu_r ←
     if self.host.config.mtu > 576#usize
-    then pure self.host.config.mtu
-    else pure 576#usize
+    then _root_.Counted.C.pure self.host.config.mtu
+    else _root_.Counted.C.pure 576#usize
   let mms_r ←
     if emtu_r > LENGTH_MAX
-    then do
+    then counted_do
          let i ← _root_.Counted.lift (LENGTH_MAX - v4.HEADER)
-         pure (UScalar.cast .U32 i)
-    else do
+         _root_.Counted.C.pure (UScalar.cast .U32 i)
+    else counted_do
          let i ← _root_.Counted.lift (emtu_r - v4.HEADER)
-         pure (UScalar.cast .U32 i)
+         _root_.Counted.C.pure (UScalar.cast .U32 i)
   let (_, i, _) := query
   let i1 ← Host.payload_max4 memoryMemoryInst self.host i
-  pure (mms_r, i1)
+  _root_.Counted.C.pure (mms_r, i1)
 
 theorem Ip.max_sizes4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

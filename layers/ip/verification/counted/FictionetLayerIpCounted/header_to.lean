@@ -22,21 +22,21 @@ def header_to
   (most : Std.U32) (hop : Option fictionet_core.addresses.Address) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match hop with
   | none =>
-    pure (fictionet_core.layer.Sending.Never
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.NoRoute)
   | some next_hop =>
     if send.payload > most
     then
-      pure (fictionet_core.layer.Sending.Never
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
         fictionet_interface_datagrams.SendRefusal.TooLarge)
     else
       let i ← fictionet_interface_datagrams.Counted.length len
       let i1 ← _root_.Counted.lift (i + send.payload)
-      pure (fictionet_core.layer.Sending.Now
+      _root_.Counted.C.pure (fictionet_core.layer.Sending.Now
         {
           len,
           requested := { next_hop, bytes := i1, tos := send.tos },
@@ -59,22 +59,22 @@ def Host.header_any_ip4
   (destination : Std.U32) :
   C (fictionet_core.layer.Sending (fictionet_interface_packets.Frame
     Std.U32) fictionet_interface_datagrams.SendRefusal)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (destination >>> 24#i32)
   if (i = 0#u32) || (i = 127#u32)
   then
-    pure (fictionet_core.layer.Sending.Never
+    _root_.Counted.C.pure (fictionet_core.layer.Sending.Never
       fictionet_interface_datagrams.SendRefusal.Arguments)
   else
     let o ← Host.next_hop4_v4_at memoryMemoryInst self destination self.now
     let hop ←
       match o with
-      | none => pure none
+      | none => _root_.Counted.C.pure none
       | some nh =>
-        do
+        counted_do
         let a ← fictionet_core.Counted.addresses.Address.v4 nh
-        pure (some a)
+        _root_.Counted.C.pure (some a)
     let i1 ← Host.payload_max4 memoryMemoryInst self destination
     header_to send v4.HEADER i1 hop
 

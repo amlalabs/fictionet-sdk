@@ -34,10 +34,10 @@ def v6.echo
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if (h.source = 0#u128) || (h.source = 1#u128)
-  then pure host
+  then _root_.Counted.C.pure host
   else
     let i ← _root_.Counted.lift («at» + 8#usize)
     let data ←
@@ -69,36 +69,36 @@ def v6.echo_whole
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v6.message_of h «at» d
   match o with
-  | none => pure host
+  | none => _root_.Counted.C.pure host
   | some m =>
     match m with
-    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4SourceQuench => pure host
-    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => pure host
-    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => pure host
-    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => pure host
-    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => pure host
-    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => pure host
+    | fictionet_proto_ip.icmp.Message.V4EchoReply _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4DestinationUnreachable _ _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4SourceQuench => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4Redirect _ _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4EchoRequest _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4TimeExceeded _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4ParameterProblem _ _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4TimestampRequest _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4TimestampReply _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4InformationRequest _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4InformationReply _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6DestinationUnreachable _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6PacketTooBig _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6ParameterProblem _ _ => _root_.Counted.C.pure host
     | fictionet_proto_ip.icmp.Message.V6EchoRequest request =>
       let b ← v6.multicast h.destination
       if b
-      then pure host
+      then _root_.Counted.C.pure host
       else v6.echo memoryMemoryInst host h «at» request d
-    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => pure host
-    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => pure host
-    | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => pure host
+    | fictionet_proto_ip.icmp.Message.V6EchoReply _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V4Unknown _ _ => _root_.Counted.C.pure host
+    | fictionet_proto_ip.icmp.Message.V6Unknown _ _ => _root_.Counted.C.pure host
 
 theorem v6.echo.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

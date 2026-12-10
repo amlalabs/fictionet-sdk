@@ -26,10 +26,10 @@ def icmp.Icmp.move_message_loop
   Clause0_PathMtu6) (t : Clause0_MessageBytes) (m : icmp.Message)
   (source : Std.Usize) (target : Std.Usize) (j : Std.Usize) :
   C Clause0_MessageBytes
-  := do
+  := counted_do
   if j < m.len
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref t)
     let i ← _root_.Counted.lift (source + j)
@@ -41,7 +41,7 @@ def icmp.Icmp.move_message_loop
     let j1 ← _root_.Counted.lift (j + 1#usize)
     let t1 := as_mut_back s2
     icmp.Icmp.move_message_loop memoryMemoryInst t1 m source target j1
-  else pure t
+  else _root_.Counted.C.pure t
 partial_fixpoint
 
 def icmp.Icmp.move_message
@@ -60,8 +60,8 @@ def icmp.Icmp.move_message
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
       self.queue)
@@ -76,7 +76,7 @@ def icmp.Icmp.move_message
     icmp.Icmp.move_message_loop memoryMemoryInst self.bytes m source target
       0#usize
   let t1 := as_mut_back s2
-  pure { self with queue := t1, bytes := t }
+  _root_.Counted.C.pure { self with queue := t1, bytes := t }
 
 def icmp.Icmp.drop_to_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -93,10 +93,10 @@ def icmp.Icmp.drop_to_loop
   (hop : fictionet_core.addresses.Address) (kept : Std.Usize) (i : Std.Usize) :
   C (Clause0_Messages × Clause0_MessageBytes × Std.Usize × Std.Usize ×
     Std.Usize × Std.Usize)
-  := do
+  := counted_do
   if i < self.len
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let «from» ← icmp.Icmp.place memoryMemoryInst self i
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
@@ -105,21 +105,21 @@ def icmp.Icmp.drop_to_loop
     let b ← icmp.same_hop m.hop hop
     let (self1, kept1) ←
       if b
-      then pure (self, kept)
+      then _root_.Counted.C.pure (self, kept)
       else
-        do
+        counted_do
         let self2 ←
           if kept != i
           then
-            do
+            counted_do
             let «to» ← icmp.Icmp.place memoryMemoryInst self kept
             icmp.Icmp.move_message memoryMemoryInst self «from» «to»
-          else pure self
+          else _root_.Counted.C.pure self
         let kept2 ← _root_.Counted.lift (kept + 1#usize)
-        pure (self2, kept2)
+        _root_.Counted.C.pure (self2, kept2)
     let i1 ← _root_.Counted.lift (i + 1#usize)
     icmp.Icmp.drop_to_loop memoryMemoryInst self1 hop kept1 i1
-  else pure (self.queue, self.bytes, self.count, self.size, self.start, kept)
+  else _root_.Counted.C.pure (self.queue, self.bytes, self.count, self.size, self.start, kept)
 partial_fixpoint
 
 def icmp.Icmp.drop_to
@@ -138,11 +138,11 @@ def icmp.Icmp.drop_to
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (t, t1, i, i1, i2, kept) ←
     icmp.Icmp.drop_to_loop memoryMemoryInst self hop 0#usize 0#usize
-  pure
+  _root_.Counted.C.pure
     { queue := t, bytes := t1, count := i, size := i1, start := i2, len := kept
     }
 
@@ -161,7 +161,7 @@ theorem icmp.Icmp.move_message_loop.up
   revert t j
   apply fictionet_layer_ip.icmp.Icmp.move_message_loop.fixpoint_induct (motive := fun countedF => ∀ t j,
     OkThen (countedF t j) (fun countedR => ∃ countedC, (icmp.Icmp.move_message_loop memoryMemoryInst t m source target j).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun t j => (up_iff_okThen (recF t j) _).mpr (recIh t j)
@@ -186,7 +186,7 @@ theorem icmp.Icmp.move_message_loop.down
   revert t j
   apply icmp.Icmp.move_message_loop.fixpoint_induct (motive := fun countedG => ∀ t j,
     OkThen (countedG t j).run (fun countedP => fictionet_layer_ip.icmp.Icmp.move_message_loop memoryMemoryInst t m source target j = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun t j => (down_iff_okThen _ (recG t j)).mpr (recIh t j)
@@ -282,7 +282,7 @@ theorem icmp.Icmp.drop_to_loop.up
   revert self kept i
   apply fictionet_layer_ip.icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedF => ∀ self kept i,
     OkThen (countedF self kept i) (fun countedR => ∃ countedC, (icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun self kept i => (up_iff_okThen (recF self kept i) _).mpr (recIh self kept i)
@@ -313,7 +313,7 @@ theorem icmp.Icmp.drop_to_loop.down
   revert self kept i
   apply icmp.Icmp.drop_to_loop.fixpoint_induct (motive := fun countedG => ∀ self kept i,
     OkThen (countedG self kept i).run (fun countedP => fictionet_layer_ip.icmp.Icmp.drop_to_loop memoryMemoryInst self hop kept i = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun self kept i => (down_iff_okThen _ (recG self kept i)).mpr (recIh self kept i)

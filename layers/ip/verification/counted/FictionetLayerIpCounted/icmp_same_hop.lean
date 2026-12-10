@@ -17,23 +17,23 @@ def icmp.same_hop
   (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)
   :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match a with
   | fictionet_core.addresses.Address.V4 x =>
     match b with
     | fictionet_core.addresses.Address.V4 y =>
       let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes x))
       let i1 ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes y))
-      pure (i = i1)
-    | fictionet_core.addresses.Address.V6 _ => pure false
+      _root_.Counted.C.pure (i = i1)
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
   | fictionet_core.addresses.Address.V6 x =>
     match b with
-    | fictionet_core.addresses.Address.V4 _ => pure false
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure false
     | fictionet_core.addresses.Address.V6 y =>
       let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes x))
       let i1 ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes y))
-      pure (i = i1)
+      _root_.Counted.C.pure (i = i1)
 
 theorem icmp.same_hop.up
   (a : fictionet_core.addresses.Address) (b : fictionet_core.addresses.Address)

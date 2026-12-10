@@ -15,10 +15,10 @@ namespace fictionet_layer_ip.Counted
 
 def v6.source_ok (source : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (source >>> 120#i32)
-  pure ((i != 255#u128) && (source != 1#u128))
+  _root_.Counted.C.pure ((i != 255#u128) && (source != 1#u128))
 
 theorem v6.source_ok.up (source : Std.U128)  :
     Up (fictionet_layer_ip.v6.source_ok source) (v6.source_ok source) := by

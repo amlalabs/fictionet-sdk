@@ -36,15 +36,15 @@ def v4.report
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let addr_cast ←
     v4.Host.addressed4 memoryMemoryInst host h.source h.destination cast
   let b ← v4.may_report4 h.source addr_cast cast
   if b
   then
     if h.fragment_offset != 0#u16
-    then pure host
+    then _root_.Counted.C.pure host
     else
       if h.protocol = v4.ICMP
       then
@@ -54,7 +54,7 @@ def v4.report
             { start := h.header_len })
         let b1 ← v4.is_icmp_error s
         if b1
-        then pure host
+        then _root_.Counted.C.pure host
         else
           let (b2, l) ← icmp.Limit.take host.limit4 now
           if b2
@@ -62,15 +62,15 @@ def v4.report
             let i := Slice.len d
             let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
             let quoted ← if i < i1
-                           then pure (Slice.len d)
-                           else pure i1
+                           then _root_.Counted.C.pure (Slice.len d)
+                           else _root_.Counted.C.pure i1
             let s1 ←
               _root_.Counted.lift (core.slice.index.Slice.index
                 (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
                 { «end» := quoted })
             v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
               h.source) error s1
-          else pure { host with limit4 := l }
+          else _root_.Counted.C.pure { host with limit4 := l }
       else
         let (b1, l) ← icmp.Limit.take host.limit4 now
         if b1
@@ -78,16 +78,16 @@ def v4.report
           let i := Slice.len d
           let i1 ← _root_.Counted.lift (h.header_len + 8#usize)
           let quoted ← if i < i1
-                         then pure (Slice.len d)
-                         else pure i1
+                         then _root_.Counted.C.pure (Slice.len d)
+                         else _root_.Counted.C.pure i1
           let s ←
             _root_.Counted.lift (core.slice.index.Slice.index
               (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
               { «end» := quoted })
           v4.send memoryMemoryInst { host with limit4 := l } (h.destination,
             h.source) error s
-        else pure { host with limit4 := l }
-  else pure host
+        else _root_.Counted.C.pure { host with limit4 := l }
+  else _root_.Counted.C.pure host
 
 theorem v4.report.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

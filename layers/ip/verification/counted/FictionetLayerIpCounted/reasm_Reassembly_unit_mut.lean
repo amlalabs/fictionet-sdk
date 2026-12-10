@@ -42,16 +42,16 @@ def reasm.Reassembly.unit_mut
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   let slot ← _root_.Counted.lift (Slice.index_usize s «at»)
   let base ← reasm.Reassembly.base memoryMemoryInst self «at»
   let length ←
     if slot.total = reasm.UNKNOWN
-    then pure slot.reach
-    else pure slot.total
+    then _root_.Counted.C.pure slot.reach
+    else _root_.Counted.C.pure slot.total
   let (s1, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut
       self.memory)
@@ -67,7 +67,7 @@ def reasm.Reassembly.unit_mut
       let s4 := index_mut_back s3
       let t := as_mut_back s4
       { self with memory := t }
-  pure (s2, back)
+  _root_.Counted.C.pure (s2, back)
 
 def v6.reassembled
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -89,8 +89,8 @@ def v6.reassembled
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let slot ← reasm.Reassembly.slot memoryMemoryInst ip.reasm «at»
   let (unit, unit_mut_back) ←
     reasm.Reassembly.unit_mut memoryMemoryInst ip.reasm «at»
@@ -107,7 +107,7 @@ def v6.reassembled
     if b1
     then
       let r1 ← reasm.Reassembly.hold memoryMemoryInst r «at»
-      pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Held, { ip with reasm := r1 })
     else
       let r1 ←
         fictionet_proto_ip.Counted.ipv6.decode
@@ -120,24 +120,24 @@ def v6.reassembled
           | fictionet_proto_ip.ipv6.Tail.Upper i1 icmp_at =>
             match i1 with
             | 58#uscalar => v6.echo_whole memoryMemoryInst ip.host h1 icmp_at s
-            | _ => pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.NoNext _ => pure ip.host
-          | fictionet_proto_ip.ipv6.Tail.Fragment _ => pure ip.host
+            | _ => _root_.Counted.C.pure ip.host
+          | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure ip.host
+          | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure ip.host
+          | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure ip.host
         | core.result.Result.Err refusal =>
-          do
+          counted_do
           let o1 ← v6.problem_of refusal
           match o1 with
-          | none => pure ip.host
+          | none => _root_.Counted.C.pure ip.host
           | some problem =>
             v6.parameter memoryMemoryInst ip.host now slot.cast s problem
       let r2 ← reasm.Reassembly.free memoryMemoryInst r «at»
-      pure (fictionet_core.layer.Arrival.Done,
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done,
         { ip with host := h, reasm := r2 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»
-    pure (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { ip with reasm := r1 })
 
 theorem reasm.Reassembly.unit_mut.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

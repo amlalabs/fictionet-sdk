@@ -26,9 +26,9 @@ def reasm.Reassembly.wake
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.U64
-  := do
-  _root_.Counted.tick
-  pure self.earliest
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure self.earliest
 
 def Ip.wake_deferred
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -43,20 +43,20 @@ def Ip.wake_deferred
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (core.num.U64.MAX - 1#u64)
   let «at» ←
     if self.deferred_at < i
     then self.deferred_at + 1#u64
-    else pure i
+    else _root_.Counted.C.pure i
   let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
   let at1 ← if rw < «at»
-              then pure rw
-              else pure «at»
+              then _root_.Counted.C.pure rw
+              else _root_.Counted.C.pure «at»
   if self.host.want_wake < at1
-  then pure self.host.want_wake
-  else pure at1
+  then _root_.Counted.C.pure self.host.want_wake
+  else _root_.Counted.C.pure at1
 
 theorem reasm.Reassembly.wake.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

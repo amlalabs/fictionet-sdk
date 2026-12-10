@@ -26,15 +26,15 @@ def icmp.Icmp.next
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len >= self.count
-  then pure self.count
+  then _root_.Counted.C.pure self.count
   else
     let «at» ← _root_.Counted.lift (self.start + self.len)
     if «at» >= self.count
     then «at» - self.count
-    else pure «at»
+    else _root_.Counted.C.pure «at»
 
 def icmp.Icmp.slot
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -52,12 +52,12 @@ def icmp.Icmp.slot
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← icmp.Icmp.next memoryMemoryInst self
   if «at» = self.count
   then let back := fun o => self
-       pure (none, back)
+       _root_.Counted.C.pure (none, back)
   else
     let «from» ← _root_.Counted.lift («at» * self.size)
     let (s, as_mut_back) ←
@@ -76,7 +76,7 @@ def icmp.Icmp.slot
         let s3 := index_mut_back s2
         let t := as_mut_back s3
         { self with bytes := t }
-    pure (some s1, back)
+    _root_.Counted.C.pure (some s1, back)
 
 def icmp.Icmp.push
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -94,11 +94,11 @@ def icmp.Icmp.push
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← icmp.Icmp.next memoryMemoryInst self
   if «at» = self.count
-  then pure self
+  then _root_.Counted.C.pure self
   else
     let (s, as_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_MessagesSliceMessageInst.as_mut
@@ -106,7 +106,7 @@ def icmp.Icmp.push
     let s1 ← _root_.Counted.lift (Slice.update s «at» ({ len, hop } : icmp.Message))
     let i ← _root_.Counted.lift (self.len + 1#usize)
     let t := as_mut_back s1
-    pure { self with queue := t, len := i }
+    _root_.Counted.C.pure { self with queue := t, len := i }
 
 theorem icmp.Icmp.next.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

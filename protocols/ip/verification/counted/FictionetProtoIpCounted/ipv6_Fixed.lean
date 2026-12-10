@@ -17,23 +17,23 @@ namespace fictionet_proto_ip.Counted
 
 def ipv6.fixed (p : Slice Std.U8) :
   C (Option ipv6.Fixed)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if i < ipv6.HEADER
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i1 ← _root_.Counted.lift (Slice.index_usize p 0#usize)
     let i2 ← _root_.Counted.lift (i1 >>> 4#i32)
     if i2 != 6#u8
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i3 ← ipv6.be16 p 4#usize
       let i4 ← _root_.Counted.lift (Slice.index_usize p 6#usize)
       let i5 ← _root_.Counted.lift (Slice.index_usize p 7#usize)
       let i6 ← ipv6.be128 p 8#usize
       let i7 ← ipv6.be128 p 24#usize
-      pure (some
+      _root_.Counted.C.pure (some
         {
           payload_length := i3,
           next_header := i4,

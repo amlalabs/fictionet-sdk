@@ -26,11 +26,11 @@ def Host.mtu6
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.link_mtu6 = 0#u32
-  then pure self.config.mtu
-  else pure (UScalar.cast .Usize self.link_mtu6)
+  then _root_.Counted.C.pure self.config.mtu
+  else _root_.Counted.C.pure (UScalar.cast .Usize self.link_mtu6)
 
 theorem Host.mtu6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

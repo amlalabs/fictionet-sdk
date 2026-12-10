@@ -33,8 +33,8 @@ def reasm.Reassembly.place
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len data
   let «end» ← _root_.Counted.lift (start + i)
   if «end» = start
@@ -47,11 +47,11 @@ def reasm.Reassembly.place
     then
       let s1 := index_mut_back { slot with reach := «end» }
       let t := as_mut_back s1
-      pure (reasm.Placed.In, { self with slots := t })
+      _root_.Counted.C.pure (reasm.Placed.In, { self with slots := t })
     else
       let s1 := index_mut_back slot
       let t := as_mut_back s1
-      pure (reasm.Placed.In, { self with slots := t })
+      _root_.Counted.C.pure (reasm.Placed.In, { self with slots := t })
   else
     let first ← _root_.Counted.lift (start / 8#usize)
     let last ← _root_.Counted.lift (core.num.Usize.div_ceil «end» 8#usize)
@@ -60,8 +60,8 @@ def reasm.Reassembly.place
     let blocks ← _root_.Counted.lift (i2 + self.data_max)
     let b ←
       match overlaps with
-      | reasm.Overlaps.Allowed => pure false
-      | reasm.Overlaps.Refused => pure true
+      | reasm.Overlaps.Allowed => _root_.Counted.C.pure false
+      | reasm.Overlaps.Refused => _root_.Counted.C.pure true
     if b
     then
       let s ←
@@ -75,7 +75,7 @@ def reasm.Reassembly.place
           { start := i3, «end» := i4 })
       let b1 ← reasm.any_marked s1
       if b1
-      then pure (reasm.Placed.Overlap, self)
+      then _root_.Counted.C.pure (reasm.Placed.Overlap, self)
       else
         let i5 ← reasm.Reassembly.base memoryMemoryInst self «at»
         let i6 ← _root_.Counted.lift (i5 + reasm.HEAD)
@@ -109,13 +109,13 @@ def reasm.Reassembly.place
           let t1 := as_mut_back1 s10
           let s11 := index_mut_back2 { slot with reach := «end» }
           let t2 := as_mut_back2 s11
-          pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+          _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
         else
           let s10 := index_mut_back1 s8
           let t1 := as_mut_back1 s10
           let s11 := index_mut_back2 slot
           let t2 := as_mut_back2 s11
-          pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+          _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
     else
       let i3 ← reasm.Reassembly.base memoryMemoryInst self «at»
       let i4 ← _root_.Counted.lift (i3 + reasm.HEAD)
@@ -151,13 +151,13 @@ def reasm.Reassembly.place
         let t1 := as_mut_back1 s8
         let s9 := index_mut_back2 { slot with reach := «end» }
         let t2 := as_mut_back2 s9
-        pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+        _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
       else
         let s8 := index_mut_back1 s6
         let t1 := as_mut_back1 s8
         let s9 := index_mut_back2 slot
         let t2 := as_mut_back2 s9
-        pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
+        _root_.Counted.C.pure (reasm.Placed.In, { self with memory := t1, slots := t2 })
 
 theorem reasm.Reassembly.place.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

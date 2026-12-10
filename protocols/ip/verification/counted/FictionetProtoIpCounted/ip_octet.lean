@@ -16,11 +16,11 @@ namespace fictionet_proto_ip.Counted
 def ip.octet
   (header : Array Std.U8 60#usize) («at» : Std.Usize) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if «at» < 60#usize
   then Array.index_usize header «at»
-  else pure 0#u8
+  else _root_.Counted.C.pure 0#u8
 
 theorem ip.octet.up
   (header : Array Std.U8 60#usize) («at» : Std.Usize)  :

@@ -17,10 +17,10 @@ def v6.packet_payload_len_loop
   (p : Slice Std.U8) («at» : Std.Usize) («end» : Std.Usize)
   (result : Std.Usize) (done1 : Bool) :
   C Std.Usize
-  := do
+  := counted_do
   if («at» < «end») && (¬ done1)
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let kind ← _root_.Counted.lift (Slice.index_usize p «at»)
     if kind = 0#u8
     then
@@ -62,18 +62,18 @@ def v6.packet_payload_len_loop
             let i4 ← 2#usize + len
             let at1 ← _root_.Counted.lift («at» + i4)
             v6.packet_payload_len_loop p at1 «end» result done1
-  else pure result
+  else _root_.Counted.C.pure result
 partial_fixpoint
 
 def v6.packet_payload_len
   (p : Slice Std.U8) (fixed_next : Std.U8) (fixed_pl : Std.U16) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   let i1 ← _root_.Counted.lift (v6.HEADER + 8#usize)
   if ((fixed_pl != 0#u16) || (fixed_next != 0#u8)) || (i < i1)
-  then pure (UScalar.cast .Usize fixed_pl)
+  then _root_.Counted.C.pure (UScalar.cast .Usize fixed_pl)
   else
     let i2 ← _root_.Counted.lift (v6.HEADER + 1#usize)
     let i3 ← _root_.Counted.lift (Slice.index_usize p i2)
@@ -83,7 +83,7 @@ def v6.packet_payload_len
     let i6 := Slice.len p
     let i7 ← _root_.Counted.lift (v6.HEADER + hbh_len)
     if i6 < i7
-    then pure 0#usize
+    then _root_.Counted.C.pure 0#usize
     else
       let «at» ← _root_.Counted.lift (v6.HEADER + 2#usize)
       v6.packet_payload_len_loop p «at» i7 0#usize false
@@ -96,7 +96,7 @@ theorem v6.packet_payload_len_loop.up
   revert «at» result done1
   apply fictionet_layer_ip.v6.packet_payload_len_loop.fixpoint_induct (motive := fun countedF => ∀ «at» result done1,
     OkThen (countedF «at» result done1) (fun countedR => ∃ countedC, (v6.packet_payload_len_loop p «at» «end» result done1).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» result done1 => (up_iff_okThen (recF «at» result done1) _).mpr (recIh «at» result done1)
@@ -114,7 +114,7 @@ theorem v6.packet_payload_len_loop.down
   revert «at» result done1
   apply v6.packet_payload_len_loop.fixpoint_induct (motive := fun countedG => ∀ «at» result done1,
     OkThen (countedG «at» result done1).run (fun countedP => fictionet_layer_ip.v6.packet_payload_len_loop p «at» «end» result done1 = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» result done1 => (down_iff_okThen _ (recG «at» result done1)).mpr (recIh «at» result done1)

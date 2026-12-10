@@ -26,63 +26,63 @@ def memory.Arenas.fit
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (layout : memory.Layout) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ←
     _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_Addresses4SliceCidr4Inst.as_ref
       self.addresses4)
   let i := Slice.len s
   if i < layout.addresses4
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let s1 ←
       _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_Addresses6SliceCidr6Inst.as_ref
         self.addresses6)
     let i1 := Slice.len s1
     if i1 < layout.addresses6
-    then pure false
+    then _root_.Counted.C.pure false
     else
       let s2 ←
         _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_Routes4SliceRoute4Inst.as_ref
           self.routes4)
       let i2 := Slice.len s2
       if i2 < layout.routes4
-      then pure false
+      then _root_.Counted.C.pure false
       else
         let s3 ←
           _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_Routes6SliceRoute6Inst.as_ref
             self.routes6)
         let i3 := Slice.len s3
         if i3 < layout.routes6
-        then pure false
+        then _root_.Counted.C.pure false
         else
           let s4 ←
             _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref
               self.slots)
           let i4 := Slice.len s4
           if i4 < layout.slots
-          then pure false
+          then _root_.Counted.C.pure false
           else
             let s5 ←
               _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref
                 self.reassembly)
             let i5 := Slice.len s5
             if i5 < layout.reassembly_bytes
-            then pure false
+            then _root_.Counted.C.pure false
             else
               let s6 ←
                 _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
                   self.messages)
               let i6 := Slice.len s6
               if i6 < layout.messages
-              then pure false
+              then _root_.Counted.C.pure false
               else
                 let s7 ←
                   _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
                     self.message_bytes)
                 let i7 := Slice.len s7
                 if i7 < layout.messages_bytes
-                then pure false
+                then _root_.Counted.C.pure false
                 else
                   let s8 ←
                     _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_PathMtu4SlicePathMtu4Inst.as_ref
@@ -90,13 +90,13 @@ def memory.Arenas.fit
                   let i8 := Slice.len s8
                   let (i9, i10) := layout.path_mtu_entries
                   if i8 < i9
-                  then pure false
+                  then _root_.Counted.C.pure false
                   else
                     let s9 ←
                       _root_.Counted.storage (MemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
                         self.path_mtu6)
                     let i11 := Slice.len s9
-                    pure (i11 >= i10)
+                    _root_.Counted.C.pure (i11 >= i10)
 
 theorem memory.Arenas.fit.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

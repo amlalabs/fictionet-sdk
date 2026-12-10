@@ -15,42 +15,42 @@ namespace fictionet_proto_ip.Counted
 
 def ip.timestamp_entry (flags : Std.U8) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (flags &&& 15#u8))
   match i with
-  | 0#uscalar => pure 4#u16
-  | 1#uscalar => pure 8#u16
-  | 3#uscalar => pure 8#u16
-  | _ => pure 0#u16
+  | 0#uscalar => _root_.Counted.C.pure 4#u16
+  | 1#uscalar => _root_.Counted.C.pure 8#u16
+  | 3#uscalar => _root_.Counted.C.pure 8#u16
+  | _ => _root_.Counted.C.pure 0#u16
 
 def ip.timestamp_breaks
   (size : Std.U8) (pointer : Std.U8) (flags : Std.U8)
   (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if size < 4#u8
-  then pure true
+  then _root_.Counted.C.pure true
   else
     if pointer < 5#u8
-    then pure true
+    then _root_.Counted.C.pure true
     else
       let entry ← ip.timestamp_entry flags
       if entry = 0#u16
-      then pure true
+      then _root_.Counted.C.pure true
       else
         if pointer > size
         then
           let b ←
             match direction with
-            | ip.Direction.Receive => pure false
-            | ip.Direction.Deliver => pure false
-            | ip.Direction.Send => pure true
+            | ip.Direction.Receive => _root_.Counted.C.pure false
+            | ip.Direction.Deliver => _root_.Counted.C.pure false
+            | ip.Direction.Send => _root_.Counted.C.pure true
           if b
-          then pure false
+          then _root_.Counted.C.pure false
           else let i ← _root_.Counted.lift (flags >>> 4#i32)
-               pure (i = 15#u8)
+               _root_.Counted.C.pure (i = 15#u8)
         else
           let i ← _root_.Counted.lift (lift (UScalar.cast .U16 pointer))
           let i1 ← _root_.Counted.lift (i - 5#u16)
@@ -59,18 +59,18 @@ def ip.timestamp_breaks
           then
             let b1 ←
               match direction with
-              | ip.Direction.Receive => pure false
-              | ip.Direction.Deliver => pure false
-              | ip.Direction.Send => pure true
+              | ip.Direction.Receive => _root_.Counted.C.pure false
+              | ip.Direction.Deliver => _root_.Counted.C.pure false
+              | ip.Direction.Send => _root_.Counted.C.pure true
             if b1
-            then pure false
+            then _root_.Counted.C.pure false
             else
               let i2 ← _root_.Counted.lift (lift (UScalar.cast .U16 pointer))
               let i3 ← _root_.Counted.lift (i2 + entry)
               let i4 ← _root_.Counted.lift (i3 - 1#u16)
               let i5 ← _root_.Counted.lift (lift (UScalar.cast .U16 size))
-              pure (i4 > i5)
-          else pure true
+              _root_.Counted.C.pure (i4 > i5)
+          else _root_.Counted.C.pure true
 
 theorem ip.timestamp_entry.up (flags : Std.U8)  :
     Up (fictionet_proto_ip.ip.timestamp_entry flags) (ip.timestamp_entry flags) := by

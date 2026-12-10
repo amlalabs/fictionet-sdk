@@ -25,11 +25,11 @@ def ipv6.extension
   (bounds : ipv6.Bounds) (next : Std.U8) («at» : Std.Usize)
   (field : Std.Usize) :
   C ipv6.Step
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (bounds.end - «at»)
   if i < 2#usize
-  then pure (ipv6.Step.Refused (ipv6.Error.ExtOverrun field))
+  then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.ExtOverrun field))
   else
     let i1 ← _root_.Counted.lift («at» + 1#usize)
     let i2 ← _root_.Counted.lift (Slice.index_usize p i1)
@@ -37,7 +37,7 @@ def ipv6.extension
     let i4 ← 8#usize * i3
     let size ← 8#usize + i4
     if size > i
-    then pure (ipv6.Step.Refused (ipv6.Error.ExtOverrun i1))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.ExtOverrun i1))
     else
       if next = ipv6.ROUTING
       then
@@ -46,37 +46,37 @@ def ipv6.extension
         if i6 != 0#u8
         then
           let i7 ← _root_.Counted.lift («at» + 2#usize)
-          pure (ipv6.Step.Refused (ipv6.Error.RoutingUnrecognized i7))
+          _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.RoutingUnrecognized i7))
         else
           let i7 ← _root_.Counted.lift (Slice.index_usize p «at»)
           let i8 ← _root_.Counted.lift («at» + size)
-          pure (ipv6.Step.Next i7 i8 «at»)
+          _root_.Counted.C.pure (ipv6.Step.Next i7 i8 «at»)
       else
         let carrier ←
           if next = ipv6.HOP_BY_HOP
-          then pure ipv6.Carrier.HopByHop
-          else pure ipv6.Carrier.Destination
+          then _root_.Counted.C.pure ipv6.Carrier.HopByHop
+          else _root_.Counted.C.pure ipv6.Carrier.Destination
         let i5 ← _root_.Counted.lift («at» + 2#usize)
         let i6 ← _root_.Counted.lift («at» + size)
         let r ← ipv6.options RecognizesInst p i5 i6 carrier bounds.base
         match r with
         | core.result.Result.Ok _ =>
           let i7 ← _root_.Counted.lift (Slice.index_usize p «at»)
-          pure (ipv6.Step.Next i7 i6 «at»)
-        | core.result.Result.Err error => pure (ipv6.Step.Refused error)
+          _root_.Counted.C.pure (ipv6.Step.Next i7 i6 «at»)
+        | core.result.Result.Err error => _root_.Counted.C.pure (ipv6.Step.Refused error)
 
 def ipv6.step
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   (bounds : ipv6.Bounds) (next : Std.U8) («at» : Std.Usize)
   (field : Std.Usize) (first : Bool) :
   C ipv6.Step
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if next = ipv6.NO_NEXT
-  then pure (ipv6.Step.End (ipv6.Tail.NoNext «at»))
+  then _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.NoNext «at»))
   else
     if (next = ipv6.HOP_BY_HOP) && (¬ first)
-    then pure (ipv6.Step.Refused (ipv6.Error.HopByHopMisplaced field))
+    then _root_.Counted.C.pure (ipv6.Step.Refused (ipv6.Error.HopByHopMisplaced field))
     else
       if ((next = ipv6.HOP_BY_HOP) || (next = ipv6.DESTINATION)) || (next =
         ipv6.ROUTING)
@@ -90,51 +90,51 @@ def ipv6.step
           else
             if next = ipv6.ESP
             then ipv6.esp p bounds.end «at»
-            else pure (ipv6.Step.End (ipv6.Tail.Upper next «at»))
+            else _root_.Counted.C.pure (ipv6.Step.End (ipv6.Tail.Upper next «at»))
 
 def ipv6.walk_loop
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (going : ipv6.Step)
   (p : Slice Std.U8) (bounds : ipv6.Bounds) (next : Std.U8)
   («at» : Std.Usize) (field : Std.Usize) (first : Bool) :
   C (Std.Usize × ipv6.Step)
-  := do
+  := counted_do
   match going with
   | ipv6.Step.Next n a f =>
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let going1 ← ipv6.step RecognizesInst p bounds n a f false
     ipv6.walk_loop RecognizesInst going1 p bounds n a f false
-  | ipv6.Step.End _ => pure (field, going)
-  | ipv6.Step.Refused _ => pure (field, going)
+  | ipv6.Step.End _ => _root_.Counted.C.pure (field, going)
+  | ipv6.Step.Refused _ => _root_.Counted.C.pure (field, going)
 partial_fixpoint
 
 def ipv6.walk
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
   (bounds : ipv6.Bounds) :
   C (core.result.Result (ipv6.Tail × Std.Usize) ipv6.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let next ← _root_.Counted.lift (Slice.index_usize p 6#usize)
   let going ← ipv6.step RecognizesInst p bounds next ipv6.HEADER 6#usize true
   let (field, going1) ←
     ipv6.walk_loop RecognizesInst going p bounds next ipv6.HEADER 6#usize true
   match going1 with
-  | ipv6.Step.Next _ _ _ => pure (core.result.Result.Err ipv6.Error.Truncated)
-  | ipv6.Step.End tail => pure (core.result.Result.Ok (tail, field))
-  | ipv6.Step.Refused error => pure (core.result.Result.Err error)
+  | ipv6.Step.Next _ _ _ => _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.Truncated)
+  | ipv6.Step.End tail => _root_.Counted.C.pure (core.result.Result.Ok (tail, field))
+  | ipv6.Step.Refused error => _root_.Counted.C.pure (core.result.Result.Err error)
 
 def ipv6.decode
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8) :
   C (core.result.Result ipv6.Packet ipv6.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if i < ipv6.HEADER
-  then pure (core.result.Result.Err ipv6.Error.Truncated)
+  then _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.Truncated)
   else
     let i1 ← _root_.Counted.lift (Slice.index_usize p 0#usize)
     let i2 ← _root_.Counted.lift (i1 >>> 4#i32)
     if i2 != 6#u8
-    then pure (core.result.Result.Err ipv6.Error.BadVersion)
+    then _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.BadVersion)
     else
       let i3 ← ipv6.be16 p 4#usize
       let base ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
@@ -161,13 +161,13 @@ def ipv6.decode
             let i13 := Slice.len p
             let i14 ← _root_.Counted.lift (i13 - ipv6.HEADER)
             if i14 < payload
-            then pure (core.result.Result.Err ipv6.Error.Truncated)
+            then _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.Truncated)
             else
               if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
                 ipv6.PAYLOAD_MAX)
               then
                 let e ← ipv6.missing_jumbo RecognizesInst p
-                pure (core.result.Result.Err e)
+                _root_.Counted.C.pure (core.result.Result.Err e)
               else
                 let i15 ← _root_.Counted.lift (ipv6.HEADER + payload)
                 let r1 ←
@@ -177,7 +177,7 @@ def ipv6.decode
                   let (tail, field) := p1
                   let i16 ← ipv6.be128 p 8#usize
                   let i17 ← ipv6.be128 p 24#usize
-                  pure (core.result.Result.Ok
+                  _root_.Counted.C.pure (core.result.Result.Ok
                     {
                       «end» := i15,
                       tail,
@@ -186,20 +186,20 @@ def ipv6.decode
                       destination := i17
                     })
                 | core.result.Result.Err error =>
-                  pure (core.result.Result.Err error)
-          | core.result.Result.Err error => pure (core.result.Result.Err error)
+                  _root_.Counted.C.pure (core.result.Result.Err error)
+          | core.result.Result.Err error => _root_.Counted.C.pure (core.result.Result.Err error)
         else
           let payload ← ipv6.payload_length p base
           let i12 := Slice.len p
           let i13 ← _root_.Counted.lift (i12 - ipv6.HEADER)
           if i13 < payload
-          then pure (core.result.Result.Err ipv6.Error.Truncated)
+          then _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.Truncated)
           else
             if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
               ipv6.PAYLOAD_MAX)
             then
               let e ← ipv6.missing_jumbo RecognizesInst p
-              pure (core.result.Result.Err e)
+              _root_.Counted.C.pure (core.result.Result.Err e)
             else
               let i14 ← _root_.Counted.lift (ipv6.HEADER + payload)
               let r ←
@@ -209,7 +209,7 @@ def ipv6.decode
                 let (tail, field) := p1
                 let i15 ← ipv6.be128 p 8#usize
                 let i16 ← ipv6.be128 p 24#usize
-                pure (core.result.Result.Ok
+                _root_.Counted.C.pure (core.result.Result.Ok
                   {
                     «end» := i14,
                     tail,
@@ -218,19 +218,19 @@ def ipv6.decode
                     destination := i16
                   })
               | core.result.Result.Err error =>
-                pure (core.result.Result.Err error)
+                _root_.Counted.C.pure (core.result.Result.Err error)
       else
         let payload ← ipv6.payload_length p base
         let i7 := Slice.len p
         let i8 ← _root_.Counted.lift (i7 - ipv6.HEADER)
         if i8 < payload
-        then pure (core.result.Result.Err ipv6.Error.Truncated)
+        then _root_.Counted.C.pure (core.result.Result.Err ipv6.Error.Truncated)
         else
           if ((base = 0#usize) && (i4 = ipv6.HOP_BY_HOP)) && (payload <=
             ipv6.PAYLOAD_MAX)
           then
             let e ← ipv6.missing_jumbo RecognizesInst p
-            pure (core.result.Result.Err e)
+            _root_.Counted.C.pure (core.result.Result.Err e)
           else
             let i9 ← _root_.Counted.lift (ipv6.HEADER + payload)
             let r ←
@@ -240,10 +240,10 @@ def ipv6.decode
               let (tail, field) := p1
               let i10 ← ipv6.be128 p 8#usize
               let i11 ← ipv6.be128 p 24#usize
-              pure (core.result.Result.Ok
+              _root_.Counted.C.pure (core.result.Result.Ok
                 { «end» := i9, tail, field, source := i10, destination := i11
                 })
-            | core.result.Result.Err error => pure (core.result.Result.Err error)
+            | core.result.Result.Err error => _root_.Counted.C.pure (core.result.Result.Err error)
 
 theorem ipv6.extension.up
   {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice Std.U8)
@@ -311,7 +311,7 @@ theorem ipv6.walk_loop.up
   revert going next «at» field first
   apply fictionet_proto_ip.ipv6.walk_loop.fixpoint_induct (motive := fun countedF => ∀ going next «at» field first,
     OkThen (countedF going next «at» field first) (fun countedR => ∃ countedC, (ipv6.walk_loop RecognizesInst going p bounds next «at» field first).run = ok (countedR, countedC)))
-  · (iterate 4 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun going next «at» field first => (up_iff_okThen (recF going next «at» field first) _).mpr (recIh going next «at» field first)
@@ -331,7 +331,7 @@ theorem ipv6.walk_loop.down
   revert going next «at» field first
   apply ipv6.walk_loop.fixpoint_induct (motive := fun countedG => ∀ going next «at» field first,
     OkThen (countedG going next «at» field first).run (fun countedP => fictionet_proto_ip.ipv6.walk_loop RecognizesInst going p bounds next «at» field first = ok countedP.1))
-  · (iterate 4 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 4 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun going next «at» field first => (down_iff_okThen _ (recG going next «at» field first)).mpr (recIh going next «at» field first)

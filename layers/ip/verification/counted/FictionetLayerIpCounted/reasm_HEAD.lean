@@ -15,8 +15,8 @@ namespace fictionet_layer_ip.Counted
 
 def reasm.slot_bytes (data_max : Std.Usize) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (reasm.HEAD + data_max)
   let i1 ← _root_.Counted.lift (core.num.Usize.div_ceil data_max 8#usize)
   i + i1
@@ -32,10 +32,10 @@ def reasm.Reassembly.new_loop
   Clause0_PathMtu6) (i : Std.Usize) (i1 : Std.Usize)
   (octets : Clause0_Reassembly) («at» : Std.Usize) :
   C Clause0_Reassembly
-  := do
+  := counted_do
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i2 ← reasm.slot_bytes i1
     let i3 ← _root_.Counted.lift («at» * i2)
     let i4 ← _root_.Counted.lift (i3 + reasm.HEAD)
@@ -53,7 +53,7 @@ def reasm.Reassembly.new_loop
     let s3 := index_mut_back s2
     let octets1 := as_mut_back s3
     reasm.Reassembly.new_loop memoryMemoryInst i i1 octets1 at1
-  else pure octets
+  else _root_.Counted.C.pure octets
 partial_fixpoint
 
 def reasm.Reassembly.new
@@ -69,8 +69,8 @@ def reasm.Reassembly.new
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut slots)
   let s1 ← _root_.Counted.fill reasm.Slot.Insts.CoreCloneClone s reasm.FREE
@@ -78,7 +78,7 @@ def reasm.Reassembly.new
   let t ←
     reasm.Reassembly.new_loop memoryMemoryInst layout.slots layout.data_max
       octets 0#usize
-  pure
+  _root_.Counted.C.pure
     {
       memory := t,
       slots := slots1,
@@ -118,7 +118,7 @@ theorem reasm.Reassembly.new_loop.up
   revert octets «at»
   apply fictionet_layer_ip.reasm.Reassembly.new_loop.fixpoint_induct (motive := fun countedF => ∀ octets «at»,
     OkThen (countedF octets «at») (fun countedR => ∃ countedC, (reasm.Reassembly.new_loop memoryMemoryInst i i1 octets «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun octets «at» => (up_iff_okThen (recF octets «at») _).mpr (recIh octets «at»)
@@ -144,7 +144,7 @@ theorem reasm.Reassembly.new_loop.down
   revert octets «at»
   apply reasm.Reassembly.new_loop.fixpoint_induct (motive := fun countedG => ∀ octets «at»,
     OkThen (countedG octets «at»).run (fun countedP => fictionet_layer_ip.reasm.Reassembly.new_loop memoryMemoryInst i i1 octets «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun octets «at» => (down_iff_okThen _ (recG octets «at»)).mpr (recIh octets «at»)

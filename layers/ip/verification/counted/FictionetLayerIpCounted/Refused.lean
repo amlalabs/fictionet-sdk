@@ -21,19 +21,19 @@ def refusal_of
   (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) :
   C (Option ((fictionet_interface_datagrams.Datagram (Slice Std.U8)) ×
     Refused))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match why with
   | fictionet_core.layer.PairRefusal.Neither u =>
     match u with
     | fictionet_interface_datagrams.Up.Upward u1 =>
       match u1 with
       | fictionet_interface_datagrams.Upward.Transport _ d =>
-        pure (some (d, Refused.Protocol))
-      | fictionet_interface_datagrams.Upward.Error _ _ => pure none
-    | fictionet_interface_datagrams.Up.ProbeDue _ _ => pure none
+        _root_.Counted.C.pure (some (d, Refused.Protocol))
+      | fictionet_interface_datagrams.Upward.Error _ _ => _root_.Counted.C.pure none
+    | fictionet_interface_datagrams.Up.ProbeDue _ _ => _root_.Counted.C.pure none
   | fictionet_core.layer.PairRefusal.Refused pu =>
-    pure (some (pu.datagram, Refused.Port))
+    _root_.Counted.C.pure (some (pu.datagram, Refused.Port))
 
 theorem refusal_of.up
   (why : fictionet_core.layer.PairRefusal (fictionet_interface_datagrams.Up

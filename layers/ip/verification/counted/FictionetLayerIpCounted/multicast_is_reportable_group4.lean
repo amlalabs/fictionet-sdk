@@ -16,31 +16,31 @@ namespace fictionet_layer_ip.Counted
 
 def multicast.is_reportable_group4 (group : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (group >>> 28#i32)
-  pure ((i = 14#u32) && (group != igmp.ALL_HOSTS))
+  _root_.Counted.C.pure ((i = 14#u32) && (group != igmp.ALL_HOSTS))
 
 def multicast.join_group4
   (groups : Slice Std.U32) (len : Std.Usize) (group : Std.U32) :
   C (Bool × (Slice Std.U32) × Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← multicast.is_reportable_group4 group
   if b
   then
     let b1 ← multicast.has_group4 groups len group
     if b1
-    then pure (true, groups, len)
+    then _root_.Counted.C.pure (true, groups, len)
     else
       let i := Slice.len groups
       if len >= i
-      then pure (false, groups, len)
+      then _root_.Counted.C.pure (false, groups, len)
       else
         let groups1 ← _root_.Counted.lift (Slice.update groups len group)
         let len1 ← _root_.Counted.lift (len + 1#usize)
-        pure (true, groups1, len1)
-  else pure (false, groups, len)
+        _root_.Counted.C.pure (true, groups1, len1)
+  else _root_.Counted.C.pure (false, groups, len)
 
 def Host.join_group4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -57,12 +57,12 @@ def Host.join_group4
   C (Bool × (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, to_slice_mut_back) ← _root_.Counted.lift (lift (Array.to_slice_mut self.groups4))
   let (b, s1, i) ← multicast.join_group4 s self.groups4_len group
   let a := to_slice_mut_back s1
-  pure (b, { self with groups4_len := i, groups4 := a })
+  _root_.Counted.C.pure (b, { self with groups4_len := i, groups4 := a })
 
 theorem multicast.is_reportable_group4.up (group : Std.U32)  :
     Up (fictionet_layer_ip.multicast.is_reportable_group4 group) (multicast.is_reportable_group4 group) := by

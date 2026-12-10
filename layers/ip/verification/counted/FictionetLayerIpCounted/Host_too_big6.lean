@@ -31,11 +31,11 @@ def Host.too_big6
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (_, count) := self.path_mtu_entries
   if count = 0#usize
-  then pure self
+  then _root_.Counted.C.pure self
   else
     let i ← Host.mtu6 memoryMemoryInst self
     let link ← _root_.Counted.lift (lift (UScalar.cast .U32 i))
@@ -49,17 +49,17 @@ def Host.too_big6
     let (_, i3) := self.config.path_mtu_expiry_ms
     let b ← holds6 entry now i3
     let estimate ← if b
-                     then pure entry.mtu
-                     else pure link
+                     then _root_.Counted.C.pure entry.mtu
+                     else _root_.Counted.C.pure link
     if mtu >= estimate
-    then pure self
+    then _root_.Counted.C.pure self
     else
       let (s1, as_mut_back) ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_PathMtu6SlicePmtu6Inst.as_mut
           self.pmtu6)
       let s2 ← _root_.Counted.lift (Slice.update s1 slot ({ mtu, too_big_at := now } : Pmtu6))
       let t := as_mut_back s2
-      pure { self with pmtu6 := t, has_pmtu6 := true }
+      _root_.Counted.C.pure { self with pmtu6 := t, has_pmtu6 := true }
 
 theorem Host.too_big6.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

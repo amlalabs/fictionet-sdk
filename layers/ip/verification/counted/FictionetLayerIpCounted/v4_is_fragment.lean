@@ -15,9 +15,9 @@ namespace fictionet_layer_ip.Counted
 
 def v4.is_fragment (h : fictionet_proto_ip.ipv4.Header) :
   C Bool
-  := do
-  _root_.Counted.tick
-  pure (h.more_fragments || (h.fragment_offset != 0#u16))
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (h.more_fragments || (h.fragment_offset != 0#u16))
 
 theorem v4.is_fragment.up (h : fictionet_proto_ip.ipv4.Header)  :
     Up (fictionet_layer_ip.v4.is_fragment h) (v4.is_fragment h) := by

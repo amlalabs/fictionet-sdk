@@ -17,22 +17,22 @@ def v4.may_report4
   (source : Std.U32) (cast : v4.Cast4)
   (link : fictionet_interface_packets.LinkCast) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match cast with
-    | v4.Cast4.Ours => pure true
-    | v4.Cast4.Broadcast => pure false
-    | v4.Cast4.Multicast => pure false
-    | v4.Cast4.Not => pure false
-    | v4.Cast4.Acquiring => pure false
+    | v4.Cast4.Ours => _root_.Counted.C.pure true
+    | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+    | v4.Cast4.Multicast => _root_.Counted.C.pure false
+    | v4.Cast4.Not => _root_.Counted.C.pure false
+    | v4.Cast4.Acquiring => _root_.Counted.C.pure false
   let b1 ←
     match link with
-    | fictionet_interface_packets.LinkCast.Unicast => pure false
-    | fictionet_interface_packets.LinkCast.Multicast => pure false
-    | fictionet_interface_packets.LinkCast.Broadcast => pure true
+    | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure false
+    | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+    | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure true
   let i ← _root_.Counted.lift (source >>> 24#i32)
-  pure ((b && (¬ b1)) && (i != 0#u32))
+  _root_.Counted.C.pure ((b && (¬ b1)) && (i != 0#u32))
 
 theorem v4.may_report4.up
   (source : Std.U32) (cast : v4.Cast4)

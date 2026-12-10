@@ -31,12 +31,12 @@ def reasm.Reassembly.hold
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let self1 ←
     if self.holding < self.count
     then reasm.Reassembly.release memoryMemoryInst self
-    else pure self
+    else _root_.Counted.C.pure self
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self1.slots)
   let (s1, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)

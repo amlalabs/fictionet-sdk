@@ -17,24 +17,24 @@ def multicast.has_group4_loop
   (groups : Slice Std.U32) (len : Std.Usize) (group : Std.U32)
   («at» : Std.Usize) (found : Bool) :
   C Bool
-  := do
+  := counted_do
   if («at» < len) && (¬ found)
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← _root_.Counted.lift (Slice.index_usize groups «at»)
     let found1 ← if i = group
-                   then pure true
-                   else pure found
+                   then _root_.Counted.C.pure true
+                   else _root_.Counted.C.pure found
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     multicast.has_group4_loop groups len group at1 found1
-  else pure found
+  else _root_.Counted.C.pure found
 partial_fixpoint
 
 def multicast.has_group4
   (groups : Slice Std.U32) (len : Std.Usize) (group : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   multicast.has_group4_loop groups len group 0#usize false
 
 theorem multicast.has_group4_loop.up
@@ -45,7 +45,7 @@ theorem multicast.has_group4_loop.up
   revert «at» found
   apply fictionet_layer_ip.multicast.has_group4_loop.fixpoint_induct (motive := fun countedF => ∀ «at» found,
     OkThen (countedF «at» found) (fun countedR => ∃ countedC, (multicast.has_group4_loop groups len group «at» found).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» found => (up_iff_okThen (recF «at» found) _).mpr (recIh «at» found)
@@ -63,7 +63,7 @@ theorem multicast.has_group4_loop.down
   revert «at» found
   apply multicast.has_group4_loop.fixpoint_induct (motive := fun countedG => ∀ «at» found,
     OkThen (countedG «at» found).run (fun countedP => fictionet_layer_ip.multicast.has_group4_loop groups len group «at» found = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» found => (down_iff_okThen _ (recG «at» found)).mpr (recIh «at» found)

@@ -16,11 +16,11 @@ namespace fictionet_layer_ip.Counted
 def v6.cut
   (run : Slice Std.U8) (room : Std.Usize) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len run
   if i < room
-  then pure run
+  then _root_.Counted.C.pure run
   else
     core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) run { «end» := room }

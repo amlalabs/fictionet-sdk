@@ -18,13 +18,13 @@ namespace fictionet_layer_ip.Counted
 def v4.taken
   (p : Slice Std.U8) :
   C (Option fictionet_proto_ip.ipv4.Header)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let r ←
     fictionet_proto_ip.Counted.ipv4.decode p fictionet_proto_ip.ip.Direction.Deliver
   match r with
-  | core.result.Result.Ok h => pure (some h)
-  | core.result.Result.Err _ => pure none
+  | core.result.Result.Ok h => _root_.Counted.C.pure (some h)
+  | core.result.Result.Err _ => _root_.Counted.C.pure none
 
 def v4.refused
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -43,19 +43,19 @@ def v4.refused
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken p
   match o with
-  | none => pure host
+  | none => _root_.Counted.C.pure host
   | some h =>
     if h.protocol = v4.ICMP
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let code ←
         match why with
-        | Refused.Protocol => pure 2#u8
-        | Refused.Port => pure 3#u8
+        | Refused.Protocol => _root_.Counted.C.pure 2#u8
+        | Refused.Port => _root_.Counted.C.pure 3#u8
       let s ←
         _root_.Counted.lift (core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) p

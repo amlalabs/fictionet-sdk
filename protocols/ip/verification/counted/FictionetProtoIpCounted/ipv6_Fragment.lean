@@ -17,16 +17,16 @@ namespace fictionet_proto_ip.Counted
 def ipv6.fragment_at
   (p : Slice Std.U8) («at» : Std.Usize) :
   C (Option ipv6.Fragment)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if «at» > i
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i1 := Slice.len p
     let i2 ← _root_.Counted.lift (i1 - «at»)
     if i2 < 8#usize
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i3 ← _root_.Counted.lift («at» + 2#usize)
       let word ← ipv6.be16 p i3
@@ -35,7 +35,7 @@ def ipv6.fragment_at
       let i6 ← _root_.Counted.lift (lift (word &&& 1#u16))
       let i7 ← _root_.Counted.lift («at» + 4#usize)
       let i8 ← ipv6.be32 p i7
-      pure (some
+      _root_.Counted.C.pure (some
         {
           next_header := i4,
           offset := i5,

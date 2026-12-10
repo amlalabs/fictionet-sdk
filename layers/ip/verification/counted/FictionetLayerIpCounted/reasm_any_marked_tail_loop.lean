@@ -16,35 +16,35 @@ namespace fictionet_layer_ip.Counted
 def reasm.any_marked_tail_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len blocks
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize blocks «at»)
     if i1 != 0#u8
-    then pure true
+    then _root_.Counted.C.pure true
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          reasm.any_marked_tail_loop blocks at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def reasm.any_marked_tail
   (blocks : Slice Std.U8) («from» : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   reasm.any_marked_tail_loop blocks «from»
 
 def reasm.any_marked_loop
   (blocks : Slice Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i ← _root_.Counted.lift («at» + 8#usize)
   let i1 := Slice.len blocks
   if i <= i1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i2 ← _root_.Counted.lift (Slice.index_usize blocks «at»)
     let i3 ← _root_.Counted.lift («at» + 1#usize)
     let i4 ← _root_.Counted.lift (Slice.index_usize blocks i3)
@@ -64,15 +64,15 @@ def reasm.any_marked_loop
       _root_.Counted.lift (lift (core.num.U64.from_le_bytes
         (Array.make 8#usize [ i2, i4, i6, i8, i10, i12, i14, i16 ])))
     if word != 0#u64
-    then pure true
+    then _root_.Counted.C.pure true
     else reasm.any_marked_loop blocks i
   else reasm.any_marked_tail blocks «at»
 partial_fixpoint
 
 def reasm.any_marked (blocks : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   reasm.any_marked_loop blocks 0#usize
 
 theorem reasm.any_marked_tail_loop.up

@@ -17,9 +17,9 @@ def initialization4
   (send : fictionet_interface_datagrams.IpSend Std.U32 Unit) (source : Std.U32)
   (destination : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
-  pure (((send.initializing && (send.protocol = UDP)) && (source = 0#u32)) &&
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (((send.initializing && (send.protocol = UDP)) && (source = 0#u32)) &&
     (destination = core.num.U32.MAX))
 
 theorem initialization4.up

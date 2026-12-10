@@ -17,23 +17,23 @@ namespace fictionet_layer_ip.Counted
 def reasm.Reassembly.first_free_loop
   («at» : Std.Usize) (slots : Slice reasm.Slot) (at1 : Std.Usize) :
   C Std.Usize
-  := do
+  := counted_do
   if at1 < «at»
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let s ← _root_.Counted.lift (Slice.index_usize slots at1)
     let b ←
       match s.phase with
-      | reasm.Phase.Free => pure true
-      | reasm.Phase.Gathering => pure false
-      | reasm.Phase.Abandoned => pure false
-      | reasm.Phase.Held => pure false
+      | reasm.Phase.Free => _root_.Counted.C.pure true
+      | reasm.Phase.Gathering => _root_.Counted.C.pure false
+      | reasm.Phase.Abandoned => _root_.Counted.C.pure false
+      | reasm.Phase.Held => _root_.Counted.C.pure false
     if b
-    then pure at1
+    then _root_.Counted.C.pure at1
     else
       let at2 ← _root_.Counted.lift (at1 + 1#usize)
       reasm.Reassembly.first_free_loop «at» slots at2
-  else pure «at»
+  else _root_.Counted.C.pure «at»
 partial_fixpoint
 
 def reasm.Reassembly.first_free
@@ -49,8 +49,8 @@ def reasm.Reassembly.first_free
   Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
   Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let slots ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref self.slots)
   reasm.Reassembly.first_free_loop self.count slots 0#usize
@@ -72,16 +72,16 @@ def reasm.Reassembly.open
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let deadline ← _root_.Counted.lift (lift (core.num.U64.saturating_add now timeout_ms))
   if self.data_max = 0#usize
-  then pure (self.count, self)
+  then _root_.Counted.C.pure (self.count, self)
   else
     let «at» ← reasm.Reassembly.first_free memoryMemoryInst self
     if «at» = self.count
-    then pure (self.count, self)
+    then _root_.Counted.C.pure (self.count, self)
     else
       let (s, as_mut_back) ←
         _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut
@@ -91,7 +91,7 @@ def reasm.Reassembly.open
       let wake ←
         if deadline = core.num.U64.MAX
         then core.num.U64.MAX - 1#u64
-        else pure deadline
+        else _root_.Counted.C.pure deadline
       if wake < self.earliest
       then
         let s1 :=
@@ -113,7 +113,7 @@ def reasm.Reassembly.open
               zero_quote := a
             }
         let t := as_mut_back s1
-        pure («at», { self with slots := t, earliest := wake })
+        _root_.Counted.C.pure («at», { self with slots := t, earliest := wake })
       else
         let s1 :=
           index_mut_back
@@ -134,7 +134,7 @@ def reasm.Reassembly.open
               zero_quote := a
             }
         let t := as_mut_back s1
-        pure («at», { self with slots := t })
+        _root_.Counted.C.pure («at», { self with slots := t })
 
 def v4.slot_for
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -153,8 +153,8 @@ def v4.slot_for
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let found ← reasm.Reassembly.find memoryMemoryInst gathered key
   if found < gathered.count
   then
@@ -164,13 +164,13 @@ def v4.slot_for
     let s1 ← _root_.Counted.lift (Slice.index_usize s found)
     let b ←
       match s1.phase with
-      | reasm.Phase.Free => pure false
-      | reasm.Phase.Gathering => pure false
-      | reasm.Phase.Abandoned => pure true
-      | reasm.Phase.Held => pure false
+      | reasm.Phase.Free => _root_.Counted.C.pure false
+      | reasm.Phase.Gathering => _root_.Counted.C.pure false
+      | reasm.Phase.Abandoned => _root_.Counted.C.pure true
+      | reasm.Phase.Held => _root_.Counted.C.pure false
     if b
-    then pure (gathered.count, gathered)
-    else pure (found, gathered)
+    then _root_.Counted.C.pure (gathered.count, gathered)
+    else _root_.Counted.C.pure (found, gathered)
   else reasm.Reassembly.open memoryMemoryInst gathered key now timeout_ms
 
 theorem reasm.Reassembly.first_free_loop.up

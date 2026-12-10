@@ -15,42 +15,42 @@ namespace fictionet_proto_ip.Counted
 
 def ip.route_breaks (size : Std.U8) (pointer : Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if size < 3#u8
-  then pure true
+  then _root_.Counted.C.pure true
   else
     let i ← _root_.Counted.lift (size - 3#u8)
     let b ← _root_.Counted.lift (core.num.U8.is_multiple_of i 4#u8)
     if b
     then
       if pointer < 4#u8
-      then pure true
+      then _root_.Counted.C.pure true
       else
         if pointer > size
-        then pure false
+        then _root_.Counted.C.pure false
         else
           let b1 ← _root_.Counted.lift (core.num.U8.is_multiple_of pointer 4#u8)
           if b1
-          then pure (pointer > i)
-          else pure true
-    else pure true
+          then _root_.Counted.C.pure (pointer > i)
+          else _root_.Counted.C.pure true
+    else _root_.Counted.C.pure true
 
 def ip.source_route_breaks
   (size : Std.U8) (pointer : Std.U8) (direction : ip.Direction) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← ip.route_breaks size pointer
   if b
-  then pure true
+  then _root_.Counted.C.pure true
   else
     let b1 ←
       match direction with
-      | ip.Direction.Receive => pure false
-      | ip.Direction.Deliver => pure true
-      | ip.Direction.Send => pure false
-    pure (b1 && (pointer <= size))
+      | ip.Direction.Receive => _root_.Counted.C.pure false
+      | ip.Direction.Deliver => _root_.Counted.C.pure true
+      | ip.Direction.Send => _root_.Counted.C.pure false
+    _root_.Counted.C.pure (b1 && (pointer <= size))
 
 theorem ip.route_breaks.up (size : Std.U8) (pointer : Std.U8)  :
     Up (fictionet_proto_ip.ip.route_breaks size pointer) (ip.route_breaks size pointer) := by

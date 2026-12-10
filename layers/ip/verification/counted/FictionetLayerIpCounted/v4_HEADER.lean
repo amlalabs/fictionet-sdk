@@ -16,20 +16,20 @@ namespace fictionet_layer_ip.Counted
 
 def payload_limits (mtu : Std.Usize) :
   C (Std.U32 × Std.U32)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let four ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu v4.HEADER))
   let six ← _root_.Counted.lift (lift (core.num.Usize.saturating_sub mtu v6.HEADER))
   let i ← _root_.Counted.lift (LENGTH_MAX - v4.HEADER)
   let four1 ← if four < i
-                then pure four
-                else pure i
+                then _root_.Counted.C.pure four
+                else _root_.Counted.C.pure i
   let i1 ← fictionet_interface_datagrams.Counted.length four1
   let six1 ← if six < LENGTH_MAX
-               then pure six
-               else pure LENGTH_MAX
+               then _root_.Counted.C.pure six
+               else _root_.Counted.C.pure LENGTH_MAX
   let i2 ← fictionet_interface_datagrams.Counted.length six1
-  pure (i1, i2)
+  _root_.Counted.C.pure (i1, i2)
 
 theorem payload_limits.up (mtu : Std.Usize)  :
     Up (fictionet_layer_ip.payload_limits mtu) (payload_limits mtu) := by

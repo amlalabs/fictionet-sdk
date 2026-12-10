@@ -15,15 +15,15 @@ namespace fictionet_proto_ip.Counted
 
 def icmp.be16 (b : Slice Std.U8) («at» : Std.Usize) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize b «at»)
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U16 i))
   let i2 ← _root_.Counted.lift (i1 <<< 8#i32)
   let i3 ← _root_.Counted.lift («at» + 1#usize)
   let i4 ← _root_.Counted.lift (Slice.index_usize b i3)
   let i5 ← _root_.Counted.lift (lift (UScalar.cast .U16 i4))
-  pure (i2 ||| i5)
+  _root_.Counted.C.pure (i2 ||| i5)
 
 theorem icmp.be16.up (b : Slice Std.U8) («at» : Std.Usize)  :
     Up (fictionet_proto_ip.icmp.be16 b «at») (icmp.be16 b «at») := by

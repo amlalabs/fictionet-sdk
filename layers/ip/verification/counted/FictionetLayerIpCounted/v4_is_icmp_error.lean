@@ -15,21 +15,21 @@ namespace fictionet_layer_ip.Counted
 
 def v4.is_icmp_error (message : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength0 : Std.Usize := 0#usize
   let b ← _root_.Counted.lift (core.slice.Slice.is_empty message)
   if b
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let i ← _root_.Counted.lift (Slice.index_usize message countedLength0)
     match i with
-    | 3#uscalar => pure true
-    | 4#uscalar => pure true
-    | 5#uscalar => pure true
-    | 11#uscalar => pure true
-    | 12#uscalar => pure true
-    | _ => pure false
+    | 3#uscalar => _root_.Counted.C.pure true
+    | 4#uscalar => _root_.Counted.C.pure true
+    | 5#uscalar => _root_.Counted.C.pure true
+    | 11#uscalar => _root_.Counted.C.pure true
+    | 12#uscalar => _root_.Counted.C.pure true
+    | _ => _root_.Counted.C.pure false
 
 theorem v4.is_icmp_error.up (message : Slice Std.U8)  :
     Up (fictionet_layer_ip.v4.is_icmp_error message) (v4.is_icmp_error message) := by

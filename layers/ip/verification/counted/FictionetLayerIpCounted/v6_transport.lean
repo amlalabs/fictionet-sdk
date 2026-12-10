@@ -24,20 +24,20 @@ def v6.transport
   C (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8)))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let group ← v6.multicast h.destination
   let unicast ←
     match link with
-    | fictionet_interface_packets.LinkCast.Unicast => pure true
-    | fictionet_interface_packets.LinkCast.Multicast => pure false
-    | fictionet_interface_packets.LinkCast.Broadcast => pure false
+    | fictionet_interface_packets.LinkCast.Unicast => _root_.Counted.C.pure true
+    | fictionet_interface_packets.LinkCast.Multicast => _root_.Counted.C.pure false
+    | fictionet_interface_packets.LinkCast.Broadcast => _root_.Counted.C.pure false
   let packet ←
     _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeToUsizeSlice
       Std.U8) d { «end» := h.end })
   let i ← _root_.Counted.lift (lift (UScalar.cast .U32 «at»))
   let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.end))
-  pure (fictionet_interface_datagrams.Up.Upward
+  _root_.Counted.C.pure (fictionet_interface_datagrams.Up.Upward
     (fictionet_interface_datagrams.Upward.Transport protocol
     {
       packet,
@@ -57,8 +57,8 @@ def v6.held
   C (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let r ←
     fictionet_proto_ip.Counted.ipv6.decode
       fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes
@@ -69,15 +69,15 @@ def v6.held
     | fictionet_proto_ip.ipv6.Tail.Upper protocol «at» =>
       let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
       if h.end > i
-      then pure none
+      then _root_.Counted.C.pure none
       else
         if protocol != v6.ICMP6
         then let u ← v6.transport h protocol «at» cast unit
-             pure (some u)
+             _root_.Counted.C.pure (some u)
         else
           let o ← v6.message_of h «at» unit
           match o with
-          | none => pure none
+          | none => _root_.Counted.C.pure none
           | some message =>
             let b ← v6.error_kind message
             if b
@@ -110,7 +110,7 @@ def v6.held
               | fictionet_proto_ip.icmp.Message.V6PacketTooBig mtu =>
                 let i1 ← _root_.Counted.lift (lift (UScalar.cast .Usize mtu))
                 if i1 < v6.MTU_MIN
-                then pure none
+                then _root_.Counted.C.pure none
                 else v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V6TimeExceeded _ =>
                 v6.quoted h «at» true unit
@@ -124,11 +124,11 @@ def v6.held
                 v6.quoted h «at» true unit
               | fictionet_proto_ip.icmp.Message.V6Unknown _ _ =>
                 v6.quoted h «at» true unit
-            else pure none
-    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => pure none
-    | fictionet_proto_ip.ipv6.Tail.NoNext _ => pure none
-    | fictionet_proto_ip.ipv6.Tail.Fragment _ => pure none
-  | core.result.Result.Err _ => pure none
+            else _root_.Counted.C.pure none
+    | fictionet_proto_ip.ipv6.Tail.Ipsec _ _ => _root_.Counted.C.pure none
+    | fictionet_proto_ip.ipv6.Tail.NoNext _ => _root_.Counted.C.pure none
+    | fictionet_proto_ip.ipv6.Tail.Fragment _ => _root_.Counted.C.pure none
+  | core.result.Result.Err _ => _root_.Counted.C.pure none
 
 theorem v6.transport.up
   (h : fictionet_proto_ip.ipv6.Packet) (protocol : Std.U8) («at» : Std.Usize)

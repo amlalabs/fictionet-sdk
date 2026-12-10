@@ -16,65 +16,65 @@ namespace fictionet_proto_ip.Counted
 def icmp.check_sent_code
   (family : icmp.Family) (kind : Std.U8) (code : Std.U8) :
   C (core.result.Result Unit icmp.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match family with
   | icmp.Family.V4 =>
     match kind with
     | 3#uscalar =>
       if code <= 15#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 5#uscalar =>
       if code <= 3#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 11#uscalar =>
       if code <= 1#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 12#uscalar =>
       if code <= 1#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 0#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 8#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 13#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 14#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 15#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
     | 16#uscalar =>
       if code <= 0#u8
-      then pure (core.result.Result.Ok ())
-      else pure (core.result.Result.Err icmp.Error.Code)
-    | _ => pure (core.result.Result.Err icmp.Error.Type)
+      then _root_.Counted.C.pure (core.result.Result.Ok ())
+      else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
+    | _ => _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Type)
   | icmp.Family.V6 =>
     let most ←
       match kind with
-      | 4#uscalar => pure 3#u8
-      | 3#uscalar => pure 1#u8
-      | 1#uscalar => pure 6#u8
-      | 2#uscalar => pure 0#u8
-      | 128#uscalar => pure 0#u8
-      | 129#uscalar => pure 0#u8
-      | _ => pure 255#u8
+      | 4#uscalar => _root_.Counted.C.pure 3#u8
+      | 3#uscalar => _root_.Counted.C.pure 1#u8
+      | 1#uscalar => _root_.Counted.C.pure 6#u8
+      | 2#uscalar => _root_.Counted.C.pure 0#u8
+      | 128#uscalar => _root_.Counted.C.pure 0#u8
+      | 129#uscalar => _root_.Counted.C.pure 0#u8
+      | _ => _root_.Counted.C.pure 255#u8
     if code <= most
-    then pure (core.result.Result.Ok ())
-    else pure (core.result.Result.Err icmp.Error.Code)
+    then _root_.Counted.C.pure (core.result.Result.Ok ())
+    else _root_.Counted.C.pure (core.result.Result.Err icmp.Error.Code)
 
 theorem icmp.check_sent_code.up
   (family : icmp.Family) (kind : Std.U8) (code : Std.U8)  :

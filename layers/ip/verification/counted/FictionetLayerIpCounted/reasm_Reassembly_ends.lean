@@ -29,8 +29,8 @@ def reasm.Reassembly.ends
   C (Bool × (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_SlotsSliceSlotInst.as_mut self.slots)
   let (slot, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s «at»)
@@ -38,24 +38,24 @@ def reasm.Reassembly.ends
   then
     let s1 := index_mut_back slot
     let t := as_mut_back s1
-    pure ((slot.total = reasm.UNKNOWN) || («end» <= slot.total),
+    _root_.Counted.C.pure ((slot.total = reasm.UNKNOWN) || («end» <= slot.total),
       { self with slots := t })
   else
     if (slot.total != reasm.UNKNOWN) && (slot.total != «end»)
     then
       let s1 := index_mut_back slot
       let t := as_mut_back s1
-      pure (false, { self with slots := t })
+      _root_.Counted.C.pure (false, { self with slots := t })
     else
       if slot.reach > «end»
       then
         let s1 := index_mut_back slot
         let t := as_mut_back s1
-        pure (false, { self with slots := t })
+        _root_.Counted.C.pure (false, { self with slots := t })
       else
         let s1 := index_mut_back { slot with total := «end» }
         let t := as_mut_back s1
-        pure (true, { self with slots := t })
+        _root_.Counted.C.pure (true, { self with slots := t })
 
 theorem reasm.Reassembly.ends.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

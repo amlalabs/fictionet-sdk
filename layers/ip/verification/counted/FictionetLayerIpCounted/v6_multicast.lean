@@ -21,10 +21,10 @@ namespace fictionet_layer_ip.Counted
 
 def v6.multicast (address : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (address >>> 120#i32)
-  pure (i = 255#u128)
+  _root_.Counted.C.pure (i = 255#u128)
 
 def v6.report
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -43,22 +43,22 @@ def v6.report
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.lift (Array.index_usize invoking 0#usize)
   let o ← fictionet_proto_ip.Counted.ipv6.fixed s
   match o with
-  | none => pure host
+  | none => _root_.Counted.C.pure host
   | some fixed =>
     let b ← v6.multicast fixed.source
     if ((fixed.source = 0#u128) || (fixed.source = 1#u128)) || b
-    then pure host
+    then _root_.Counted.C.pure host
     else
       let b1 ← v6.multicast fixed.destination
       match cast with
       | fictionet_interface_packets.LinkCast.Unicast =>
         if (b1 || (¬ true)) && (¬ report.group)
-        then pure host
+        then _root_.Counted.C.pure host
         else
           let b2 ← v6.Host.own6 memoryMemoryInst host fixed.destination
           if b2
@@ -66,10 +66,10 @@ def v6.report
             let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
             let b3 := core.option.Option.is_none o1
             if b3
-            then pure host
+            then _root_.Counted.C.pure host
             else
               if host.icmp.len >= host.icmp.count
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 let (b4, l) ← icmp.Limit.take host.limit now
                 if b4
@@ -90,7 +90,7 @@ def v6.report
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
                     (Array.make 3#usize [ first, second, third ]) room
-                else pure { host with limit := l }
+                else _root_.Counted.C.pure { host with limit := l }
           else
             if host.v6_len > 0#usize
             then
@@ -101,10 +101,10 @@ def v6.report
               let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
               let b3 := core.option.Option.is_none o1
               if b3
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 if host.icmp.len >= host.icmp.count
-                then pure host
+                then _root_.Counted.C.pure host
                 else
                   let (b4, l) ← icmp.Limit.take host.limit now
                   if b4
@@ -125,11 +125,11 @@ def v6.report
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
                       (Array.make 3#usize [ first, second, third ]) room
-                  else pure { host with limit := l }
-            else pure host
+                  else _root_.Counted.C.pure { host with limit := l }
+            else _root_.Counted.C.pure host
       | fictionet_interface_packets.LinkCast.Multicast =>
         if (b1 || (¬ false)) && (¬ report.group)
-        then pure host
+        then _root_.Counted.C.pure host
         else
           let b2 ← v6.Host.own6 memoryMemoryInst host fixed.destination
           if b2
@@ -137,10 +137,10 @@ def v6.report
             let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
             let b3 := core.option.Option.is_none o1
             if b3
-            then pure host
+            then _root_.Counted.C.pure host
             else
               if host.icmp.len >= host.icmp.count
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 let (b4, l) ← icmp.Limit.take host.limit now
                 if b4
@@ -161,7 +161,7 @@ def v6.report
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
                     (Array.make 3#usize [ first, second, third ]) room
-                else pure { host with limit := l }
+                else _root_.Counted.C.pure { host with limit := l }
           else
             if host.v6_len > 0#usize
             then
@@ -172,10 +172,10 @@ def v6.report
               let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
               let b3 := core.option.Option.is_none o1
               if b3
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 if host.icmp.len >= host.icmp.count
-                then pure host
+                then _root_.Counted.C.pure host
                 else
                   let (b4, l) ← icmp.Limit.take host.limit now
                   if b4
@@ -196,11 +196,11 @@ def v6.report
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
                       (Array.make 3#usize [ first, second, third ]) room
-                  else pure { host with limit := l }
-            else pure host
+                  else _root_.Counted.C.pure { host with limit := l }
+            else _root_.Counted.C.pure host
       | fictionet_interface_packets.LinkCast.Broadcast =>
         if (b1 || (¬ false)) && (¬ report.group)
-        then pure host
+        then _root_.Counted.C.pure host
         else
           let b2 ← v6.Host.own6 memoryMemoryInst host fixed.destination
           if b2
@@ -208,10 +208,10 @@ def v6.report
             let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
             let b3 := core.option.Option.is_none o1
             if b3
-            then pure host
+            then _root_.Counted.C.pure host
             else
               if host.icmp.len >= host.icmp.count
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 let (b4, l) ← icmp.Limit.take host.limit now
                 if b4
@@ -232,7 +232,7 @@ def v6.report
                   v6.send memoryMemoryInst { host with limit := l }
                     (fixed.source, fixed.destination) report.error
                     (Array.make 3#usize [ first, second, third ]) room
-                else pure { host with limit := l }
+                else _root_.Counted.C.pure { host with limit := l }
           else
             if host.v6_len > 0#usize
             then
@@ -243,10 +243,10 @@ def v6.report
               let o1 ← Host.next_hop6 memoryMemoryInst host fixed.source
               let b3 := core.option.Option.is_none o1
               if b3
-              then pure host
+              then _root_.Counted.C.pure host
               else
                 if host.icmp.len >= host.icmp.count
-                then pure host
+                then _root_.Counted.C.pure host
                 else
                   let (b4, l) ← icmp.Limit.take host.limit now
                   if b4
@@ -267,8 +267,8 @@ def v6.report
                     v6.send memoryMemoryInst { host with limit := l }
                       (fixed.source, c.address) report.error
                       (Array.make 3#usize [ first, second, third ]) room
-                  else pure { host with limit := l }
-            else pure host
+                  else _root_.Counted.C.pure { host with limit := l }
+            else _root_.Counted.C.pure host
 
 theorem v6.multicast.up (address : Std.U128)  :
     Up (fictionet_layer_ip.v6.multicast address) (v6.multicast address) := by

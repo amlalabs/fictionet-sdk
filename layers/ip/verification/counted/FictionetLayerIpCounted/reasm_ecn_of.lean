@@ -15,12 +15,12 @@ namespace fictionet_layer_ip.Counted
 
 def reasm.ecn_of (seen : Std.U8) (first : Std.U8) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (seen &&& 8#u8))
   if i != 0#u8
-  then pure 3#u8
-  else pure (first &&& 3#u8)
+  then _root_.Counted.C.pure 3#u8
+  else _root_.Counted.C.pure (first &&& 3#u8)
 
 theorem reasm.ecn_of.up (seen : Std.U8) (first : Std.U8)  :
     Up (fictionet_layer_ip.reasm.ecn_of seen first) (reasm.ecn_of seen first) := by

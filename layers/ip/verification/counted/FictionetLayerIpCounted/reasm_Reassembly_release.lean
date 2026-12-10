@@ -34,10 +34,10 @@ def reasm.Reassembly.release
   C (reasm.Reassembly M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.holding >= self.count
-  then pure self
+  then _root_.Counted.C.pure self
   else
     reasm.Reassembly.free memoryMemoryInst { self with holding := self.count }
       self.holding
@@ -58,21 +58,21 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let h ←
     if self.reasm.holding < self.reasm.count
     then
-      do
+      counted_do
       let slot ←
         reasm.Reassembly.slot memoryMemoryInst self.reasm self.reasm.holding
       let unit ←
         reasm.Reassembly.unit memoryMemoryInst self.reasm self.reasm.holding
       match refused with
-      | none => pure self.host
+      | none => _root_.Counted.C.pure self.host
       | some o =>
         match o with
-        | none => pure self.host
+        | none => _root_.Counted.C.pure self.host
         | some which =>
           let (now1, h1) ← Host.tick memoryMemoryInst self.host now
           match slot.key.version with
@@ -80,9 +80,9 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
             v4.refused memoryMemoryInst h1 now1 slot.cast unit which
           | reasm.Version.V6 =>
             v6.refused memoryMemoryInst h1 now1 slot.cast unit which
-    else pure self.host
+    else _root_.Counted.C.pure self.host
   let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
-  pure { self with host := h, reasm := r }
+  _root_.Counted.C.pure { self with host := h, reasm := r }
 
 theorem reasm.Reassembly.release.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

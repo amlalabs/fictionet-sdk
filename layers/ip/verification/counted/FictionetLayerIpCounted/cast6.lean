@@ -22,11 +22,11 @@ namespace fictionet_layer_ip.Counted
 def cast6
   (multicast : Bool) :
   C fictionet_interface_packets.LinkCast
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if multicast
-  then pure fictionet_interface_packets.LinkCast.Multicast
-  else pure fictionet_interface_packets.LinkCast.Unicast
+  then _root_.Counted.C.pure fictionet_interface_packets.LinkCast.Multicast
+  else _root_.Counted.C.pure fictionet_interface_packets.LinkCast.Unicast
 
 def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -48,8 +48,8 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   match below with
   | fictionet_interface_packets.ToIp.Packet ii =>
@@ -60,19 +60,19 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
       let h ←
         if self.host.routes6_len != 0#usize
         then Host.set_now memoryMemoryInst self.host now1
-        else pure self.host
+        else _root_.Counted.C.pure self.host
       let lc ← cast6 multicast
       v6.arrive memoryMemoryInst { self with host := h } now1 lc bytes
     | fictionet_interface_packets.IpInput.Failure _ =>
-      pure (fictionet_core.layer.Arrival.Done, self)
+      _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_packets.ToIp.Address _ =>
-    pure (fictionet_core.layer.Arrival.Done, self)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
   | fictionet_interface_packets.ToIp.Unreachable au =>
     let self1 ← Ip.unreachable memoryMemoryInst self au.next_hop
-    pure (fictionet_core.layer.Arrival.Done, self1)
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
   | fictionet_interface_packets.ToIp.Parameters l =>
     let h ← Host.link_parameters memoryMemoryInst self.host l
-    pure (fictionet_core.layer.Arrival.Done, { self with host := h })
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, { self with host := h })
 
 theorem cast6.up
   (multicast : Bool)  :

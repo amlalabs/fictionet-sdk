@@ -31,11 +31,11 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit
   C ((Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (_, h) ← Host.tick memoryMemoryInst self.host now
   let (i, out1) ← icmp.Icmp.pop_into memoryMemoryInst h.icmp out
-  pure ({ self with host := { h with icmp := i } }, out1)
+  _root_.Counted.C.pure ({ self with host := { h with icmp := i } }, out1)
 
 theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

@@ -30,12 +30,12 @@ def Host.tick
   C (Std.U64 × (Host M Clause0_Addresses4 Clause0_Addresses6
     Clause0_Routes4 Clause0_Routes6 Clause0_Slots Clause0_Reassembly
     Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let now1 ← fictionet_core.Counted.layer.call_time now
   if now1 > self.now
-  then pure (now1, { self with now := now1 })
-  else pure (self.now, self)
+  then _root_.Counted.C.pure (now1, { self with now := now1 })
+  else _root_.Counted.C.pure (self.now, self)
 
 def Host.settle_owed
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -52,14 +52,14 @@ def Host.settle_owed
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (p, count) ←
     if self.has_pmtu6
     then
       let (_, count1) := self.path_mtu_entries
-      pure (self.path_mtu_entries, count1)
-    else pure (self.path_mtu_entries, 0#usize)
+      _root_.Counted.C.pure (self.path_mtu_entries, count1)
+    else _root_.Counted.C.pure (self.path_mtu_entries, 0#usize)
   let s ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_PathMtu6SlicePmtu6Inst.as_ref
       self.pmtu6)
@@ -76,8 +76,8 @@ def Host.settle_owed
     let (_, self1) ←
       Host.tick memoryMemoryInst
         { self with icmp := i3, path_mtu_entries := p } now
-    pure self1
-  else pure { self with icmp := i3, path_mtu_entries := p }
+    _root_.Counted.C.pure self1
+  else _root_.Counted.C.pure { self with icmp := i3, path_mtu_entries := p }
 
 theorem Host.tick.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

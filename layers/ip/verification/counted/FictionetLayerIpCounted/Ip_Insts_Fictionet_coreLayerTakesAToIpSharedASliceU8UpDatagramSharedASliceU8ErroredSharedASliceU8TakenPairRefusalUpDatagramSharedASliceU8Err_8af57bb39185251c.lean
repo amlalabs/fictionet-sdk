@@ -37,28 +37,28 @@ def Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← refusal_of why
   match o with
-  | none => pure self
+  | none => _root_.Counted.C.pure self
   | some p =>
     let (d, which) := p
     let (now1, h) ← Host.tick memoryMemoryInst self.host now
     let b ← _root_.Counted.lift (core.slice.Slice.is_empty d.packet)
     let version ←
       if b
-      then pure 0#u8
-      else do
+      then _root_.Counted.C.pure 0#u8
+      else counted_do
            let i ← _root_.Counted.lift (Slice.index_usize d.packet 0#usize)
            i >>> 4#i32
     if version = 6#u8
     then
       let h1 ← v6.refused memoryMemoryInst h now1 d.link d.packet which
-      pure { self with host := h1 }
+      _root_.Counted.C.pure { self with host := h1 }
     else
       let h1 ← v4.refused memoryMemoryInst h now1 d.link d.packet which
-      pure { self with host := h1 }
+      _root_.Counted.C.pure { self with host := h1 }
 
 theorem Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

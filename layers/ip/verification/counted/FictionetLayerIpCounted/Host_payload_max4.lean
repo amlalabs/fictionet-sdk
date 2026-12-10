@@ -27,8 +27,8 @@ def Host.payload_max4
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
   (destination : Std.U32) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (link, _) := self.payload_max
   if self.has_pmtu4
   then
@@ -47,10 +47,10 @@ def Host.payload_max4
       let i5 ← _root_.Counted.lift (lift (UScalar.cast .U32 v4.HEADER))
       let payload ← _root_.Counted.lift (lift (core.num.U32.saturating_sub i4 i5))
       if payload < link
-      then pure payload
-      else pure link
-    else pure link
-  else pure link
+      then _root_.Counted.C.pure payload
+      else _root_.Counted.C.pure link
+    else _root_.Counted.C.pure link
+  else _root_.Counted.C.pure link
 
 def Host.lower_pmtu4
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -68,18 +68,18 @@ def Host.lower_pmtu4
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (count, _) := self.path_mtu_entries
   if count = 0#usize
-  then pure self
+  then _root_.Counted.C.pure self
   else
     let i ← Host.payload_max4 memoryMemoryInst self destination
     let i1 ← _root_.Counted.lift (lift (UScalar.cast .U32 v4.HEADER))
     let current ← _root_.Counted.lift (i + i1)
     let i2 ← _root_.Counted.lift (lift (core.convert.num.FromU32U16.from mtu))
     if i2 > current
-    then pure self
+    then _root_.Counted.C.pure self
     else
       let i3 ← _root_.Counted.lift (lift (UScalar.cast .Usize destination))
       let «at» ← _root_.Counted.lift (i3 % count)
@@ -96,7 +96,7 @@ def Host.lower_pmtu4
         let i5 ← _root_.Counted.lift (expiry / 2#u64)
         if (¬ (((entry.mtu != 0#u16) && (entry.destination = destination)) &&
           (elapsed < expiry))) || (elapsed < i5)
-        then pure self
+        then _root_.Counted.C.pure self
         else
           let (s1, as_mut_back) ←
             _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
@@ -105,7 +105,7 @@ def Host.lower_pmtu4
             _root_.Counted.lift (Slice.update s1 «at» ({ destination, mtu, set_at := self.now } :
               PathMtu4))
           let t := as_mut_back s2
-          pure { self with has_pmtu4 := true, pmtu4 := t }
+          _root_.Counted.C.pure { self with has_pmtu4 := true, pmtu4 := t }
       else
         let (s, as_mut_back) ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
@@ -114,7 +114,7 @@ def Host.lower_pmtu4
           _root_.Counted.lift (Slice.update s «at» ({ destination, mtu, set_at := self.now } :
             PathMtu4))
         let t := as_mut_back s1
-        pure { self with has_pmtu4 := true, pmtu4 := t }
+        _root_.Counted.C.pure { self with has_pmtu4 := true, pmtu4 := t }
 
 theorem Host.payload_max4.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

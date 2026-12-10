@@ -32,8 +32,8 @@ def Host.new
   C (Host M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let (pmtu4, pmtu6) := path_mtus
   let s ←
@@ -76,7 +76,7 @@ def Host.new
   let rt61 := as_mut_back3 s9
   let pmtu61 := as_mut_back5 s13
   let pmtu41 := as_mut_back4 s11
-  pure
+  _root_.Counted.C.pure
     {
       config,
       v4 := v41,

@@ -32,17 +32,17 @@ def icmp.Icmp.pop
   C (icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len = 0#usize
-  then pure self
+  then _root_.Counted.C.pure self
   else
     let i ← _root_.Counted.lift (self.start + 1#usize)
     let i1 ← if i < self.count
-               then pure i
-               else pure 0#usize
+               then _root_.Counted.C.pure i
+               else _root_.Counted.C.pure 0#usize
     let i2 ← _root_.Counted.lift (self.len - 1#usize)
-    pure { self with start := i1, len := i2 }
+    _root_.Counted.C.pure { self with start := i1, len := i2 }
 
 def icmp.Icmp.front_fitting_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -60,33 +60,33 @@ def icmp.Icmp.front_fitting_loop
   C ((Option (fictionet_core.layer.Header
     (fictionet_interface_packets.Frame Std.U32))) × Clause0_Messages ×
     Clause0_MessageBytes × Std.Usize × Std.Usize × Std.Usize × Std.Usize)
-  := do
+  := counted_do
   if self.len > 0#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let first ← icmp.Icmp.first_bytes memoryMemoryInst self
     let o ← fictionet_proto_ip.Counted.ipv6.fixed first
     let fits ←
       match o with
-      | none => pure true
+      | none => _root_.Counted.C.pure true
       | some f =>
-        do
+        counted_do
         let i := Slice.len first
         let i1 ← path_payload6 pmtu6 link f.destination now expiry_ms
         let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize i1))
         let i3 ← _root_.Counted.lift (i2 + 40#usize)
-        pure (i <= i3)
+        _root_.Counted.C.pure (i <= i3)
     if fits
     then
       let o1 ← icmp.Icmp.front memoryMemoryInst self
-      pure (o1, self.queue, self.bytes, self.count, self.size, self.start,
+      _root_.Counted.C.pure (o1, self.queue, self.bytes, self.count, self.size, self.start,
         self.len)
     else
       let self1 ← icmp.Icmp.pop memoryMemoryInst self
       icmp.Icmp.front_fitting_loop memoryMemoryInst self1 pmtu6 link now
         expiry_ms
   else
-    pure (none, self.queue, self.bytes, self.count, self.size, self.start,
+    _root_.Counted.C.pure (none, self.queue, self.bytes, self.count, self.size, self.start,
       self.len)
 partial_fixpoint
 
@@ -108,12 +108,12 @@ def icmp.Icmp.front_fitting
     Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
     Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
     Clause0_PathMtu4 Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (now, expiry_ms) := clock
   let (o, t, t1, i, i1, i2, i3) ←
     icmp.Icmp.front_fitting_loop memoryMemoryInst self pmtu6 link now expiry_ms
-  pure (o,
+  _root_.Counted.C.pure (o,
     { queue := t, bytes := t1, count := i, size := i1, start := i2, len := i3 })
 
 def icmp.Icmp.pop_into
@@ -132,10 +132,10 @@ def icmp.Icmp.pop_into
   C ((icmp.Icmp M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len = 0#usize
-  then pure (self, out)
+  then _root_.Counted.C.pure (self, out)
   else
     let s ←
       _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessagesSliceMessageInst.as_ref
@@ -146,7 +146,7 @@ def icmp.Icmp.pop_into
     let out1 ←
       if i = m.len
       then
-        do
+        counted_do
         let s1 ←
           _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_MessageBytesSliceU8Inst.as_ref
             self.bytes)
@@ -156,9 +156,9 @@ def icmp.Icmp.pop_into
             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) s1
             { start := «from», «end» := i1 })
         _root_.Counted.copy_from_slice core.marker.CopyU8 out s2
-      else pure out
+      else _root_.Counted.C.pure out
     let self1 ← icmp.Icmp.pop memoryMemoryInst self
-    pure (self1, out1)
+    _root_.Counted.C.pure (self1, out1)
 
 theorem icmp.Icmp.pop.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

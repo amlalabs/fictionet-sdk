@@ -18,29 +18,29 @@ namespace fictionet_layer_ip.Counted
 def v6.has_fragment_header_loop
   (payload : Slice Std.U8) (nh : Std.U8) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if nh = 44#u8
-  then pure true
+  then _root_.Counted.C.pure true
   else
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     if nh = 0#u8
     then
       let i := Slice.len payload
       let i1 ← _root_.Counted.lift (i - «at»)
       if i1 < 2#usize
-      then pure false
+      then _root_.Counted.C.pure false
       else
         let step ←
           if nh = 51#u8
           then
-            do
+            counted_do
             let i2 ← _root_.Counted.lift («at» + 1#usize)
             let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
             let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
             let i5 ← _root_.Counted.lift (i4 + 2#usize)
             i5 * 4#usize
           else
-            do
+            counted_do
             let i2 ← _root_.Counted.lift («at» + 1#usize)
             let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
             let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
@@ -49,7 +49,7 @@ def v6.has_fragment_header_loop
         let i2 := Slice.len payload
         let i3 ← _root_.Counted.lift (i2 - «at»)
         if step > i3
-        then pure false
+        then _root_.Counted.C.pure false
         else
           let nh1 ← _root_.Counted.lift (Slice.index_usize payload «at»)
           let at1 ← _root_.Counted.lift («at» + step)
@@ -60,19 +60,19 @@ def v6.has_fragment_header_loop
         let i := Slice.len payload
         let i1 ← _root_.Counted.lift (i - «at»)
         if i1 < 2#usize
-        then pure false
+        then _root_.Counted.C.pure false
         else
           let step ←
             if nh = 51#u8
             then
-              do
+              counted_do
               let i2 ← _root_.Counted.lift («at» + 1#usize)
               let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
               let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
               let i5 ← _root_.Counted.lift (i4 + 2#usize)
               i5 * 4#usize
             else
-              do
+              counted_do
               let i2 ← _root_.Counted.lift («at» + 1#usize)
               let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
               let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
@@ -81,7 +81,7 @@ def v6.has_fragment_header_loop
           let i2 := Slice.len payload
           let i3 ← _root_.Counted.lift (i2 - «at»)
           if step > i3
-          then pure false
+          then _root_.Counted.C.pure false
           else
             let nh1 ← _root_.Counted.lift (Slice.index_usize payload «at»)
             let at1 ← _root_.Counted.lift («at» + step)
@@ -92,19 +92,19 @@ def v6.has_fragment_header_loop
           let i := Slice.len payload
           let i1 ← _root_.Counted.lift (i - «at»)
           if i1 < 2#usize
-          then pure false
+          then _root_.Counted.C.pure false
           else
             let step ←
               if nh = 51#u8
               then
-                do
+                counted_do
                 let i2 ← _root_.Counted.lift («at» + 1#usize)
                 let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
                 let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
                 let i5 ← _root_.Counted.lift (i4 + 2#usize)
                 i5 * 4#usize
               else
-                do
+                counted_do
                 let i2 ← _root_.Counted.lift («at» + 1#usize)
                 let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
                 let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
@@ -113,7 +113,7 @@ def v6.has_fragment_header_loop
             let i2 := Slice.len payload
             let i3 ← _root_.Counted.lift (i2 - «at»)
             if step > i3
-            then pure false
+            then _root_.Counted.C.pure false
             else
               let nh1 ← _root_.Counted.lift (Slice.index_usize payload «at»)
               let at1 ← _root_.Counted.lift («at» + step)
@@ -124,19 +124,19 @@ def v6.has_fragment_header_loop
             let i := Slice.len payload
             let i1 ← _root_.Counted.lift (i - «at»)
             if i1 < 2#usize
-            then pure false
+            then _root_.Counted.C.pure false
             else
               let step ←
                 if nh = 51#u8
                 then
-                  do
+                  counted_do
                   let i2 ← _root_.Counted.lift («at» + 1#usize)
                   let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
                   let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
                   let i5 ← _root_.Counted.lift (i4 + 2#usize)
                   i5 * 4#usize
                 else
-                  do
+                  counted_do
                   let i2 ← _root_.Counted.lift («at» + 1#usize)
                   let i3 ← _root_.Counted.lift (Slice.index_usize payload i2)
                   let i4 ← _root_.Counted.lift (lift (UScalar.cast .Usize i3))
@@ -145,19 +145,19 @@ def v6.has_fragment_header_loop
               let i2 := Slice.len payload
               let i3 ← _root_.Counted.lift (i2 - «at»)
               if step > i3
-              then pure false
+              then _root_.Counted.C.pure false
               else
                 let nh1 ← _root_.Counted.lift (Slice.index_usize payload «at»)
                 let at1 ← _root_.Counted.lift («at» + step)
                 v6.has_fragment_header_loop payload nh1 at1
-          else pure false
+          else _root_.Counted.C.pure false
 partial_fixpoint
 
 def v6.has_fragment_header
   (first_next : Std.U8) (payload : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   v6.has_fragment_header_loop payload first_next 0#usize
 
 def v6.quoted
@@ -166,11 +166,11 @@ def v6.quoted
   C (Option (fictionet_interface_datagrams.Up
     (fictionet_interface_datagrams.Datagram (Slice Std.U8))
     (fictionet_interface_datagrams.Errored (Slice Std.U8))))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (h.end - «at»)
   if i < 8#usize
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let i1 ← _root_.Counted.lift («at» + 8#usize)
     let q ←
@@ -178,47 +178,47 @@ def v6.quoted
         Std.U8) d { start := i1, «end» := h.end })
     let o ← fictionet_proto_ip.Counted.ipv6.fixed q
     match o with
-    | none => pure none
+    | none => _root_.Counted.C.pure none
     | some original =>
       let o1 ← fictionet_proto_ip.Counted.ipv6.upper q original.next_header v6.HEADER
       match o1 with
-      | none => pure none
+      | none => _root_.Counted.C.pure none
       | some p =>
         let (protocol, upper) := p
         if ((protocol = v6.ICMP6) || (protocol = 50#u8)) || (protocol = 51#u8)
-        then pure none
+        then _root_.Counted.C.pure none
         else
           let i2 := Slice.len q
           if upper > i2
-          then pure none
+          then _root_.Counted.C.pure none
           else
             if protocol = fictionet_proto_ip.ip.protocol.TCP
             then
               let i3 := Slice.len q
               let i4 ← _root_.Counted.lift (i3 - upper)
               if i4 < 8#usize
-              then pure none
+              then _root_.Counted.C.pure none
               else
                 let o2 ← fictionet_proto_ip.Counted.ipv6.fixed d
                 match o2 with
-                | none => pure none
+                | none => _root_.Counted.C.pure none
                 | some fixed =>
                   let i5 ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
                   if h.end > i5
-                  then pure none
+                  then _root_.Counted.C.pure none
                   else
                     let (fixed1, frag_hdr) ←
                       if fragments
-                      then pure (fixed, true)
+                      then _root_.Counted.C.pure (fixed, true)
                       else
-                        do
+                        counted_do
                         let s ←
                           _root_.Counted.lift (core.slice.index.Slice.index
                             (core.slice.index.SliceIndexRangeUsizeSlice Std.U8)
                             d { start := v6.HEADER, «end» := h.end })
                         let frag_hdr1 ←
                           v6.has_fragment_header fixed.next_header s
-                        pure (fixed, frag_hdr1)
+                        _root_.Counted.C.pure (fixed, frag_hdr1)
                     let s ←
                       _root_.Counted.lift (core.slice.index.Slice.index
                         (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
@@ -227,7 +227,7 @@ def v6.quoted
                     let i7 ← _root_.Counted.lift (i1 + upper)
                     let i8 ← _root_.Counted.lift (lift (UScalar.cast .U32 i7))
                     let i9 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.end))
-                    pure (some (fictionet_interface_datagrams.Up.Upward
+                    _root_.Counted.C.pure (some (fictionet_interface_datagrams.Up.Upward
                       (fictionet_interface_datagrams.Upward.Error protocol
                       {
                         packet := s,
@@ -243,24 +243,24 @@ def v6.quoted
             else
               let o2 ← fictionet_proto_ip.Counted.ipv6.fixed d
               match o2 with
-              | none => pure none
+              | none => _root_.Counted.C.pure none
               | some fixed =>
                 let i3 ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
                 if h.end > i3
-                then pure none
+                then _root_.Counted.C.pure none
                 else
                   let (fixed1, frag_hdr) ←
                     if fragments
-                    then pure (fixed, true)
+                    then _root_.Counted.C.pure (fixed, true)
                     else
-                      do
+                      counted_do
                       let s ←
                         _root_.Counted.lift (core.slice.index.Slice.index
                           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) d
                           { start := v6.HEADER, «end» := h.end })
                       let frag_hdr1 ←
                         v6.has_fragment_header fixed.next_header s
-                      pure (fixed, frag_hdr1)
+                      _root_.Counted.C.pure (fixed, frag_hdr1)
                   let s ←
                     _root_.Counted.lift (core.slice.index.Slice.index
                       (core.slice.index.SliceIndexRangeToUsizeSlice Std.U8) d
@@ -269,7 +269,7 @@ def v6.quoted
                   let i5 ← _root_.Counted.lift (i1 + upper)
                   let i6 ← _root_.Counted.lift (lift (UScalar.cast .U32 i5))
                   let i7 ← _root_.Counted.lift (lift (UScalar.cast .U32 h.end))
-                  pure (some (fictionet_interface_datagrams.Up.Upward
+                  _root_.Counted.C.pure (some (fictionet_interface_datagrams.Up.Upward
                     (fictionet_interface_datagrams.Upward.Error protocol
                     {
                       packet := s,
@@ -290,7 +290,7 @@ theorem v6.has_fragment_header_loop.up
   revert nh «at»
   apply fictionet_layer_ip.v6.has_fragment_header_loop.fixpoint_induct (motive := fun countedF => ∀ nh «at»,
     OkThen (countedF nh «at») (fun countedR => ∃ countedC, (v6.has_fragment_header_loop payload nh «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun nh «at» => (up_iff_okThen (recF nh «at») _).mpr (recIh nh «at»)
@@ -307,7 +307,7 @@ theorem v6.has_fragment_header_loop.down
   revert nh «at»
   apply v6.has_fragment_header_loop.fixpoint_induct (motive := fun countedG => ∀ nh «at»,
     OkThen (countedG nh «at»).run (fun countedP => fictionet_layer_ip.v6.has_fragment_header_loop payload nh «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun nh «at» => (down_iff_okThen _ (recG nh «at»)).mpr (recIh nh «at»)

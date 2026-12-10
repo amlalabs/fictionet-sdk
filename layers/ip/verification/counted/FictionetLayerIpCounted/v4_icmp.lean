@@ -41,11 +41,11 @@ def v4.icmp
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← v4.taken_ingress d
   match o with
-  | none => pure (fictionet_core.layer.Arrival.Done, host)
+  | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host)
   | some h =>
     let message ←
       _root_.Counted.lift (core.slice.index.Slice.index (core.slice.index.SliceIndexRangeUsizeSlice
@@ -58,8 +58,8 @@ def v4.icmp
       if host1.routes4_len != 0#usize
       then
         let host2 ← Host.set_now memoryMemoryInst host1 now1
-        pure (fictionet_core.layer.Arrival.Done, host2)
-      else pure (fictionet_core.layer.Arrival.Done, host1)
+        _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host2)
+      else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
     else
       let kind ← _root_.Counted.lift (Slice.index_usize message 0#usize)
       let code ← _root_.Counted.lift (Slice.index_usize message 1#usize)
@@ -67,24 +67,24 @@ def v4.icmp
       then
         let b ←
           match arrived.cast with
-          | v4.Cast4.Ours => pure true
-          | v4.Cast4.Broadcast => pure false
-          | v4.Cast4.Multicast => pure false
-          | v4.Cast4.Not => pure false
-          | v4.Cast4.Acquiring => pure false
+          | v4.Cast4.Ours => _root_.Counted.C.pure true
+          | v4.Cast4.Broadcast => _root_.Counted.C.pure false
+          | v4.Cast4.Multicast => _root_.Counted.C.pure false
+          | v4.Cast4.Not => _root_.Counted.C.pure false
+          | v4.Cast4.Acquiring => _root_.Counted.C.pure false
         if (code = 0#u8) && b
         then
           if host.icmp.len > 0#usize
           then
             let host1 ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
-            then pure (fictionet_core.layer.Arrival.Done, host1)
+            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
             else
               let (now1, host2) ← Host.tick memoryMemoryInst host1 now
               let host3 ←
                 if host2.routes4_len != 0#usize
                 then Host.set_now memoryMemoryInst host2 now1
-                else pure host2
+                else _root_.Counted.C.pure host2
               let i2 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
               let i3 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
               let i4 ←
@@ -98,13 +98,13 @@ def v4.icmp
               let host4 ←
                 v4.echo memoryMemoryInst host3 h
                   { identifier := i4, sequence := i7 } d
-              pure (fictionet_core.layer.Arrival.Done, host4)
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host4)
           else
             let (now1, host1) ← Host.tick memoryMemoryInst host now
             let host2 ←
               if host1.routes4_len != 0#usize
               then Host.set_now memoryMemoryInst host1 now1
-              else pure host1
+              else _root_.Counted.C.pure host1
             let i2 ← _root_.Counted.lift (Slice.index_usize message 4#usize)
             let i3 ← _root_.Counted.lift (Slice.index_usize message 5#usize)
             let i4 ←
@@ -116,14 +116,14 @@ def v4.icmp
             let host3 ←
               v4.echo memoryMemoryInst host2 h
                 { identifier := i4, sequence := i7 } d
-            pure (fictionet_core.layer.Arrival.Done, host3)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host3)
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           if host1.routes4_len != 0#usize
           then
             let host2 ← Host.set_now memoryMemoryInst host1 now1
-            pure (fictionet_core.layer.Arrival.Done, host2)
-          else pure (fictionet_core.layer.Arrival.Done, host1)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host2)
+          else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
       else
         if kind = 5#u8
         then
@@ -131,38 +131,38 @@ def v4.icmp
           then
             let host1 ← Host.settle_owed memoryMemoryInst host now
             if host1.icmp.len > 0#usize
-            then pure (fictionet_core.layer.Arrival.Done, host1)
+            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host1)
             else
               let (now1, host2) ← Host.tick memoryMemoryInst host1 now
               let host3 ←
                 if host2.routes4_len != 0#usize
                 then Host.set_now memoryMemoryInst host2 now1
-                else pure host2
+                else _root_.Counted.C.pure host2
               let host4 ←
                 v4.handle_redirect memoryMemoryInst host3 h.source message
-              pure (fictionet_core.layer.Arrival.Done, host4)
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host4)
           else
             let (now1, host1) ← Host.tick memoryMemoryInst host now
             let host2 ←
               if host1.routes4_len != 0#usize
               then Host.set_now memoryMemoryInst host1 now1
-              else pure host1
+              else _root_.Counted.C.pure host1
             let host3 ←
               v4.handle_redirect memoryMemoryInst host2 h.source message
-            pure (fictionet_core.layer.Arrival.Done, host3)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host3)
         else
           let (now1, host1) ← Host.tick memoryMemoryInst host now
           let host2 ←
             if host1.routes4_len != 0#usize
             then Host.set_now memoryMemoryInst host1 now1
-            else pure host1
+            else _root_.Counted.C.pure host1
           if ((kind != 3#u8) && (kind != 11#u8)) && (kind != 12#u8)
-          then pure (fictionet_core.layer.Arrival.Done, host2)
+          then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host2)
           else
             let o1 ← v4.quoted memoryMemoryInst host2 h arrived d
             match o1 with
-            | none => pure (fictionet_core.layer.Arrival.Done, host2)
-            | some e => pure (fictionet_core.layer.Arrival.Up e, host2)
+            | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, host2)
+            | some e => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up e, host2)
 
 def v4.deliver
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -185,8 +185,8 @@ def v4.deliver
     Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
     Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
     Clause0_PathMtu6))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if h.protocol = v4.ICMP
   then v4.icmp memoryMemoryInst host now arrived d
   else
@@ -196,7 +196,7 @@ def v4.deliver
         { «end» := h.total_len })
     let datagram ←
       v4.datagram memoryMemoryInst host h arrived.cast arrived.link s
-    pure (fictionet_core.layer.Arrival.Up
+    _root_.Counted.C.pure (fictionet_core.layer.Arrival.Up
       (fictionet_interface_datagrams.Up.Upward
       (fictionet_interface_datagrams.Upward.Transport h.protocol datagram)),
       host)

@@ -15,13 +15,13 @@ namespace fictionet_layer_ip.Counted
 
 def mask4 («prefix» : Std.U8) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if «prefix» = 0#u8
-  then pure 0#u32
+  then _root_.Counted.C.pure 0#u32
   else
     if «prefix» >= 32#u8
-    then pure core.num.U32.MAX
+    then _root_.Counted.C.pure core.num.U32.MAX
     else let i ← 32#u8 - «prefix»
          core.num.U32.MAX <<< i
 

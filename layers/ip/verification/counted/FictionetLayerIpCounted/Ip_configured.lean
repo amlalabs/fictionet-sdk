@@ -30,8 +30,8 @@ def Ip.configured
   C (Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, as_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.coreconvertAsMutSelf_PathMtu4SlicePathMtu4Inst.as_mut
       self.host.pmtu4)
@@ -53,7 +53,7 @@ def Ip.configured
           pmtu4 := t
       }
   let (_, i2) ← payload_limits i1
-  pure
+  _root_.Counted.C.pure
     {
       self
         with
