@@ -23,7 +23,7 @@ use fictionet_layer_tcp::{
     Arenas, Bound, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Run, Syns, Tcp, layout,
     runs_for,
 };
-use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
+use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
 
 struct Heap;
 
@@ -65,10 +65,13 @@ fn made(connections: usize, bytes: usize, resets: usize, seed: u32) -> Host {
     Tcp::new(&config, arenas, key).expect("the arenas fit the layout")
 }
 
-/// The bound `tcp_no_hangs` states on silent moves at one time, from the
-/// configuration `Tcp::new` was given.
-fn ticks(connections: usize, send_bytes: usize, resets: usize) -> usize {
-    connections * (2 * send_bytes + 16) + resets + 1
+/// The bound `tcp_no_hangs` states on silent moves at one time (`tcpTicks`),
+/// from the rows and the owed places of the arenas `Tcp::new` was given: per
+/// row, twice the largest flight (SND.MAX - SND.UNA is at most 2^30 + 2, RFC
+/// 7323 section 2.3) of octets refused one at a time, its control segments
+/// and its deferral; per owed place, its reset refused and the head deferred.
+fn ticks(rows: usize, owed: usize) -> u64 {
+    rows as u64 * ((1u64 << 32) + 64) + 2 * owed as u64 + 1
 }
 
 /// The rank `tcp_no_hangs` states: twice the time left before `FAR` on the
@@ -112,7 +115,7 @@ enum Below {
 struct Seen {
     polls: u64,
     moves: u64,
-    silent_max: usize,
+    silent_max: u64,
     silent_max_ratio: f64,
     rests: u64,
     due_rests: u64,
@@ -134,13 +137,13 @@ fn poll(
     now: u64,
     below: Below,
     rng: &mut Rng,
-    ticks: usize,
+    ticks: u64,
     wire: &mut VecDeque<Vec<u8>>,
     seen: &mut Seen,
     tag: &str,
 ) {
     seen.polls += 1;
-    let mut silent = 0usize;
+    let mut silent = 0u64;
     let mut buf = vec![0u8; 70000];
     for moves in 0.. {
         if moves >= MOVES_CAP {
@@ -310,7 +313,7 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     for at in 0..3 {
         let _ = b.listen(at, 80 + at as u16, Bound::Any);
     }
-    let ticks = ticks(connections, bytes, resets);
+    let ticks = ticks(a.rows.count(), a.owed.len());
     let tag = format!("seed {seed} rows {connections} bytes {bytes} resets {resets} {below:?}");
     let mut now: u64 = 1;
     let mut to_b: VecDeque<Vec<u8>> = VecDeque::new();
@@ -488,4 +491,37 @@ fn no_hangs_below_defers() {
 #[test]
 fn no_hangs_below_refuses() {
     check(Below::Refuses, 200);
+}
+
+/// A large flight refused one segment at a time: ESTABLISHED with the
+/// window grown by several acknowledged rounds, then a full send buffer
+/// whose every segment IP refuses at one time.
+#[test]
+fn no_hangs_large_flight_refused() {
+    use crate::common::{Opts, pair, row_send, settle};
+    let mut seen = Seen::default();
+    let (mut a, mut b) = pair(Opts::PLAIN, 41);
+    let data = vec![0x33u8; 65536];
+    let mut now = 2;
+    for _ in 0..30 {
+        let _ = row_send(&mut a, 0, &data);
+        settle(&mut a, &mut b, now);
+        crate::common::drain_reports(&mut b);
+        if let Some(name) = name_of(&b, 0) {
+            let (x, y) = b.readable(name);
+            let count = x.len() + y.len();
+            let _ = b.host_call(now, TcpHostCall::ReceiveRead { name, count });
+        }
+        settle(&mut a, &mut b, now);
+        now += 10;
+    }
+    let sent = row_send(&mut a, 0, &data).unwrap_or(0);
+    let ticks = ticks(a.rows.count(), a.owed.len());
+    let mut rng = Rng(7);
+    let mut wire = VecDeque::new();
+    poll(&mut a, now, Below::Refuses, &mut rng, ticks, &mut wire, &mut seen, "large flight");
+    println!("sent {sent} octets; cwnd-limited silent run {}", seen.silent_max);
+    report(&seen);
+    assert!(seen.silent_max > 1, "the flight is refused segment by segment");
+    assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
 }
