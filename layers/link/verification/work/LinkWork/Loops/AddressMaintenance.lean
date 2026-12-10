@@ -23,7 +23,7 @@ theorem Link.withdraw4_loop_rounds_le (limit at_ : Usize) (places : Slice U32) :
     have hv := Counted.uscalar_add_ok run
     bound_ite
     · have IH : ∀ places, Bounded (Link.withdraw4_loop limit nxt places)
-          (limit.val - nxt.val) := fun places => ih _ (by scalar_tac) places nxt rfl
+          (limit.val - nxt.val) := fun places => ih _ (by scalar_tac) nxt places rfl
       clear ih
       bound_done
     · bound_done
@@ -69,7 +69,7 @@ theorem nd.Nd.drop_router_loop_rounds_le (router : U128) (at_ : Usize) (dests : 
         have lenEq : (Slice.len nextDests).val = (Slice.len dests).val := by
           simpa only [Slice.len_val] using same
         rw [← lenEq]
-        apply ih _ (by rw [lenEq]; scalar_tac) nextDests nxt rfl
+        apply ih _ (by rw [lenEq]; scalar_tac) nxt nextDests rfl
       clear ih
       have updateLen := update_length dests at_
       bound_done
