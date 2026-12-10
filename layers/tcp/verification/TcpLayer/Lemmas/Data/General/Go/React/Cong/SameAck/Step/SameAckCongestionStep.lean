@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Data.Proc.Snd.ConnectionLiveSnocProcessOpen
 import TcpLayer.Lemmas.Data.Proc.Tail
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Data.Rfc.Rx.ValidTraceUntimedSnocReceived
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -291,7 +292,7 @@ theorem same_ack_congestion_step (rb : Usize) (key : Std.Array U8 32#usize) (net
       congestionNow trB := by
     rw [hsplit, (TcpLayerTopDataGeneralGo.urgent_report_loss_prefix a _ x.t optUrg).2.2.2.2.1,
       TcpLayerTopDataProcSnd.congestionNow_snoc_rx]
-  refine congestion_burst_ok htr hnp ?_ ?_ hstep ⟨hsmss, fun pc hpc => ?_⟩ ?_ ?_ ?_ hcwr
+  refine congestion_burst_ok htr (by exact_flag hnp) ?_ ?_ hstep ⟨hsmss, fun pc hpc => ?_⟩ ?_ ?_ ?_ hcwr
   rotate_left 2
   · rw [hcn] at hpc
     exact Or.inl (hsmss_prev pc hpc)
