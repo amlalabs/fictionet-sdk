@@ -199,7 +199,7 @@ theorem ip_progress_aux
       by_cases hearl_le : s'.reasm.earliest.val ≤ w.val
       · have hact_lt : activeSlots mem P.s' < activeSlots mem s' :=
           hprog3 (by rw [hmax_w]; exact hearl_le) (by rw [hmax_w]; exact hw_lt_max)
-            hdl_lt
+            (Or.inr hdl_lt)
         unfold ipRank; omega
       · have hww_eq_w : s'.host.want_wake.val = w.val := by
           have := hw0_min hq1_nil; omega

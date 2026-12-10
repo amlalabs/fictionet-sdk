@@ -65,7 +65,7 @@ structure PreparePost
   /-- With a deadline due and the clock in range, a slot is freed. -/
   progress : s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
-        (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+        (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
         activeSlots mem s' < activeSlots mem s
   /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`. -/
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -358,7 +358,7 @@ theorem ip_prepare_out
     exact hearl2 hlt
   · intro hle hlt hdl
     exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt)
-      (fun kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr))
+      (hdl.imp id (fun hdl kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr)))
   · rw [List.append_assoc]; exact runs_append hruns_ag (runs_append hruns1 hruns2)
   · intro e he
     rcases List.mem_append.mp he with h | h

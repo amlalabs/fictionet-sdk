@@ -527,7 +527,7 @@ structure IpExpirePost
   earliest_after : eff.val < U64.max - 1 → eff.val < s1.reasm.earliest.val
   /-- When a deadline was due, an active slot is freed. -/
   progress : s.reasm.earliest.val ≤ eff.val → eff.val < U64.max →
-    (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+    (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
     activeSlots mem s1 < activeSlots mem s
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) es q1
   /-- The expiry events take nothing, give nothing, and happen at the expiry time. -/
@@ -625,6 +625,29 @@ theorem ip_expire_spec
       have hbs := hsl.memory_ref
       have hcnt_le := hsl.count_le
       obtain ⟨hearl, hslotToSpec, _⟩ := hinv.reasm.matchSlices ss bs hss hbs
+      rcases hdl_lt with hlt1 | hdl_lt
+      · -- the slot at the earliest wake is due by `eff`, its deadline short of the maximum
+        obtain ⟨sl, hsl, hact, hsw_le⟩ := minWake_exists_le _ _ (by omega) (le_of_eq hearl.symm)
+        obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hsl
+        rw [List.length_take] at hj
+        have hjc : j < s.reasm.count.val := by omega
+        have hjlen : j < ss.val.length := by simp only [Slice.length] at hcnt_le; omega
+        rw [List.getElem_take] at hact hsw_le
+        obtain ⟨r_ent, hmem, hmatch⟩ := hslotToSpec j hjc hjlen hact
+        have hne_max : (ss.val[j]'hjlen).deadline.val ≠ U64.max := by
+          intro h
+          unfold slotWake at hsw_le
+          simp only [h, ↓reduceIte] at hsw_le
+          omega
+        have hdl := hmatch.deadlineEq
+        have hdl_eq : (ss.val[j]'hjlen).deadline.val =
+            r_ent.first + timeout (hostOf c e4 e6 g4 g6) (keyOf (ss.val[j]'hjlen).key) := by
+          rw [Nat.min_def] at hdl
+          split_ifs at hdl <;> omega
+        unfold slotWake at hsw_le
+        simp only [hne_max, ↓reduceIte] at hsw_le
+        have hgt := hndue (keyOf (ss.val[j]'hjlen).key, r_ent) hmem
+        omega
       rw [hearl] at hearl_le
       have hlt_max : eff.val < U64.max := heff_lt
       obtain ⟨sl, hsl, hact, hsw_le⟩ := minWake_exists_le _ eff.val hlt_max hearl_le
