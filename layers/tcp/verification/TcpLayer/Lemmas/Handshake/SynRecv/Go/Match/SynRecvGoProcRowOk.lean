@@ -2069,7 +2069,7 @@ theorem synRecv_go_urgent_sync
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c' : conn.Conn B E} {inc : Inc Msg}
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
@@ -3081,7 +3081,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {nm : Nat} {l r : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (state : c.incarnation.state = .SynReceived)
@@ -3555,7 +3555,7 @@ theorem synRecv_go_procRowOk
     {l rest : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (state : c.incarnation.state = .SynReceived)

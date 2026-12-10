@@ -481,7 +481,7 @@ theorem synRecv_go_ecn_sync
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (state : c.incarnation.state = .SynReceived)
