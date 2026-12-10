@@ -210,7 +210,7 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
       (by have h' : adv.val ≤ 1460 := hadv_le
           show adv.val + 20 ≤ 1480; omega)
   -- The host the stepper reads: the queued host with the relation's rows.
-  let s2b : Tcp M Bf Rn Rw Ow := { s2' with rows := s.rows }
+  let s2b : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
   have hstart_s : s.owed_start.val < ((owedLaw laws).view s.owed).length := hRel.clock_inv.owed_start_lt
   rw [ho, hos, hol] at hent hlen hcap
   rw [hol] at hroom
@@ -228,22 +228,22 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
         hloc hacc hdisc hnt hnl (owedReply_encodes item) hok true)
     (fun _ _ _ hc => by simp [he] at hc)
     (hbelow t r bs) (habove t r bs) (hup t r bs) (hdown t r bs)
-    rfl (by show s2'.key = s.key; rw [hshape]; exact hk0)
-    (by show s2'.turn = s.turn; rw [hshape]; exact ht0)
-    (by show s2'.reports_owed = s.reports_owed; rw [hshape]; exact hrep0)
-    (by show s2'.advice_owed = s.advice_owed; rw [hshape]; exact hadv0)
-    (by show s2'.deferred_mask = s.deferred_mask; rw [hshape]; exact hdm0)
-    (by show s2'.deferred_at = s.deferred_at; rw [hshape]; exact hda0)
-    (by show s2'.clock = eff; rw [hshape]; exact hclk0)
-    (by show s2'.owed_start = s.owed_start; rw [hshape]; exact hos)
+    rfl (by show s2.key = s.key; rw [hshape]; exact hk0)
+    (by show s2.turn = s.turn; rw [hshape]; exact ht0)
+    (by show s2.reports_owed = s.reports_owed; rw [hshape]; exact hrep0)
+    (by show s2.advice_owed = s.advice_owed; rw [hshape]; exact hadv0)
+    (by show s2.deferred_mask = s.deferred_mask; rw [hshape]; exact hdm0)
+    (by show s2.deferred_at = s.deferred_at; rw [hshape]; exact hda0)
+    (by show s2.clock = eff; rw [hshape]; exact hclk0)
+    (by show s2.owed_start = s.owed_start; rw [hshape]; exact hos)
     hcap hlen hroom
     (fun kk hk => by
       rw [hent _ (Nat.mod_lt _ (by omega)), ite_eq_right (mod_add_ne hstart_s hk hroom)])
     (by rw [hent _ (Nat.mod_lt _ (by omega)), ite_eq_left rfl])
     (cookieOwed_matches ends sg.seq adv sequence arr hdest hsrcA)
-    (by show s2'.generation = s.generation; rw [hshape]; exact hgen0)
-    (by show s2'.cookies = s.cookies; rw [hshape]; exact hck0)
-  have heq2 : TcpRowsEquiv mem s2' s2b :=
+    (by show s2.generation = s.generation; rw [hshape]; exact hgen0)
+    (by show s2.cookies = s.cookies; rw [hshape]; exact hck0)
+  have heq2 : TcpRowsEquiv mem s2 s2b :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
       by show _ = mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows
          rw [hshape]; exact hcnt0,
