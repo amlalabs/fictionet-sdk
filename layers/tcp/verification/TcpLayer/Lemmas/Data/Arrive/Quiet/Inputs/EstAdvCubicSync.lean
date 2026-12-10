@@ -184,12 +184,14 @@ theorem recordsInv_of_obsEq
   exact hrec i row ⟨n, hobs.2.1.symm.trans hcnt, hi, (hobs.2.2 i).symm.trans hrow⟩
 
 /-- Observational row-table equality (`TcpObsEq`) preserves `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_of_obsEq
+theorem tcpTopInvPlus_of_obsEq [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {a b : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hobs : TcpObsEq mem a b) (hRel : TcpTopInvPlus mem laws config key cookieKey b l h) :
     TcpTopInvPlus mem laws config key cookieKey a l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relA, rowsA, nbA, dueA⟩ :=
     tcpTopRel_of_obsEq_with_records hobs hRel.toRel hR hRows hNb hDue
@@ -253,7 +255,7 @@ theorem open_go_records_bundle [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
     (hrec : RowRecords (runsLaw laws) c inc)
     (hnet : network inc.pair = some net)
     (hsyn : arv.segment.header.flags.syn = false) :
-    OpenGoRecordsBundle (config := config) (key := key)
+    OpenGoRecordsBundle (config := config) (key := key) (cookieKey := cookieKey)
       s l now at_ c inc net bts arv m sg := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

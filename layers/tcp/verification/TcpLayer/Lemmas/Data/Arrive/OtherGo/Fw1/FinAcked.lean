@@ -95,7 +95,9 @@ namespace TcpLayerTopDataArriveOtherGoFw1FinAcked
 ECN-Echo cut** (`Fw1FinAckedMarkSlice`): the SACK entry stops below SND.MAX, so it is not taken
 (`adv_entry_row`); the ECN-Echo cut is `est_adv_procOut_cut` on the `AdvKept` row (the ACK
 advances, so `TextAckKept` holds; ISS < SND.UNA gives `TextIss`). -/
-theorem otherGoFw1FinAckedMarkStep_holds : (OtherGoFw1FinAckedMarkStep cookieKey) := by
+theorem otherGoFw1FinAckedMarkStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoFw1FinAckedMarkStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

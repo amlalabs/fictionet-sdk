@@ -513,7 +513,9 @@ theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s'
 /-- **The ESTABLISHED SACK-entry arm of `other_go`** (`EstSackEntrySlice`): ISS < SND.UNA on an
 ESTABLISHED row (`RowsInv.syn_una_iss_sync`), the history of a retained FIN from `HostReads`, then
 `est_same_ack_sack_entry_procOut`. -/
-theorem otherGoEstSackEntryStep_holds : (OtherGoEstSackEntryStep cookieKey) := by
+theorem otherGoEstSackEntryStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoEstSackEntryStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

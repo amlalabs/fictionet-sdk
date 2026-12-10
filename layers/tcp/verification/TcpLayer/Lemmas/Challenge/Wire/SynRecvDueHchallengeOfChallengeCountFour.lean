@@ -323,7 +323,7 @@ theorem rowReadsAll_iff_rowReadsFour : RowReadsAll laws ↔ RowReadsFour laws :=
 /-- Four-tuple RFC 5961 challenge window count bound (`RowReads.challenge_sync`
 projected to `config.receive_bytes` and `key`). -/
 def ChallengeCountFour (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
+    (key : Std.Array U8 32#usize) : Prop :=
   ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
     HasFourTuple row.state →
     RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
@@ -333,13 +333,13 @@ def ChallengeCountFour (laws : TcpStorageLaws mem) (config : memory.Config)
 
 /-- `RowReadsFour` immediately yields `ChallengeCountFour` via `RowReads.challenge_sync`. -/
 theorem challengeCountFour_of_rowReads (reads : RowReadsFour laws) :
-    ChallengeCountFour laws config key cookieKey :=
+    ChallengeCountFour laws config key :=
   fun L nm row inc four hm =>
     challengeCount_of_rowReads config.receive_bytes key (reads L nm row inc four hm) four
 
 /-- `RowReadsAll` immediately yields `ChallengeCountFour` via `RowReads.challenge_sync`. -/
 theorem challengeCountFour_of_rowReadsAll (reads : RowReadsAll laws) :
-    ChallengeCountFour laws config key cookieKey :=
+    ChallengeCountFour laws config key :=
   challengeCountFour_of_rowReads (rowReadsFour_of_rowReadsAll reads)
 
 /-- Any unguarded `challengeCountOk` hypothesis implies `ChallengeCountFour`. -/
@@ -349,7 +349,7 @@ theorem challengeCountFour_of_challengeCountOk
       row.incarnation.challenge.count.val ≤
         challengeCountSince (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val) :
-    ChallengeCountFour laws config key cookieKey :=
+    ChallengeCountFour laws config key :=
   fun L nm row inc _ hm => challengeCountOk L nm row inc hm
 
 end CoreReadback
@@ -365,7 +365,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `CloseArrivalLeaves.time_wait_challenge` from `ChallengeCountFour`. -/
 theorem time_wait_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -422,7 +422,7 @@ from `ChallengeCountFour` using `state : row.state = .Closing ∨ row.state = .L
 theorem close_quiet_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
     (state : row.state = .Closing ∨ row.state = .LastAck)
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -461,7 +461,7 @@ theorem close_arrival_due_challenge_of_challengeCountFour
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
       row1.state = row.state)
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -518,7 +518,7 @@ from `ChallengeCountFour` using `openRow : IsOpenDataState row.state`. -/
 theorem peerFin_challenge_of_challengeCountFour
     {s : Tcp M Bf Rn Rw Ow} {row : conn.Conn Bf Rn} (now : U64)
     (openRow : IsOpenDataState row.state)
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -575,7 +575,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem synRecv_hchallenge_of_challengeCountFour
     {l : List (CallsEv Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     (hsr : row.state = .SynReceived)
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ∀ inc : Inc Msg,
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -618,7 +618,7 @@ theorem synRecv_hnc_of_rowReads
 
 /-- Discharge `SynRecvDueInputs.hchallenge` from `ChallengeCountFour`. -/
 theorem synRecvDue_hchallenge_of_challengeCountFour
-    {h : List LayerEv} (hcnt : ChallengeCountFour laws config key cookieKey) :
+    {h : List LayerEv} (hcnt : ChallengeCountFour laws config key) :
     ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {inc : Inc Msg},
       TcpTopRel mem laws config key cookieKey after l' h →

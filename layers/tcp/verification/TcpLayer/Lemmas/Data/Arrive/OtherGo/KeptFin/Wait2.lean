@@ -752,8 +752,10 @@ theorem otherGoKeptJoinFw2_kept [noCookie : NoCookieKey cookieKey] :
 
 
 /-- `otherGoKeptJoinFw2_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw2 : (OtherGoKeptJoinFw2Step cookieKey) :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw2_kept
+theorem otherGoKeptJoinFw2 [noCookie : NoCookieKey cookieKey] : (OtherGoKeptJoinFw2Step cookieKey) :=
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw2_kept)
 
 #print axioms otherGoKeptJoinFw2
 

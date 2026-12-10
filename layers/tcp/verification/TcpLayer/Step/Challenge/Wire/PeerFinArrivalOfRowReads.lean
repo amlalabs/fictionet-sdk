@@ -167,7 +167,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour [noCookie : NoCookieKey cook
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (hcnt : ChallengeCountFour laws config key cookieKey) :
+    (hcnt : ChallengeCountFour laws config key) :
     ArriveObl mem laws config key cookieKey s l h now b :=
   TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet now b rel selected openRow quiet go offers
     (peerFin_challenge_of_challengeCountFour now openRow hcnt)
@@ -204,7 +204,7 @@ theorem peerFin_arrival_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
-    (hcnt : ChallengeCountFour laws config key cookieKey)
+    (hcnt : ChallengeCountFour laws config key)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b :=

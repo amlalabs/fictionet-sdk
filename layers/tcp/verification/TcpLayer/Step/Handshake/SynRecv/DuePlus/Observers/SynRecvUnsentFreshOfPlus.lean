@@ -163,13 +163,15 @@ continuations:
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Transfer `TcpTopInvPlus` across `TcpRowsEquiv`. -/
-theorem tcpTopInvPlus_of_rowsEquiv
+theorem tcpTopInvPlus_of_rowsEquiv [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (heq : TcpRowsEquiv mem s0 s)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     TcpTopInvPlus mem laws config key cookieKey s0 l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel0 := tcpTopRel_of_rowsEquiv heq H.toRel
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := H.witness
   exact ⟨rel0.kept, rel0.clock_inv, rel0.host_queue,

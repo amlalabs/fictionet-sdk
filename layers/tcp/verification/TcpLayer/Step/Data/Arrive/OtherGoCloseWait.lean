@@ -59,7 +59,9 @@ namespace TcpLayerTopDataArriveOtherGoCloseWait
 variable {cookieKey : Option TcpCookieKey}
 
 /-- **The CLOSE-WAIT arm of `other_go`**, every ACK class. -/
-theorem otherGoCloseWaitStep_holds : (OtherGoCloseWaitStep cookieKey) := by
+theorem otherGoCloseWaitStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoCloseWaitStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot _ hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts _ hrep
@@ -69,7 +71,7 @@ theorem otherGoCloseWaitStep_holds : (OtherGoCloseWaitStep cookieKey) := by
   obtain ⟨tv, htv, -⟩ := TcpLayerTopCloseSpec.tx_tsval_spec
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst c
-  have H : Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg bytes
+  have H : Ctx mem laws config key none s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg bytes
       netR decoded sack sack_len ce ack tv :=
     ⟨hrel, hR, hRows, hNB, hDue, hslot, Or.inl hcw, hcs_nm, hmatch0, hrec, env, hnow, hrecv, hdec,
       hsg, hbts, hrep, hdisc,

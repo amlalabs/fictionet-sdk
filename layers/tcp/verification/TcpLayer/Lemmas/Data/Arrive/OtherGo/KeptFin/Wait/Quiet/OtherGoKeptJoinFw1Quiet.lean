@@ -100,8 +100,10 @@ theorem otherGoKeptJoinFw1Quiet_kept [noCookie : NoCookieKey cookieKey] :
   · exact otherGoKeptJoinFw1NonAdv_kept ⟨hslice, hadv⟩
 
 /-- `otherGoKeptJoinFw1Quiet_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1Quiet : (OtherGoKeptJoinFw1QuietStep cookieKey) :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Quiet_kept
+theorem otherGoKeptJoinFw1Quiet [noCookie : NoCookieKey cookieKey] : (OtherGoKeptJoinFw1QuietStep cookieKey) :=
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Quiet_kept)
 
 #print axioms otherGoKeptJoinFw1Quiet
 

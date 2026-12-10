@@ -58,8 +58,10 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `otherGoKeptJoinStep_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinStep_holds : (OtherGoKeptJoinStep cookieKey) :=
-  TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinStep_kept
+theorem otherGoKeptJoinStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoKeptJoinStep cookieKey) :=
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinStep_kept)
 
 #print axioms otherGoKeptJoinStep_holds
 
