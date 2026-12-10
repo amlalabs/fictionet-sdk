@@ -27,8 +27,22 @@ theorem Link.ours_loop_storage_rounds_le (limit : Usize) (address : U32)
         have IH : Bounded (Link.ours_loop limit address rows nxt)
             ((Slice.len rows).val - nxt.val) := ih _ (by scalar_tac) nxt rfl
         clear ih
-        bound_done
-      · intro answer cost run
+        have budget : (Slice.len rows).val - at_.val =
+            1 + ((Slice.len rows).val - nxt.val) := by scalar_tac
+        rw [budget]
+        apply Bounded.bind_tick
+        apply Bounded.bind_lift
+        intro value _
+        bound_ite
+        · exact Bounded.pure_le _ _
+        · apply Bounded.bind_lift
+          intro next run
+          rw [hnxt] at run
+          have eq := Library.ok_inj run
+          subst next
+          exact IH
+      · unfold Bounded
+        intro answer cost run
         obtain ⟨_, _, _, _, run, _⟩ := Counted.run_bind_inv_explicit run
         obtain ⟨_, _, _, read, _, _⟩ := Counted.run_bind_inv_explicit run
         have native := Counted.run_lift_ok read
@@ -66,9 +80,27 @@ theorem Link.next_arp_configured_work (self : ArrayLink) :
 theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
     Bounded (Link.address4 Mem self (fictionet_interface_packets.Address4Request.Install address))
       (8 + (1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost)))) := by
-  unfold Link.address4
   have queryCost := Link.ours_configured_work self address
-  have deadlineCost := Link.next_arp_configured_work
-  bound_done_split
+  let D := 1 + (Link.neighbours_len.cost + 8 * (2 + spaced_from.cost + Link.ready_at.cost))
+  change Bounded (Link.address4 Mem self (.Install address)) (1 + (6 + (1 + D)))
+  unfold Link.address4
+  apply Bounded.bind_tick
+  apply (Bounded.bind (K₂ := 1 + D) queryCost)
+  intro present
+  bound_ite
+  · exact Bounded.pure_le _ _
+  · apply Bounded.bind_storage
+    intro pair _
+    rcases pair with ⟨places, back⟩
+    bound_ite
+    · apply Bounded.bind_lift
+      intro places' _
+      apply Bounded.bind_lift
+      intro len _
+      apply (Bounded.bind (K₂ := 0) (Link.next_arp_configured_work
+        { self with addresses := back places', addresses_len := len }))
+      intro deadline
+      exact Bounded.pure_le _ _
+    · exact Bounded.pure_le _ _
 
 end fictionet_layer_link.Counted
