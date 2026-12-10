@@ -313,7 +313,10 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
                 break;
             }
             assert!(work(&ip, now) < before, "a move kept work at {now}");
-            assert!(work_lean(&ip, now) < before_l, "a move kept 2 * ipBurst + [not deferred]");
+            assert!(
+                work_lean(&ip, now) < before_l,
+                "a move kept 2 * ipBurst + [not deferred]"
+            );
             if m == Move::Sent {
                 silent = 0;
                 due = ip.wake() <= now;
@@ -324,7 +327,10 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
                 silent += 1;
                 quiet_run = false;
                 if due_here {
-                    assert!(rank_lean(&ip) <= rank_before_l, "a due silent move raised ipRank");
+                    assert!(
+                        rank_lean(&ip) <= rank_before_l,
+                        "a due silent move raised ipRank"
+                    );
                     assert!(
                         rank(&ip) <= rank_before,
                         "a due silent move raised the rank"
