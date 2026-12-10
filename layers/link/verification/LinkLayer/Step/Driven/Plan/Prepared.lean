@@ -30,19 +30,19 @@ inductive PlanAt (R : ArrayLink → Prop) (y : ArrayLink) :
     fictionet_core.layer.Header fictionet_interface_frames.Device → Prop
   /-- The head of the owed ring. -/
   | owed {slice : Slice Owed} {o : Owed} {len : Usize} :
-      R y → y.owed_len ≠ 0#usize →
+      R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len ≠ 0#usize →
       Mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref y.owed = ok slice →
       Slice.index_usize slice y.owed_start = ok o →
       Link.owed_len_of Mem o = ok len →
       PlanAt R y { len, requested := (), least := 0#usize }
   /-- The Neighbor Discovery frame ready at a due timer. -/
   | nd {len : Usize} :
-      R y → y.owed_len = 0#usize → y.now ≥ y.due →
+      R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len = 0#usize → y.now ≥ y.due →
       discovery.Link.nd_ready_len Mem y y.now = ok len → len > 0#usize →
       PlanAt R y { len, requested := (), least := 0#usize }
   /-- The ARP request that goes next, no resolution spent. -/
   | arp {index count : Usize} :
-      R y → y.owed_len = 0#usize →
+      R y → LinkEffect.deferredAt y.deferred y.now = false → y.owed_len = 0#usize →
       (y.now ≥ y.due → ∃ len, discovery.Link.nd_ready_len Mem y y.now = ok len ∧ ¬ len > 0#usize) →
       ¬ (y.now < y.arp_due) → NoSpent y y.now →
       Link.wanted Mem y y.now = ok index → Link.neighbours_len Mem y = ok count → index ≠ count →
@@ -57,9 +57,9 @@ theorem PlanAt.mono {R R' : ArrayLink → Prop} {y : ArrayLink}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
     (plan : PlanAt R y hd) (r : R' y) : PlanAt R' y hd := by
   cases plan with
-  | owed _ a b c d => exact .owed r a b c d
-  | nd _ a b c d => exact .nd r a b c d
-  | arp _ a b c d e f g => exact .arp r a b c d e f g
+  | owed _ u a b c d => exact .owed r u a b c d
+  | nd _ u a b c d => exact .nd r u a b c d
+  | arp _ u a b c d e f g => exact .arp r u a b c d e f g
 
 /-- **A plan at rest is settled**: `prepare` at its instant answers the
 same header and changes nothing. -/
@@ -71,16 +71,16 @@ theorem plan_prepare {c : _root_.Link.Calls.Config} {y : ArrayLink} {q : _root_.
   apply (LinkEffect.prepare_effect Mem y now _ _).mpr
   have settle := settle_rest inv plan.rest le
   cases plan with
-  | owed _ howed hslice ho hlen => exact .owed settle howed hslice ho hlen
-  | nd _ hempty hdue hlen hpos => exact .nd settle hempty hdue hlen hpos
-  | arp rest hempty hnd harp hnone hwanted hcount hfound =>
+  | owed _ hu howed hslice ho hlen => exact .owed settle hu howed hslice ho hlen
+  | nd _ hu hempty hdue hlen hpos => exact .nd settle hu hempty hdue hlen hpos
+  | arp rest hu hempty hnd harp hnone hwanted hcount hfound =>
     have req : Link.request_header Mem y = ok (some { len := MIN_FRAME, requested := (), least := 0#usize }, y) :=
       (LinkEffect.request_header_effect Mem y _ _).mpr
         (.scanned harp (fail_rest hnone) (.ready hwanted hcount hfound))
     by_cases hdue : y.now ≥ y.due
     · obtain ⟨len, hlen, hpos⟩ := hnd hdue
-      exact .due settle hempty hdue hlen hpos (rest.calm hdue).due (.request harp req)
-    · exact .idle settle hempty hdue (.request harp req)
+      exact .due settle hu hempty hdue hlen hpos (rest.calm hdue).due (.request harp req)
+    · exact .idle settle hu hempty hdue (.request harp req)
 
 /-- No anycast advertisement is late in an empty owed ring. -/
 theorem anycastOwedFresh_of_empty {s : ArrayLink} (empty : ¬ s.owed_len > 0#usize) :
@@ -168,7 +168,8 @@ live resolution. -/
 theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
     {qt : _root_.Link.Calls.State}
     {hd : fictionet_core.layer.Header fictionet_interface_frames.Device}
-    (inv : StateInv c t qt) (rest : AlmostRest t) (empty : t.owed_len = 0#usize)
+    (inv : StateInv c t qt) (rest : AlmostRest t)
+    (undeferred : LinkEffect.deferredAt t.deferred t.now = false) (empty : t.owed_len = 0#usize)
     (nd : t.now ≥ t.due → ∃ len, discovery.Link.nd_ready_len Mem t t.now = ok len ∧ ¬ len > 0#usize)
     (due : ¬ (t.now < t.arp_due)) (run : Link.request_header Mem t = ok (some hd, y))
     (cap : ResolutionCapacity y) : PlanAt AlmostRest y hd ∧ y.now = t.now := by
@@ -186,8 +187,9 @@ theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
     have ystart : y.owed_start = t.owed_start := by rw [frame.1]
     have ylen : y.owed_len = t.owed_len := by rw [frame.1]
     have yarp : y.arp_due = t.arp_due := by rw [frame.1]
+    have ydef : y.deferred = t.deferred := by rw [frame.1]
     refine ⟨.arp (rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le frame.2)
-      (ylen.trans empty) ?_ (by rw [ynow, yarp]; exact due)
+      (by rw [ydef, ynow]; exact undeferred) (ylen.trans empty) ?_ (by rw [ynow, yarp]; exact due)
       (by rw [ynow]; exact no_spent_of_fail inv.owed_up_start_lt inv.owed_up_len_le fail cap)
       (by rw [ynow]; exact wanted) len found, ynow⟩
     intro h
@@ -204,13 +206,13 @@ theorem plan_of_prepare {c : _root_.Link.Calls.Config} {x y : ArrayLink}
     (cap : ResolutionCapacity y) : PlanAt AlmostRest y hd ∧ min now.val (U64.max - 1) ≤ y.now.val := by
   have r := (LinkEffect.prepare_effect Mem x now _ _).mp run
   cases r with
-  | owed settle hreq hslice ho hlen =>
+  | owed settle hdef hreq hslice ho hlen =>
     obtain ⟨q3, -, e3, rest, le1⟩ := settle_almost inv settle
-    exact ⟨.owed rest hreq hslice ho hlen, by rw [e3]; exact le1⟩
-  | nd settle hreq hdue hlen hpos =>
+    exact ⟨.owed rest hdef hreq hslice ho hlen, by rw [e3]; exact le1⟩
+  | nd settle hdef hreq hdue hlen hpos =>
     obtain ⟨q3, -, e3, rest, le1⟩ := settle_almost inv settle
-    exact ⟨.nd rest hreq (by rw [e3]; exact hdue) (by rw [e3]; exact hlen) hpos, by rw [e3]; exact le1⟩
-  | @due s1 s2 s3 _ len d _ settle hreq hdue hlen hpos hnext tail =>
+    exact ⟨.nd rest hdef hreq (by rw [e3]; exact hdue) (by rw [e3]; exact hlen) hpos, by rw [e3]; exact le1⟩
+  | @due s1 s2 s3 _ len d _ settle hdef hreq hdue hlen hpos hnext tail =>
     obtain ⟨q3, inv3, e3, rest3, le1⟩ := settle_almost inv settle
     have hdue3 : s3.now ≥ s3.due := by rw [e3]; exact hdue
     have dd : d = s3.due := by
@@ -218,14 +220,14 @@ theorem plan_of_prepare {c : _root_.Link.Calls.Config} {x y : ArrayLink}
     subst dd
     cases tail with
     | request harp req =>
-      obtain ⟨plan, ynow⟩ := plan_of_request inv3 rest3 hreq
+      obtain ⟨plan, ynow⟩ := plan_of_request inv3 rest3 hdef hreq
         (fun _ => ⟨len, by rw [e3]; exact hlen, hpos⟩) (by rw [e3]; exact harp) req cap
       exact ⟨plan, by have e : y.now = s1.now := (by rw [ynow, ← e3]); rw [e]; exact le1⟩
-  | @idle s1 s2 s3 _ _ settle hreq hdue tail =>
+  | @idle s1 s2 s3 _ _ settle hdef hreq hdue tail =>
     obtain ⟨q3, inv3, e3, rest3, le1⟩ := settle_almost inv settle
     cases tail with
     | request harp req =>
-      obtain ⟨plan, ynow⟩ := plan_of_request inv3 rest3 hreq
+      obtain ⟨plan, ynow⟩ := plan_of_request inv3 rest3 hdef hreq
         (fun h => absurd (by rw [← e3]; exact h) hdue) (by rw [e3]; exact harp) req cap
       exact ⟨plan, by have e : y.now = s1.now := (by rw [ynow, ← e3]); rw [e]; exact le1⟩
 
