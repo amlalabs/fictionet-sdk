@@ -62,9 +62,9 @@ theorem tick_retrans_weight {B E : Type}
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (h : TcpEffect.TickRetransRun iR iM eR eM row now row') :
-    rowWeight now.val row' ≤ rowWeight now.val row := by
+    rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   cases h with
-  | not_due => exact le_refl _
+  | not_due => exact ⟨le_refl _, id⟩
   | timeout due _ run =>
     exact retransmit_timeout_weight iR iM eR eM now row row' hcfg hbnd hmin hcap cached
       (reachedAt_of_reached due) run
@@ -72,6 +72,8 @@ theorem tick_retrans_weight {B E : Type}
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hrt : reachedAt row'.incarnation.timers.retransmit now.val = 0 := by
       rw [hm_eq]; exact reachedAt_far _
+    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
+      (Or.inr (by rw [hm_eq])) (by rw [hm_eq]) (by rw [hm_eq])⟩
     refine weight_le_retx_drop (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
       (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]))
       (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
@@ -80,6 +82,8 @@ theorem tick_retrans_weight {B E : Type}
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have hrt : reachedAt row'.incarnation.timers.retransmit now.val = 0 := by
       rw [hm_eq]; exact reachedAt_of_not_reached notDue
+    refine ⟨?_, fun hs => hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
+      (Or.inr (by rw [hm_eq])) (by rw [hm_eq]) (by rw [hm_eq])⟩
     refine weight_le_retx_drop (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq])
       (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]))
       (le_of_eq (by rw [hm_eq])) hrt (reachedAt_of_reached due) ?_
@@ -108,11 +112,18 @@ theorem tick_retrans_weight {B E : Type}
         (le_of_eq (by rw [hm_eq]; try rfl)) (le_of_eq (by rw [hm_eq]; try rfl)) ?_ (by omega)
       rw [hr3, hr1, hi, ha]
       omega
-    refine le_trans (retransmit_timeout_weight iR iM eR eM now self3 row' ?_ ?_ ?_ ?_ ?_ hr3 run) mid
-    · rw [hm_eq]; exact hcfg
-    · rw [hm_eq]; exact hbnd
-    · rw [hm_eq]; exact hmin
-    · rw [hm_eq]; exact hcap
-    · rw [hm_eq]; exact cached
+    have seat3 : SeatReady row → SeatReady self3 := fun hs =>
+      hs.of_same (by rw [hm_eq]) (by rw [hm_eq]) (by rw [hm_eq]) (Or.inr (by rw [hm_eq]))
+        (by rw [hm_eq]) (by rw [hm_eq])
+    have hcfg3 : (RttProofs.config self3.incarnation.rtt_config).Valid := by rw [hm_eq]; exact hcfg
+    have hbnd3 : (RttProofs.tcp self3.incarnation.rtt).Bounded := by rw [hm_eq]; exact hbnd
+    have hmin3 : 1000 ≤ self3.incarnation.rtt_config.minimum.val := by rw [hm_eq]; exact hmin
+    have hcap3 : ∀ cap, (RttProofs.config self3.rtt_config).maximum = some cap →
+        self3.rtt.rto.val ≤ cap := by rw [hm_eq]; exact hcap
+    have cached3 : self3.timers.idle.val ≤ min (kaDeadline self3) (utDeadline self3) := by
+      rw [hm_eq]; exact cached
+    obtain ⟨w, sr⟩ := retransmit_timeout_weight iR iM eR eM now self3 row' hcfg3 hbnd3 hmin3 hcap3
+      cached3 hr3 run
+    exact ⟨le_trans w mid, sr ∘ seat3⟩
 
 end TcpLayerNoHangs

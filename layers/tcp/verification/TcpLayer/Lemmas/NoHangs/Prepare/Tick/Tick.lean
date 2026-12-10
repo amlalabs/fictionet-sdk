@@ -49,7 +49,7 @@ theorem idle_due_true_weight {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (now : U64) (row row' : conn.Conn B E) (hlive : row.incarnation.state ≠ .Closed)
     (h : alive.Conn.idle_due iR iM eR eM row now = ok (true, row')) :
-    rowWeight now.val row' ≤ rowWeight now.val row := by
+    rowWeight now.val row' ≤ rowWeight now.val row ∧ row'.incarnation.state = .Closed := by
   have big := rowWeight_ge_live now.val hlive
   have shape : row'.incarnation.state = .Closed ∧ row'.incarnation.timers = conn.Timers.NONE ∧
       probeAnsBit row' ≤ probeAnsBit row := by
@@ -63,6 +63,7 @@ theorem idle_due_true_weight {B E : Type}
     | close _ _ _ _ _ _ _ _ _ closeRow =>
       obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
       exact ⟨c5, c6, c1⟩
+  refine ⟨?_, shape.1⟩
   rw [rowWeight_closed now.val shape.1 shape.2.1]
   have := resetBit_le row'
   have := shape.2.2
@@ -81,14 +82,17 @@ theorem tick_weight {B E : Type}
     (hmin : 1000 ≤ row.incarnation.rtt_config.minimum.val)
     (hcap : ∀ cap, (RttProofs.config row.rtt_config).maximum = some cap → row.rtt.rto.val ≤ cap)
     (h : output.Conn.tick iR iM eR eM row now = ok row') :
-    rowWeight now.val row' ≤ rowWeight now.val row := by
+    rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   have floor := rowWeight_ge now.val row
+  have closedSeat : row'.incarnation.state = .Closed → SeatReady row' := fun hc =>
+    SeatReady.of_state ⟨by rw [hc]; intro h; cases h, by rw [hc]; intro h; cases h⟩
   cases (TcpEffect.tick_effect iR iM eR eM row now row').mp h with
-  | quiet => exact le_refl _
+  | quiet => exact ⟨le_refl _, fun hs => hs.of_same rfl rfl rfl (Or.inr rfl) rfl rfl⟩
   | time_wait_close _ _ close =>
     obtain ⟨c1, _, c3, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' close
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
     have c3' : resetBit row' = resetBit row := c3
+    refine ⟨?_, fun _ => closedSeat c5⟩
     rw [rowWeight_closed now.val c5 c6]
     omega
   | fin_wait_2_deleted _ _ _ del =>
@@ -97,12 +101,14 @@ theorem tick_weight {B E : Type}
     obtain ⟨c1, _, c3, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' close
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
     have c3' : resetBit row' = resetBit row := c3
+    refine ⟨?_, fun _ => closedSeat c5⟩
     rw [rowWeight_closed now.val c5 c6]
     omega
   | idle_closed _ _ _ idle =>
-    exact idle_due_true_weight iR iM eR eM now _ row' hlive idle
+    obtain ⟨w, hc⟩ := idle_due_true_weight iR iM eR eM now _ row' hlive idle
+    exact ⟨w, fun _ => closedSeat hc⟩
   | @timers self1 self2 _ _ _ _ idle retrans tail =>
-    obtain ⟨_, w1⟩ := idle_due_false_weight iR iM eR eM now _ self1 hka_le hidle idle
+    obtain ⟨core1, w1⟩ := idle_due_false_weight iR iM eR eM now _ self1 hka_le hidle idle
     obtain ⟨_, _, open_⟩ := idle_due_burst iR iM eR eM now _ self1 false hka_le hidle idle
     obtain ⟨_, hrtt, hcfgEq, _, _, _, _, _, _, _, _, cached⟩ := open_ rfl
     have hcap1 (cap : Nat)
@@ -113,9 +119,14 @@ theorem tick_weight {B E : Type}
       rw [hcfgEq] at configured
       rw [hrtt]
       exact hcap cap configured
-    have w2 := tick_retrans_weight iR iM eR eM now self1 self2 (by rw [hcfgEq]; exact hcfg)
-      (by rw [hrtt]; exact hbnd) (by rw [hcfgEq]; exact hmin) hcap1 cached retrans
-    have w3 := (tick_tail_weight iR iM eR eM now self2 row' tail).2.2
-    exact w3.trans (w2.trans w1)
+    obtain ⟨w2, seat2⟩ := tick_retrans_weight iR iM eR eM now self1 self2
+      (by rw [hcfgEq]; exact hcfg) (by rw [hrtt]; exact hbnd) (by rw [hcfgEq]; exact hmin) hcap1
+      cached retrans
+    obtain ⟨core3, _, w3⟩ := tick_tail_weight iR iM eR eM now self2 row' tail
+    refine ⟨w3.trans (w2.trans w1), fun hs => ?_⟩
+    have s1 : SeatReady self1 :=
+      hs.of_same core1.isn core1.state core1.send (Or.inr core1.flight) core1.resend core1.rxt
+    exact (seat2 s1).of_same core3.isn core3.state core3.send (Or.inr core3.flight) core3.resend
+      core3.rxt
 
 end TcpLayerNoHangs

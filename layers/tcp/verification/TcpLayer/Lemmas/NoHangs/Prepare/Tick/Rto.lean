@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.NoHangs.Prepare.Core
+import TcpLayer.Lemmas.NoHangs.Prepare.SeatReady
 import TcpLayer.Lemmas.Timers.Burst.Rows.RetransmitTimeoutBurst
 
 /-! # A retransmission timeout does not raise a row's weight
@@ -191,7 +192,7 @@ theorem backoff_idle_weight {B E : Type}
           let s2 ← alive.Conn.owe_keep_alive iR iM eR eM s1 now
           alive.Conn.arm_idle iR iM eR eM s2
         else ok s1) = ok out) :
-    rowWeight now.val out ≤ rowWeight now.val row := by
+    rowWeight now.val out ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady out) := by
   have pos := rto_ms_pos iR iM eR eM _ _ (rto_expiry_floor hcfg hbnd hmin expired) rtoRun
   have retry := reachedAt_sat_add_pos now _ pos
   obtain ⟨ko, ackOwed, ackAt, hko, hda, armed⟩ := TcpLayerTopTimersBackoffIdle.backoff_idle_tail
@@ -209,6 +210,7 @@ theorem backoff_idle_weight {B E : Type}
   have ackCases := hda.timer_cases
   rw [TcpEffect.arm_idle_eq] at armed
   obtain rfl := ok_inj armed
+  refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl) rfl rfl⟩
   refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) idle ?_ retry hreach ?_
   · show reachedAt ackAt now.val ≤ _
     rcases ackCases with hfar | hsame
@@ -231,7 +233,7 @@ theorem retransmit_timeout_weight {B E : Type}
     (cached : row.timers.idle.val ≤ min (kaDeadline row) (utDeadline row))
     (hreach : reachedAt row.incarnation.timers.retransmit now.val = 1)
     (h : output.Conn.retransmit_timeout iR iM eR eM row now = ok row') :
-    rowWeight now.val row' ≤ rowWeight now.val row := by
+    rowWeight now.val row' ≤ rowWeight now.val row ∧ (SeatReady row → SeatReady row') := by
   have cleared : conn.Conn.clear_limited_transmit iR iM eR eM
       (TcpLayerRetransmitTimeout.retransmitCancelled row) =
         ok (TcpLayerTopTimersTickRto.clearLimitedTransmit
@@ -259,11 +261,13 @@ theorem retransmit_timeout_weight {B E : Type}
     have syn : row.incarnation.state = .SynReceived := synRcvd
     have big : 16 + 8 * probeAnsBit row + 4 * resetBit row ≤ rowWeight now.val row := by
       unfold rowWeight; rw [tickingAt_false, liveBit_of_ne (by rw [syn]; decide)]; omega
-    omega
+    have hlisten : row1.incarnation.state = .Listen := by rw [hrow1]
+    refine ⟨by omega, fun _ => SeatReady.of_state ⟨by rw [hlisten]; intro h; cases h, by rw [hlisten]; intro h; cases h⟩⟩
   | close clear _ _ _ _ _ _ _ _ closeRow =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     obtain ⟨c1, _, _, _, c5, c6⟩ := close_row_ticking_zero iR iM eR eM now _ row' closeRow
     have c1' : probeAnsBit row' ≤ probeAnsBit row := c1
+    refine ⟨?_, fun _ => SeatReady.of_state ⟨by rw [c5]; intro h; cases h, by rw [c5]; intro h; cases h⟩⟩
     rw [rowWeight_closed now.val c5 c6]
     have := resetBit_le row'
     omega
@@ -274,6 +278,7 @@ theorem retransmit_timeout_weight {B E : Type}
     | idle_off expired rtoRun _ =>
       have pos := rto_ms_pos iR iM eR eM _ _ (rto_expiry_floor hcfg hbnd hmin expired) rtoRun
       have hretx := reachedAt_sat_add_pos now _ pos
+      refine ⟨?_, fun hs => hs.of_same rfl rfl rfl (Or.inl rfl) rfl rfl⟩
       refine weight_le_retx_drop rfl rfl rfl (le_refl _) (le_refl _) (le_refl _) (le_refl _) hretx
         hreach ?_
       refine le_trans (fpBody_backoff_le rfl rfl rfl rfl rfl rfl hretx) ?_
@@ -288,7 +293,7 @@ theorem retransmit_timeout_weight {B E : Type}
         rtoRun ?_
       rw [arm1, bind_ok, kaDue, bind_ok]
       simp only [↓reduceIte, kaOk, bind_ok, arm2]
-  | retransmit clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs =>
+  | @retransmit _ x _ _ _ _ _ _ _ _ _ _ _ clear _ _ outstanding _ _ _ _ refresh expire _ rtoMs =>
     obtain rfl := ok_inj (clear.symm.trans cleared)
     obtain ⟨hm_eq, _⟩ := refresh_cold_mask_spec iR iM eR eM _ _ refresh
     have keep {α : Type} (f : conn.Conn B E → α) := congrArg f hm_eq
@@ -296,6 +301,20 @@ theorem retransmit_timeout_weight {B E : Type}
       (by rw [hm_eq]; exact hmin) expire
     have pos := rto_ms_pos iR iM eR eM _ _ floor rtoMs
     have retry := reachedAt_sat_add_pos now _ pos
+    refine ⟨?_, fun hs hi hst hm => ?_⟩
+    swap
+    · exfalso
+      have e1 : row.incarnation.isn = .Due := (keep fun y => y.incarnation.isn).symm.trans hi
+      have e2 : row.incarnation.state = .SynSent ∨ row.incarnation.state = .SynReceived := by
+        have := (keep fun y => y.incarnation.state).symm
+        rcases hst with h | h
+        · exact Or.inl (this.trans h)
+        · exact Or.inr (this.trans h)
+      have e3 : row.incarnation.send.max = row.incarnation.send.iss :=
+        ((keep fun y => y.incarnation.send.max).symm.trans hm).trans
+          (keep fun y => y.incarnation.send.iss)
+      obtain ⟨hu, _⟩ := hs e1 e2 e3
+      exact outstanding (e3.trans hu.symm)
     refine weight_le_retx_drop (keep fun y => y.incarnation.state)
       (keep fun y => y.incarnation.timers.time_wait) (keep fun y => y.incarnation.tw_at_far)
       (le_of_eq (keep probeAnsBit)) (le_of_eq (keep resetBit))
