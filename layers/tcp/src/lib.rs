@@ -1848,8 +1848,8 @@ impl<M: Memory> Tcp<M> {
         };
         // An exact closing deadline at FAR still expires.
         if (row.incarnation.timers.wake < FAR)
-            | (row.incarnation.tw_at_far
-                & matches!(row.incarnation.state, State::TimeWait | State::FinWait2))
+            || (row.incarnation.tw_at_far
+                && matches!(row.incarnation.state, State::TimeWait | State::FinWait2))
         {
             let eff = if now < self.clock { self.clock } else { now };
             if row.incarnation.timers.wake <= eff {
