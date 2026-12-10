@@ -23,7 +23,7 @@ theorem ip_new_with_gateways (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
       ok (some { ip with host := { ip.host with config := { config with gateway4, gateway6 } } }) := by
   apply IpEffect.ip_new_of_run
   refine match IpEffect.ip_new_to_run mem config limits arenas (some ip) run with
-  | .created (owed := owed) (hostState := host) layout fit newOwed newHost newReasm hostEq reasmEq => ?_
+  | .created (owed := owed) (hostState := host) layout fit newOwed newHost newReasm hostEq reasmEq deferredEq => ?_
   obtain ⟨witness, hostRun⟩ := IpEffect.host_new_to_run mem config arenas.addresses4
     arenas.addresses6 arenas.routes4 arenas.routes6 owed (arenas.path_mtu4, arenas.path_mtu6) host newHost
   have updated : IpEffect.HostNewRun mem { config with gateway4, gateway6 } arenas.addresses4
@@ -34,6 +34,6 @@ theorem ip_new_with_gateways (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P
   exact .created layout fit newOwed
     (IpEffect.host_new_of_run _ _ _ _ _ _ _ _ _ updated) newReasm
     (congrArg (fun value : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 =>
-      { value with config := { config with gateway4, gateway6 } }) hostEq) reasmEq
+      { value with config := { config with gateway4, gateway6 } }) hostEq) reasmEq deferredEq
 
 end IpLayerBuild
