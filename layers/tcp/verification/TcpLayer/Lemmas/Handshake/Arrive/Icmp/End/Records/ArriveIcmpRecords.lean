@@ -405,7 +405,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                         have write := hback_of closed
                         have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ closed := by
                           refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
-                                   generation := ?_, cookies := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                   generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
                                    other := ?_, at_row := ?_ }
                           all_goals dsimp [final, writeback]; split
                           all_goals first
@@ -502,7 +502,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                           obtain ⟨generation, ends, bound, reset, afterDeferred, afterReports, advice⟩ := frame
                           have update : TcpLayerTopTimersTickFrame.SlotUpdate mem s1 final at_ after := by
                             refine { clock := ?_, owed := ?_, owed_start := ?_, owed_len := ?_, key_eq := ?_,
-                                     generation := ?_, cookies := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
+                                     generation := ?_, cookies := ?_, cookie_ack_mtu := ?_, turn := ?_, deferred_mask := ?_, deferred_at := ?_, count := ?_,
                                      other := ?_, at_row := ?_ }
                             all_goals dsimp [final]; split
                             all_goals first

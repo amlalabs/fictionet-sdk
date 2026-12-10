@@ -107,7 +107,7 @@ theorem step_fresh_open_passive_plus
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
-  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, -⟩ := heq_in
+  obtain ⟨hi_o, hi_os, hi_ol, hi_k, hi_t, hi_p, hi_b, hi_rep, hi_adv, hi_dm, hi_da, hi_clk, hi_cnt, hi_row, -, hi_ck, ⟨-, hi_am⟩⟩ := heq_in
   have ⟨n_cnt, hcnt_s, hat_lt, hrow_s⟩ := hslot
   obtain ⟨o, back, ho, hmut⟩ := laws.rows.1 s_in.rows at_
   have ho_eq : o = some row := ok_inj (ho.symm.trans ((hi_row at_).trans hrow_s))
@@ -657,7 +657,7 @@ theorem step_fresh_open_passive_plus
         refine H.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
         · clock_same
           case clockLe => dsimp only [s']; rw [hi_clk]; exact hclk_le
-          case cookieAckMtu => exact heq_in.cookie_ack_mtu
+          case cookieAckMtu => exact hi_am
         · clock_rest
           case clock_lt_far => dsimp only [s']; rw [hi_clk, heff]; exact H.clock_inv.max_call_lt_far now
           case non_decreasing => exact hnd'

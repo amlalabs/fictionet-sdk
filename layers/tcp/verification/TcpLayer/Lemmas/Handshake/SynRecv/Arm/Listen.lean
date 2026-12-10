@@ -254,7 +254,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
       F.advice_owed ?_ rfl⟩
     exact { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
-            key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, turn := F.turn,
+            key_eq := F.key_eq, generation := F.generation, cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, turn := F.turn,
             deferred_mask := F.deferred_mask, deferred_at := F.deferred_at,
             count := F.back_count _, other := F.back_other _, at_row := F.back_at _ }
   have reportsEq : reports = row.reports := by

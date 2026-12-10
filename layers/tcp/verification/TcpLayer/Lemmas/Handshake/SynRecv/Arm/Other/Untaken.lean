@@ -221,7 +221,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     { clock := F.clock2, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
       key_eq := F.key_eq, generation := F.generation, turn := F.turn, deferred_mask := F.deferred_mask,
       deferred_at := F.deferred_at, count := F.count2, other := F.other2, at_row := F.at2,
-      cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2 }
+      cookies := F.cookies2, cookie_ack_mtu := F.cookie_ack_mtu2, cookie_ack_mtu := F.cookie_ack_mtu2 }
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)
   exact ⟨.Done, sfT, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],

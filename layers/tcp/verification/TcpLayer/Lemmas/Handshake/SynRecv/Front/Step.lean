@@ -165,7 +165,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     hRel.host_queue net bytes syns ce now decoded hdec
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows' }
   have heq0 : TcpRowsEquiv mem s0 { s with clock := eff } :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl, rfl⟩
   have htk_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
       ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
         else Tcp.take mem s net bytes syns now) = ok (arr, sf) ∧
