@@ -452,6 +452,17 @@ input_file layerLinkAcceptancePins where
 @[default_target] lean_lib FictionetLayerTcp where
   srcDir := "layers/tcp/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetLayerTcpCounted where
+  srcDir := "layers/tcp/verification/counted"
+
+-- The work bounds over TCP's counted twins.
+@[default_target] lean_lib layerTcpWork where
+  srcDir := "layers/tcp/verification/work"
+  roots := #[`TcpWork]
+  globs := #[.andSubmodules `TcpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib layerTcp where
   srcDir := "layers/tcp/verification"
   roots := #[`TcpLayer]
