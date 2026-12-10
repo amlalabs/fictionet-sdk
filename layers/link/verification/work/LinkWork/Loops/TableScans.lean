@@ -7,6 +7,8 @@ import FictionetLayerLinkCounted.nd_Nd_active_count_loop
 import FictionetLayerLinkCounted.nd_Nd_assigned_source_loop
 import FictionetLayerLinkCounted.nd_own_place_in_loop
 import FictionetLayerLinkCounted.nd_router_in_loop
+import FictionetLayerLinkCounted.Link_ours_loop
+import FictionetLayerLinkCounted.Link_broadcast4_loop
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 
@@ -160,6 +162,41 @@ theorem nd.router_in_loop_rounds_le (routers : Slice nd.Router6) (address : U128
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len routers) (by scalar_tac)
       have IH : Bounded (nd.router_in_loop routers address nxt) ((Slice.len routers).val - nxt.val) :=
+        ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+
+theorem Link.ours_loop_rounds_le (limit : Usize) (address : U32)
+    (addresses : Slice U32) (at_ : Usize) :
+    Bounded (Link.ours_loop limit address addresses at_) (limit.val - at_.val) := by
+  generalize hk : limit.val - at_.val = k
+  induction k using Nat.strong_induction_on generalizing at_ with
+  | _ k ih =>
+    subst hk
+    rw [Link.ours_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ limit (by scalar_tac)
+      have IH : Bounded (Link.ours_loop limit address addresses nxt) (limit.val - nxt.val) :=
+        ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done
+    · bound_done
+
+theorem Link.broadcast4_loop_rounds_le (limit : Usize) (address : U32)
+    (addresses : Slice U32) (at_ : Usize) :
+    Bounded (Link.broadcast4_loop limit address addresses at_) (limit.val - at_.val) := by
+  generalize hk : limit.val - at_.val = k
+  induction k using Nat.strong_induction_on generalizing at_ with
+  | _ k ih =>
+    subst hk
+    rw [Link.broadcast4_loop]
+    bound_ite
+    · rename_i h
+      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ limit (by scalar_tac)
+      have IH : Bounded (Link.broadcast4_loop limit address addresses nxt) (limit.val - nxt.val) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done
