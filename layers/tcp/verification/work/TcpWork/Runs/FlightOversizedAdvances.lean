@@ -32,9 +32,9 @@ theorem seq.max64_ge (a b r : Std.U64) (c : Nat) (h : (seq.max64 a b).run = ok (
     subst he
     scalar_tac
 
-theorem saturating_sub_val (a b x : Std.U64) (h : lift (core.num.U64.saturating_sub a b) = ok x) :
+theorem saturating_sub_val (a b x : Std.U64) (h : Std.lift (core.num.U64.saturating_sub a b) = ok x) :
     x.val = a.val - b.val := by
-  simp only [lift, ok.injEq] at h
+  simp only [Std.lift, ok.injEq] at h
   subst h
   have hb : a.val - b.val < 2 ^ 64 := by scalar_tac
   simp only [core.num.U64.saturating_sub, UScalar.saturating_sub, UScalar.val,
@@ -61,7 +61,8 @@ theorem flight.Flight.oversized_loop_advances (una mss cursor : Std.U64) :
   all_goals
     first
     | (obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
-       simp at he)
+       simp at he
+       done)
     | (bound_sat
        exact ih _ (by scalar_tac) _ rfl _ _ h)
     | (obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
