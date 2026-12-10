@@ -147,6 +147,7 @@ theorem tcp_new_inv_keyed_with_planning_flight
                   exact FreshIsnClock.of_closed (hrow_facts i row _ hslot rfl).state
                 case clock_lt_far => dsimp only [ClockFld.holds]; rewrite [seq.FAR_eq]; decide
                 case cookie_key_sync => rfl
+                case cookie_ack_mtu_zero => rfl
               host_queue :=
                 { owed_match := ⟨OwedState.empty, rfl, rfl, fun _ hk => by simp at hk,
                     .nil, fun _ _ hm => by simp [OwedState.empty] at hm,
