@@ -3,7 +3,7 @@ import TcpLayer.Effect.Tcp.TakeUnmarkedWithMtu
 /-! # `Tcp::take`, the one place proofs read it
 
 `take` is `take_unmarked_with_mtu` with no route MTU (`mtu = 0`), so every
-fallback goes to `take_general`. `Tcp.take_eq_unmarked` states that and is
+fallback goes to the general path with the existing lookup. `Tcp.take_eq_unmarked` states that and is
 the only proof that unfolds `fictionet_layer_tcp.Tcp.take`; `Tcp.take_eq`
 writes the call out, read from `Tcp.take_unmarked_with_mtu_eq`.
 -/
@@ -83,13 +83,15 @@ theorem Tcp.take_eq
                 w3 w4 data_offset header_len flags window now1
             match o1 with
             | none =>
-              Tcp.take_general memoryMemoryInst self2 network bytes syns false
-                now1
+              Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
+                false now1 0#u32 (Lookup.Found «at»)
             | some taken => ok (taken, self2)
         else
-          Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now1 0#u32 Lookup.Unlooked
       else
-        Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+        Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+          now1 0#u32 Lookup.Unlooked
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))) := by
   rw [Tcp.take_eq_unmarked, Tcp.take_unmarked_with_mtu_eq]
