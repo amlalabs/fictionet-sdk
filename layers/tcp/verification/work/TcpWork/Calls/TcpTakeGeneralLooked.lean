@@ -42,7 +42,11 @@ theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
   have r_wend := @rule_write_end _ _ _ _ _ memoryMemoryInst P n F K laws rw
   have r_vac := @rule_vacant _ _ _ _ _ memoryMemoryInst P n laws
   unfold Tcp.take_general_looked
-  bound_walk_option
+  bound_walk
+  all_goals (try held_forward [r_tick, r_open, r_wend, r_vac, r_row])
+  all_goals (try held_close rw)
+  all_goals (try held_split_runs)
+  all_goals (try held_split_runs)
   all_goals (try held_forward [r_tick, r_open, r_wend, r_vac, r_row])
   all_goals (try held_close rw)
   all_goals (try unfold fictionet_proto_tcp.Counted.segment.decodeWork)

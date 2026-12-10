@@ -127,4 +127,33 @@ elab "bound_walk_option" : tactic => do
         todo := rest
   setGoals stuck.toList
 
+/-- In a goal the walk left, take apart the run of a `match` on an `Option`
+variable (`(match d with …).run = ok r`): case on `d`, walk the run in each
+case, and read what the `pure` that ends it answered. -/
+elab "held_split_runs" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  if tgt.isAppOfArity ``LE.le 4 || tgt.isAppOfArity ``LT.lt 4 then throwError "a comparison"
+  let env ← getEnv
+  let some (h, d) ← g.withContext do
+      for decl in (← getLCtx) do
+        if decl.isImplementationDetail then continue
+        let ty := (← instantiateMVars decl.type).cleanupAnnotations
+        let some (_, lhs, _) := ty.eq? | continue
+        unless lhs.isAppOfArity ``Counted.C.run 2 do continue
+        let m := lhs.getArg! 1
+        let some info := isMatcherAppCore? env m | continue
+        let d := m.getAppArgs[info.getFirstDiscrPos]!
+        unless d.isFVar do continue
+        unless (← whnfR (← inferType d)).isAppOf ``Option do continue
+        return some (decl.fvarId, d.fvarId!)
+      return none
+    | throwError "held_split_runs: no run of a match on an option"
+  let g ← g.rename h `hsplit
+  let g ← g.rename d `dsplit
+  setGoals [g]
+  evalTactic (← `(tactic| (
+    rcases dsplit with _ | _ <;> dsimp only at hsplit <;> run_walk hsplit <;>
+      (try (obtain ⟨hy, -⟩ := Counted.run_pure_ok hsplit; cases hy)))))
+
 end TcpWork
