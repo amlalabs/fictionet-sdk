@@ -117,6 +117,7 @@ theorem finish_time_wait_due_closed [noCookie : NoCookieKey cookieKey]
       input decoded segment prior network decode syns keepsSyn unmatched room wire header
       inputBytes inputLocal localAddress broadcast sourceValid pairNet below
       (fun r next => finish after next clock r localAddress)
+      (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)
   have took : Tcp.take_with_ce mem after net bytes sy ce clock = ok (.Closed, next) := by
     cases ce <;> simpa only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] using raw
   rw [take_with_ce_no_match_eq mem after net bytes sy ce clock decode unmatched] at took
