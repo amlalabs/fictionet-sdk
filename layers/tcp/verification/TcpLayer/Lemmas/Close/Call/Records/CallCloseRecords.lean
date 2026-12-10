@@ -980,7 +980,7 @@ theorem call_close_records [noCookie : NoCookieKey cookieKey]
                 refine ⟨hend3, ⟨net, hnet,
                   by rw [hinc3_proto]; exact owedReplies_snoc_closed _ _ t .userClose,
                   by rw [hinc3_proto]; exact pendingAbort_snoc_closed _ _ t .userClose,
-                  fun _ => hend3, by rw [hinc3_ent]; exact hno3,
+                  fun _ => hend3, by rw [hinc3_ent]; exact (by exact_flag hno3),
                   fun _ => Or.inr hend3, fun _ => hend3,
                   fun _ _ _ _ _ => Or.inr (Or.inr hend3),
                   fun _ _ _ _ _ _ _ => Or.inr hend3⟩, fun hrec' =>
@@ -1592,7 +1592,7 @@ theorem call_close_records [noCookie : NoCookieKey cookieKey]
                 refine ⟨hend2, ⟨net, hnet,
                   by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .userClose,
                   by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .userClose,
-                  fun _ => hend2, hno2,
+                  fun _ => hend2, (by exact_flag hno2),
                   fun _ => Or.inr hend2, fun _ => hend2,
                   fun _ _ _ _ _ => Or.inr (Or.inr hend2),
                   fun _ _ _ _ _ _ _ => Or.inr hend2⟩, fun hrec' =>
