@@ -102,13 +102,7 @@ def Tcp.choose_len
       then
         let (o, self3) ← Tcp.choose_rows_cold memoryMemoryInst self2 eff
         match o with
-        | none =>
-          let s ←
-            memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
-              self3.owed
-          let o1 ← Slice.index_usize s self3.owed_start
-          let i1 ← Owed.wire_len o1
-          ok (some i1, { self3 with prepared := Prepared.Reset })
+        | none => ok (none, { self3 with prepared := Prepared.Nothing })
         | some p =>
           let («at», len) := p
           ok (some len, { self3 with prepared := (Prepared.Row «at») })
