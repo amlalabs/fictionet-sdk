@@ -3075,7 +3075,7 @@ old row's `RowReads`), `no_pending_obl` from the step's endpoint trace (`hnpo`,
 `SynRecvEnv.phase`, `una_iss` and `fin`; `hshift` the send shift in force;
 `hsmb` the old row's
 `RowsInv.send_max_le_buf`; the receive premises are `open_tail_shape`'s. -/
-theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
+theorem synRecv_go_rowMatchesInc {cookie : Bool} {M Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm : Nat} {l r : List (CallsEv Msg)}
@@ -3083,7 +3083,7 @@ theorem synRecv_go_rowMatchesInc {M Rw Ow : Type}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)

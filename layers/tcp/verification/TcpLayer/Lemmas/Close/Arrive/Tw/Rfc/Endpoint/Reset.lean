@@ -60,7 +60,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (offer : x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff ∧
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a tr2 reopened ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
@@ -85,7 +85,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     exact (het.2.2.2.2.1.2.2.2.1 cap hcap).1
   -- Step 1: `tr1 := tr ++ [.received x m]` satisfies `EndpointTraceUntimed`
   set tr1 : List (Entry M) := tr ++ [.received x m]
-  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff :=
+  have het1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened staleOffer handedOff cookie :=
     endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
       hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt (Or.inr hnp) hCap' hAg' hrecv hnabort hm_loc hm_rr
       (by simpa [isTwSynDrop, hact_rst] using offer) challenge
@@ -213,7 +213,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
         simp [h] at hout
     · omega
   -- Prove `EndpointTraceUntimed` on `tr2 = tr1 ++ [er]`
-  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff := by
+  have het2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, hCfgV1, hTsEq1, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_,
       ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
