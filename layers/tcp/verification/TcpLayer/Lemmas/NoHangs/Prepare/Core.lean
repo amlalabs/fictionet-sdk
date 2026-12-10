@@ -16,34 +16,14 @@ set_option autoImplicit false
 
 namespace TcpLayerNoHangs
 
-/-- An owed ACK. -/
-def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  if row.incarnation.ack_owed then 1 else 0
-
-/-- An owed keep-alive. -/
-def kaBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
-  match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
-
-theorem ackBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : ackBit row ≤ 1 := by
-  unfold ackBit; split <;> omega
-
-theorem kaBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : kaBit row ≤ 1 := by
-  unfold kaBit; cases row.incarnation.keep_alive_owed <;> decide
-
 /-- `fpBody` without the owed ACK and keep-alive. -/
 def fpRest {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
-  min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
-    (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) +
-    (match row.incarnation.resend with
-      | .No => 0
-      | .First => 1
-      | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT) +
-    repairPart row + 2 * synUnsentBit row + 2 * finUnsentBit row
+  cursorRto e cold row + resendPart row + repairPart row + 2 * synUnsentBit row +
+    2 * finUnsentBit row
 
 theorem fpBody_split {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
     fpBody e cold row = fpRest e cold row + 2 * ackBit row + 2 * kaBit row := by
-  unfold fpBody fpRest ackBit kaBit; omega
+  unfold fpBody fpRest; omega
 
 /-- `row'` keeps the sending core of `row`. -/
 structure CoreSame {Bf Rn : Type} (row row' : conn.Conn Bf Rn) : Prop where
@@ -78,8 +58,12 @@ theorem CoreSame.fpRest {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreSam
     unfold finUnsentBit; rw [c.send]
   have hrep : repairPart row' = repairPart row := by
     unfold repairPart; rw [c.flight, c.send]
+  have hres : resendPart row' = resendPart row := by
+    unfold resendPart; rw [c.resend, c.send, c.rxt]
+  have hcur : cursorRto e cold row' = cursorRto e cold row := by
+    unfold cursorRto; rw [c.send, c.retransmit]
   unfold TcpLayerNoHangs.fpRest
-  rw [hsyn, hfin, hrep, c.send, c.resend, c.rxt, c.retransmit]
+  rw [hsyn, hfin, hrep, hres, hcur]
 
 theorem CoreSame.twFarBit {Bf Rn : Type} {row row' : conn.Conn Bf Rn} (c : CoreSame row row')
     (e : Nat) : TcpLayerNoHangs.twFarBit e row' = TcpLayerNoHangs.twFarBit e row := by

@@ -48,18 +48,36 @@ theorem reachedAt_val (t now : U64) : reachedAt t now.val = timerReached t now :
 theorem reachedAt_far (e : Nat) : reachedAt seq.FAR e = 0 := by
   unfold reachedAt; simp
 
-/-- The parts of `flightPart` of a row that sends. -/
-def fpBody {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
+/-- The resend cursor's part. -/
+def resendPart {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  match row.incarnation.resend with
+  | .No => 0
+  | .First => 1
+  | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT
+
+/-- An owed ACK. -/
+def ackBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  if row.incarnation.ack_owed then 1 else 0
+
+/-- An owed keep-alive. -/
+def kaBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
+  match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0
+
+theorem ackBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : ackBit row ≤ 1 := by
+  unfold ackBit; split <;> omega
+
+theorem kaBit_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : kaBit row ≤ 1 := by
+  unfold kaBit; cases row.incarnation.keep_alive_owed <;> decide
+
+/-- The cursor and a due timeout's move back. -/
+def cursorRto {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
   min (row.incarnation.send.una.val + FLIGHT - row.incarnation.send.next.val) FLIGHT +
     (if cold then 0 else reachedAt row.incarnation.timers.retransmit e *
-      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT) +
-    (match row.incarnation.resend with
-      | .No => 0
-      | .First => 1
-      | .Lost => min (row.incarnation.send.max.val - row.incarnation.send_cold.rxt.val) FLIGHT) +
-    repairPart row +
-    2 * (if row.incarnation.ack_owed then 1 else 0) +
-    2 * (match row.incarnation.keep_alive_owed with | .Owed => 1 | .No => 0) +
+      min (row.incarnation.send.next.val - row.incarnation.send.una.val) FLIGHT)
+
+/-- The parts of `flightPart` of a row that sends. -/
+def fpBody {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) : Nat :=
+  cursorRto e cold row + resendPart row + repairPart row + 2 * ackBit row + 2 * kaBit row +
     2 * synUnsentBit row + 2 * finUnsentBit row
 
 /-- The row sends: not CLOSED, not LISTEN. -/
@@ -70,7 +88,7 @@ def sends {Bf Rn : Type} (row : conn.Conn Bf Rn) : Bool :=
 
 theorem flightPart_eq {Bf Rn : Type} (e : Nat) (cold : Bool) (row : conn.Conn Bf Rn) :
     flightPart e cold row = if sends row then fpBody e cold row else 0 := by
-  unfold flightPart sends fpBody
+  unfold flightPart sends fpBody cursorRto resendPart ackBit kaBit
   cases row.incarnation.state <;> rfl
 
 theorem flightPart_of_not_sends {Bf Rn : Type} (e : Nat) (cold : Bool) {row : conn.Conn Bf Rn}
