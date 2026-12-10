@@ -673,11 +673,13 @@ theorem peerFinKeptPlus_of_goPlus [noCookie : NoCookieKey cookieKey]
 /-- **Discharge `PeerFinKeptPlusArm` directly from `PeerFinGoInputsResidual`:**
 zero `challengeCountOk`, zero `unaIssCrossingOffers`, zero full `PeerFinGoInputs`. -/
 theorem peerFinKeptPlus_of_inputsResidual [noCookie : NoCookieKey cookieKey]
-    (res : PeerFinGoInputsResidual)
+    (res : PeerFinGoInputsResidual cookieKey)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
     PeerFinKeptPlusArm mem laws config key cookieKey :=
-  peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin)
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
@@ -688,7 +690,7 @@ theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (finRes : PeerFinGoInputsResidual)
+    (finRes : PeerFinGoInputsResidual cookieKey)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
     (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
@@ -700,11 +702,13 @@ theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey) :
     ArriveObl mem laws config key cookieKey s l h now b :=
-  peerFin_arrival_plus now b relPlus selected openRow
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>
       peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
-        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred)
+        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred))
 
 end PeerFinDuePlus
 

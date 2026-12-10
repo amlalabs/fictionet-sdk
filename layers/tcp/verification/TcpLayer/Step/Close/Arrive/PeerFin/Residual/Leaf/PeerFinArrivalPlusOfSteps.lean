@@ -130,7 +130,7 @@ section LeafResidual
 variable {cookieKey : Option TcpCookieKey}
 
 /-- **`PeerFinGoInputsResidual` holds**: every peer-`<FIN>` `.Go` slice it routes is proved. -/
-theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual where
+theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
   closeWait_dup := by
     intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
       bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hcw hrfin hcs_nm hmatch0 hrec env offers hnow

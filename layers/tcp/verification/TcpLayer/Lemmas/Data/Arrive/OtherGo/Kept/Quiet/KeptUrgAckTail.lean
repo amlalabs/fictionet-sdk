@@ -100,7 +100,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice KeptJoinUrgSlice OtherGoKeptStepOf
-  KeptFinStepOk KeptJoinCase (OtherGoKeptJoinStep cookieKey) otherGoKeptStepOf_or3)
+  KeptFinStepOk KeptJoinCase OtherGoKeptJoinStep otherGoKeptStepOf_or3)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)

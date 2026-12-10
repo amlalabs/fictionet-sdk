@@ -844,8 +844,10 @@ theorem dataQuietOther_of_inputsResidual [noCookie : NoCookieKey cookieKey]
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t :=
-  dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
 
 /-- **Drop-in `DataArrive` producer over `TcpTopRel`**: discharges `unaIssCrossingOffers`
 unconditionally via `unaIssCrossingOffers_live` and reduces `DataQuietGoInputs` to
@@ -863,9 +865,11 @@ theorem dataArrive_of_due_and_inputsResidual [noCookie : NoCookieKey cookieKey]
         row.incarnation.challenge.window_ms.val)
     (res : (DataQuietGoInputsResidual cookieKey)) :
     DataArrive mem laws config key cookieKey :=
-  dataArrive_of_due_and_go dataDue challengeCountOk
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
+    (dataArrive_of_due_and_go dataDue challengeCountOk
     (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
 
 end Producers
 

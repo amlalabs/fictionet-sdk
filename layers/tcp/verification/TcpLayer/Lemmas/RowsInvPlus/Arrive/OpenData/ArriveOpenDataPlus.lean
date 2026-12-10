@@ -228,7 +228,7 @@ theorem arrive_openData_plus [noCookie : NoCookieKey cookieKey]
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
     exact openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
-      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
+      quietGo peerFinGo (@OpenDataArriveResidual.goRecords _ _ M Bf Rn Rw Ow mem laws config key res)
   · have hdue : TcpEffect.tickWakeDue row (effNow s now) = true := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
       exact Classical.not_not.mp hq
@@ -256,7 +256,7 @@ theorem arrive_openData_plus [noCookie : NoCookieKey cookieKey]
       (fun defDue _ _ =>
         TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus
           unheldDeferred target four defDue)
-      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
+      quietGo peerFinGo (@OpenDataArriveResidual.goRecords _ _ M Bf Rn Rw Ow mem laws config key res)
 
 #print axioms arrive_openData_plus
 

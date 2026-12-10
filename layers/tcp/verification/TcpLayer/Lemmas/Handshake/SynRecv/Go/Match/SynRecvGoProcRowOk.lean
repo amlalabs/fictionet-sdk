@@ -878,7 +878,7 @@ theorem synRecv_go_early_fields {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
   have recvRing := wf0.recv_ring
@@ -1536,7 +1536,7 @@ theorem synRecv_go_ack_fields {M Rw Ow : Type}
   have hst : c.state = .SynReceived := state
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
   have wf0 := wf
   have hConnected := wf0.connected
@@ -1630,7 +1630,7 @@ theorem synRecv_go_urgent_fields_fin {M Rw Ow : Type}
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
   obtain ⟨h2, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -, -⟩ := synRecv_go_ack_send state wf hgo
   have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
   have wf0 := wf
   have recvRing := wf0.recv_ring
@@ -1797,7 +1797,7 @@ theorem synRecv_go_urgent_fields {M Rw Ow : Type}
         hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     have hst' := hstFin hfin
     have h3 := h3Fin hfin
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv⟩ :=
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ :=
       synRecv_go_ack_send state wf hgo
     have h2rep := (synRecv_go_ack_timer state wf hfin0 hgo).2
     have wf0 := wf
@@ -2881,7 +2881,7 @@ theorem synRecv_go_ack_armed {M Rw Ow : Type}
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0)
     hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2ack := (synRecv_go_ack_timer state wf hfin0 hgo).1
   have hdelay := wf.ack_delay_le
   have hConnected := wf.connected

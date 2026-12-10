@@ -160,7 +160,7 @@ universally discharges across all four open-data states:
   `peerFin_est_bare_same_ack_cong_sync`
   (bare in-order `<FIN>` on `Established` advancing-ACK, `Established` same-ACK,
   and `FinWait1`/`FinWait2`). -/
-structure PeerFinGoInputsResidual : Prop where
+structure PeerFinGoInputsResidual (cookieKey : Option TcpCookieKey) : Prop where
   /-- Duplicate `<FIN>` on `CloseWait` with `c.recv.fin = true`: `q = []`, `optUrg = none`,
   `ReceiveQueueOk`, `CrossingAckCompatible`, all 4 urgent/report conjuncts, all 7 host fields,
   `c'.state = .CloseWait`, `FinTailKeep c2 c'`, `Fld.snd_sync`, and (when `rxVerd = .accept`)
@@ -600,7 +600,7 @@ structure PeerFinGoInputsResidual : Prop where
 /-- **`PeerFinGoPlusStep` from `PeerFinGoInputsResidual`**: the FIN-WAIT-1 row of a
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
-theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (res : PeerFinGoInputsResidual (cookieKey := cookieKey))
+theorem peerFinGoPlusStep_of_inputsResidual [noCookie : NoCookieKey cookieKey] (res : PeerFinGoInputsResidual cookieKey)
     (untaken : (PeerFinUntakenStep cookieKey)) (keptJoin : (PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
