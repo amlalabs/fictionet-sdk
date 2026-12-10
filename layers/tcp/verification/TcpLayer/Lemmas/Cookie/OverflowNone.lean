@@ -1,6 +1,7 @@
 import TcpLayer.Lemmas.Cookie.SlotCongr
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Inv.TopInv.TaggedList
 
 /-! # `cookie_overflow` answering nothing, on hosts that read the same
 
@@ -82,5 +83,28 @@ theorem overflowNone_of_one {mem : memory.Memory M Bf Rn Rw Ow} {s s0 : Tcp M Bf
     (fun j => (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm)
     (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm)
     (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.symm) h
+
+/-- The clocked host of a call that found no row with the owed ring full:
+`cookie_overflow` answers nothing, or `Untaken` at a cookie (the ring full)
+with the arena written back unchanged. -/
+def OverflowUntaken (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpLayerTopInv.TcpStorageLaws mem)
+    (s : Tcp M Bf Rn Rw Ow) (now : U64)
+    (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
+    (bytes : Slice U8) : Prop :=
+  ∀ (eff : U64) (s0 : Tcp M Bf Rn Rw Ow) (sg : arrive.Seg),
+    Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) →
+    TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem s0 { s with clock := eff } →
+    arrive.seg_of decoded (Slice.len bytes) = ok sg →
+    cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (none, s0) ∨
+    ∃ s2, cookie.Tcp.cookie_overflow mem s0 network decoded sg eff 0#u32 = ok (some .Untaken, s2) ∧
+      (TcpLayerTopInv.owedLaw laws).view s2.owed = (TcpLayerTopInv.owedLaw laws).view s0.owed ∧
+      s2 = { s0 with owed := s2.owed }
+
+theorem overflowUntaken_of_none {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpLayerTopInv.TcpStorageLaws mem}
+    {s : Tcp M Bf Rn Rw Ow} {now : U64} {network : fictionet_proto_tcp.segment.Network}
+    {decoded : fictionet_proto_tcp.segment.Decoded} {bytes : Slice U8}
+    (h : OverflowNone mem s now network decoded bytes) :
+    OverflowUntaken mem laws s now network decoded bytes :=
+  fun eff s0 sg c e g => .inl (h eff s0 sg c e g)
 
 end TcpLayerCookieCongr

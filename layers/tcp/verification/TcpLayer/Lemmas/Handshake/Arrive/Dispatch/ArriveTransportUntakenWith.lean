@@ -51,6 +51,7 @@ import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Cookie.OverflowNone
+import TcpLayer.Lemmas.Queue.OwedWriteback
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -1117,8 +1118,9 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hnone : TcpLayerCookieCongr.OverflowNone mem s now net decoded bytes :=
-      by exact TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _) :
+    (hans : TcpLayerCookieCongr.OverflowUntaken mem laws s now net decoded bytes :=
+      by exact TcpLayerCookieCongr.overflowUntaken_of_none
+        (TcpLayerCookieCongr.overflowNone_of_noKey (by cookie_none) _ _ _ _)) :
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsSameAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) := by
@@ -1167,12 +1169,20 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       rcases hm with hc | ⟨hl, -⟩
       · exact (hnone1 rfl j rj ⟨n2, hn2, hj_lt, hrj⟩).1 hc
       · exact (hnone1 rfl j rj ⟨n2, hn2, hj_lt, hrj⟩).2 hl
-  have htk : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) = ok (.Untaken, s0) := by
-    rw [htk_eq]
-    have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
-    exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
-      (.untaken hfind0 (hnone eff s0 sg hclk heq0_full hsg) ((owedLaw laws).as_ref _) hfull0))
+  have hign_sg : syn_ignored sg.flags syns net = ok false := by rw [gfl]; exact hign
+  obtain ⟨next, htk, hview, hshape⟩ : ∃ next : Tcp M Bf Rn Rw Ow,
+      (if ce then Tcp.take_with_ce mem s net bytes syns true now
+        else Tcp.take mem s net bytes syns now) = ok (.Untaken, next) ∧
+      (owedLaw laws).view next.owed = (owedLaw laws).view s0.owed ∧
+      next = { s0 with owed := next.owed } := by
+    rcases hans eff s0 sg hclk heq0_full hsg with hov | ⟨s2, hov, hview, hshape⟩
+    · refine ⟨s0, ?_, rfl, rfl⟩
+      rw [htk_eq]
+      exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg
+        (.untaken hfind0 hov ((owedLaw laws).as_ref _) hfull0))
+    · refine ⟨s2, ?_, hview, hshape⟩
+      rw [htk_eq]
+      exact TcpLayerTakeGeneral.of_run mem (.kept hclk0 hdec hsg hign_sg (.cookie hfind0 hov))
   have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
@@ -1209,7 +1219,7 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
         · rw [hsome_w] at ha; exact (Option.some.inj ha).symm
       exact (hnone1 rfl j rj hsj).2
         ((matchesPeerListen_iff_takes rj srcA dstA net _ _ hnet_of).mpr ⟨hlis, htk_w⟩)
-  have harr := htake_arr .Untaken s0 htk
+  have harr := htake_arr .Untaken next htk
   let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
   let ev : CallsEv Msg := .clockTick t
   obtain ⟨hRel1, hAt, hOT, hreads1, hrows1, hnb1, hdue1⟩ := step_noop_event_with
@@ -1222,8 +1232,16 @@ theorem arrive_transport_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (by simp [ev, CallsEv.down, downs]) hreads hrows hnb hdue
   obtain ⟨hRel0, hrows0, hnb0, hdue0⟩ :=
     tcpTopRel_of_rowsEquiv_with heq0_full hRel1 hrows1 hnb1 hdue1
-  exact ⟨.Done, s0, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    ⟨hRel0, hcnt0, hrow0_eq, hreads1, hrows0, hnb0, hdue0⟩, hAt, hOT⟩⟩
+  obtain ⟨hRelN, hrowsN, hnbN, hdueN⟩ :=
+    TcpLayerTopInv.owed_writeback hview hshape hRel0 hrows0 hnb0 hdue0
+  have hcntN : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count next.rows =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows := by
+    rw [hshape]; exact hcnt0
+  have hrowN : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row next.rows j =
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
+    rw [hshape]; exact hrow0_eq
+  exact ⟨.Done, next, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
+    ⟨hRelN, hcntN, hrowN, hreads1, hrowsN, hnbN, hdueN⟩, hAt, hOT⟩⟩
 
 #print axioms arrive_transport_untaken_with
 
