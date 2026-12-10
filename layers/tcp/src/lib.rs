@@ -1928,7 +1928,7 @@ impl<M: Memory> Tcp<M> {
     /// the rows ready to send go while the deferred reset waits. Returns
     /// `Some((row, len))` when a row segment was built, or `None` when no row
     /// has one. A row's abort reset found on the way goes onto `owed`, behind
-    /// the deferred head, and the row is looked at again.
+    /// the deferred head, and the row is offered once more for its own segment.
     #[cold]
     #[inline(never)]
     fn choose_rows_cold(&mut self, now: u64) -> Option<(usize, usize)> {
@@ -1940,8 +1940,15 @@ impl<M: Memory> Tcp<M> {
                 match self.prepared {
                     Prepared::Row(row) => return Some((row, len)),
                     Prepared::Reset => {
+                        // The row's abort reset went onto `owed`; its own
+                        // segment, if it owes one, may go now.
                         self.prepared = Prepared::Nothing;
-                        continue;
+                        if let Some(len) = self.offer(at, now) {
+                            if let Prepared::Row(row) = self.prepared {
+                                return Some((row, len));
+                            }
+                            self.prepared = Prepared::Nothing;
+                        }
                     }
                     // `offer` answers a row's segment or a reset it moved.
                     Prepared::Nothing => return None,
