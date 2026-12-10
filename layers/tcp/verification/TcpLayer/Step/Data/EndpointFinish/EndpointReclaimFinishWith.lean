@@ -120,7 +120,7 @@ private theorem abortRst_drain_owed {cookie : Bool}{Secret : Type}
       endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inl rfl)) htr hnp hend htime hvalid'
         hloc (fun i t0 c l hi hl _ => open_loc_of_synced htr hloc hsync i t0 c l hi hl)
         (fun _ => hrec) (fun _ => hrst)
-    have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened :=
+    have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened cookie :=
       noPending_snoc_nonClosed hnp rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
     have hdead' : AckDeadlinesOkWith D a (proj (tr ++ [.sent tx more])) := by
@@ -201,7 +201,7 @@ private theorem abortRst_drain_owed {cookie : Bool}{Secret : Type}
       endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inl rfl)) htr hnp hend htime hvalid'
         hloc (fun i t0 c l hi hl _ => open_loc_of_synced htr hloc hsync i t0 c l hi hl)
         (fun _ => hrec) (fun _ => hrst)
-    have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened :=
+    have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened cookie :=
       noPending_snoc_nonClosed hnp rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h)
         (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
     have hdead1 : AckDeadlinesOkWith D a (proj (tr ++ [.sent tx more])) := by
@@ -399,7 +399,7 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
           (fun _ _ _ _ _ _ h => by rcases h with ⟨_, _, h⟩; cases h)
           (fun h => by rcases h with ⟨_, _, h⟩ | h <;> cases h)
           (fun _ => trivial)
-      have hnp_rec : NoPendingEndpointObligations cfg a (tr ++ [Entry.reclaimed t]) reopened :=
+      have hnp_rec : NoPendingEndpointObligations cfg a (tr ++ [Entry.reclaimed t]) reopened cookie :=
         noPending_snoc_nonClosed hnp rfl (fun _ _ h => by cases h) (fun _ _ h => by cases h)
           (fun _ _ h => by cases h) (fun _ _ h => by cases h) (fun _ h => by cases h) (fun _ _ h => by cases h)
       have htime_rec : ∀ y ∈ tr ++ [Entry.reclaimed t], y.time ≤ t := by
@@ -457,7 +457,7 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
           simpa [tr1, List.append_assoc] using hproj_cl
         have hend' : ended (proj (tr ++ [.reclaimed t, .wire (.closed t .abort)])) = true := by
           rw [hproj_cl', ended_append]; simp
-        have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened := by
+        have hnp' : NoPendingEndpointObligations cfg a (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened cookie := by
           simpa [tr1, List.append_assoc] using noPending_snoc_closed_abort (t := t) hnp_rec
         refine ⟨[.reclaimed t, .wire (.closed t .abort)], .abort, by decide, ?_, htr_cl',
           by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr) hdead hfresh,
@@ -515,7 +515,7 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
           rw [heq_tr, hproj_cl]
         have hend' : ended (proj (tr ++ suf)) = true := by
           rw [hproj_cl', ended_append]; simp
-        have hnp' : NoPendingEndpointObligations cfg a (tr ++ suf) reopened := by
+        have hnp' : NoPendingEndpointObligations cfg a (tr ++ suf) reopened cookie := by
           rw [heq_tr]; exact noPending_snoc_closed_abort hnp_r
         refine ⟨suf, .abort, by decide, ?_, by rw [heq_tr]; exact htr_cl,
           by rw [hproj_cl']; exact ackDeadlinesOkWith_snoc_noRx (e := .closed t .abort) rfl a (proj tr2) hdead_r hfresh_r,

@@ -251,7 +251,7 @@ theorem endpoint_snoc_reopen_old {cookie : Bool}{Secret M : Type}
       rw [sndState_snoc_reopen a (proj tr) x hreop]
       rintro ⟨y, hout, hlt⟩
       exact not_outstanding_lt32_self hsnd_le hout hlt
-    have hnp : NoPendingEndpointObligations cfg a tr reopened :=
+    have hnp : NoPendingEndpointObligations cfg a tr reopened cookie :=
       ⟨hNoReset, hNoClosed, hNoUrg, hNoIcmp, hNoClose, hNoR2,
         hNoLoss1, hNoRepairs, hNoLoss2, hNoRtt, hNoUtExp, hNoUtClose⟩
     refine TcpLayerTopDataRfcRx.endpointTraceUntimed_snoc_received het (by exact_flag hnp) ?_ hchallenge

@@ -317,11 +317,11 @@ theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
   -- Step 5: optional `.negativeAdvice t` + final `NoPendingEndpointObligations`
   have hhrs_all : ∀ (xs : List (Entry Message)),
       (∀ e ∈ xs, e.isReaction = true ∨ ∃ t', e = .negativeAdvice t') →
-      NoPendingEndpointObligations cfg a (tr ++ .timerExpired t :: xs) reopened :=
+      NoPendingEndpointObligations cfg a (tr ++ .timerExpired t :: xs) reopened cookie :=
     fun xs hxs => noPendingEndpointObligations_snoc_timerExpired_nonClose hxs hnp hno_r2 hno_ut
   have htr4_eq : tr4 = tr ++ .timerExpired t :: (.congestion t c' :: (cwndRed ++ r1Rep)) := by
     simp [tr4, tr3, tr2, tr1]
-  have hnp4 : NoPendingEndpointObligations cfg a tr4 reopened := by
+  have hnp4 : NoPendingEndpointObligations cfg a tr4 reopened cookie := by
     rw [htr4_eq]
     apply hhrs_all
     intro e he
@@ -621,7 +621,7 @@ theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
         have hlen2 : tr2.length = tr1.length + 1 := by simp [tr2]
         rw [hlen2]
         exact inResponse_next (tr2 ++ [.report t .aborted]) tr1.length)
-  have hnp3 : NoPendingEndpointObligations cfg a (tr1 ++ [.wire (.closed t .timeout), .report t .aborted]) reopened := by
+  have hnp3 : NoPendingEndpointObligations cfg a (tr1 ++ [.wire (.closed t .timeout), .report t .aborted]) reopened cookie := by
     refine noPendingEndpointObligations_snoc_closed_timeout_report
       ⟨(fun hexp => by rw [hut1] at hexp; cases hexp),
        (fun t0 hlast hexp => by
@@ -747,7 +747,7 @@ theorem tick_idle_close_burst_ok {cookie : Bool}{Secret : Type}
         · dsimp only
           refine Or.inr (Or.inr (Or.inl ⟨tr.length, t, ?_, by simp [tr1]⟩))
           rw [hlen1]; exact inResponse_next (tr1 ++ [.report t .aborted]) tr.length)
-  have hnp2 : NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened := by
+  have hnp2 : NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .timeout), .report t rep]) reopened cookie := by
     refine noPendingEndpointObligations_snoc_closed_timeout_report
       ⟨hrep_ut, (fun t0 hlast hexp => by
         have hlt := h11 (tr.length - 1) t0 hlast hexp

@@ -329,7 +329,7 @@ theorem congestion_burst_ok {Secret : Type}
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec4)
       (fun t0 c0 hc0 => by obtain ⟨rfl, rfl⟩ := Entry.congestion.inj hc0; exact hlrec5)
       (fun _ _ _ _ h => by cases h) (fun _ _ h => by cases h)
-  have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [Entry.congestion t c]) reopened :=
+  have hnp1 : NoPendingEndpointObligations cfg a (tr ++ [Entry.congestion t c]) reopened cookie :=
     noPending_snoc_reaction hnp rfl
   have hproj1 : proj (tr ++ [Entry.congestion t c]) = proj tr := proj_snoc_none tr _ rfl
   have htime1 : ∀ y ∈ tr ++ [Entry.congestion t c], y.time ≤ t := by

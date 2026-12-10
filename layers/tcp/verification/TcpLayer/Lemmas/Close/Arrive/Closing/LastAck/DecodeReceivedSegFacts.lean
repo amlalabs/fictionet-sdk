@@ -442,7 +442,7 @@ def FinAckedLog (rb : Usize) (key : Std.Array U8 32#usize)
       inc.start.isReopened offer handed cookie) ∧
   NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
-    inc.start.isReopened
+    inc.start.isReopened (inc.own.any Ev.isRebuilt)
 
 /-- The segment facts of a decoded arrival (a copy of the TIME-WAIT
 module's private `decode_received_seg_facts`). -/

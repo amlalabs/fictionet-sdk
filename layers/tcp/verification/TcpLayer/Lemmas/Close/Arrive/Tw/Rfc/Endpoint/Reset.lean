@@ -803,7 +803,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
             by rwa [take_snoc_le_tw tr1 er (by omega)],
             by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
   -- Prove `NoPendingEndpointObligations` on `tr2`
-  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened := by
+  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i xr mr hi _

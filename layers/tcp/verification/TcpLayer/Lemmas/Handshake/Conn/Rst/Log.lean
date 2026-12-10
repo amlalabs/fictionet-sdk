@@ -295,7 +295,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProt
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
       hretRoute hnab hne (fun hp hs _ => htsStart hp hs) hflt
   have hnp1 : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ [.received x m])
-      inc.start.isReopened :=
+      inc.start.isReopened (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopHandshakeSynRecvRstRx.noPendingEndpointObligations_snoc_replyRst cfg inc.agreed
       (entries inc.log) inc.start.isReopened x m hact hflt hnp
   have hlocAddr : (∀ i y n, i < (entries inc.log ++ [Entry.received x m]).length →

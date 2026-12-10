@@ -293,7 +293,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
         inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed cookie ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ pfx)
-        inc.start.isReopened ∧
+        inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
       proj (entries inc.log ++ pfx) = proj (entries inc.log) ∧
       (∀ y ∈ entries inc.log ++ pfx, y.time ≤ now.val) ∧
       TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log ++ pfx) now.val .r2ToListen ∧

@@ -512,7 +512,7 @@ theorem step_same_state_user_conn {cookie : Bool}[noCookie : NoCookieKey cookieK
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by
     by_cases eq : uc = .release
     · have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc'.log) inc.start.isReopened := by rw [hinc'_entries]; exact hno'
+          (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'
       subst uc
       exact (releaseMatch rfl inc hrm pending).1
     · have setting := huc.resolve_right eq
@@ -1212,7 +1212,7 @@ theorem step_same_state_user_conn {cookie : Bool}[noCookie : NoCookieKey cookieK
       hclock' hRel'.host_queue hreads' hrows' hostLog eventTime noIcmp
   · intro release
     have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc'.log) inc.start.isReopened := by rw [hinc'_entries]; exact hno'
+        (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'
     refine ⟨cs', hreads', hrows', timerInv.1, timerInv.2, ?_, ?_, init, inc, hcs_nm, ?_, hrm⟩
     · intro next latest
       change (cs' nm).getLast? = some next at latest

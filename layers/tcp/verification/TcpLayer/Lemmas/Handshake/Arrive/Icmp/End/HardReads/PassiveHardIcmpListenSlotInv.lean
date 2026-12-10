@@ -501,7 +501,7 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
   let before := entries inc.log ++ openingHardIcmpEntries t ie true reported
   obtain ⟨after0, noPend0, ended0, owed0, abort0⟩ :
       EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed before inc.start.isReopened offer handed cookie ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed before inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed before inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
       ended (proj before) = true ∧ owedReplies inc.agreed (proj before) = [] ∧
       pendingAbort inc.agreed (proj before) = false := by
     cases hset : row.settings.reports <;>

@@ -453,7 +453,7 @@ theorem idleRestart_step [noCookie : NoCookieKey cookieKey]
   obtain ⟨hR', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
     hRel.clock_inv.host_time_le hRows.handOffs_complete hrm.not_ended hstep hrm.no_pending_obl
   have hno_raw : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [eIdle]) inc.start.isReopened := by
+      (entries inc.log ++ [eIdle]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
     have hent : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ [eIdle] := by
       rw [appendOwn_entries]; simp [entries]
     change NoPendingEndpointObligations tcpEndpointConfig (Inc.appendOwn inc [Ev.entry eIdle]).agreed

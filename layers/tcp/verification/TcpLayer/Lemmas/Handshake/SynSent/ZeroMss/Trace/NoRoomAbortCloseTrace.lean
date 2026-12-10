@@ -159,7 +159,7 @@ theorem noRoomAbort_close_trace {Secret M : Type} (cfgOf : Secret → LocalConfi
       refine Or.inr (Or.inl ⟨trB.length, t, ?_, by simp [trC, trB]⟩)
       rw [show trC.length = trB.length + 1 by simp [trC]]
       exact inResponse_next _ _
-  have hnoTr : NoPendingEndpointObligations cfg a tr reopened := by
+  have hnoTr : NoPendingEndpointObligations cfg a tr reopened cookie := by
     rw [hshape]
     exact TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction hnoC rfl
   have hend : ended (proj tr) = true := by rw [hprojTr]; exact hendC

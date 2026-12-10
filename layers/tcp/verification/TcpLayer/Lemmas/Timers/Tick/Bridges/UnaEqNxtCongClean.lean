@@ -138,13 +138,13 @@ private theorem r2_r1_prefix_trace {Secret M : Type}
     (∀ y ∈ tr1, y.time ≤ t) := by
   let Keeps (xs : List (Entry M)) : Prop :=
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a xs reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a xs reopened ∧
+    NoPendingEndpointObligations cfg a xs reopened cookie ∧
     proj xs = proj tr ∧
     (∀ y ∈ xs, y.time ≤ t)
   let advised : List (Entry M) := tr ++ [.negativeAdvice t]
   have afterAdvice := r2_negAdv_step cfgOf secret net tolPpm cfg a tr reopened t htr hno ht
   have trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a advised reopened staleOffer handedOff cookie := afterAdvice.1
-  have pending : NoPendingEndpointObligations cfg a advised reopened := afterAdvice.2.1
+  have pending : NoPendingEndpointObligations cfg a advised reopened cookie := afterAdvice.2.1
   have barrier : NotInRxOrLossReaction advised := afterAdvice.2.2.1
   have projected : proj advised = proj tr := afterAdvice.2.2.2.1
   have times : ∀ y ∈ advised, y.time ≤ t := afterAdvice.2.2.2.2
@@ -759,7 +759,7 @@ theorem r2_close_entries_rfc {Secret : Type}
       (tr ++ pre) ++ timerCloseEntries t .r2Timeout := by
     rw [closeEntries_r2, List.append_assoc]
   have hpre : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ pre) reopened staleOffer handedOff cookie ∧
-      NoPendingEndpointObligations cfg a (tr ++ pre) reopened ∧
+      NoPendingEndpointObligations cfg a (tr ++ pre) reopened cookie ∧
       proj (tr ++ pre) = proj tr ∧
       (∀ y ∈ tr ++ pre, y.time ≤ t) ∧
       TimerCloseCond cfg a (tr ++ pre) t .r2Timeout := by

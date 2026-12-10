@@ -210,7 +210,7 @@ private theorem inResponse_append_of_le (tr suf : List (Entry Message)) (i k : N
   · have := h j hj; rwa [List.getElem?_append_left (by omega)] at this
   · rw [List.getElem?_append_left (by omega)]; exact h j hj
 
-theorem noPending_snoc_closed_abort {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_closed_abort {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .abort)]) reopened (cookie := cookie) := by
@@ -295,7 +295,7 @@ theorem noPending_snoc_closed_abort {cookie : Bool}{cfg : EndpointConfig} {a : A
         by rw [inResponse_snoc_of_le tr _ j i (Nat.le_of_lt hlt)]; exact hr1,
         by rw [inResponse_snoc_of_le tr _ j k (Nat.le_of_lt hltk)]; exact hr2⟩
 
-theorem noPending_snoc_closed_normal {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_closed_normal {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}
     (hc : c = .finished ∨ c = .timeWaitDone)
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
@@ -490,7 +490,7 @@ theorem finishedAckOkWith_snoc_closed {D : Rx → Prop} (a : Agreed) (p : List E
 
 /-- Helper: finish via `.wire (.closed t c)` + `.report t .closedNormally` for
 `c ∈ {.finished, .timeWaitDone}`. -/
-theorem finish_closed_normal {cookie : Bool}{Secret : Type}
+theorem finish_closed_normal {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {D : Rx → Prop} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {c : CloseCause}

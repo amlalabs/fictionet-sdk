@@ -158,7 +158,7 @@ theorem arrive_passive_reset_report_rel [noCookie : NoCookieKey cookieKey] {M B 
   have oldEntries : entries (endInc inc x m).log = entries inc.log ++ [.received x m] := by
     rw [oldLog, TcpLayerTopDataRfc.entries_snoc_entry]
   have endPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m, .report x.t (.abandoned pending.val)]) inc.start.isReopened := by
+      (entries inc.log ++ [.received x m, .report x.t (.abandoned pending.val)]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
     have after := TcpLayerTopDataGeneralGoReactCong.noPending_snoc_reaction
       (e := reportEntry) receivePending rfl
     rw [oldEntries, List.append_assoc] at after

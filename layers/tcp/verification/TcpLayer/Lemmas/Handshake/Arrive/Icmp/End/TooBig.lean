@@ -423,7 +423,7 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
           tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
-          (reductionLog reported) incPath.start.isReopened := by
+          (reductionLog reported) incPath.start.isReopened (incPath.own.any Ev.isRebuilt) := by
     have ipHeader : TcpLayerTopRowPathNative.rowIpHeader row = if v6 then 40 else 20 := by
       cases network : row.ends.network with
       | V4 _ _ =>
@@ -462,7 +462,7 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
       (pathTrace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
         tcpEndpointConfig incPath.agreed (reductionLog reported) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt))
       (pathPending : NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
-        (reductionLog reported) incPath.start.isReopened) :
+        (reductionLog reported) incPath.start.isReopened (incPath.own.any Ev.isRebuilt)) :
       ∃ current : CongestionVars,
         current.cwnd = row1.congestion.cwnd.val ∧
         current.ssthresh = row1.congestion.ssthresh.val ∧
@@ -471,7 +471,7 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
           tcpEndpointConfig incPath.agreed
           (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
-          (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened := by
+          (reductionLog reported ++ [.congestion t current]) incPath.start.isReopened (incPath.own.any Ev.isRebuilt) := by
     obtain ⟨current, conformance, cwnd, ssthresh, smss⟩ :=
       congestionAfterReduction reported written establishedRow
     obtain ⟨⟨previous, seen, oldWindow, _, _⟩, _⟩ :=
@@ -858,7 +858,7 @@ theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : me
             tcpEndpointConfig incPath.agreed
             (reductionLog reported ++ congestionTail current) incPath.start.isReopened pathOffer pathHanded (incPath.own.any Ev.isRebuilt) ∧
           NoPendingEndpointObligations tcpEndpointConfig incPath.agreed
-            (reductionLog reported ++ congestionTail current) incPath.start.isReopened ∧
+            (reductionLog reported ++ congestionTail current) incPath.start.isReopened (incPath.own.any Ev.isRebuilt) ∧
           congestionNow (reductionLog reported ++ congestionTail current) = current ∧
           (established incPath.agreed incPath.proto = true ↔ current.isSome = true) ∧
           (∀ record, current = some record →
