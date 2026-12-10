@@ -31,7 +31,7 @@ namespace TcpLayerTopDataReclaim
 
 variable {Message : Type}
 
-theorem endpointTraceUntimed_snoc_reclaimStep {cookie : Bool}{Secret : Type}
+theorem endpointTraceUntimed_snoc_reclaimStep {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {p : Lookup.Pair Address}
     {a : Agreed} {tr : List (Entry Message)} {reopened : Bool} {t : Nat} {e : Entry Message}

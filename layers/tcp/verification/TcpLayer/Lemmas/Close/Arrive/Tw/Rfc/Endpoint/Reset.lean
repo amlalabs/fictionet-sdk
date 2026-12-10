@@ -277,7 +277,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) (Or.inl rfl)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),
@@ -867,7 +867,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) (Or.inl rfl)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),

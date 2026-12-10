@@ -90,7 +90,7 @@ private theorem reactionEnd_snoc_reaction_ge {tr : List (Entry Message)} {e : En
   · omega
 
 /-- A reaction entry opens no endpoint obligation and closes none. -/
-theorem noPending_snoc_reaction {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_reaction {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) (hr : e.isReaction = true) :
     NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
@@ -176,7 +176,7 @@ theorem noPending_snoc_reaction {cookie : Bool}{cfg : EndpointConfig} {a : Agree
       · rw [inResponse_snoc_of_le tr e j i (Nat.le_of_lt hlt)]; exact hji'
       · rw [inResponse_snoc_of_le tr e j k (Nat.le_of_lt hkl)]; exact hjk
 
-theorem noPending_append_reactions {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem noPending_append_reactions {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {rs : List (Entry Message)}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hrs : ∀ e ∈ rs, e.isReaction = true) :
@@ -193,7 +193,7 @@ theorem noPending_append_reactions {cookie : Bool}{cfg : EndpointConfig} {a : Ag
 entry that is not a report) and `endpointTraceUntimed_snoc_cwndReduced`,
 from no pending obligations and a last entry that is not a CLOSE by the user
 timeout. -/
-theorem tail_obligations_of_noPending {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem tail_obligations_of_noPending {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hlast : ∀ i t, i + 1 = tr.length → tr[i]? ≠ some (.wire (.closed t .timeout))) :

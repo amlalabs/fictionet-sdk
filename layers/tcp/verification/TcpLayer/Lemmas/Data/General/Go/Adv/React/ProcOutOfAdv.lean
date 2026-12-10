@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -510,7 +511,7 @@ theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key
     hm.in_names hcs hm.not_ended hnstart htimeH hact
     hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
-  exact ⟨h, hN⟩
+  exact ⟨h, (TcpProtoSpec.NoPendingEndpointObligations.withCookie hN _)⟩
 
 #print axioms go_slice_reads_proc
 
