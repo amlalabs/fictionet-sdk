@@ -21,9 +21,7 @@ theorem arrive.Conn.hold_fin.work {B : Type _} {E : Type _} (coreconvertAsRefBSl
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) («at» : Std.U64)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS)
-    (hF : self.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE) :
     Bounded (arrive.Conn.hold_fin coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self «at») (arrive.Conn.hold_fin.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

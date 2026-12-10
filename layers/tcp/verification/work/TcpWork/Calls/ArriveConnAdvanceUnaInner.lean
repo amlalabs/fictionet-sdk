@@ -30,8 +30,7 @@ theorem arrive.Conn.advance_una_inner.work {B : Type _} {E : Type _} (coreconver
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (ack : Std.U64)
   (stamps : Option (Std.U32 × Std.U32)) (ece_block : Bool)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS)
+    (NE NS NF L : Nat) (hS : self.sacked.len.val + 0 ≤ NS)
     (hF : self.flight.len.val + 0 ≤ NF) :
     Bounded (arrive.Conn.advance_una_inner coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self ack stamps ece_block) (arrive.Conn.advance_una_inner.K NE NS NF L) := by
   apply Counted.Bounded.of_run

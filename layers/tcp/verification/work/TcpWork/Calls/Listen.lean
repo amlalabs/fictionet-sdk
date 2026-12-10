@@ -24,9 +24,7 @@ theorem listen.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : co
   (mss : Option Std.U16) (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (ends : conn.Ends) (now : Std.U64)
-    (NE NS NF L : Nat) (hE : row.early.len.val + 0 ≤ NE)
-    (hS : row.sacked.len.val + 0 ≤ NS)
-    (hF : row.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat)  :
     Bounded (listen coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row key mss window_scale sack_permitted seg ends now) (listen.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
