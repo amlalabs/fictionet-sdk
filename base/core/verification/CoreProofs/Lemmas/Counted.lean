@@ -760,33 +760,33 @@ macro "count_step" : tactic => `(tactic| first
   | count_hyp
   | count_direct_bind
   | count_pair
-  | count_apply Counted.Up.tick | count_apply Counted.Down.tick
-  | (count_apply Counted.Up.loop; intro; beta_reduce)
-  | (count_apply Counted.Down.loop; intro; beta_reduce)
-  | count_apply Counted.Up.pure | count_apply Counted.Down.pure
-  | count_apply Counted.Up.storage | count_apply Counted.Down.storage
-  | count_apply Counted.Up.copy_from_slice
-  | count_apply Counted.Down.copy_from_slice
-  | count_apply Counted.Up.fill | count_apply Counted.Down.fill
+  | with_reducible count_apply Counted.Up.tick | with_reducible count_apply Counted.Down.tick
+  | (with_reducible count_apply Counted.Up.loop; intro; beta_reduce)
+  | (with_reducible count_apply Counted.Down.loop; intro; beta_reduce)
+  | with_reducible count_apply Counted.Up.pure | with_reducible count_apply Counted.Down.pure
+  | with_reducible count_apply Counted.Up.storage | with_reducible count_apply Counted.Down.storage
+  | with_reducible count_apply Counted.Up.copy_from_slice
+  | with_reducible count_apply Counted.Down.copy_from_slice
+  | with_reducible count_apply Counted.Up.fill | with_reducible count_apply Counted.Down.fill
   | count_lift
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
       Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_bind_pure, Counted.c_bind_pure_value])
-  | (count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
-  | (count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
-  | (count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
-  | (count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
-  | (count_apply Counted.Up.ite <;> intro)
-  | (count_apply Counted.Down.ite <;> intro)
+  | (with_reducible count_apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
+  | (with_reducible count_apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
+  | (with_reducible count_apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
+  | (with_reducible count_apply Counted.Down.bind <;> (try intro) <;> (try beta_reduce))
+  | (with_reducible count_apply Counted.Up.ite <;> intro)
+  | (with_reducible count_apply Counted.Down.ite <;> intro)
   | (dsimp only)
   | (simp only [Counted.uncurry_proj])
   -- A bind after an `if` goes into its branches only at the head of a side
   -- whose shape differs from the other's; where both bind the same `if`,
   -- `bind` above pairs them once, rather than walking the rest of the body
   -- once per branch.
-  | count_apply Counted.Up.bind_ite_left | count_apply Counted.Down.bind_ite_left
-  | count_apply Counted.Up.bind_ite_right | count_apply Counted.Down.bind_ite_right
+  | with_reducible count_apply Counted.Up.bind_ite_left | with_reducible count_apply Counted.Down.bind_ite_left
+  | with_reducible count_apply Counted.Up.bind_ite_right | with_reducible count_apply Counted.Down.bind_ite_right
   | count_cases
   | count_ite)
 
