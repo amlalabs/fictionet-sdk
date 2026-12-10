@@ -24,6 +24,6 @@ theorem Tcp.step_clock_rows {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs
   all_goals
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     simp only [Prod.mk.injEq] at he
-    rw [← he.2]
+    rw [he.2]
 
 end fictionet_layer_tcp.Counted

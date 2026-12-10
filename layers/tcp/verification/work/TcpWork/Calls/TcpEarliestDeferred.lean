@@ -26,6 +26,7 @@ theorem Tcp.earliest_deferred.work
         memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
         memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst { row with reset := r }) P) :
     Bounded (Tcp.earliest_deferred memoryMemoryInst self) (10 + n.val * (2 + P) + n.val * 3) := by
+  have hz : (n.val - (0#usize).val) * (2 + P) = n.val * (2 + P) := by simp
   unfold Tcp.earliest_deferred
   bound_done
 
