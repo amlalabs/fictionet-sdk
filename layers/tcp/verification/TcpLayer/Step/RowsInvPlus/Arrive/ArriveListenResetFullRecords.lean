@@ -71,7 +71,7 @@ theorem arrive_probe_due_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     arrive_probe_due_records now p pn H.toRel reads rows notBefore due
 
 /-- Closed-port untaken arrival (`s.owed_len = cap`) at a named witness `cs`. -/
-theorem arrive_closed_port_untaken_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_closed_port_untaken_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)
