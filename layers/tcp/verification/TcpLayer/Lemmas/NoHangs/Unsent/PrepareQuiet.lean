@@ -196,11 +196,15 @@ theorem choose_rows_cold_loop_quiet
             simp only [hp] at hloop; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
             intro _ _ hc; cases hc
           | Row ridx =>
-            simp only [hp] at hloop; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-            intro ridx' len' hc hsel
-            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hc)
-            obtain rfl := offer_row_at mem laws.rows hoff hp
-            exact offer_some_quiet mem laws.rows lwE s s1 ridx' now len0 r hr00 hq hfar hoff hp
+            simp only [hp] at hloop
+            obtain ⟨ho, hs⟩ := Prod.mk.inj (ok_inj hloop)
+            intro ridx' len' hc _
+            rw [← hs]
+            have hr : ridx = at_ := offer_row_at mem laws.rows hoff hp
+            have e : ridx' = at_ := by
+              rw [← ho] at hc; rw [← hr]; exact (Prod.mk.inj (Option.some.inj hc)).1.symm
+            rw [e]
+            exact offer_some_quiet mem laws.rows lwE s s2 at_ now len0 r hr00 hq hfar hoff (by rw [hp, hr])
           | Reset =>
             simp only [hp] at hloop
             have heffFar : (effNow s now).val < seq.FAR.val := by
