@@ -71,11 +71,11 @@ theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
       simp only [Option.map_none] at hmss
       rw [← hmss]
       simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
-        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V4_eq]
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V4_eq, hm] <;> rfl
     | some m =>
       rw [hm] at hmss
       rw [← hmss]
-      simp [peerMssOf, core.option.Option.unwrap_or]
+      simp [peerMssOf, core.option.Option.unwrap_or, hm]
   | V6 a b =>
     cases Library.ok_inj hends
     cases hm : decoded.options.mss with
@@ -84,11 +84,11 @@ theorem peerMss_of_rep (net : fictionet_proto_tcp.segment.Network) (sp dp : U16)
       simp only [Option.map_none] at hmss
       rw [← hmss]
       simp [peerMssOf, TcpEffect.Cookie.defaultPeerMss, core.option.Option.unwrap_or,
-        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V6_eq]
+        TcpSegmentRfc.netOf, Network.version, defaultSendMss, conn.DEFAULT_MSS_V6_eq, hm] <;> rfl
     | some m =>
       rw [hm] at hmss
       rw [← hmss]
-      simp [peerMssOf, core.option.Option.unwrap_or]
+      simp [peerMssOf, core.option.Option.unwrap_or, hm]
 
 /-- A <SYN> answered with a cookie, at the top relation, from the host
 `after` on which the lookup found no row for the pair. -/
