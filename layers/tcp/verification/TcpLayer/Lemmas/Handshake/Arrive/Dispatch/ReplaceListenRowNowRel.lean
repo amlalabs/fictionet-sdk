@@ -312,7 +312,7 @@ theorem rstFormOk_of_listen_ack (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment)
   simp only [hfa, ↓reduceIte]
   exact ⟨by rw [hfl']; rfl, by rw [hsq, hitem_seq, hack]⟩
 
-theorem replace_listen_row_now_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem replace_listen_row_now_rel {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_a s_b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (at_ : Usize) (eff : U64) (row : conn.Conn Bf Rn)
@@ -334,8 +334,6 @@ theorem replace_listen_row_now_rel [noCookie : NoCookieKey cookieKey] {mem : mem
     (hs'_gen : s_a.generation = s_b.generation := by first | rfl | assumption)
     (hs'_ck : s_a.cookies = s_b.cookies := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s_a l' h' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let row2 : conn.Conn Bf Rn := { row with now := eff }
   have listen2 : row2.state = .Listen := hlis
   have noPair : ¬ HasFourTuple row2.state := by rw [listen2]; exact id
