@@ -1252,7 +1252,7 @@ theorem iface_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey)
+    (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -1416,7 +1416,7 @@ theorem stack_reach_joined_of_link_open_api
     (tcpCfg : fictionet_layer_tcp.memory.Config)
     (tcpArenas : fictionet_layer_tcp.memory.Arenas MT Bf Rn Rw Ow)
     (tcpKey : Std.Array U8 32#usize)
-    (cookieKey : Option TcpCookieKey)
+    (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
     {XU MU PU RU ADU : Type}
     (udpMem : fictionet_layer_udp.memory.Memory XU MU PU RU ADU)
     (hUM : Machines.Storage.SliceLawful udpMem.coreconvertAsRefSelf_MetaSliceMetaInst
