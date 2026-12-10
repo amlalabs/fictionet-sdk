@@ -117,10 +117,9 @@ turns into: our SYN,ACK has gone (SND.MAX = ISS + 1 > SND.UNA = ISS), so
 theorem synRecv_go_owed_sync
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (reads : TcpLayerTopRowReads.RowReads c inc)
     (hph : phase inc.agreed inc.proto = .synReceived)
@@ -166,7 +165,7 @@ theorem synRecv_go_owed_sync
       hnoKept hbytes hgo hrun
   have hcap' : c'.recv.next.val ≤ c.recv.edge.val := by rw [← hedge']; exact hcap
   have hsynx : x.seg.header.flags.syn = false := by rw [hxseg]; exact hsyn
-  have hsnd' := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := es) state wf hm hui
+  have hsnd' := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m) (es := es) state wf hm.butKarn hui
     hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     hxseg hact hes
   have hest := synRecv_go_established k hph hui hsynx hes hsnd'
@@ -310,13 +309,12 @@ theorem synRecv_go_open_fields
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
     (reads : TcpLayerTopRowReads.RowReads c inc)
     (hrec : TcpLayerTopRowRecovery.RowRecovery c inc)
@@ -428,7 +426,7 @@ theorem synRecv_go_open_fields
   have hsnd' := synRecv_go_snd_sync (l' := l') (nm' := nm') (m := m)
     (es := optEntry optRtt (Entry.rtt x.t) ++
       (optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ [Entry.congestion x.t cv] ++ ws))
-    state wf hm hui hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept
+    state wf hm.butKarn hui hshift hlo hwnd hruns hroom hnot hseg hrst hsyn hack hverd hrfin hnoKept
     hbytes hgo hrun hxseg hact (by rw [← hsplit]; exact hes)
   obtain ⟨hrto, hrtoEst⟩ := TcpLayerTopHandshakeSynRecvGoRtt.synRecv_go_rto_sync (l' := l') (nm' := nm')
     (m := m) (t := x.t) (optRtt := optRtt) state wf env.fin hm hph hui hlo hwnd hruns hroom hnot hseg hrst

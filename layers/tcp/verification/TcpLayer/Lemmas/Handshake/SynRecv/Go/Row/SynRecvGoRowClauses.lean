@@ -60,11 +60,10 @@ namespace TcpLayerTopHandshakeSynRecvGoRow
 /-- **The FIN arm of `synRecv_go_row_clauses`**: the same conclusion for a segment carrying <FIN>. -/
 theorem synRecv_go_row_clauses_fin {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (unaIss : c.send.una = c.send.iss)
     (ownFin : c.send.fin = .None ∨ c.send.fin = .Queued)
     -- the old row's clauses
@@ -249,11 +248,10 @@ comment). The old row `c` (the slot's row with its clock step) meets the
 clauses `old`; the receive premises are `open_tail_shape`'s. -/
 theorem synRecv_go_row_clauses {M B E Rw Ow : Type}
     {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {c c2 c' : conn.Conn B E}
     (state : c.incarnation.state = .SynReceived)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (unaIss : c.send.una = c.send.iss)
     -- the old row's clauses
     (old : RowClauses laws config key c)

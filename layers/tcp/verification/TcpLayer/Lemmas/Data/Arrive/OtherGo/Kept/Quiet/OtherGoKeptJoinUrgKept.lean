@@ -895,7 +895,7 @@ theorem kept_urg_report_log [noCookie : NoCookieKey cookieKey]
     TcpLayerTopDataArriveOtherGoKeptFin.kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo
       hrun hbytes (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
   exact TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws) (c6 := c')
-    (x := x) hmatch0 hft (by rw [hest]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
+    (x := x) hmatch0.butKarn hft (by rw [hest]; intro h0; cases h0) (by rw [env.phase]; intro h0; cases h0)
     hrfin hseg (phase_synchronized_of_established hready) rfl (fun ht => (hrepU.1 ht).2)
 
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on an advancing

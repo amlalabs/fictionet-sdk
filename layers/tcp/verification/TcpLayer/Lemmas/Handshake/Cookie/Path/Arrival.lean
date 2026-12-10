@@ -107,8 +107,7 @@ leaves the row ESTABLISHED; its run is `arrive_open_general_with` with the
 SACK blocks and CE bit `arrive_open_with` reads. -/
 theorem seated_arrival
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {nm : Nat} {l : List (CallsEv Msg)}
-    {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
+    {config : memory.Config}
     {listener accepted seatedRow : conn.Conn Bf Rn} {sg : arrive.Seg} {ends : conn.Ends}
     {now free sent : U64} {peerMss : U16}
     (listening : listener.incarnation.state = .Listen)
@@ -123,7 +122,7 @@ theorem seated_arrival
       (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
     (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent)
     {c : conn.Conn Bf Rn} (hc : c = TcpEffect.cookieSynAckSent seatedRow sent)
-    (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
+    {matched : Prop} (wf : TcpLayerTopInv.RowSlotWfWith laws config matched c)
     (hwake : ¬ (c.incarnation.timers.wake ≤ now ∧ c.incarnation.timers.wake < seq.FAR))
     (bits : TcpEffect.confirmBits sg.flags = arrive.ACK)
     {seg : Segment} (hseg : SegRel sg seg)

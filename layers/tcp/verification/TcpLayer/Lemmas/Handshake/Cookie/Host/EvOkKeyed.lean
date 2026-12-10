@@ -40,17 +40,17 @@ theorem evOk_congr_keyed {cs1 cs2 : Nat → List (Inc M)} {pre : List (HostEv M)
     rw [hheld, hkept]
     exact id
   | conn n x =>
-    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .conn n x) hrec hts hard (dropSynFin := dropSynFin)
+    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .conn n x) hrec hts hard hkept (dropSynFin := dropSynFin)
   | closed t a r =>
-    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .closed t a r) hrec hts hard (dropSynFin := dropSynFin)
+    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .closed t a r) hrec hts hard hkept (dropSynFin := dropSynFin)
   | listen t n a r =>
-    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .listen t n a r) hrec hts hard (dropSynFin := dropSynFin)
+    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .listen t n a r) hrec hts hard hkept (dropSynFin := dropSynFin)
   | ignored t a =>
-    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .ignored t a) hrec hts hard (dropSynFin := dropSynFin)
+    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .ignored t a) hrec hts hard hkept (dropSynFin := dropSynFin)
   | discarded t src dst s err =>
     exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .discarded t src dst s err)
-      hrec hts hard (dropSynFin := dropSynFin)
+      hrec hts hard hkept (dropSynFin := dropSynFin)
   | refused t l la why =>
-    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .refused t l la why) hrec hts hard (dropSynFin := dropSynFin)
+    exact TcpLayerTopHandshakeListenSynTrace.evOk_congr_listen (e := .refused t l la why) hrec hts hard hkept (dropSynFin := dropSynFin)
 
 end TcpLayerCookieHost

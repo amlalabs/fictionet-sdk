@@ -129,11 +129,11 @@ theorem close_go_urgent_sync (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
         exact TcpLayerTopDataSend.ackedStreamOffset_eq_of_finSent lwB lwE htr hm hft hf hiu hua ((hfinpos at' hf).1 hua)
           hmx env.flight_le
       | None =>
-        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inl hf)
+        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inl hf)
           env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
         rwa [hts] at h
       | Queued =>
-        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm hft (Or.inr hf)
+        have h := TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin lwB lwE htr hm.butKarn hft (Or.inr hf)
           env.iss_le_una env.una_le_max env.flight_le (by rw [hf] at hsmb; simpa using hsmb)
         rwa [hts] at h
     · have hsa0 : (sndState inc.agreed inc.proto).synAcked = false := by

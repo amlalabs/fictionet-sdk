@@ -473,7 +473,7 @@ theorem peerFin_in_order_urgent
   have hsyncA : phase inc.agreed (inc.proto ++ [.received x]) = .synchronized :=
     TcpLayerTopCloseArriveClosingGoMatch.phase_snoc_synchronized _ _ x hsyn hsync0
   have hurgL := TcpLayerTopDataGeneralGo.go_urgent_report_log (bufLaw laws) (runsLaw laws)
-    (c6 := c') (x := x) hmatch0 hft hnss hph hfresh hseg hsyncA rfl hrem
+    (c6 := c') (x := x) hmatch0.butKarn hft hnss hph hfresh hseg hsyncA rfl hrem
   exact ⟨hurgL.1, hurgL.2,
     fun h0 => ⟨congrArg conn.Reports.pending (hnone h0), by unfold rowPendingReports; rw [hnone h0]⟩,
     hsome⟩

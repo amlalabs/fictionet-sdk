@@ -16,6 +16,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Frame.ButKarn
 
 /-! # The log-only clauses of a processed row (`TcpLayerTopDataGeneralGoLog`)
 
@@ -92,7 +93,7 @@ theorem go_log {Bf Rn : Type}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l : List (CallsEv Msg)} {nm : Nat} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
     {es : List (Entry Msg)}
-    (hm : RowMatchesInc lwB lwE l nm row inc)
+    (hm : TcpLayerTopFrame.RowMatchesIncButKarn lwB lwE l nm row inc)
     (hes : ∀ e ∈ es, BurstEntry e)
     (hft : HasFourTuple row.state) (hft' : HasFourTuple row'.state)
     (hss' : row'.state ≠ .SynSent) (hsr' : row'.state ≠ .SynReceived)

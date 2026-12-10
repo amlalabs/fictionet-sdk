@@ -281,7 +281,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
-      hm1 hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg
+      hm1.butKarn hft hnss (by rw [env.phase]; intro h0; cases h0) hrfin hseg
       (phase_synchronized_of_established hest1) rfl hrem
     obtain ⟨-, -, hfits, hretx, hdispatch, hnetI⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg)
@@ -518,7 +518,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
         cases rxInWin ({ row with now := eff } : conn.Conn Bf Rn) seg <;> cases ce <;> rfl
       | Off => simp
     have hkeep := (TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_ack_armed (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp))
-      (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1 env env.phase env.una_iss
+      (m := segIn.ip) (l' := l) (clock' := s.clock.val) hsr timedSlot hm1.butKarn env env.phase env.una_iss
       env.fin hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1 hsyn hflags.2 hgv hrfin hnoKept
       F.text_fit hgoA hgen rfl hdata rfl rfl rfl rfl rfl rfl old_armed).2
     have fields := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_open_fields
@@ -564,8 +564,10 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
       (es := burstEs (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed ++ []) (rest := (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed []))
       (clk := s.clock)
-      htrR hsr timedSlot hm1 env env.phase env.una_iss env.fin hshift
-      (hRows.send_max_le_buf at_ row hslot hft) readsC
+      htrR hsr timedSlot hm1.butKarn (hm1.karnSeqLe hft)
+      (by obtain ⟨_, _, _, g⟩ := (timedSlot.connected hft).matched; exact g)
+      env env.phase env.una_iss env.fin hshift
+      (hRows.send_max_le_buf at_ row hslot hft) readsC.goReads
       ((hRows.rows at_ row hslot).frame [] (by row_same <;> rfl) (by row_rest))
       old_cfg old_persist_floor (hNB.persist_at_una at_ row inc hactive) old_tw_only
       ⟨d_min, d_ka, d_off⟩ (hNB.timers_wake_eq at_ row hslot) s_kam s_utm s_iff t_kaf t_us t_os t_lh

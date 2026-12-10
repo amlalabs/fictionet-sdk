@@ -30,15 +30,15 @@ variable {M Bf Rn Rw Ow : Type}
   {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
   {sent : U64}
 
-/-- The seated row's slot well-formedness, for a record whose last log `inc'`
-it matches against the call log `l'`. -/
-theorem seated_slotWf
+/-- The seated row's slot well-formedness with any `matched` that holds, its
+generation (the listener's) positive. -/
+theorem seated_slotWfWith
     (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
       seatedRow sent)
-    {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
-    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm
-      (TcpEffect.cookieSynAckSent seatedRow sent) inc') :
-    RowSlotWf laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent) := by
+    {matched : Prop}
+    (hm : (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0 → matched) :
+    RowSlotWfWith laws config matched (TcpEffect.cookieSynAckSent seatedRow sent) ∧
+      (TcpEffect.cookieSynAckSent seatedRow sent).generation.val > 0 := by
   obtain ⟨start, hstart, hsent, heq⟩ := run.closed
   rw [heq] at hm ⊢
   have acc := run.acceptedFacts
@@ -49,21 +49,34 @@ theorem seated_slotWf
   have hset : (seatRow accepted ackOwed start sent).settings = row.settings := acc.settings
   have gen : (seatRow accepted ackOwed start sent).generation = row.generation :=
     acc.facts.generation
-  refine ⟨acc.facts.recvRing, acc.facts.sendRing, acc.facts.receiveCapacity,
+  have genPos' : (seatRow accepted ackOwed start sent).generation.val > 0 := by
+    rw [gen]; exact genPos
+  refine ⟨⟨acc.facts.recvRing, acc.facts.sendRing, acc.facts.receiveCapacity,
     acc.facts.sendCapacity, acc.facts.earlyCapacity, acc.facts.sackedCapacity,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.sackedLen,
     TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.earlyLen,
     acc.facts.ackDelay, acc.facts.challengeBound, acc.facts.keepAliveBound,
-    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_⟩
+    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_⟩, genPos'⟩
   · rw [hset]; exact hwf.keep_alive_intvl_ms_ok
   · rw [hset]; exact hwf.keep_alive_probes_ok
   · intro h; rw [st] at h; cases h
   · intro h; rw [st] at h; cases h
   · intro _
-    exact acc.seatConnected (by omega) (by omega) hsent
-      ⟨inc', rfl, hm, by rw [gen]; exact genPos⟩
+    exact acc.seatConnected (by omega) (by omega) hsent (hm genPos')
   · exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq acc.flight
 
+/-- The seated row's slot well-formedness, for a record whose last log `inc'`
+it matches against the call log `l'`. -/
+theorem seated_slotWf
+    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+      seatedRow sent)
+    {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm
+      (TcpEffect.cookieSynAckSent seatedRow sent) inc') :
+    RowSlotWf laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent) :=
+  (seated_slotWfWith run fun gen => ⟨inc', rfl, hm, gen⟩).1
+
+#print axioms seated_slotWfWith
 #print axioms seated_slotWf
 
 end TcpLayerCookieSeatedPremises

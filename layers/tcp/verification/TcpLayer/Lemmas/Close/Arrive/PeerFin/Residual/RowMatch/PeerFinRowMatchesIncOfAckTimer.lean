@@ -297,7 +297,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
     TcpLayerTopDataGeneralGoAdvRow.receive_obs_cwnd inc.agreed (inc.proto ++ [.received x])
       (proj es) hws
   obtain ⟨g_settings, g_abort, g_closecall, g_mss, -, -, -⟩ :=
-    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0
+    TcpLayerTopDataGeneralGoLog.go_log (row' := c') (es := Entry.received x m :: es) hmatch0.butKarn
       (fun e he => by
         rcases List.mem_cons.mp he with h | h
         · exact Or.inl ⟨x, m, h⟩
@@ -560,7 +560,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
       rw [hproto, hagreed]; exact TcpLayerTopDataGeneralGoAdvRow.pendingAbort_rx_cwnd _ _ _ _ hws
     case no_abort_call => exact g_abort
     case syn_ack_ts_stamps =>
-      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0 hft
+      exact TcpLayerTopInv.syn_ack_ts_stamps_of_live hmatch0.syn_ack_ts_stamps hft
         (by rcases hst'3 with h0 | h0 | h0 <;> rw [h0] <;> intro h <;> cases h)
         (by rw [hagr'])
         (by
@@ -769,7 +769,7 @@ theorem peerFin_rowMatchesInc_arm [noCookie : NoCookieKey cookieKey] {s : Tcp M 
     case urgent_sync => exact openF.urgent_sync
     case alive_sync => exact openF.alive_sync
     case ack_allowance_sync =>
-      exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0 hft hnss hws
+      exact TcpLayerTopDataGeneralGoAdvRow.ack_allowance_sync_react hmatch0.butKarn hft hnss hws
         hproto rfl rfl hunack_le
     case ack_timer_unacked =>
       intro _ _ hne
