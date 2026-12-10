@@ -105,6 +105,5 @@ theorem Tcp.take_scanned_eq
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))) := by
   rw [Tcp.take_scanned_mtu_eq]
-  rfl
 
 end TcpEffect
