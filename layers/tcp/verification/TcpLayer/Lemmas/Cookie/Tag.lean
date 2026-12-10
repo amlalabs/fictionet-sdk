@@ -65,19 +65,22 @@ private noncomputable def tcpCookieTagBody (key : Std.Array U8 32#usize) : Cooki
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
 
-private noncomputable opaque tcpCookieTagValue :
-    { tag : Std.Array U8 32#usize → Cookie.Tag // tag = tcpCookieTagBody } :=
-  ⟨tcpCookieTagBody, rfl⟩
+private structure CookieTagValue where
+  tag : Std.Array U8 32#usize → Cookie.Tag
+  equation : tag = tcpCookieTagBody
+
+private noncomputable opaque tcpCookieTagValue : CookieTagValue :=
+  { tag := tcpCookieTagBody, equation := rfl }
 
 noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
-  tcpCookieTagValue.val
+  tcpCookieTagValue.tag
 
 theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
     tcpCookieTag key = (fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) :=
-  congrFun tcpCookieTagValue.property key
+  congrFun tcpCookieTagValue.equation key
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
