@@ -829,7 +829,7 @@ theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
       · exact Or.inl h1
       · exact Or.inr (Or.inl h1)
     · rw [List.mem_singleton] at h0; subst h0; exact Or.inr (Or.inr ⟨_, _, rfl⟩)
-  have hq := quiet_flatMap config.receive_bytes key nmId qs hquiet
+  have hq := quiet_flatMap (cookieKey := none) config.receive_bytes key nmId qs hquiet
   have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro event member t err equal

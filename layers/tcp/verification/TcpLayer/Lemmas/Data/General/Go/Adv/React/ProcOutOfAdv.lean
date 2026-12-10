@@ -582,7 +582,7 @@ theorem go_slice_reads_open_compatible [noCookie : NoCookieKey cookieKey] (rb : 
 #print axioms go_slice_reads_open_compatible
 
 /-- Host readback when any crossing options have already settled. -/
-abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (net : Network)
+abbrev go_slice_reads_open (rb : Usize) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) [noCookie : NoCookieKey cookieKey] (net : Network)
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {init : List (Inc Msg)}
     {c : conn.Conn B E} {inc : Inc Msg} {rs0 : ReceiveState} {x : Rx} {m : RecvMore}

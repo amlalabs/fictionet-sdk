@@ -617,7 +617,7 @@ theorem arrive_transport_closed_with [noCookie : NoCookieKey cookieKey] {s : Tcp
         (by cases rep <;> exact hitem_rep) hsp hdp hsq hak hfl
     let s2_base : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
     have heq2 : TcpRowsEquiv mem s2 s2_base :=
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl, rfl⟩
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2, hrow2, rfl, rfl, rfl⟩
     let ev : CallsEv Msg := .closedOwe t arr r_seg bs
     let he : HostEv Msg := .closed t arr (some (r_seg, bs))
     have hclosed_ok : TcpProtoSpec.ClosedOk arr.arrival (some r_seg) := by
@@ -897,7 +897,7 @@ theorem arrive_transport_listener_zero_mss_records [noCookie : NoCookieKey cooki
         ⟨selected, by rw [listen]; exact conn.State.noConfusion, latest, matched⟩ read
       rw [listen] at conflicting; cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, -⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen

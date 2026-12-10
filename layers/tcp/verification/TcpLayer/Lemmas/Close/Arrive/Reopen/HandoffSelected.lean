@@ -283,7 +283,7 @@ theorem public_time_wait_handoff_or_donor [noCookie : NoCookieKey cookieKey]
     keep, find, startSlot, readCe⟩ := observed
   let start : Tcp M B E R O := { s with rows := startRows }
   have observedHost : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl⟩
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, sameRows.1, sameRows.2, rfl, rfl, rfl⟩
   obtain ⟨startState, startTiming, startDue⟩ :=
     TcpLayerTopHandshakeRowSpecs.witness_of_rowsEquiv observedHost rows timing due
   have startActive : ActiveRowInc mem laws start cs l i row inc :=

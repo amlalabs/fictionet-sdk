@@ -40,7 +40,7 @@ open TcpLayerArrive (ofNat32 ok_inj le32_nat lt32_nat)
 
 variable {M Bf Rn Rw Ow : Type}
 
-abbrev arrive_nonProcess_step_rel
+abbrev arrive_nonProcess_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -57,7 +57,7 @@ abbrev arrive_nonProcess_step_rel
     (hft : HasFourTuple row.state)
     (hnot_tw : row.state ≠ .TimeWait)
     (hph_ne : phase inc.agreed inc.proto ≠ .start) :=
-  @arrive_nonProcess_step_rel_of_tcb _ M Bf Rn Rw Ow mem laws config key s s' cs l h now b
+  @arrive_nonProcess_step_rel_of_tcb _ _ M Bf Rn Rw Ow mem laws config key s s' cs l h now b
     at_ row row' init inc x m hrel hR hRows hNB hDue hslot hft hnot_tw (.inl hph_ne)
 
 #print axioms arrive_nonProcess_step_rel

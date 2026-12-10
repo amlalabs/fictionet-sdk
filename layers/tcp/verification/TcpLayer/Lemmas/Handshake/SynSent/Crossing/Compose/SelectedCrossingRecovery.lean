@@ -115,7 +115,7 @@ open TcpLayerTopDataGeneralProcRow
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries crossingInc_proto)
 open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard crossingRx crossingAgreed
-  (CrossingRowOk cookieKey))
+  CrossingRowOk)
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false

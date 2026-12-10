@@ -196,7 +196,7 @@ theorem arrive_transport_listener_zero_mss [noCookie : NoCookieKey cookieKey] {m
       rw [listen] at conflicting
       cases conflicting.1
   obtain ⟨startOwed, startHead, startLen, startKey, startTurn, _, _, startReports, startAdvice,
-    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies⟩ := equiv
+    startMask, startDeferred, startClock, startCount, startRows, startGen, startCookies, -⟩ := equiv
   have owed : clocked.owed = host.owed := tick.owed.trans startOwed
   have head : clocked.owed_start = host.owed_start := tick.owed_start.trans startHead
   have len : clocked.owed_len = host.owed_len := tick.owed_len.trans startLen
