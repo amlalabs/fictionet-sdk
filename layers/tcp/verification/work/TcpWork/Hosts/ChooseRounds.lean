@@ -30,8 +30,8 @@ theorem chooseRounds_wrap {count start «at» : Nat} (hstart : start < count)
   unfold chooseRounds; split <;> split <;> omega
 
 /-- From any other row the walk goes on at `at + 1`, one round fewer. -/
-theorem chooseRounds_next {count start «at» : Nat} (hlast : «at» + 1 ≠ count)
-    (hne : «at» + 1 ≠ start) (hat : «at» < count) :
+theorem chooseRounds_next {count start «at» : Nat} (hne : «at» + 1 ≠ start)
+    (hat : «at» < count) :
     chooseRounds count start («at» + 1) + 1 = chooseRounds count start «at» := by
   unfold chooseRounds; split <;> split <;> omega
 

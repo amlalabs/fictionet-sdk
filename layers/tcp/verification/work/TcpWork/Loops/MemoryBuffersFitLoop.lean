@@ -30,17 +30,12 @@ theorem memory.buffers_fit_loop_rounds_le
       rows layout count «at»)
       ((count.val - «at».val) * (3 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
         2 * assemble.Runs.capacity.cost)) := by
-  have fits : ∀ row, Bounded (memory.row_fits coreconvertAsRefBSliceU8Inst
-      coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst
-      row layout) (1 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
-        2 * assemble.Runs.capacity.cost) :=
-    fun row => memory.row_fits.work coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst
-      coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst row layout S shiftWork
   rw [show 3 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
       2 * assemble.Runs.capacity.cost = 2 + (1 + 2 * ring.Ring.capacity.cost +
         memory.MAX_HALF.cost + 2 * S + 2 * assemble.Runs.capacity.cost) by omega]
-  generalize 1 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
-    2 * assemble.Runs.capacity.cost = F at fits ⊢
+  generalize hF : 1 + 2 * ring.Ring.capacity.cost + memory.MAX_HALF.cost + 2 * S +
+    2 * assemble.Runs.capacity.cost = F
+  simp only [ring.Ring.capacity.cost, memory.MAX_HALF.cost, assemble.Runs.capacity.cost] at hF
   generalize hk : count.val - «at».val = k
   induction k using Nat.strong_induction_on generalizing «at» with
   | _ k ih =>
