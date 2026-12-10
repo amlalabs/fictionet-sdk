@@ -504,11 +504,11 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let tb := t.headBeta
       let hc ← fresh "hc"; let h' ← fresh "h"
       let gs ← if tb.isAppOfArity ``ite 5 then
-          runTac g (← `(tactic| (obtain ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩ :=
-            Counted.run_ite_inv $h; try clear $h:ident)))
+          runTac g (← `(tactic| (rcases Counted.run_ite_inv $h with ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩
+            <;> try clear $h:ident)))
         else if tb.isAppOfArity ``dite 5 then
-          runTac g (← `(tactic| (obtain ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩ :=
-            Counted.run_dite_inv $h; try clear $h:ident)))
+          runTac g (← `(tactic| (rcases Counted.run_dite_inv $h with ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩
+            <;> try clear $h:ident)))
         else
           (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
