@@ -404,7 +404,7 @@ theorem deferred_r2_prefix_and_close_rfc {Secret : Type}
     (hr2Shape : ∀ r2, (thresholds cfg a tr o.seq).2 = some r2 → ∃ n ms, r2 = .timeoutsAndElapsed n ms)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid : ValidTraceUntimed cfgOf secret net tolPpm a
