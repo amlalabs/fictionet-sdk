@@ -47,28 +47,28 @@ theorem Link.pop_owed_len
     {cost : Nat} (h : (Link.pop_owed memoryMemoryInst self offset).run = ok ((item, s'), cost)) :
     s'.owed_len.val + 1 = self.owed_len.val := by
   unfold Link.pop_owed at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   by_cases zero : offset = 0#usize
   · simp only [zero, ↓reduceIte] at h
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv h
+    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv_explicit h
     have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hcount)
-    have heq := (Counted.run_pure_ok h).1
+    have heq := (Counted.run_pure_value_ok h).1
     simp only [Prod.mk.injEq] at heq
     rw [heq.2]
     dsimp only
     scalar_tac
   · simp only [zero, ↓reduceIte] at h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv h
-    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv h
+    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨⟨_, _⟩, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+    obtain ⟨count, _, _, hcount, h, -⟩ := Counted.run_bind_inv_explicit h
     have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hcount)
-    have heq := (Counted.run_pure_ok h).1
+    have heq := (Counted.run_pure_value_ok h).1
     simp only [Prod.mk.injEq] at heq
     rw [heq.2]
     dsimp only
