@@ -10,3 +10,6 @@ import LinkWork.Loops.SearchMore
 import LinkWork.Loops.ShiftTable
 import LinkWork.ReportQuery
 import LinkWork.SearchCalls
+import LinkWork.Loops.CapacityFold
+import LinkWork.Loops.DueFold
+import LinkWork.Loops.Ranked
