@@ -17,6 +17,13 @@ namespace fictionet_proto_ip.Counted
 def decodeInputBound (n : Nat) : Nat :=
   200 + 100 * n + (1 + (300 + 40 * n) + (n + 1) * (301 + 40 * n))
 
+theorem decodeInputBound_mono {n m : Nat} (h : n ≤ m) :
+    decodeInputBound n ≤ decodeInputBound m := by
+  unfold decodeInputBound
+  have hm : (n + 1) * (301 + 40 * n) ≤ (m + 1) * (301 + 40 * m) :=
+    Nat.mul_le_mul (by omega) (by omega)
+  omega
+
 theorem ipv6.decode_work_from_progress {R : Type _} (inst : ipv6.Recognizes R) (p : Slice U8)
     (hAdvance : ∀ bounds, bounds.end.val ≤ p.length →
       bounds.end.val = 40 + bounds.payload.val →
