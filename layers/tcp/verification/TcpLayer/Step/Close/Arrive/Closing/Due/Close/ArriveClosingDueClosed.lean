@@ -64,7 +64,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via `idle_due` (`user_timeout_at` reached or `idleUtAtFar`). -/
-theorem arrive_closing_due_idle_close
+theorem arrive_closing_due_idle_close [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -78,6 +78,8 @@ theorem arrive_closing_due_idle_close
     (idle : ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
       idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -147,7 +149,7 @@ theorem arrive_closing_due_idle_close
 
 /-- `ArriveObl` for a `CLOSING` or `LAST-ACK` arrival whose due tick closes the
 selected row via an outstanding R2 abort (`SND.UNA < SND.MAX ∧ R2Hit`). -/
-theorem arrive_closing_due_r2_close
+theorem arrive_closing_due_r2_close [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -165,6 +167,8 @@ theorem arrive_closing_due_r2_close
     (reached : R2Hit row (effNow s now))
     (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -244,7 +248,7 @@ theorem arrive_closing_due_r2_close
 selected row (`ClosingTickCloses row (effNow s now)`): since `lastAck_una_lt_max`
 rules out `TickDeferredDue`, no `TickDeferredReceipt` or extra `controlOnly`
 premise is needed. -/
-theorem arrive_lastAck_due_closed
+theorem arrive_lastAck_due_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -258,6 +262,8 @@ theorem arrive_lastAck_due_closed
     (retry : R2Hit row (effNow s now) →
       TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, _⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected (.inr state) wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected (.inr state)
@@ -276,7 +282,7 @@ tick closes the selected row (`ClosingTickCloses row (effNow s now)`):
   `TickDeferredReceipt` (`unheld` or `heldExpiry`) for the tick's `TcpTopRel`
   step and `deferredControl` only when the reset ring is full and the incoming
   segment is non-`<RST>`. -/
-theorem arrive_closing_due_closed
+theorem arrive_closing_due_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -302,6 +308,8 @@ theorem arrive_closing_due_closed
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, reached⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected state wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected state
@@ -333,9 +341,9 @@ theorem arrive_closing_due_closed
         ok (true, after) := by
       rwa [sameClock]
     have defReceipt :
-        TickRowOut mem laws config key cookieKey (stepped start now) (l ++ clockEvents) h i row
+        TickRowOut mem laws config key none (stepped start now) (l ++ clockEvents) h i row
           (stepped start now).clock true after ∧
-        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key cookieKey after cs (l ++ clockEvents) h
+        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key none after cs (l ++ clockEvents) h
           (slotRecordId i row) (stepped start now).clock := by
       rcases defDue with unheldDue | heldDue
       · have unheldClock : TickDeferredDue row (stepped start now).clock := by

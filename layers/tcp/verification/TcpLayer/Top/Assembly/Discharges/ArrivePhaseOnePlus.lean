@@ -653,7 +653,7 @@ theorem arriveOblPlus_of_matched_leaves
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
 unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
 (`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`). -/
-theorem arriveMatchedLeaves_of_producers
+theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
@@ -667,6 +667,8 @@ theorem arriveMatchedLeaves_of_producers
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
     ArriveMatchedLeaves mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=

@@ -78,7 +78,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- Complete post-closing-tick `ArriveObl` dispatcher for an arrival whose `tick_row_for_take` closed slot `i`, covering all
 second-lookup listener arms and all closed-port arms (`Untaken`, `<RST>` drop,
 and queued `<RST>`). -/
-theorem finish_open_after_closing_tick
+theorem finish_open_after_closing_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -131,6 +131,8 @@ theorem finish_open_after_closing_tick
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   obtain ⟨proto, dg, src, dst, decoded, input, addresses, network, data, decode, syns,
     keep, _, _, ceRead⟩ := observed
@@ -157,7 +159,7 @@ theorem finish_open_after_closing_tick
   subst input
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
   have sameLen : after.owed_len = s.owed_len := by
     rw [frame.owed_len]
@@ -171,13 +173,13 @@ theorem finish_open_after_closing_tick
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by
     rw [← clockBefore]
     exact atTime
-  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, _, slot, listening, found⟩ |
@@ -349,7 +351,7 @@ abort by `SND.UNA < SND.MAX`, a deferred first send's R2 abort by
 `deferredControl`), and `finish_open_after_closing_tick` dispatches the second
 lookup. The tick's records are the caller's (for example
 `TcpLayerTopTimersTickRtoOk.arrival_due_tick_records`). -/
-theorem arrive_open_tick_closed
+theorem arrive_open_tick_closed [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -402,6 +404,8 @@ theorem arrive_open_tick_closed
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have four : HasFourTuple row.state := open_four openRow
   have ⟨_, _, _, _, selectedDecode, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed

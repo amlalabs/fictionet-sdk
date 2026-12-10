@@ -75,7 +75,7 @@ plugs `LinkLayerNdBridge.link_meets_rfc` and
 `Tcp.new` on its own key) into the four-layer `StackMeetsRfc` join. -/
 theorem net_meets_rfc_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
@@ -111,7 +111,7 @@ on every `DrivenReach` run over the full open-API `(TcpHostCall, ToUdp)` stack,
 `StackOnTime` holds at time `T`. -/
 theorem net_on_time_open {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (medium : fictionet_layer_link.Medium) (address : Std.Array U8 6#usize) (mtu : Usize) (loopback : Bool) (sources : fictionet_layer_link.Sources) (st : Stack)
-    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) [NoCookieKey cookieKey]
     (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
     (tBuf : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_BufferSliceU8Inst tmem.coreconvertAsMutSelf_BufferSliceU8Inst)
     (tRuns : Machines.Storage.SliceLawful tmem.coreconvertAsRefSelf_RunsSliceRunInst tmem.coreconvertAsMutSelf_RunsSliceRunInst)
