@@ -15,12 +15,12 @@ namespace fictionet_stack.Counted
 private abbrev ipMem :=
   IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
-private abbrev deadlineWork : Nat :=
+private noncomputable def deadlineWork : Nat :=
   1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
     8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
       fictionet_layer_link.Counted.Link.ready_at.cost))
 
-private abbrev ipv4RoundWork : Nat :=
+private noncomputable def ipv4RoundWork : Nat :=
   1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (8 + deadlineWork)
 
 private theorem address_count_le (input output : Usize) (cost : Nat)
