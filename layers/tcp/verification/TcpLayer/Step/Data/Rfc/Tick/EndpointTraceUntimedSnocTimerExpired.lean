@@ -32,12 +32,12 @@ namespace TcpLayerTopDataRfcTick
 
 variable {Message : Type}
 
-theorem endpointTraceUntimed_snoc_timerExpired {Secret : Type}
+theorem endpointTraceUntimed_snoc_timerExpired {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hEce_new :
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → x.d.action = .process →
@@ -46,21 +46,21 @@ theorem endpointTraceUntimed_snoc_timerExpired {Secret : Type}
         (∀ j, i < j → j < tr.length → ∀ e', tr[j]? = some e' →
           e'.ecnHoldExpiry? = none) →
         (x.t : Rat) + rtoAtReaction cfg.rto a tr i ≤ (t : Rat)) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened :=
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.timerExpired t]) reopened (cookie := cookie) :=
   endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp htime (fun t0 ht0 => by
     simp only [Entry.ecnHoldExpiry?, Option.some.injEq] at ht0
     subst t0
     intro i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry
     exact hEce_new i x m lt received processed ece mayMark c recorded oneSmss noExpiry)
 
-theorem endpointTraceUntimed_snoc_negativeAdvice {Secret : Type}
+theorem endpointTraceUntimed_snoc_negativeAdvice {cookie : Bool}{Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.negativeAdvice t]) reopened :=
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.negativeAdvice t]) reopened (cookie := cookie) :=
   endpointTraceUntimed_snoc_timerOrAdvice (Or.inr (Or.inl ⟨t, rfl⟩)) htr hnp htime
     (fun _ h => by simp [Entry.ecnHoldExpiry?] at h)
 

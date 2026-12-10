@@ -355,7 +355,7 @@ theorem prepare_none_finished_of_rel
         | _ => rw [hst] at hrp; cases hrp
     -- Assemble all 11 conjuncts of `IncFinishedCalls`!
     exact ⟨net, hnet, het, hack_all (slotRecordId i row) hnm inc hinc, hno_owed,
-      hmatch.not_pending_abort, hfin_ack, htw_la, hmatch.no_pending_obl.withCookie _, hclose_fin,
+      hmatch.not_pending_abort, hfin_ack, htw_la, hmatch.no_pending_obl, hclose_fin,
       (fun hab => by rw [hmatch.no_abort_call] at hab; cases hab), hretx_exp, hact_open⟩
   · -- Closed/superseded incarnation: directly from `RowsInv.closed_inc_ended`!
     obtain ⟨net, hnet, _, het⟩ := (hR'.1 nm hnm).incOk inc hinc
@@ -364,7 +364,7 @@ theorem prepare_none_finished_of_rel
     have netEq : net0 = net := Option.some.inj (hnet0.symm.trans hnet)
     subst net0
     obtain ⟨hack_c, hfin_c⟩ := hrec_ack hrec
-    exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno.withCookie _, hcc, hab, hre, hao⟩
+    exact ⟨net, hnet, het, hack_c, how, hpa, hfin_c, htw, hno, hcc, hab, hre, hao⟩
 
 /-- Once the native row walk returns no header, these are its quiet and
 finished continuations from the actual post-prepare relation. -/

@@ -507,10 +507,12 @@ theorem opening_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
   have tailTrace := opening_hard_icmp_trace (tcpLocalConfigOf config.receive_bytes) key net t ie passive
     matched opening endpoint entryTime hard flight mtu
   have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
-      (entries cE.log) cE.start.isReopened := by
+      (entries cE.log) cE.start.isReopened (cE.own.any Ev.isRebuilt) := by
     rw [ent]
     change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ es) inc.start.isReopened
+      (entries inc.log ++ es) inc.start.isReopened (cE.own.any Ev.isRebuilt)
+    rw [show cE.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt by
+      simp [cE, extendMany, List.any_append, Ev.isRebuilt]]
     obtain ⟨_, noPending, _, _, _⟩ := tailTrace
     cases setting : row.settings.reports <;>
       simpa [es, reported, setting, openingHardIcmpEntries] using noPending
@@ -616,8 +618,8 @@ theorem passive_hard_icmp_closed_record {M B E W O : Type} {mem : memory.Memory 
     (tcpLocalConfigOf config.receive_bytes) key net t ie matched state sendMax endpoint
     entryTime hard flight mtu
   have closedPending : NoPendingEndpointObligations tcpEndpointConfig cE.agreed
-      (entries cE.log) cE.start.isReopened := by
-    rw [ent]; exact noPend
+      (entries cE.log) cE.start.isReopened (cE.own.any Ev.isRebuilt) := by
+    rw [ent]; exact (by exact_flag noPend)
   have clean : Uniq.AllReopenClean (cs nm) := rows.reopen_no_syn_data nm matched.in_names
   have consistent : Uniq.SynsWsConsistent inc.proto := rows.all_syns_ws nm matched.in_names inc oldMember
   have closedConsistent : Uniq.SynsWsConsistent cE.proto := by

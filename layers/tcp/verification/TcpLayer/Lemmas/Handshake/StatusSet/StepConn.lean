@@ -311,7 +311,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
       let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
       let next := { inc with own := inc.own ++ [.entry (.user t uc)] }
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened →
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t (slotRecordId i row) false])
         (slotRecordId i row) (sameStateUserRow uc shape) next ∧
       OrphanReleaseRecorded (sameStateUserRow uc shape) (entries next.log))
@@ -512,7 +512,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
   have hrm' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm row' inc' := by
     by_cases eq : uc = .release
     · have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (entries inc'.log) inc.start.isReopened := by rw [hinc'_entries]; exact hno'
+          (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'
       subst uc
       exact (releaseMatch rfl inc hrm pending).1
     · have setting := huc.resolve_right eq
@@ -1212,7 +1212,7 @@ theorem step_same_state_user_conn [noCookie : NoCookieKey cookieKey] {mem : memo
       hclock' hRel'.host_queue hreads' hrows' hostLog eventTime noIcmp
   · intro release
     have pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc'.log) inc.start.isReopened := by rw [hinc'_entries]; exact hno'
+        (entries inc'.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by rw [hinc'_entries]; exact hno'
     refine ⟨cs', hreads', hrows', timerInv.1, timerInv.2, ?_, ?_, init, inc, hcs_nm, ?_, hrm⟩
     · intro next latest
       change (cs' nm).getLast? = some next at latest

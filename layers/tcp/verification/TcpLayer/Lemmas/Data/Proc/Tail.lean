@@ -133,10 +133,10 @@ private theorem index_lt_tr_of_ne_head_not_react {tr : List (Entry Message)} {he
 and `endpointTraceUntimed_snoc_cwndReduced` hold automatically on `tr ++ head :: rs`
 when `tr` has `NoPendingEndpointObligations`, every entry in `rs` is a reaction,
 and `head` creates no pending close/ICMP/R2/userTimeout-close obligation. -/
-theorem burst_tail_obligations {cfg : EndpointConfig} {a : Agreed}
+theorem burst_tail_obligations {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
     {head : Entry Message} {rs : List (Entry Message)}
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hreact : ∀ e ∈ rs, e.isReaction = true)
     (hhead_no_reset : ∀ x m, head = .received x m → x.d.action ≠ .reset)
     (hhead_no_closed : ∀ t c, head ≠ .wire (.closed t c))

@@ -221,13 +221,13 @@ theorem sndState_iss_none_of_ourSyns_nil_rst (a : Agreed) (p : List Event)
     | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ =>
       exact hi
 
-theorem noPendingEndpointObligations_snoc_reset_report {Message : Type}
+theorem noPendingEndpointObligations_snoc_reset_report {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (t_rep : Nat) (r_rep : Report) (hrst : x.d.action = .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep r_rep]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m, .report t_rep r_rep]) reopened (cookie := cookie) := by
   have hne : x.d.action ≠ .process := by rw [hrst]; decide
   have hlt_of_ne : ∀ {k : Nat} {e0 : Entry Message},
       (tr ++ [Entry.received x m, Entry.report t_rep r_rep])[k]? = some e0 →

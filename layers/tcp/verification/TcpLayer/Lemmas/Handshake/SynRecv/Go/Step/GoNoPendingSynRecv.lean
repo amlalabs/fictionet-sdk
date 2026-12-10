@@ -139,9 +139,9 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -173,10 +173,10 @@ theorem go_trace_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : Netwo
       optUrg optCong emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened offer handed cookie ∧
+        inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened := by
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla env.time_wait hports rfl
     (fun last hl => TcpLayerTopHandshakeReclaim.entry_time_le_of_proj htime last
@@ -309,9 +309,9 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -346,7 +346,7 @@ theorem go_no_pending_synRecv (rb : Usize) (key : Std.Array U8 32#usize) (net : 
       rs) :
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m ::
-        (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened := by
+        (burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs)) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have htr' := go_trace_synRecv rb key net lwB lwE env hm hcompat hla htr hrecv hact hsyn hchallenge
     hurg_ok hurg_new hports htime hlocal hret hreact
   obtain ⟨-, hN⟩ := hstep htr'.1 htr'.2

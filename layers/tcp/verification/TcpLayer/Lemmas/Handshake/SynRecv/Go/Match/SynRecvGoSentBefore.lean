@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Fields.SynAckRxUrgentFloor
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Log
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -167,11 +168,11 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     (h : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened) :
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]
-  exact h
+  exact (by exact_flag h)
 
 #print axioms synRecv_go_no_pending_obl
 
@@ -423,7 +424,7 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hes : ∀ e ∈ es, ReactEntry e)

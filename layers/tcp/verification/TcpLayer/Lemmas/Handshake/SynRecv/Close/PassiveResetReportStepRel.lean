@@ -354,7 +354,7 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m, .report x.t (.abandoned octets)]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (named : nm ∈ names (toHostLog l))
     (member : endIncWith inc [.received x m] (.report x.t (.abandoned octets)) ∈ cs nm)
@@ -386,8 +386,9 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     rw [afterProto]
     exact TcpLayerTopHandshakeSynRecvToListen.pendingAbort_snoc_received _ _ _
   · change NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries after.log) inc.start.isReopened
+      (after.own.any Ev.isRebuilt)
     rw [afterLog]
-    exact noPending
+    exact_flag noPending
   · intro recoverable
     exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable
       recoverable reads named member ended reopenClean listenClean

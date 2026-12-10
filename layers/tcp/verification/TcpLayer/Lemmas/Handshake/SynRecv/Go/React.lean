@@ -132,7 +132,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
     {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat} {cv : CongestionVars}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
@@ -227,7 +227,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hnest : established inc.agreed inc.proto = false)
     (hest' : established inc.agreed (inc.proto ++ [.received x]) = true)
@@ -292,7 +292,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     {sg : arrive.Seg} {seg : Segment} {x : Rx} {m : RecvMore} {optRtt optUrg : Option Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (reads : TcpLayerTopRowReads.RowReads c inc) (hp : TcpLayerTopRowPath.RowPathCong c inc)
     (hroutes : returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none)

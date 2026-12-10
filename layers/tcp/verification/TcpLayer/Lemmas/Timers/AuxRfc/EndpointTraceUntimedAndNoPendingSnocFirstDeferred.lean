@@ -8,6 +8,7 @@ import Pool
 import Sockets.Spec.Core
 import TcpLayer.Lemmas.Timers.AuxRfc.EndpointTraceUntimedAndNoPendingSnocAux
 import TcpLayer.Lemmas.Timers.AuxRfc.ValidTraceUntimedSnocCwndReduced
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec
 open TcpLayerTopHandshakeReclaim (withPrefix_snoc timesOk_snoc agreedOk_of_validTraceUntimed)
@@ -26,13 +27,13 @@ theorem endpointTraceUntimed_and_noPending_snoc_firstDeferred
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (position : UInt32) (syn : Bool)
     (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (done : NoPendingEndpointObligations cfg a tr reopened)
+    (done : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (times : ∀ entry ∈ tr, entry.time ≤ t)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (noDeferred : deferredRtoOrigin a tr = none) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.lowerDeferred t position syn]) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.lowerDeferred t position syn]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.lowerDeferred t position syn]) reopened (cookie := cookie) := by
   have kept : ValidTraceUntimed cfgOf secret net tolPpm a
       (proj (tr ++ [.lowerDeferred t position syn])) := by
     rw [proj_snoc_lowerDeferred]

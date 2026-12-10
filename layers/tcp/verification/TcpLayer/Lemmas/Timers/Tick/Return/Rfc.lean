@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnRfc`): the RFC side of an R2 return
 
@@ -261,14 +262,14 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (hcount : 4 ≤ retransmissionTimeouts inc.agreed
       (entries inc.log ++ [.timerExpired now.val]) (UInt32.ofNat row.send.una.val))
     (hr2_hit : R2Hit row now)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (htimes : ∀ x ∈ entries inc.log, x.time ≤ now.val) :
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed cookie ∧
+      inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ retAll now.val fresh) inc.start.isReopened ∧
+      (entries inc.log ++ retAll now.val fresh) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     RetransmittedOnExpiry inc.agreed (entries inc.log ++ retAll now.val fresh) ∧
     ActiveOpenSentOk net inc.agreed (entries inc.log ++ retAll now.val fresh) := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -291,9 +292,9 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
   obtain ⟨pfx, hpfx, htr1, hno1, hproj1, ht1, hcond1, hab⟩ : ∃ pfx : List (Entry Msg),
       retAll now.val fresh = pfx ++ timerCloseEntries now.val .r2ToListen ∧
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-        inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed cookie ∧
+        inc.agreed (entries inc.log ++ pfx) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ pfx)
-        inc.start.isReopened ∧
+        inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
       proj (entries inc.log ++ pfx) = proj (entries inc.log) ∧
       (∀ y ∈ entries inc.log ++ pfx, y.time ≤ now.val) ∧
       TimerCloseCond tcpEndpointConfig inc.agreed (entries inc.log ++ pfx) now.val .r2ToListen ∧
@@ -303,7 +304,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickCloseR2Rfc.r2_negAdv_rfc
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed (entries inc.log)
         inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes wirePosition
-      exact ⟨[.negativeAdvice now.val], rfl, h1, h2, h3, h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
+      exact ⟨[.negativeAdvice now.val], rfl, (by exact_flag h1), h2, h3, h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
     | true =>
       have hth := TcpLayerTopTimersRtoRfc.thresholds_of_row hrm hft hiss hmax hr2s hsa
       have position : earliestRtoPosition inc.agreed (entries inc.log) =
@@ -326,7 +327,7 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
       obtain ⟨h1, h2, h3, h4, _, h6⟩ := TcpLayerTopTimersTickBridges.r2_r1_prefix_rfc
         (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log) inc.start.isReopened now.val htr0 hrm.no_pending_obl htimes hr1c wirePosition
-      exact ⟨[.negativeAdvice now.val, .report now.val .excessiveRetransmission], rfl, h1, h2, h3,
+      exact ⟨[.negativeAdvice now.val, .report now.val .excessiveRetransmission], rfl, (by exact_flag h1), h2, h3,
         h4, h6 .r2ToListen (Or.inr rfl) hcond, rfl⟩
   have hno_abort : (entries inc.log ++ pfx).any Entry.abortCall = false := by
     rw [List.any_append, hrm.no_abort_call, hab]; rfl
@@ -341,10 +342,10 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     exact hrel
   obtain ⟨e1, e2, _, _, _, e6, e7⟩ := endpointTraceUntimed_and_noPending_append_timer_close
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
-    (entries inc.log ++ pfx) inc.start.isReopened now.val .r2ToListen htr1 hno1 ht1 hno_abort
+    (entries inc.log ++ pfx) inc.start.isReopened now.val .r2ToListen htr1 (by exact_flag hno1) ht1 hno_abort
     hvalid' hcond1
   rw [hpfx, ← List.append_assoc]
-  exact ⟨e1, e2, e6, e7⟩
+  exact ⟨(by exact_flag e1), (by exact_flag e2), e6, e7⟩
 
 end
 

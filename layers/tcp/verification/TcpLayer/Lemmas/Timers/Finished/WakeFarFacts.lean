@@ -347,13 +347,13 @@ private theorem prefixes_mem_of_getElem? {α : Type} (l : List α) (i : Nat) (x 
     simp [prefixesAux]
   rwa [← hsplit] at hmem'
 
-theorem listen_no_closeCall {M : Type} {a : Agreed} {tr : List (Entry M)}
+theorem listen_no_closeCall {cookie : Bool}{M : Type} {a : Agreed} {tr : List (Entry M)}
     {reopened : Bool} {cfg : EndpointConfig}
     (hlist : listening tr = true)
     (hnot_end : ended (proj tr) = false)
     (huser : UserCallsStateOk a tr reopened)
     (hclose : CloseCallOk a tr reopened)
-    (hno_obl : NoPendingEndpointObligations cfg a tr reopened) :
+    (hno_obl : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     tr.any Entry.closeCall = false := by
   by_contra hne
   have hany : tr.any Entry.closeCall = true := Bool.eq_true_of_not_eq_false hne

@@ -183,7 +183,7 @@ theorem tick_close_rel_of_entries [noCookie : NoCookieKey cookieKey] {s : Tcp M 
         (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ events)
-        inc.start.isReopened ∧
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ events) ∧
       ActiveOpenSentOk net inc.agreed
@@ -350,7 +350,7 @@ theorem tick_close_rel_of_cs [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn
         (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r)
-        inc.start.isReopened ∧
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed

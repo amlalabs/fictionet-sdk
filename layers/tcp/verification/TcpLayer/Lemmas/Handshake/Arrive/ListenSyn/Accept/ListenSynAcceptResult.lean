@@ -212,7 +212,7 @@ theorem dueInv_after_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_owes : finalRow.owes = true)
     (hr'_rst : finalRow.reset = conn.Reset.None)
     (_noPending : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-      (entries inc'.log) inc'.start.isReopened)
+      (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt))
     (hproto' : inc'.proto = [.received rx])
     (noAck : needsAck inc'.agreed [] rx = false)
     (finalClock : s2.clock = eff) (hclk_le : s.clock.val ≤ eff.val)

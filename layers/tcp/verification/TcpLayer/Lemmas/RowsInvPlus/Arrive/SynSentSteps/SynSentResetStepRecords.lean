@@ -801,7 +801,7 @@ theorem synSent_reset_step_records [noCookie : NoCookieKey cookieKey]
     · refine ⟨hend2, ⟨net, hnet,
         by rw [hproto2]; exact TcpLayerTopDataArriveRst.owedReplies_snoc_reset inc.agreed inc.proto x hrst,
         by rw [hproto2]; exact TcpLayerTopDataArriveRfcCore.pendingAbort_snoc_rx inc.agreed inc.proto x,
-        fun _ => hend2, by rw [show entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] from by rw [hent2]; simp]; exact hno2,
+        fun _ => hend2, by rw [show entries inc2.log = entries inc.log ++ [.received x m, .report t .aborted] from by rw [hent2]; simp]; exact (by exact_flag hno2),
         fun _ => Or.inr hend2, fun _ => hend2,
         fun _ _ _ _ _ => Or.inr (Or.inr hend2), fun _ _ _ _ _ _ _ => Or.inr hend2⟩,
         TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv hrel'.clock_inv hR2

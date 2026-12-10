@@ -421,7 +421,7 @@ theorem advancing_ack_send_fields {B E : Type}
 open TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
 /-- The actual ACK, the matched endpoint history and the send-side frame
 establish the outstanding send history of the processed row. -/
-theorem advancing_ack_sent_before {cookie : Bool} {B E : Type}
+theorem advancing_ack_sent_before {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
@@ -432,7 +432,7 @@ theorem advancing_ack_sent_before {cookie : Bool} {B E : Type}
     {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (matched : RowMatchesInc lwB lwE l nm c inc)
     (established : TcpLayerTopDataGeneralGoTakesText.AdvKept c seg)

@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,7 +143,7 @@ theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (ke
       (toHostLog (l ++ procEv nm inc.pair x m :: (ur ++ rs.map (reactCall nm))))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   dsimp only
@@ -183,7 +184,7 @@ theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (ke
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
     hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
-  refine ⟨?_, hN⟩
+  refine ⟨?_, (by exact_flag hN)⟩
   cases optUrg <;> simpa only [ur, uEs] using h
 
 #print axioms go_slice_reads_react
@@ -298,7 +299,7 @@ theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memor
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (optUrg = none → c'.reports = c.reports ∧
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
@@ -343,7 +344,7 @@ theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memor
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (by exact_flag hnp)
 
 #print axioms goStep_slice_react_reads
 
@@ -453,7 +454,7 @@ theorem goStep_slice_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memo
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)

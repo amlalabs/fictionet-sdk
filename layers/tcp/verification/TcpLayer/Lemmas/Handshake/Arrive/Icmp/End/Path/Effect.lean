@@ -170,11 +170,11 @@ theorem path_reduction_congestion_trace {Secret M : Type}
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie)
     (pending : NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened) :
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened (cookie := cookie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened := by
+      ((tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) ++ [.congestion t current]) reopened (cookie := cookie) := by
   let path : List (Entry M) := tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]
   have pathLength : path.length = tr.length + 2 := by simp [path]
   have afterIcmp : path = (tr ++ [.icmp t ie]) ++ [.wire (.pathMtuReduced t limit)] := by

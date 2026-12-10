@@ -526,7 +526,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     (before : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
-    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (done : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L) :
@@ -535,7 +535,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
       (csAppend cs nm pre c [.entry entry]) cookies ∧
-    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
+    NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened (cookie := after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by
   dsimp only
   have member : c ∈ cs nm := by rw [last]; exact List.mem_append_right _ (by simp)
@@ -543,7 +543,7 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
       cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      t position syn valid done logged empty fresh
+      t position syn valid (by exact_flag done) logged empty fresh
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -590,7 +590,9 @@ theorem hostReads_append_firstDeferred {cookies : Option TcpProtoSpec.Cookie.Tag
         cases same) validAfter
   · change NoPendingEndpointObligations cfg c.agreed
       (entries (extendMany c [.entry entry]).log) c.start.isReopened
-    rwa [history]
+      ((extendMany c [.entry entry]).own.any Ev.isRebuilt)
+    rw [history]
+    exact_flag pending
 
 /-- The first handoff extends the kept endpoint history without changing the
 layer projections or either host queue. -/
@@ -607,7 +609,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     (before : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (logged : ∀ e ∈ entries c.log, e.time ≤ t)
     (live : ended c.proto = false)
-    (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened)
+    (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened (c.own.any Ev.isRebuilt))
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
@@ -617,7 +619,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [event]) h ∧
     HostReads (tcpLocalConfigOf receiveBytes) key 0 tcpEndpointConfig (toHostLog (l ++ [event]))
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
-    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened (after.own.any Ev.isRebuilt) ∧
     after.proto = c.proto := by
   dsimp only
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
@@ -629,7 +631,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     rw [toHostLog_append]
     rfl
   rw [← host] at records
-  refine ⟨?_, records, pending, projected⟩
+  refine ⟨?_, records, (by exact_flag pending), projected⟩
   apply TcpLayerTopTimersTickShared.kept_append_silent_list kept
   · intro ev member
     obtain rfl := List.mem_singleton.mp member

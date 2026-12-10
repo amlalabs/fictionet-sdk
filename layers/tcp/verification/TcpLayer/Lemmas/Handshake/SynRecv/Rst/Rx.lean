@@ -110,13 +110,12 @@ private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
   simp only [decide_eq_true_eq] at hdlt hlt
   omega
 
-theorem noPendingEndpointObligations_snoc_replyRst
-    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
+theorem noPendingEndpointObligations_snoc_replyRst {cookie : Bool}    (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (h : x.d.action = .replyRst)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hne : x.d.action ≠ .process := by rw [h]; decide
   have hne_rst : x.d.action ≠ .reset := by rw [h]; decide
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl

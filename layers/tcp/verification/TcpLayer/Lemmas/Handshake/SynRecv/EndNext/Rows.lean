@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A record's log ends and the next one starts: `RowsInv`, `NotBeforeInv`, `DueInv`
 
@@ -376,7 +377,7 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey s s' cs l
     have hnm_l := (endNext_names H nm0).mp hnm0
     rcases endNext_mem_cases H hinc0 with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ | ⟨hold, hinit⟩
     · obtain ⟨net, hnet, _, _⟩ := H.inc1_ok
-      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, H.inc1_pending, fun _ => Or.inr hend1,
+      refine ⟨hend1, ⟨net, hnet, ?_, ?_, fun _ => hend1, (by exact_flag H.inc1_pending), fun _ => Or.inr hend1,
         fun _ => hend1, fun _ _ _ _ _ => Or.inr (Or.inr hend1), fun _ _ _ _ _ _ _ => Or.inr hend1⟩,
         htimed _ hnm0 _ hinc0 hend1⟩
       · rw [endInc_proto]; exact owedReplies_snoc_toListen inc.agreed inc.proto x H.act

@@ -27,11 +27,10 @@ variable {Secret Message : Type} {cfgOf : Secret → LocalConfig}
 
 /-- A TIME-WAIT donor closes before its ordinary deadline. It still owes its
 normal close report. -/
-private theorem endpointTraceUntimed_snoc_timeWaitHandoff
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+private theorem endpointTraceUntimed_snoc_timeWaitHandoff     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (noAbort : tr.any Entry.abortCall = false)
     (time : ∀ x ∈ tr, x.time ≤ t)
     (live : ended (proj tr) = false) (noReset : awaitingRstClose (proj tr) = false)
@@ -58,11 +57,10 @@ private theorem endpointTraceUntimed_snoc_timeWaitHandoff
 
 /-- The donor's TIME-WAIT handoff is a normal close before its deadline.
 The intervening listener arrival belongs to the listener's own history. -/
-theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (net : Network) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat)
     (trace : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (noAbort : tr.any Entry.abortCall = false)
     (time : ∀ x ∈ tr, x.time ≤ t)
     (live : ended (proj tr) = false) (noReset : awaitingRstClose (proj tr) = false)
@@ -71,7 +69,7 @@ theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t .handOff), .report t .closedNormally]) reopened (cookie := cookie) := by
   have closed := endpointTraceUntimed_snoc_timeWaitHandoff net a tr reopened t trace pending
     noAbort time live noReset noAbortPending timeWaitNow beforeDeadline
   simpa only [List.append_assoc, List.singleton_append] using
@@ -80,14 +78,13 @@ theorem endpointTraceUntimed_and_noPending_append_timeWaitHandoff
 
 /-- Append the donor's close before taking the SYN on the selected listener.
 The completed handoff will use the recipient as the very next host event. -/
-theorem hostReads_snoc_handoff_donor
-{cookies : Option TcpProtoSpec.Cookie.Tag}    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
+theorem hostReads_snoc_handoff_donor {cookies : Option TcpProtoSpec.Cookie.Tag}    {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {donor : Nat} {pre : List (Inc Message)} {inc : Inc Message} {t : Nat}
     (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (named : donor ∈ names log) (record : cs donor = pre ++ [inc])
     (listening : ∃ listener ∈ (held cs log).listening, listener.takes inc.pair)
-    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened)
+    (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (noAbort : (entries inc.log).any Entry.abortCall = false)
     (time : ∀ x ∈ entries inc.log, x.time ≤ t)
     (hostTime : ∀ x ∈ log, ∀ u, x.time = some u → u ≤ t)

@@ -59,7 +59,7 @@ theorem endpointTrace_abandoned_report {Secret : Type}
     (positive : 0 < queued a tr) (covers : queued a tr ≤ octets)
     (time : ∀ e ∈ tr, e.time ≤ x.t)
     (receive : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff cookie)
-    (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened) :
+    (noPending : NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.received x m, .report x.t (.abandoned octets)]) reopened staleOffer handedOff cookie := by
   let before := tr ++ [Entry.received x m]
@@ -132,7 +132,7 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
     (time : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (receive : (endInc inc x m).Ok cfgOf secret tolPpm cfg staleOffer handedOff)
     (noPending : NoPendingEndpointObligations cfg inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened) :
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).Ok cfgOf secret tolPpm cfg staleOffer handedOff := by
   let endedRow := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   obtain ⟨net, network, oldOwn, oldTrace⟩ := receive
@@ -165,7 +165,7 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
         (TcpLayerCookie.any_isRebuilt_append fun e member => by
           obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
     exact (endpointTrace_abandoned_report x m octets action positive covers time oldTrace
-      noPending).cookie_eq sameFlag
+      (by exact_flag noPending)).cookie_eq sameFlag
 
 /-- Append an abandoned-SEND report to an ended passive connection trace whose
 qualifying return to LISTEN is a wire close (`.hardIcmp true` or
@@ -188,7 +188,7 @@ theorem endpointTrace_abandoned_wire_report {Secret : Type}
       (∀ te, before[i]? ≠ some (.timerExpired te)))
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (validBefore : EndpointTraceUntimed cfgOf secret net tolPpm cfg a before reopened offer handed cookie)
-    (noPending : NoPendingEndpointObligations cfg a before reopened) :
+    (noPending : NoPendingEndpointObligations cfg a before reopened (cookie := cookie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (before ++ [.report t (.abandoned octets)]) reopened offer handed cookie := by
   apply TcpLayerTopDataRfcReactTrace.endpointTraceUntimed_snoc_nonWireReact
@@ -275,7 +275,7 @@ theorem endNextStep_listen_cm {mem : memory.Memory M Bf Rn Rw Ow}
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc))
     (hinc1_pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened)
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hinc1_syns : TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,

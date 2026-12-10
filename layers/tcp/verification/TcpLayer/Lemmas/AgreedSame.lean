@@ -147,10 +147,10 @@ theorem endpointTraceUntimed_agreed_same {Secret : Type} (cfgOf : Secret → Loc
     rw [TcpLayerTopAgreedSameRttFns.rtoAfter_same (a := a) (a' := a') cfg.rto
       (TcpLayerTopAgreedSameRttFns.same_take hp _)]
 
-theorem noPendingEndpointObligations_agreed_same (cfg : EndpointConfig) (a a' : Agreed)
+theorem noPendingEndpointObligations_agreed_same {cookie : Bool}(cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : Same a a' (proj tr))
-    (H : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a' tr reopened :=
+    (H : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) :=
   noPendingEndpointObligations_same cfg a a' reopened h H
 
 end TcpLayerTopAgreedSame

@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -88,9 +89,9 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : TcpLayerTopDataGeneralGoTakesText.TakesText c.state) 
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -121,10 +122,10 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m ::
-          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened offer handed cookie ∧
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m ::
-          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened := by
+          TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   have hnla : lastAck inc.agreed inc.proto = false := by
     have h := (hm.state_sync hft).2.2.1
@@ -141,7 +142,7 @@ theorem go_slice_trace_urgent (rb : Usize) (key : Std.Array U8 32#usize) (net : 
     rw [huna, not_lt32_una_of_outstanding lwB lwE env y hout] at hlt
     cases hlt
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := none) (optUrg := optUrg)
-    (optCong := none) (emitCwndRed := false) htr hm.no_pending_obl hact hsyn
+    (optCong := none) (emitCwndRed := false) htr (by exact_flag hm.no_pending_obl) hact hsyn
     (fun h => by
       have impossible : timeWait inc.agreed inc.proto = true := h
       rw [env.time_wait] at impossible
@@ -179,9 +180,9 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -193,9 +194,9 @@ theorem go_slice_trace (rb : Usize) (key : Std.Array U8 32#usize) (net : Network
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened offer handed cookie ∧
+        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+        (entries inc.log ++ [Entry.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   have h := go_slice_trace_urgent (optUrg := none) rb key net lwB lwE env hm (Or.inl hest)
     (crossingAckCompatible_of_iss_lt env hm (Or.inl hest) hiu) htr
@@ -260,7 +261,7 @@ theorem go_slice_reads_urgent [noCookie : NoCookieKey cookieKey] (rb : Usize) (k
       (Function.update cs nm
         (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -333,7 +334,7 @@ theorem go_slice_reads [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : St
       (toHostLog (l ++ [procEv nm inc.pair x m]))
       (Function.update cs nm (init ++ [TcpLayerTopDataGeneralGoLog.procInc inc [Entry.received x m]])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [Entry.received x m]) inc.start.isReopened := by
+      (entries inc.log ++ [Entry.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -440,7 +441,7 @@ theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memo
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog l') (Function.update cs (slotRecordId at_ c) (init ++ [inc'])) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (optUrg = none → c'.reports = c.reports ∧
         c'.reports.pending = c.reports.pending ∧ rowPendingReports c' = rowPendingReports c) ∧
       (∀ n, optUrg = some n → UrgentSet c.reports c'.reports n) ∧
@@ -500,7 +501,7 @@ theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memo
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (by exact_flag hnp)
 
 #print axioms goStep_slice_urgent_reads
 
@@ -603,7 +604,7 @@ theorem goStep_slice_urgent [noCookie : NoCookieKey cookieKey] {mem : memory.Mem
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest;
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
       NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-        (entries inc'.log) inc'.start.isReopened ∧
+        (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) ∧
       (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)

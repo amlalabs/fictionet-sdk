@@ -43,7 +43,7 @@ variable {Message : Type}
 
 /-- The selected first handoff writes the armed row and records its retry
 origin in the endpoint history. The ordinary lower callback accompanies it. -/
-theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
+theorem deferred_chosen_first_trace {cookie : Bool}{M B E Rw Ow Secret : Type}
     (mem : memory.Memory M B E Rw Ow)
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (s : Tcp M B E Rw Ow) (now : U64) (at_ : Usize) (row armed : conn.Conn B E) (n : Usize)
@@ -59,8 +59,8 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry Msg)) (reopened : Bool)
-    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
-    (done : NoPendingEndpointObligations cfg a tr reopened)
+    (valid : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
+    (done : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (times : ∀ entry ∈ tr, entry.time ≤ (TcpLayerStepClock.effNow s now).val)
     (noFlight : earliestOutstanding a (proj tr) = none)
     (noDeferred : deferredRtoOrigin a tr = none) :
@@ -74,8 +74,8 @@ theorem deferred_chosen_first_trace {M B E Rw Ow Secret : Type}
       toHostLog ([.deferred tick.val (slotRecordId at_ row), event] : List (CallsEv Msg)) =
         [.conn (slotRecordId at_ row)
           ⟨some (endsToPair row.ends), none, .entry (.lowerDeferred tick.val position syn)⟩] ∧
-      EndpointTraceUntimed cfgOf secret net tolPpm cfg a history reopened ∧
-      NoPendingEndpointObligations cfg a history reopened ∧
+      EndpointTraceUntimed cfgOf secret net tolPpm cfg a history reopened (cookie := cookie) ∧
+      NoPendingEndpointObligations cfg a history reopened (cookie := cookie) ∧
       earliestRtoPosition a history = some (UInt32.ofNat marked.incarnation.send.una.val) ∧
       ordinaryRtoStallSince a history position = some marked.incarnation.retrans.retry_since.val ∧
       marked.incarnation.retrans.retransmissions.val =

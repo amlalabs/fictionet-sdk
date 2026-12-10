@@ -556,12 +556,11 @@ variable {B E : Type}
 /-- An unestablished log with no pending endpoint obligations has no
 `lossDetected` entry. The first loss would require a congestion record in the
 old log. -/
-theorem noLoss_before_establishment
-    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
+theorem noLoss_before_establishment {cookie : Bool}    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
-    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     ∀ e ∈ tr, ∀ t y, e ≠ Entry.lossDetected t y := by
   classical
   intro e member t y equal
@@ -593,12 +592,11 @@ theorem noLoss_before_establishment
 
 /-- An unestablished log with no pending endpoint obligations has no loss
 episode (`noLoss_before_establishment`). -/
-theorem lossEpisode_none_before_establishment
-    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
+theorem lossEpisode_none_before_establishment {cookie : Bool}    {lcfg : LocalConfig} {p : RtoProfile} {net : Network} {cfg : EndpointConfig}
     {a : Agreed} {tr : List (Entry Msg)} {reopened : Bool}
     (records : CongestionRecordsOk lcfg p net a tr)
     (unestablished : established a (proj tr) = false)
-    (pending : NoPendingEndpointObligations cfg a tr reopened) :
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
     (lossEpisode a tr).1 = none :=
   lossEpisode_none_append a [] tr rfl
     (noLoss_before_establishment records unestablished pending)

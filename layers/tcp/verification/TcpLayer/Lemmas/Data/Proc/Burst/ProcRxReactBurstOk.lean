@@ -58,7 +58,7 @@ theorem loss_detected_burst_ok {Secret : Type}
     {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ t)
     -- Open-row wire flags (needed for optional `.wire (.cwndReduced t)`):
     (hend : ended (proj tr) = false)
@@ -105,7 +105,7 @@ theorem loss_detected_burst_ok {Secret : Type}
         c.ssthresh ≤ lossThresholdFor (cubicOn tr) (flightSize a p) c.smss) :
     let rs : List (Entry Message) := optEntry optCong (Entry.congestion t) ++ optCwnd emitCwndRed t
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ Entry.lossDetected t y :: rs) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ Entry.lossDetected t y :: rs) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ Entry.lossDetected t y :: rs) reopened (cookie := cookie) := by
   dsimp only
   -- Step 1: `.lossDetected t y`
   set tr1 := tr ++ [Entry.lossDetected t y]
@@ -247,7 +247,7 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore} {r : Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hact : x.d.action = .process) (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (sample : ReceiveRttWitness a tr x r) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
@@ -306,7 +306,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars} {emitCwndRed : Bool}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (htsTw : timeWait a (proj tr) = true → x.d.timestampOffer = tsOfferSetting a tr reopened)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
@@ -426,7 +426,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       optEntry optCong (Entry.congestion x.t) ++
       optCwnd emitCwndRed x.t
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ Entry.received x m :: rs) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ Entry.received x m :: rs) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ Entry.received x m :: rs) reopened cookie := by
   dsimp only
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; decide
   -- Step 1: `.received x m`

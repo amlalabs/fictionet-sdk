@@ -62,15 +62,14 @@ private theorem ttlNow_append_ka {M : Type} (cfg : EndpointConfig) (tr : List (E
   rw [Settings.read_append]
   rfl
 
-theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (srcPort dstPort : UInt16) (t : Nat)
     (ts : Option (UInt32 × UInt32) := none)
     (hka_cfg : (cfgOf secret).keepAliveAbortRst = true)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hne : ended (proj tr) = false)
     (hnrst : awaitingRstClose (proj tr) = false)
@@ -99,7 +98,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
     let more := abortRstMore net cfg tr
     let tr' := tr ++ [.keepAliveExpired t, .sent tx more, .wire (.closed t .abort), .report t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -359,7 +358,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr es i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok
@@ -1241,7 +1240,7 @@ theorem endpointTraceUntimed_and_noPending_append_ka_abort_rst
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr es i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_eq hjlt], tk, r, by rwa [List.getElem?_append_left hklt]⟩
     · intro i ti hi hexp

@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.HistoryFacts
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -153,7 +154,7 @@ theorem handoff_host_reads [noCookie : NoCookieKey cookieKey]
     ∃ after, ∃ _frame : HandoffSlotFrame donorId listenerId cs after l lf close receive report,
       after donorId = donorPre ++ [retired] ∧ after listenerId = listenerPre ++ [opened] ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) tcpKey 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
-      NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened := by
+      NoPendingEndpointObligations tcpEndpointConfig retired.agreed (entries retired.log) retired.start.isReopened (retired.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro donorId listenerId report close receive opened retired lf
@@ -363,7 +364,7 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
     (member : extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev] ∈ after n)
     (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]).log)
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     TcpLayerTopTimersTickLogParts.ClosedIncOk config tcpKey cookieKey lf n
       (extendMany inc [closeEv t .handOff, (reportTag t .closedNormally).ev]) := by
   have noCookieEq := noCookie.eq
@@ -374,7 +375,7 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
       true := by
     rw [terminal]
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ done
+  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ (by exact_flag done)
     (fun _ _ _ _ _ => Or.inr (Or.inr endedNow)) (fun _ _ _ _ _ _ _ => Or.inr endedNow)
     (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv clock reads
       (fun n seen c inRecord => (facts n seen c inRecord).1)

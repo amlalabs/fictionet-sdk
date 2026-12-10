@@ -275,7 +275,7 @@ theorem lastAck_close_take_general_ticked [noCookie : NoCookieKey cookieKey]
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (sy : Syns) (ce : Bool)
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
@@ -441,7 +441,7 @@ def FinAckedLog (rb : Usize) (key : Std.Array U8 32#usize)
       inc.start.isReopened offer handed cookie) ∧
   NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
-    inc.start.isReopened
+    inc.start.isReopened (inc.own.any Ev.isRebuilt)
 
 /-- The segment facts of a decoded arrival (a copy of the TIME-WAIT
 module's private `decode_received_seg_facts`). -/

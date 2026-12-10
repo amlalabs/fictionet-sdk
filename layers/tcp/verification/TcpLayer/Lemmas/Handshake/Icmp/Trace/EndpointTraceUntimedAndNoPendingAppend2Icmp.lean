@@ -20,7 +20,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M) (closeRole : Option Bool) (e2 : Entry M)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (he2_kind : e2 = .report t (.icmp ie.ipv6 ie.type ie.code) ∨
       e2 = .wire (.closed t (icmpCloseCause closeRole)) ∨
@@ -41,7 +41,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       (smss' ≤ pc.smss ∨ pathConfirmedSinceRecord (tr ++ [.icmp t ie]) = true))
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, e2])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.icmp t ie, e2]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie, e2]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.icmp t ie, e2]) reopened (cookie := cookie) := by
   let e1 : Entry M := .icmp t ie
   let tr' : List (Entry M) := tr ++ [e1, e2]
   have hnr1 : e1.isReaction = false := rfl
@@ -170,7 +170,7 @@ theorem endpointTraceUntimed_and_noPending_append2_icmp
       rw [take_append2_le tr e1 e2 (by omega)] at honce
       rw [take_append2_le tr e1 e2 (by omega), take_append2_le tr e1 e2 (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e1, e2] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_append2_nonReaction tr e1 e2 hnr1 hjlt], tk, r,
         by rwa [getElem?_append2_lt hklt]⟩

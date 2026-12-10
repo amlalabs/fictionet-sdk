@@ -137,7 +137,7 @@ theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt))
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hclose : LastAckCloseRel laws config i row c' now1) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ es, TcpTopRel mem laws config key cookieKey
@@ -318,7 +318,11 @@ theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
     have hr : rsE.any Entry.abortCall = false := List.any_eq_false.mpr (fun e he => by
       rcases hrsE' e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ <;> simp [Entry.abortCall])
     rw [List.any_append, hrmi.no_abort_call, Bool.false_or, List.any_cons, hr]; rfl
-  obtain ⟨htrC, htrF, hnoF⟩ := lastAck_close_endpoint (t := x.t) htrR hno1 hno_abortR htimesR
+  have hflagR : incR.own.any Ev.isRebuilt = inc.own.any Ev.isRebuilt := by
+    simp [incR, inc1, e1, reactExtend, TcpLayerTopDataGeneralGoLog.procInc,
+      TcpLayerTopRecoverable.extendLast, List.any_append, Ev.isRebuilt]
+  obtain ⟨htrC, htrF, hnoF⟩ := lastAck_close_endpoint (t := x.t) htrR (by rw [hflagR]; exact hno1)
+    hno_abortR htimesR
     (by rw [hprojR]; exact hend1) (by rw [hprojR]; exact hnrst1) (by rw [hprojR]; exact hpab1)
     (by rw [hprojR]; exact hla1) (by rw [hprojR]; exact hfa1) (by rw [hprojR]; exact htw1)
   have hendF : ended incF.proto = true := by
@@ -727,7 +731,7 @@ theorem lastAck_close_step [noCookie : NoCookieKey cookieKey]
           · refine ⟨hendF, ⟨net', hnet_pair,
               by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.owedReplies_snoc_closed _ _ _ _,
               by rw [hincF_proto]; exact TcpLayerTopHandshakeReclaim.pendingAbort_snoc_closed _ _ _ _,
-              fun _ => hendF, by rw [hincF_ent]; exact hnoF, fun _ => Or.inr hendF,
+              fun _ => hendF, by rw [hincF_ent]; exact (by exact_flag hnoF), fun _ => Or.inr hendF,
               fun _ => hendF, fun _ _ _ _ _ => Or.inr (Or.inr hendF),
               fun _ _ _ _ _ _ _ => Or.inr hendF⟩, hack_of_end hendF⟩
         · have hc0_old : c0 ∈ cs nm := by rw [hcs'_ne nm hnn] at hc0; exact hc0

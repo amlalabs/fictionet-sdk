@@ -127,7 +127,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       (hostStaleOffer (toHostLog l) cs nm inc) (hostHandedOff (toHostLog l) cs nm inc)
       (inc.own.any Ev.isRebuilt))
     (hno : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log ++ E)
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hret : RetransmittedOnExpiry inc.agreed (entries inc.log ++ E))
     (hact : ActiveOpenSentOk net inc.agreed (entries inc.log ++ E))
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
@@ -203,7 +203,7 @@ theorem close_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
   · rw [hproto]
     exact pendingAbort_snoc_closed _ _ _ _
   · rw [hent]
-    exact hno
+    exact (by exact_flag hno)
   · rw [hent]
     exact hret
   · rw [hent]

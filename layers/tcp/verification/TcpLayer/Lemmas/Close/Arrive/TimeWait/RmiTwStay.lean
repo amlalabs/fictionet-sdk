@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,8 +67,7 @@ namespace TcpLayerTopCloseArriveTimeWait
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem rmi_tw_stay
-    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64}
     {x : Rx} {m : RecvMore} {rs : ReceiveState}
@@ -89,7 +89,7 @@ theorem rmi_tw_stay
     (hstay : TwStayRel row c' now1 inc x)
     (hopen : TwStayOpen row c' inc x)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.received x m]) inc.start.isReopened)
+      (entries inc.log ++ [.received x m]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hnm_in' : slotRecordId i c' ∈ names (toHostLog l'))
     (hsettled : crossingSyns inc.proto = true → crossingOptionsSettled inc.proto = true)
     (hen : row.recv.edge.val - row.recv.next.val ≤ 1073741824)
@@ -192,7 +192,7 @@ theorem rmi_tw_stay
   case no_pending_obl =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_pending_obl
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    exact by rw [hag', hent']; exact hno'
+    exact by rw [hag', hent']; exact (by exact_flag hno')
   case sent_le_now =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_le_now
     exact fun t ht => by

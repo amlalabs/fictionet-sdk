@@ -154,7 +154,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
     (hup0 : rcvUpOffset a' (inc.proto ++ [.received x]) = none)
     (hv : ValidTraceUntimed cfgOf secret net tolPpm a' (inc.proto ++ [.received x]))
     (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
-      inc.start.isReopened)
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hiss : row'.send.iss = row.send.iss) (huna : row'.send.una = row.send.una)
     (hmx : row'.send.max = row.send.max) (hfinr : row'.send.fin = row.send.fin)
     (hbuf : row'.send_buffer = row.send_buffer) (hnext : row'.send.next = row'.send.iss)

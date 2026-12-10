@@ -73,7 +73,7 @@ theorem ClosedIncOk.of_ended {config : memory.Config} {key : Std.Array U8 32#usi
     (endedNow : ended inc.proto = true) (route : network inc.pair = some net)
     (replies : owedReplies inc.agreed inc.proto = [])
     (aborts : pendingAbort inc.agreed inc.proto = false)
-    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened)
+    (done : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (resends : RetransmittedOnExpiry inc.agreed (entries inc.log))
     (opened : ActiveOpenSentOk net inc.agreed (entries inc.log))
     (timed : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l

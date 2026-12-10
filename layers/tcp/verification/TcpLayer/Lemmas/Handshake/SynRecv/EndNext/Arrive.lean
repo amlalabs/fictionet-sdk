@@ -79,13 +79,13 @@ private theorem outstanding_lt32_una_false (st : SndState) (y : UInt32)
 
 /-- No obligation is pending after an arrival that is neither processed nor a
 reset (as `noPendingEndpointObligations_snoc_nonProcessReply`). -/
-theorem noPendingEndpointObligations_snoc_toListen {Message : Type}
+theorem noPendingEndpointObligations_snoc_toListen {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (hne : x.d.action ≠ .process) (hne_rst : x.d.action ≠ .reset)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
@@ -236,7 +236,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened ∧
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     (TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
@@ -378,7 +378,7 @@ theorem endNext_inc1 {mem : memory.Memory M Bf Rn Rw Ow}
   have hnp1 := noPendingEndpointObligations_snoc_toListen tcpEndpointConfig inc.agreed (entries inc.log)
     inc.start.isReopened x m hne hne_rst hflt hm.no_pending_obl
   refine ⟨⟨net, hnet, fun e0 he0 => ?_, by rw [hent1]; exact htr1.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩,
-    by rw [hent1]; exact hnp1, ?_⟩
+    by rw [hent1]; exact (by exact_flag hnp1), ?_⟩
   · simp only [endInc, List.mem_append, List.mem_singleton] at he0
     rcases he0 with he0 | rfl
     · exact hown_ok e0 he0

@@ -187,7 +187,7 @@ structure SlotInv {mem : memory.Memory M Bf Rn Rw Ow}
     row.reset ≠ conn.Reset.None → row.owes = true
   pending_report_pullable : ∀ inc, ActiveAt laws cs l i row inc →
     ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-        (entries inc.log) inc.start.isReopened →
+        (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) →
     row.reports.pending = true ∧ ro = true
 
 
