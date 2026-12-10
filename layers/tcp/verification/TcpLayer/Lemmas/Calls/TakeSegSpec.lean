@@ -1319,9 +1319,13 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
 /-! ## Layer egress pipeline for queued resets (`wake`, `prepare`, `emit`) -/
 
 /-- The `Layer` trait's `wake`, `prepare`, and `emit` on a host with a queued
-reset (`owed_len > 0`): `wake` returns `0#u64` (immediate), `prepare` returns a
-20-octet TCP datagram header (`protocol = 6#u8`), and `emit` writes a valid
-encoded TCP reset satisfying `TcpProtoSpec.RstFormOk` (RFC 9293 §3.5.2). -/
+control segment (`owed_len > 0`) and no Timestamps on it: `wake` returns
+`0#u64` (immediate), `prepare` returns a TCP datagram header (`protocol =
+6#u8`) of the item's length (20 octets for a reset, 24 for a cookie
+<SYN,ACK> with its MSS option), and `emit` writes octets that encode a
+segment `r`: the reset `TcpProtoSpec.RstFormOk` prescribes for `s_in` (RFC
+9293 §3.5.2) when the item is the reset `arrive.reset_for` built, and the
+cookie <SYN,ACK> for the <SYN> `s_in` (RFC 4987 §3.6) when the item is one. -/
 theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
@@ -1329,9 +1333,10 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (sg : arrive.Seg) (s_in : TcpProtoSpec.Segment) (rep : arrive.Reply)
     (hstart : s.owed_start.val < (lw.view s.owed).length)
     (hlen : s.owed_len.val ≤ (lw.view s.owed).length)
-    (hpos : 0 < s.owed_len.val) (hdef : s.deferred_mask = 0#u8) (hout : out.length = 20)
+    (hpos : 0 < s.owed_len.val) (hdef : s.deferred_mask = 0#u8)
+    (hout : out.length =
+      if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24)
     (hts : ((lw.view s.owed).val[s.owed_start.val]'hstart).ts_present = false)
-    (hmss : ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16)
     (hseq : s_in.header.seq = UInt32.ofNat sg.seq.val)
     (hack : s_in.header.ack = UInt32.ofNat sg.ack.val)
     (hf : s_in.header.flags = TcpProtoSpec.Flags.ofNat sg.flags.val)
@@ -1341,20 +1346,14 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (hports :
       let o := (lw.view s.owed).val[s.owed_start.val]'hstart
       UInt16.ofNat o.ends.local_port.val = s_in.header.dstPort ∧
-      UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort)
-    (howed :
-      let o := (lw.view s.owed).val[s.owed_start.val]'hstart
-      match rep with
-      | .None => False
-      | .Advise => False
-      | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
-      | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) :
+      UInt16.ofNat o.ends.remote_port.val = s_in.header.srcPort) :
     Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake mem s = ok 0#u64 ∧
     ∃ (hdr : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
       (s1 : Tcp M Bf Rn Rw Ow),
       Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
         ok (some hdr, s1) ∧
-      hdr.len = fictionet_proto_tcp.segment.FIXED_LEN ∧
+      hdr.len.val =
+        (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24) ∧
       hdr.requested.protocol = 6#u8 ∧
       hdr.least = 0#usize ∧
       ∃ (s2 : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (r : TcpProtoSpec.Segment),
@@ -1363,17 +1362,30 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         s2.prepared = .Nothing ∧
         TcpProtoSpec.Encodes net⟦((lw.view s.owed).val[s.owed_start.val]'hstart).ends.network⟧ r
           ⟪out'.val⟫ ∧
-        TcpProtoSpec.RstFormOk s_in r := by
+        let o := (lw.view s.owed).val[s.owed_start.val]'hstart
+        ((match (generalizing := false) rep with
+          | .None => False
+          | .Advise => False
+          | .Reset q => o.seq = q ∧ o.ack = 0#u32 ∧ o.flags = arrive.RST
+          | .ResetAck a => o.seq = 0#u32 ∧ o.ack = a ∧ o.flags = (arrive.RST ||| arrive.ACK)) →
+          TcpProtoSpec.RstFormOk s_in r) ∧
+        (o.flags = (arrive.SYN ||| arrive.ACK) → o.ack = core.num.U32.wrapping_add sg.seq 1#u32 →
+          o.syn_mss ≠ 0#u16 →
+          r.header.srcPort = s_in.header.dstPort ∧ r.header.dstPort = s_in.header.srcPort ∧
+          r.header.seq = UInt32.ofNat o.seq.val ∧ r.header.ack = s_in.header.seq + 1 ∧
+          r.header.flags = TcpProtoSpec.Cookie.synAckOnly ∧ r.header.window = 0 ∧
+          r.options = [TcpProtoSpec.TcpOption.mss (UInt16.ofNat o.syn_mss.val)] ∧
+          0 < (UInt16.ofNat o.syn_mss.val).toNat ∧ r.data = []) := by
   have hpos_u : s.owed_len > 0#usize := hpos
   have hm0 : (0#u8 &&& DEFERRED_OWED) = 0#u8 := by rewrite [DEFERRED_OWED_eq]; decide
   refine ⟨?_, ?_⟩
   · unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.wake Tcp.earliest
     simp only [hpos_u, hdef, hm0, lift, bind_ok, decide_true, Bool.true_and, ↓reduceIte]
   · obtain ⟨o, ho, hov⟩ := ok_of_spec (Slice.index_usize_spec (lw.view s.owed) s.owed_start hstart)
-    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o fictionet_proto_tcp.segment.FIXED_LEN
+    obtain ⟨ip, hip⟩ := TcpLayerHost.send_of_owed_ok o (TcpEffect.wireLen o)
     have hproto : ip.protocol = 6#u8 := by
       unfold send_of_owed send_of_with at hip
-      obtain ⟨p, hp⟩ := TcpLayerHost.length_ok fictionet_proto_tcp.segment.FIXED_LEN
+      obtain ⟨p, hp⟩ := TcpLayerHost.length_ok (TcpEffect.wireLen o)
       cases hn : o.ends.network with
       | V4 _ _ =>
         rw [hn] at hip
@@ -1386,25 +1398,27 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [← ok_inj hip]
         simp [PROTOCOL_eq]
     have hots : o.ts_present = false := by rw [hov]; exact hts
-    have homss : o.syn_mss = 0#u16 := by rw [hov]; exact hmss
     let s1 : Tcp M Bf Rn Rw Ow :=
       { s with prepared := .Reset, clock := TcpLayerStepClock.effNow s now }
     have hclen : Tcp.choose_len mem s now =
-        ok (some fictionet_proto_tcp.segment.FIXED_LEN, s1) := by
+        ok (some (TcpEffect.wireLen o), s1) := by
       unfold Tcp.choose_len
       simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_eq,
         TcpLayerStepClock.stepped_clockAt, TcpLayerStepClock.effNow_clockAt, TcpLayerStepClock.stepped_eq]
       simp only [hpos_u, hdef, hm0, lw.as_ref, ho, hots, lift, bind_ok, decide_true,
         Bool.true_or, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair, s1,
-        TcpLayerStepClock.stepped_eq, TcpEffect.owed_wire_len_eq, TcpEffect.wireLen, homss,
-        fictionet_proto_tcp.segment.FIXED_LEN]
+        TcpLayerStepClock.stepped_eq, TcpEffect.owed_wire_len_eq]
     have hprep : Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now =
-        ok (some { len := fictionet_proto_tcp.segment.FIXED_LEN, requested := ip, least := 0#usize }, s1) := by
+        ok (some { len := TcpEffect.wireLen o, requested := ip, least := 0#usize }, s1) := by
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
       rw [hclen, bind_ok]
       simp [s1, lw.as_ref, ho, hip, TcpLayerStepClock.stepped_eq]
-    obtain ⟨s2, out', r, hwr, henc, hrst_ok⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
-      hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports howed
+    have hlenv : (TcpEffect.wireLen o).val =
+        (if ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 then 20 else 24) := by
+      rw [TcpEffect.wireLen_val, hots, hov]
+      by_cases m : ((lw.view s.owed).val[s.owed_start.val]'hstart).syn_mss = 0#u16 <;> simp [m]
+    obtain ⟨s2, out', r, hwr, henc, hrst_ok, hcookie⟩ := TcpLayerDispatch.write_reset_rfc lw s1 out sg s_in rep
+      hstart hlen hpos hout hts hseq hack hf ht hlt hrst hrep hports
     have hreached : Machines.callTime now ≤ s1.clock.val := by
       show Machines.callTime now ≤ (TcpLayerStepClock.effNow s now).val
       rw [TcpLayerStepClock.effNow_val]
@@ -1414,8 +1428,8 @@ theorem prepare_emit_reset_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       unfold Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit Tcp.write_chosen
       rw [TcpLayerStepClock.step_clock_of_le mem s1 now hreached]
       simp [s1, hwr]
-    exact ⟨_, s1, hprep, rfl, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
-      henc, hrst_ok⟩
+    exact ⟨_, s1, hprep, hlenv, hproto, rfl, { s2 with prepared := .Nothing }, out', r, hemit, rfl,
+      henc, hrst_ok, hcookie⟩
 
 #print axioms take_dispatch_rfc
 #print axioms prepare_emit_reset_rfc

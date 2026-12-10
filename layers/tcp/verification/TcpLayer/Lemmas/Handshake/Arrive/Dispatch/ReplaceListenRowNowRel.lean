@@ -283,7 +283,7 @@ theorem build_owed_reset_seg (arr : HostForm.Arriving) (net_r : TcpProtoSpec.Net
       destination := hsrc.symm, source := hdst.symm, zero_tos := (by simp [hitem_tos])
       no_hop_limit := hitem_hop, source_port := ?_, destination_port := ?_, sequence := ?_
       acknowledgment := ?_, flags := ?_, window := rfl, urgent := rfl, payload := rfl
-      options := rfl, bytes := ?_, encodes := ?_
+      options := (by rw [owedOptions_reset hitem_mss]; rfl), bytes := ?_, encodes := ?_
     }
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hsp]
     · simp [r, TcpProtoSpec.WireRoundTrip.sent, TcpProtoSpec.WireRoundTrip.frame, raw, hdp]
