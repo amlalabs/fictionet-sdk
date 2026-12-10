@@ -146,27 +146,30 @@ pub const fn layout(limits: &Limits) -> Layout {
     }
 }
 
-/// RFC 1122 section 3.3.2's EMTU_R on a link of `mtu`: the larger of 576
-/// and `mtu` ("The IP layer MUST implement reassembly of IP datagrams", of
-/// at least 576 octets, and a datagram the link carries whole is received
-/// whole).
+/// `EMTU_R` on a link of `mtu` (RFC 1122 section 3.3.2).
+///
+/// The larger of 576 and `mtu`: "The IP layer MUST implement reassembly of
+/// IP datagrams" of at least 576 octets, and a datagram the link carries
+/// whole is received whole.
 #[must_use]
 pub const fn emtu_r(mtu: usize) -> usize {
     if mtu > 576 { mtu } else { 576 }
 }
 
-/// The data octets a slot needs to reassemble a datagram of EMTU_R octets
-/// with the shortest header on a link of `mtu`, in whole eight-octet blocks
-/// (RFC 791 section 3.2): what [`Limits::data_max`] is for that link.
+/// The [`Limits::data_max`] that reassembles on a link of `mtu`.
+///
+/// The data octets of a datagram of `EMTU_R` octets with the shortest
+/// header, in whole eight-octet blocks (RFC 791 section 3.2).
 #[must_use]
 pub const fn reassembly_data(mtu: usize) -> usize {
     (emtu_r(mtu) - crate::v4::HEADER).div_ceil(8) * 8
 }
 
-/// Whether `limits` reassemble on a link of `mtu`: at least one slot, and
-/// data room for a datagram of EMTU_R octets with the shortest header (RFC
-/// 1122 section 3.3.2). [`Ip::build`](crate::Ip::build) refuses limits
-/// that do not.
+/// Whether `limits` reassemble on a link of `mtu`.
+///
+/// At least one slot, and data room for a datagram of `EMTU_R` octets with
+/// the shortest header (RFC 1122 section 3.3.2).
+/// [`Ip::build`](crate::Ip::build) refuses limits that do not.
 #[must_use]
 pub const fn reassembles(limits: &Limits, mtu: usize) -> bool {
     (limits.slots != 0) & (layout(limits).data_max + crate::v4::HEADER >= emtu_r(mtu))
