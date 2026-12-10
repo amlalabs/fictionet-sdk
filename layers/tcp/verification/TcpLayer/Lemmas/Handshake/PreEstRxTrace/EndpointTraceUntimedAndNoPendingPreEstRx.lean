@@ -24,7 +24,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
     (tr : List (Entry M)) (reopened : Bool) (x : Rx) (m : RecvMore) (kind : PreEstRxKind)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
@@ -50,7 +50,7 @@ theorem endpointTraceUntimed_and_noPending_preEst_rx
       (kind ≠ .resetClose → x.d.action ≠ .reset))
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.received x])) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ kind.suffix M x m (resetReport a (proj tr))) reopened (cookie := cookie) := by
   let suf := kind.suffix M x m (resetReport a (proj tr))
   let tr' := tr ++ suf
   obtain ⟨tail, hsuf_eq⟩ := preEstRxKind_suffix_head (M := M) x m (resetReport a (proj tr)) kind
