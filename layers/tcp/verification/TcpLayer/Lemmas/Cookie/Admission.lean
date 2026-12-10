@@ -122,14 +122,14 @@ theorem cookie_of_isSome (mem : memory.Memory M Bf Rn Rw Ow) {s : Tcp M Bf Rn Rw
   cases (cookie_of_effect mem s ends seg now r).mp run with
   | noCookieSent never =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
-    intro t h; rw [never] at h; cases h
+    intro t h; rw [show s.cookieSentAt = none from never] at h; cases h
   | wrongFlags sent flags =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro t _ _ h; exact absurd h flags
   | tooOld sent flags old =>
     simp only [Option.isSome_none, Bool.false_eq_true, false_iff, not_exists, not_and]
     intro t h fresh
-    rw [sent] at h
+    rw [show s.cookieSentAt = some _ from sent] at h
     obtain rfl := Option.some.inj h
     simp only [cookieAge, UScalar.le_equiv] at old
     simp only [UScalar.lt_equiv] at fresh

@@ -784,7 +784,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
                 unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr h20
               refine ⟨back2, ?_, TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ at_ bytes eff
                 row back2 w1 w2 w3 w4 i4 i5 hlen hge' hw1 hw2 hw3 hi4 hi5 hw4 hhlen hmut2 (hfive_due hfive)⟩
-              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl, rfl, rfl⟩
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl, rfl, rfl, rfl⟩
               rw [hget2 j, hrow' j]
               by_cases hja : j = at_
               · subst hja; simp [ho1]

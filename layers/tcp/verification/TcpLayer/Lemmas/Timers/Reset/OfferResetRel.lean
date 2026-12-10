@@ -257,6 +257,10 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     · clock_same
       case key => change s2.key = s.key; rw [h2_key, hs1_key]
       case cookies => change s2.cookies = s.cookies; rw [h2_ck]; unfold s1 stepped; split <;> rfl
+      case cookieAckMtu =>
+        change s2.cookie_ack_mtu = s.cookie_ack_mtu
+        obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem howe2
+        rw [h]; show s1.cookie_ack_mtu = s.cookie_ack_mtu; unfold s1 stepped; split <;> rfl
       case cookieSentAt => change s2.cookieSentAt = s.cookieSentAt; rw [h2_csa]; unfold s1 stepped; split <;> rfl
       case clockLe => change s.clock.val ≤ s2.clock.val; rw [h2_clk, hs1_clk]; exact hclk_le
       case deferredMask => change s2.deferred_mask = s.deferred_mask; rw [h2_dm, hs1_dm]
