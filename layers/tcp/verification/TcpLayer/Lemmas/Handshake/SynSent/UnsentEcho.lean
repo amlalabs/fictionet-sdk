@@ -332,7 +332,7 @@ private theorem net_of_ends_eq {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc
 /-- For a `SYN-SENT` row whose opening SYN has been sent, `TcpEffect.echoesUnsentAt`
 at arrival time `x.t` agrees exactly with the specification's
 `TcpProtoSpec.synSentUnsentEcho` under `tcpLocalConfigOf`. -/
-theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
+theorem echoesUnsentAt_eq_synSentUnsentEcho [noCookie : NoCookieKey cookieKey] {M Bf Rn Rw Ow : Type}
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -353,6 +353,8 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (hseg : arrive.seg_of d len = ok sg) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by
