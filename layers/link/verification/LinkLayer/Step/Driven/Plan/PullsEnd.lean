@@ -62,14 +62,11 @@ noncomputable def pullsLeft (now : U64) (s : ArrayLink) : Nat :=
     32 * (2 - pullLevel (LinkEffect.advancedLink s now))
 
 theorem pullLevel_calm {s : ArrayLink} (calm : PullsCalm s) : pullLevel s = 2 := by
-  unfold pullLevel; rw [if_pos calm]
+  unfold pullLevel; rw [ite_eq_left calm]
 
 theorem pullLevel_almost {s : ArrayLink} (almost : PullsAlmost s) : 1 ≤ pullLevel s := by
   unfold pullLevel
-  split_ifs with h1 h2
-  · omega
-  · omega
-  · exact absurd almost h2
+  split_ifs <;> omega
 
 /-- A link already at the clock of a call keeps it. -/
 theorem advancedLink_at {s : ArrayLink} {now : U64} (le : min now.val (U64.max - 1) ≤ s.now.val) :
@@ -121,28 +118,29 @@ theorem pull_up_almost {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
   obtain ⟨q2, inv2, cap2, now2, almost2⟩ : ∃ q2, StateInv c s2 q2 ∧ ResolutionCapacity s2 ∧
       s2.now = a.now ∧ (s2.now ≥ s2.due → TimersAlmost s2) := by
     by_cases d : a.now ≥ a.due
-    · rw [if_pos d] at h2
+    · rw [ite_eq_left d] at h2
       obtain ⟨z, es, qz, post⟩ := timers_quiescent_full inv1 d
-      have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this
+      have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this.symm
       subst ez
       exact ⟨qz, post.inv, LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,
         post.now_eq, fun _ => ⟨post.quiescent, post.want_none, post.solicit_settled, post.due_set⟩⟩
-    · rw [if_neg d, ok.injEq] at h2
+    · rw [ite_eq_right d, ok.injEq] at h2
       subst h2
       exact ⟨q1, inv1, cap1, rfl, fun d' => absurd d' d⟩
   -- The ARP pass.
-  obtain ⟨frame3, cap3, spent3⟩ : s3 = { s2 with neighbours := s3.neighbours, owed_up := s3.owed_up,
-        owed_up_len := s3.owed_up_len } ∧ ResolutionCapacity s3 ∧
+  obtain ⟨frame3, cap3, spent3⟩ : s3 = { s2 with
+        neighbours := s3.neighbours, owed_up := s3.owed_up, owed_up_len := s3.owed_up_len } ∧
+      ResolutionCapacity s3 ∧
       (a.now ≥ s3.arp_due → NoSpent s3 a.now) := by
     by_cases d : a.now ≥ s2.arp_due
-    · rw [if_pos d] at h3
+    · rw [ite_eq_left d] at h3
       obtain ⟨s3', failed, scanned, trace⟩ :=
         fail_due_arp_read s2 a.now inv2.owed_up_start_lt inv2.owed_up_len_le
       rw [h3, ok.injEq] at scanned
       subst scanned
       have cap3 := trace.preserves_capacity cap2
       exact ⟨trace.frame, cap3, fun _ => no_spent_of_fail inv2.owed_up_start_lt inv2.owed_up_len_le h3 cap3⟩
-    · rw [if_neg d, ok.injEq] at h3
+    · rw [ite_eq_right d, ok.injEq] at h3
       subst h3
       exact ⟨rfl, cap2, fun d' => absurd d' d⟩
   have snow : s'.now = s2.now := by rw [e, frame3]
@@ -180,9 +178,9 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
       s2.neighbours = a.neighbours ∧ s2.arp_due = a.arp_due ∧ s2.owed_up_len = a.owed_up_len ∧
       s2.nd.own_len.val ≤ 4 ∧ ResolutionCapacity s2 ∧ (s2.now ≥ s2.due → TimersCalm s2) := by
     by_cases d : a.now ≥ a.due
-    · rw [if_pos d] at h2
+    · rw [ite_eq_left d] at h2
       obtain ⟨z, es, qz, post⟩ := timers_quiescent_full inv1 d
-      have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this
+      have ez : z = s2 := by have := post.run; rw [h2, ok.injEq] at this; exact this.symm
       subst ez
       have al := almost.timers d
       obtain ⟨frame, -, -, rows⟩ := post.quiet al.quiescent al.want
@@ -202,13 +200,13 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
         by rw [post.own_len_eq]; exact inv1.own_len_le,
         LinkLayerWakeProgress.timers_preserves_resolution_capacity inv1 d h2 cap1,
         fun _ => ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩⟩
-    · rw [if_neg d, ok.injEq] at h2
+    · rw [ite_eq_right d, ok.injEq] at h2
       subst h2
       exact ⟨rfl, rfl, rfl, rfl, inv1.own_len_le, cap1, fun d' => absurd d' d⟩
   -- The ARP pass finds nothing spent.
   have e3 : s3 = s2 := by
     by_cases d : a.now ≥ s2.arp_due
-    · rw [if_pos d] at h3
+    · rw [ite_eq_left d] at h3
       have none : NoSpent s2 a.now := by
         intro row hrow
         rw [neigh2] at hrow
@@ -216,7 +214,7 @@ theorem pull_up_calm {c : _root_.Link.Calls.Config} {a s2 s3 s' : ArrayLink}
         exact almost.arp da row hrow
       rw [fail_rest none, ok.injEq] at h3
       exact h3.symm
-    · rw [if_neg d, ok.injEq] at h3
+    · rw [ite_eq_right d, ok.injEq] at h3
       exact h3.symm
   subst e3
   have snow : s'.now = s3.now := by rw [e]
@@ -264,11 +262,11 @@ theorem pullsLeft_lowers {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   · by_cases ha : PullsAlmost (LinkEffect.advancedLink s now)
     · obtain ⟨calm', up'⟩ := pull_up_calm inv1 cap1 ha h2 h3 e len
       have l1 : pullLevel (LinkEffect.advancedLink s now) = 1 := by
-        unfold pullLevel; rw [if_neg hc, if_pos ha]
+        unfold pullLevel; rw [ite_eq_right hc, ite_eq_left ha]
       rw [l1, pullLevel_calm calm']
       omega
     · have l0 : pullLevel (LinkEffect.advancedLink s now) = 0 := by
-        unfold pullLevel; rw [if_neg hc, if_neg ha]
+        unfold pullLevel; rw [ite_eq_right hc, ite_eq_right ha]
       rw [l0]
       omega
 
