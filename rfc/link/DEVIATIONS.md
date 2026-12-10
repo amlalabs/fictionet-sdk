@@ -152,14 +152,25 @@ is, why, and whether it is meant to go away. Kinds are as in
   `Eth.EncodesUpTo`, `Eth.Ipv4EncodesUpTo`, `Eth.SendsIpv4UpTo`,
   `Nd.Sender.WellFormedUpTo`, `Nd.EncodesUpTo`, `Nd.EncodesInEthernetUpTo`, and
   `Nd.Ipv6EncodesUpTo`. IEEE 802.3 length (LLC) frames still stop at 1500
-  octets, and the canonical 1500-octet predicates stay unchanged.
+  octets, and the canonical 1500-octet predicates stay unchanged. Receiving
+  matches sending: the link decodes frames up to the 14-octet header and a
+  datagram of the device MTU when that is past the envelope
+  (`ethernet::decode_up_to`, `Link::longest_frame`: 9014 octets on a
+  9000-octet link), and refuses longer ones; within the envelope nothing
+  changes. The stack's IP reassembles datagrams of the MTU it takes.
+- **RFC 9293 section 3.7.1 (MUST-67), RFC 1122 section 3.3.2:** the MSS TCP
+  sends is at most MMS_R - 20, MMS_R being what IP receives and reassembles;
+  EMTU_R is at least the link MTU. A host that offers the MSS of its device
+  MTU receives segments of that size.
 - **IEEE 802.3 clause 3.2.7, RFC 894, RFC 2464 section 2:** specify 1500 octets
   of MAC client data for standard IPv4 and IPv6 frames over Ethernet and a
   2000-octet maximum envelope frame size including FCS.
 - **Kind:** Departs.
 - **Why:** supports jumbo Ethernet links (such as 9000-octet links) when the
   device advertises a larger MTU while agreeing with the canonical 1500-octet
-  rules whenever the configured device MTU is 1500.
+  rules whenever the configured device MTU is 1500. Linux takes frames up to
+  the device MTU and its header (`is_skb_forwardable`), so a peer on the same
+  jumbo link sends segments of the MSS offered.
 - **Goes away:** no.
 
 ## Device MTU ceiling
