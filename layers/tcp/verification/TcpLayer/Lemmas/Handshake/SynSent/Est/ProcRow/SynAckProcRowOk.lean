@@ -78,7 +78,7 @@ steps (`synAck_after_facts`, `synAck_offered_rowFacts`,
 sample (`hobs`, as `synAck_ten` takes it), the SYN-SENT row's SACK history
 (`hsack`), the new log's endpoint trace (`htr`, as `synAck_procOut` takes it,
 for `est_fin_none`), and the new row's match (`hmatch'`). -/
-theorem synAck_procRowOk {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -126,10 +126,10 @@ theorem synAck_procRowOk {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem 
           ⟨RttProofs.config row.incarnation.rtt_config, valid⟩ (RttProofs.tcp dataRtt) obs)
     -- the log before and after the arrival
     (hnp : NoProc inc.proto)
-    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : ∀ net, network inc.pair = some net →
       EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig a'
-        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened staleOffer handedOff)
+        (entries inc.log ++ estBurst Msg x m rtt cg none) inc.start.isReopened staleOffer handedOff cookie)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
