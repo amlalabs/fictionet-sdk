@@ -155,10 +155,10 @@ live after each of them (`hlive`), the first meets the host's arrival rules
 after `L` (`hev0`) and the others meet them after anything (`hevs`), and the
 extended log meets the connection's rules with the host's observations after
 the events (`hok`, `hre`). No event is a hand-off close: the log stays live. -/
-theorem hostReads_append_live {Secret : Type}
+theorem hostReads_append_live {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {xs : List (Tagged Message)} (hxs : xs ≠ [])
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -183,7 +183,7 @@ theorem hostReads_append_live {Secret : Type}
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendOwn c (xs.map Tagged.ev)]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) := by
+      (Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)])) cookies := by
   have hupd : Function.update cs nm (pre ++ [extendOwn c (xs.map Tagged.ev)]) =
       fun n => if n = nm then pre ++ [extendOwn c (xs.map Tagged.ev)] else cs n := by
     funext n; simp [Function.update_apply]
@@ -393,7 +393,7 @@ theorem hostReads_append_live {Secret : Type}
         donorFrame prefixFrame
   · -- 2. HostRules
     obtain ⟨hev, hopen, huniq, hact, htoListen, htime, _⟩ := hrules
-    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_none_append cookieOpens (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
+    refine ⟨?_, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_, handoffs, TcpLayerCookie.cookieOpensOk_append cookieOpens (fun i _ n _ => hrecAt i n) (fun _ member _ y en same => by obtain ⟨x, hx, rfl⟩ := List.mem_map.mp member; cases same; exact notRebuilt _ hx en)⟩
     · -- EvOk
       intro i e he
       by_cases hi : i < L.length

@@ -97,7 +97,7 @@ theorem ackDeadlines_and_live_of_rel_recoverable {mem : memory.Memory M Bf Rn Rw
 /-- **1-line `OnTime` discharger when `toHostLog (l ++ es) = toHostLog l` with the same `cs`**
 (covers `clockTick`, `pullReport`, `sendReply`, `unsentReply`, `deferred`, `hostRefused`,
 `localSetting`, `upperRefusal`, `flushAbort`, etc.)! -/
-theorem onTime_of_rel_same_host [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_rel_same_host {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -111,14 +111,12 @@ theorem onTime_of_rel_same_host [noCookie : NoCookieKey cookieKey] {mem : memory
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (l ++ es) (tcpCookieTags cookieKey)) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=
     fun e he ta hta => Nat.le_trans (hClk.host_time_le e he ta hta) ht
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs (tcpCookieTags none) := by rwa [hsame_host]
+      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) := by rwa [hsame_host]
   have hack_all : ∀ nm ∈ names (toHostLog (l ++ es)), ∀ c ∈ cs nm,
       AckDeadlinesOkCalls (l ++ es) nm c.agreed c.proto := by
     intro nm hnm c hc

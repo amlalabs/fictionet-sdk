@@ -189,12 +189,12 @@ theorem recReads_snoc_last_lossDetected {Secret : Type}
 
 /-- Append a loss detection to the existing record, given the extended log's
 endpoint rules read with the host observations of `last` before the event. -/
-theorem hostReads_snoc_conn_lossDetected {Secret : Type}
+theorem hostReads_snoc_conn_lossDetected {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {t : Nat} {y : UInt32}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
@@ -208,7 +208,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry (.lossDetected t y)⟩
   have reads := hhr.1 nm hmem

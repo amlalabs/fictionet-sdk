@@ -147,7 +147,7 @@ local notation "NM" => slotRecordId at_ c
 row whose ACK covers our FIN closes, which `Go` excludes (`close_go_keep_any`: TIME-WAIT is
 entered only from CLOSING), so SND.UNA after the arrival (the lifted ACK, `adv_tail`) stays at
 or below our FIN (`fin_sent_iff`, `state_flags_snoc_process_open_nofin`). -/
-theorem adv_lastAck_ofa [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) :
     lastAck inc.agreed (inc.proto ++ [.received X]) = true →
       ourFinAcked inc.agreed (inc.proto ++ [.received X]) = false := by
@@ -165,7 +165,6 @@ theorem adv_lastAck_ofa [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.se
   have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
       htr.events_ok H.env.rcv (hrfd.trans hrfin)
@@ -278,7 +277,6 @@ theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
       hmem
   obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsynx : (X).seg.header.flags.syn = false := H.syn
   have hsyn' : (X).seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
   have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received X]) = tsOkNow inc.agreed inc.proto := by
@@ -309,7 +307,6 @@ theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD
   -- the cut's facts
   obtain ⟨_, -, -, htrU⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htrU := htrU.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htrU H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hceX, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hrec.2.1 hft hnss

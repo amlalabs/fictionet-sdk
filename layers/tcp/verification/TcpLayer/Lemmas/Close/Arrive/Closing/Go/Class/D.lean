@@ -414,7 +414,6 @@ theorem classD_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : Cla
   -- the cut's facts on the log
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htr H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hece, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hreads hft hnss

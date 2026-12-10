@@ -63,7 +63,7 @@ theorem synAckTextProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHan
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
-    lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp staleOffer handedOff htr hmatch'
+    lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp staleOffer handedOff cookie htr hmatch'
   exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
     echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by
@@ -81,7 +81,7 @@ theorem synAckUrgProcRowOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHand
   intro M Bf Rn Rw Ow mem laws config key s s' cs l at_ row after init inc clock a' x m rtt cg mss
     ws sack seg bytes shift ack rep dataRtt urg hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet
     lifted good echoOk accepts noRst synSet room hshift hlt hfit hrun htextual _hrepNone _hrepSome hdata
-    hobs hnp staleOffer handedOff htr hmatch'
+    hobs hnp staleOffer handedOff cookie htr hmatch'
   exact synAck_text_procRowOk hR hRows hNB hslot hcs hm hsack hst far hhold hclock ackSet lifted good
     echoOk accepts noRst synSet room hshift hlt hfit hrun htextual hdata hobs hnp htr
     (fun n hn => by

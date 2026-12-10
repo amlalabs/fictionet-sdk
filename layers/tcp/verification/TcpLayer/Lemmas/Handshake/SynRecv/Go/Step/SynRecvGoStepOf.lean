@@ -207,7 +207,6 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump
       (TcpLayerTopHandshakeSynRecvEndNextDefs.slotWf_of_rowsInv hRows hslot) hn
     obtain ⟨_, _, _, htrL⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
-    replace htrL := htrL.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hm.in_names hmem)
     have hrfin : ({ row with now := eff } : conn.Conn Bf Rn).recv.fin = false :=
       TcpLayerTopRowPeerFinSynAcked.synRecv_recv_fin_false (bufLaw laws) (runsLaw laws)
         htrL.events_ok hm1 hsr env.phase
@@ -338,7 +337,6 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       rw [← F.clock_eq]; omega
     -- The old row's log, reads and receive premises.
     obtain ⟨net', hnet', -, htrR⟩ := (hR.1 (slotRecordId at_ row) hm.in_names).2.2.2.2.2.2.2.2 inc hmem
-    replace htrR := htrR.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hm.in_names hmem)
     rw [hnetI] at hnet'
     obtain rfl := Option.some.inj hnet'
     have hlastR : (cs (slotRecordId at_ row)).getLast? = some inc := by rw [hcs_nm]; simp

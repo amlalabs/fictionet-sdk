@@ -475,7 +475,6 @@ theorem peerFin_closeWait_dup_procRowOk [noCookie : NoCookieKey cookieKey] {s s'
       have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [hcs_nm]; simp
       obtain ⟨net0, hnet0_eq, -, htr0⟩ :=
         (hR.1 (slotRecordId at_ c) hmatch0.in_names).2.2.2.2.2.2.2.2 inc hmem
-      replace htr0 := htr0.cookie_eq (TcpLayerCookie.own_rebuilt_false hR hmatch0.in_names hmem)
       rw [hnet] at hnet0_eq; obtain rfl := Option.some.inj hnet0_eq
       exact TcpLayerTopDataGeneralGoAdvRow.advancing_ack_urgent_sync htr0 hmatch0 hft hfin_nq
         env.iss_le_una env.una_le_max env.flight_le (hRows.send_max_le_buf at_ c hslot hft) hiu
