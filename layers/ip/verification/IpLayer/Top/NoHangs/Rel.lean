@@ -133,7 +133,7 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | @unsent s₁ _ hd f e u =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
       have hlt := unsent_burst_lt mem (why := f) hrq e u
-      have hwe := unsent_want_eq mem (why := f) u
+      have hwe := unsent_want_eq mem (now := now) (why := f) u
       have hwt := P.want_weight
       rw [ipRank_eq, ipRank_eq, hwe]
       omega
