@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
 
 /-! # The passive SYN retry as a taken arrival
@@ -81,18 +82,18 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_left reached
     rw [advise] at hopen
-    obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_r1_step F hRel hR hRows hNB hDue hslot
+    obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_r1_step F hRel hR hRows hNB hDue hslot
       hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN retry
       unpaced hnc reached
-    exact ⟨_, _, harr, hR1, hAt, hOT⟩
+    exact ⟨_, _, harr, TcpLayerFlow.tcpTopRel_of_flowsObs hobsT hR1, hAt, hOT⟩
   · have quiet : TcpEffect.passiveSynRetryReply { row with now := eff } = .None := by
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_right reached
     rw [quiet] at hopen
-    obtain ⟨harr, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot hsr
+    obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, -⟩ := synRecv_arm_retry_step F hRel hR hRows hNB hDue hslot hsr
       hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN retry
       unpaced hnc reached
-    exact ⟨_, _, harr, hR1, hAt, hOT⟩
+    exact ⟨_, _, harr, TcpLayerFlow.tcpTopRel_of_flowsObs hobsT hR1, hAt, hOT⟩
 
 #print axioms synRecv_arm_retry_taken
 

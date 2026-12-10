@@ -232,6 +232,26 @@ theorem holds_value_iff_checksumOk (net : fictionet_proto_tcp.segment.Network)
 theorem uscalar_max_u64 : UScalar.max .U64 = 18446744073709551615 := by
   simp only [UScalar.max, UScalar.cMax, UScalarTy.numBits]; norm_num
 
+/-- The pseudo-header constant plus the two ports, as `take_fast_ack_state`
+sums them from a row's ends: no step overflows. -/
+theorem ends_sum_spec (pc : U64) (lp rp : U16) (hpc_lt : pc.val < 2 ^ 36) :
+    ∃ i17 i19, pc + core.convert.num.FromU64U16.from lp = ok i17 ∧
+      i17 + core.convert.num.FromU64U16.from rp = ok i19 ∧
+      i19.val = pc.val + lp.val + rp.val := by
+  have hu64_max : UScalar.max .U64 = 18446744073709551615 := uscalar_max_u64
+  have hfrom16 : ∀ x : U16, (core.convert.num.FromU64U16.from x).val = x.val :=
+    core.convert.num.FromU64U16.from_val_eq
+  have hlp : lp.val < 65536 := lp.bv.isLt
+  have hrp : rp.val < 65536 := rp.bv.isLt
+  have hpc' : pc.val < 68719476736 := by simpa using hpc_lt
+  obtain ⟨i17, hi17, hi17v⟩ := ok_of_spec (UScalar.add_spec
+    (x := pc) (y := core.convert.num.FromU64U16.from lp)
+    (by rw [hfrom16, hu64_max]; omega))
+  obtain ⟨i19, hi19, hi19v⟩ := ok_of_spec (UScalar.add_spec
+    (x := i17) (y := core.convert.num.FromU64U16.from rp)
+    (by rw [hi17v, hfrom16, hfrom16, hu64_max]; omega))
+  exact ⟨i17, i19, hi17, hi19, by rw [hi19v, hi17v, hfrom16, hfrom16]⟩
+
 theorem fast_path_hdr_total_spec (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (pc tx_base_sum : U64) (w0 i1 seq_wire ack_wire w3 w4 : U32)
     (opt_sum : U64) (header_len : Usize)

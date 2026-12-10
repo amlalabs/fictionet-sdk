@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -80,8 +81,8 @@ theorem synRecvProcArmTakenPlus_of_go
       hflags hact ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
-    have harr := htake_arr _ _
-      (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
+    obtain ⟨sfT, htkT, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+    have harr := htake_arr _ _ htkT
     obtain ⟨_, hb, _, _, _, _⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
         hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
@@ -105,7 +106,7 @@ theorem synRecvProcArmTakenPlus_of_go
               have := hRel.host_queue.reports_owed_sound hro at_ row hslot
               rw [hp] at this; cases this)
         F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    exact ⟨_, _, harr, hR1, hAt, hOT⟩
+    exact ⟨_, _, harr, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT⟩
   · have hn : row.now.val ≤ eff.val := by
       rw [F.eff_eq]; exact Nat.le_trans (hRel.clock_inv.row_now_le at_ row hslot) (Nat.le_max_right _ _)
     have timedSlot := TcpLayerTopHandshakeSynRecvEndNextListenSlot.slotWf_now_bump

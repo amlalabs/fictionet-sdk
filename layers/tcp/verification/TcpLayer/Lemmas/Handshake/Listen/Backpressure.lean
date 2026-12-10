@@ -156,7 +156,8 @@ theorem arrive_listen_reset_full_of_guard_with
     obtain rfl := Option.some.inj (ok_inj (rowRun.symm.trans read))
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find rowRun (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual

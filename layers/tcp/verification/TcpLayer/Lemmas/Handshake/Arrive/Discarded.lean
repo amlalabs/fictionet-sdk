@@ -38,6 +38,7 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Effect.Conn.Room
 import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Lemmas.Calls.TakeFastAckStateBadSum
 
 /-! # Phase 1 (`Handshake`) discarded arrivals (`segment.decode_received = ok (.Err decErr)`) -/
 
@@ -277,6 +278,68 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
           have hrow_id : ({ row with incarnation.state := row.state, incarnation.idle := row.idle, incarnation.send := { row.send with fin := row.send.fin } } : conn.Conn Bf Rn) = row := rfl
           rw [hrow_id, htg_drop _ rfl]
           exact ⟨_, rfl, Or.inl heq_row⟩
+        -- SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK go on to `take_fast_ack_state`,
+        -- which on octets that do not decode declines or drops, putting the row back
+        have hfive_drop : (row.state = .SynReceived ∨ row.state = .FinWait1 ∨ row.state = .CloseWait ∨
+              row.state = .Closing ∨ row.state = .LastAck) →
+            ∀ (K : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)),
+              (∀ st, K (none, st) = Tcp.take_general mem st net bytes syns false eff) →
+              (∀ st, K (some .Dropped, st) = ok (.Dropped, st)) →
+              ∃ s_out, Aeneas.Std.bind (Tcp.take_fast_ack_state mem
+                  { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some row) } at_ bytes eff) K =
+                ok (.Dropped, s_out) ∧
+              (TcpRowsEquiv mem s_out s1 ∨
+                ∃ (at_ : Usize) (row : conn.Conn Bf Rn) (r_buf : ring.Ring Bf)
+                  (back : Option (conn.Conn Bf Rn) → Rw),
+                  SlotSome mem s at_ row ∧
+                  row.early.len = 0#usize ∧
+                  ((bufLaw laws).view r_buf.storage).length = ((bufLaw laws).view row.recv_buffer.storage).length ∧
+                  r_buf.start = row.recv_buffer.start ∧
+                  r_buf.len = row.recv_buffer.len ∧
+                  (∀ k, k < row.recv_buffer.len.val →
+                    ((bufLaw laws).view r_buf.storage).val[(row.recv_buffer.start.val + k) %
+                      ((bufLaw laws).view row.recv_buffer.storage).length]? =
+                    ((bufLaw laws).view row.recv_buffer.storage).val[(row.recv_buffer.start.val + k) %
+                      ((bufLaw laws).view row.recv_buffer.storage).length]?) ∧
+                  mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ = ok (some row, back) ∧
+                  s_out = { s1 with rows := back (some { row with recv_buffer := r_buf }) }) := by
+          intro hfive K hKn hKd
+          have hft : HasFourTuple row.state := by
+            rcases hfive with e | e | e | e | e <;> simp [HasFourTuple, e]
+          have hwf_ft := (hrows.slot_wf at_ row hslot).connected hft
+          have huna_lt : row.incarnation.send.una.val < 2 ^ 62 := by
+            show row.send.una.val < 2 ^ 62
+            have hlim : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+            have hpow : (2 : Nat) ^ 62 = 4611686018427387904 := by norm_num
+            have := hwf_ft.max_lt_limit
+            have : row.send.una.val ≤ row.send.max.val := Nat.le_trans hwf_ft.una_le_next hwf_ft.next_le_max
+            omega
+          have hconn_m : MatchesPeerConn row net (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32)) := by
+            rcases hmatch with hc | ⟨hl, -⟩
+            · exact hc
+            · unfold MatchesPeerListen at hl
+              exfalso
+              rcases hfive with e | e | e | e | e <;> rw [e] at hl <;> cases hl.1
+          obtain ⟨o2, back2, hrd2, hmut2⟩ := laws.rows.1 (back (some row)) at_
+          rw [hrow_b at_] at hrd2
+          simp only [↓reduceIte] at hrd2
+          obtain rfl := (ok_inj hrd2).symm
+          obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
+          have heq2 : TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 := by
+            refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt_b, fun j => ?_, rfl⟩
+            rw [hget2 j, hrow_b j]
+            by_cases hja : j = at_
+            · subst hja; simpa [s1] using hrow_at.symm
+            · simp [hja, s1]
+          obtain ⟨o, ho, htf⟩ := TcpLayerCalls.take_fast_ack_state_bad_sum mem
+            { ({ s with clock := eff } : Tcp M Bf Rn Rw Ow) with rows := back (some row) } at_ bytes eff net row
+            back2 w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hge hseqw hackw hw3 hw4 hi3 hi4 hhlen hmut2
+            hconn_m huna_lt hw0v hi1v hsqm hakm hw3v hw3m hw4m hi3v (by simpa using hhlenv) hspec_err
+          refine ⟨{ s1 with rows := back2 (some row) }, ?_, Or.inl heq2⟩
+          rw [htf, bind_ok]
+          rcases ho with rfl | rfl
+          · rw [hKn]; exact htg_drop _ rfl
+          · exact hKd _
         -- Split on `row.state`: all 10 non-Established states immediately drop the `then` branch
         split
         case h_5 hest =>
@@ -481,13 +544,14 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
                       exact ⟨_, rfl, Or.inl heq_row⟩
                     · rw [ite_eq_right_of_eq_false _ _ (eq_false hack_cond)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
                       exact ⟨_, rfl, Or.inl heq_row⟩
-              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok)]; simp only [bind_ok, uncurry_apply_pair]; rw [htg_drop _ rfl]
+              · rw [ite_eq_right_of_eq_false _ _ (eq_false hrow_ok)]
+                simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]; rw [htg_drop _ rfl]
                 exact ⟨_, rfl, Or.inl heq_row⟩
             case h_2 hidle_on =>
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
-              simp only [bind_ok, uncurry_apply_pair]
+              simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
               exact hfalse_close _ _ _ hest hfin_n hidle_on
           all_goals (
             rename_i hfin_ne
@@ -497,16 +561,25 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
-              simp only [bind_ok, uncurry_apply_pair]
+              simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
               exact hfalse_close _ _ _ hest (by first | exact hfin_ne | rfl) hidl_e))
         all_goals (
           rename_i hst_ne
           rw [bind_ok, uncurry_apply_pair, hwire, bind_ok, Bool.and_false,
             Bool.false_and, Bool.false_and]
-          refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
-          exact hbind_false_drop _ _ _ _ _ (fun st => by simp only [uncurry_apply_pair]) hst_ne
-            (by split <;> (rename_i h; exact ⟨_, by rw [h]⟩))
-            (by split <;> (rename_i h; exact ⟨_, by rw [show row.idle = _ from h]⟩)))
+          first
+          | (refine ⟨{ s1 with rows := back (some row) }, ?_, Or.inl heq_row⟩
+             cases hfn : row.send.fin <;> cases hid : row.idle <;>
+               (simp only [hfn, hid, bind_ok, uncurry_apply_pair, hb_rch, Bool.and_false, Bool.false_and,
+                  Bool.false_eq_true, ↓reduceIte]
+                rw [← hst_ne, ← hfn, ← hid]
+                exact htg_drop _ rfl))
+          | (cases hfn : row.send.fin <;> cases hid : row.idle <;>
+               (simp only [hfn, hid, bind_ok, uncurry_apply_pair, hb_rch, Bool.and_false, Bool.false_and,
+                  Bool.false_eq_true, ↓reduceIte, eq_self_iff_true]
+                rw [← hst_ne, ← hfn, ← hid]
+                exact hfive_drop (by rw [show row.state = _ from hst_ne]; simp) _ (fun _ => rfl)
+                  (fun _ => by simp only [uncurry_apply_pair, hafter, bind_ok]))))
     · rw [ite_eq_right_of_eq_false _ _ (eq_false hfast), htg_drop _ rfl]
       exact ⟨_, rfl, Or.inl (tcpRowsEquiv_refl mem s1)⟩
   · rw [ite_eq_right_of_eq_false _ _ (eq_false h20), htg_drop _ rfl]

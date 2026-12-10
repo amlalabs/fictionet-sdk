@@ -32,6 +32,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Effect.Tcp.TakeFastAckStateDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -133,9 +134,35 @@ theorem take_with_ce_due_to_general_received
         by_cases hji : j = i
         · subst hji; simp [hrow]
         · simp [hji, sClk]
-      refine ⟨back (some row), hsame_t, ?_⟩
       cases hs : row.state <;> simp only [IsOpenDataState, hs] at hopen
+      -- FIN-WAIT-1 and CLOSE-WAIT go on to `take_fast_ack_state`, which declines a due row
+      case FinWait1 | CloseWait =>
+        obtain ⟨hcnt1, hget1⟩ := (laws.rows).2.1 sClk.rows i row back hmut row
+        obtain ⟨o2, back2, hrd2, hmut2⟩ := (laws.rows).1 (back (some row)) i
+        rw [hget1 i] at hrd2
+        simp only [↓reduceIte] at hrd2
+        obtain rfl := (ok_inj hrd2).symm
+        obtain ⟨hcnt2, hget2⟩ := (laws.rows).2.1 (back (some row)) i row back2 hmut2 row
+        have hsame2 : SameRows mem (back2 (some row)) s.rows := by
+          refine ⟨hcnt2.trans hsame_t.1, fun j => ?_⟩
+          rw [hget2 j]
+          by_cases hji : j = i
+          · subst hji; simp only [↓reduceIte]; rw [← hsame_t.2 j, hget1 j]; simp
+          · simp only [hji, ↓reduceIte]; exact hsame_t.2 j
+        have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
+          unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr hge20
+        refine ⟨back2 (some row), hsame2, ?_⟩
+        all_goals
+          cases hfn : row.send.fin <;> cases hid : row.idle <;>
+            (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
+              eq_self_iff_true, not_true_eq_false, decide_false, decide_not, Bool.decide_eq_true,
+              Bool.not_true, Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
+             rw [← hs, ← hfn, ← hid];
+             rw [TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1 row back2
+               w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2 hbr];
+             simp only [bind_ok, uncurry_apply_pair])
       all_goals
+        refine ⟨back (some row), hsame_t, ?_⟩
         cases hfn : row.send.fin <;> cases hid : row.idle <;>
           (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
             eq_self_iff_true, not_true_eq_false, decide_false, decide_not, Bool.decide_eq_true,

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryAdviceRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
 import TcpLayer.Inv.PathRetry.Kept
@@ -130,7 +131,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [advise] at hopen
     let t := (tcpHostForm config.receive_bytes key).clock l now
     let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
-    obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
+    obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_r1_step F hRel hR hRowsPlus.1 hNB
         hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen
         hrecvN retry unpaced hnc reached
@@ -154,7 +155,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           (OrphanDeadlineStep.of_state notWait)
           (fun r => (r.of_received (row' := row') (inc' := inc') rfl rfl rfl rfl rfl id rfl hent
             sndKept).of_silent_one rfl rfl rfl rfl rfl id rfl hent2 rfl))
-    exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
+    exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
   · -- Below R1: the arrival only.
@@ -162,7 +163,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_right reached
     rw [quiet] at hopen
-    obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
+    obtain ⟨⟨sfT, harr, hobsT⟩, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_step F hRel hR hRowsPlus.1 hNB hDue
         hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot env hopen hrecvN
         retry unpaced hnc reached
@@ -203,7 +204,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           (OrphanDeadlineStep.of_state notWait)
           (fun r => r.of_received (row' := row') (inc' := inc') rfl rfl rfl rfl rfl id rfl hent
             sndKept))
-    exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
+    exact ⟨_, _, harr, TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
 

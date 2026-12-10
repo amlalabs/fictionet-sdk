@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -245,8 +246,8 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         exact hcold
       · rw [clock, ← listenerEq]
         exact disposition
-    have take := (hspec .None _ 0#u8 none hopen hrm).1 rfl
-    refine ⟨_, _, htake_arr _ _ take, finish _ listeningRow F.clock2
+    obtain ⟨sfT, take, hobsT⟩ := (hspec .None _ 0#u8 none hopen hrm).1 rfl
+    refine ⟨_, _, htake_arr _ _ take, TcpLayerFlow.relStep_of_flowsObs hobsT <| finish _ listeningRow F.clock2
       (by change (listeningRow.reports.pending || s2.reports_owed) = _; rw [F.reports_owed])
       F.advice_owed ?_ rfl⟩
     exact { clock := rfl, owed := F.owed, owed_start := F.owed_start, owed_len := F.owed_len,
@@ -257,9 +258,9 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     simpa only [reportsNew, ↓reduceIte] using hreport
   clear hreport
   subst reports
-  have htk := (hspec .None _ 0#u8 none hopen hrm).1 rfl
+  obtain ⟨sfT, htk, hobsT⟩ := (hspec .None _ 0#u8 none hopen hrm).1 rfl
   refine ⟨_, [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip],
-    htake_arr _ _ htk, ?_⟩
+    htake_arr _ _ htk, TcpLayerFlow.relStep_of_flowsObs hobsT ?_⟩
   exact TcpLayerTopHandshakeSynRecvEndNextCases.arrive_toListen_listen_step_rel_cm (hs'_gen := F.generation) rs' hrel hR hRows hNB
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)

@@ -79,7 +79,7 @@ theorem arrive_closing_due_idle_close
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
-    closing_public_take_general now b rel selected.target state unicast
+    closing_public_take_general now b rel selected.target state wake unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
@@ -166,7 +166,7 @@ theorem arrive_closing_due_r2_close
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
   obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
-    closing_public_take_general now b rel selected.target state unicast
+    closing_public_take_general now b rel selected.target state wake unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have effEq : effNow start now = effNow s now := rfl
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
@@ -307,7 +307,7 @@ theorem arrive_closing_due_closed
       ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
     refine arrive_close_transport now b rel phase fun unicast => ?_
     obtain ⟨net, bytes, sy, ce, rows, startRel, observed, startTarget, publicRun⟩ :=
-      closing_public_take_general now b rel selected.target state unicast
+      closing_public_take_general now b rel selected.target state wake unicast
     let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
     have effEq : effNow start now = effNow s now := rfl
     have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, startSlot, _⟩ := observed

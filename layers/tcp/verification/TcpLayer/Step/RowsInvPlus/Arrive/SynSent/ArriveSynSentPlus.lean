@@ -213,6 +213,7 @@ theorem arrive_synSent_due_sent_plus_obl
         obtain ⟨_, _, _, r1⟩ := hsj; obtain ⟨_, _, _, r2⟩ := hslot
         rw [r1] at r2; obtain rfl := Option.some.inj (ok_inj r2)
         rw [hss]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hss]))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now; rw [hstep_s] at hs1; exact (Prod.mk.inj (ok_inj hs1)).1

@@ -1,4 +1,5 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.Retry
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Advice.Rel
 import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.RowRecordsSynRecvNonProc
@@ -93,7 +94,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true }
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
-    (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
+    (∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s'.flows } s') ∧
     TcpTopRel mem laws config key s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At t [ev, adv] ∧
     OnTime r l [ev, adv] t t ∧
@@ -110,8 +112,8 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     show RxAction.replyAck ≠ RxAction.process
     decide
   -- The take writes the advised row back and raises the host's advice flag.
-  have harr : (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') :=
-    htake_arr _ _ (synRecv_take_advise F hsr wr hrw hnot hopen)
+  obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_advise F hsr wr hrw hnot hopen
+  have harr := htake_arr _ _ htkT
   -- The arrival, the rewound row written back.
   obtain ⟨hRel1, hAt1, hOT1, cs1, hcs1, hR1, hRows1, hNB1, hDue1⟩ :=
     synRecv_arm_retry_rewound F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq
@@ -163,7 +165,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
       hcs1_nm started hnest htime
   have hlog : l ++ [ev, adv] = (l ++ [ev]) ++ [adv] := by simp
   rw [hlog]
-  refine ⟨harr, hRel2, ?_, ?_, cs2, fun n => ?_, hR2, hRows2, hNB2, hDue2⟩
+  refine ⟨⟨sfT, harr, hobsT⟩, hRel2, ?_, ?_, cs2, fun n => ?_, hR2, hRows2, hNB2, hDue2⟩
   · intro e he
     rcases List.mem_cons.mp he with he | he
     · exact hAt1 e (List.mem_singleton.mpr he)

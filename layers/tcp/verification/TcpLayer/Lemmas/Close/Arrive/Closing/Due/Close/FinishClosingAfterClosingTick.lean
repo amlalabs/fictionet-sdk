@@ -202,6 +202,8 @@ theorem closing_public_take_general
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
     (target : TargetsRow mem s b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
+    (wake : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
+      row.timers.wake.val < seq.FAR.val)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -227,6 +229,7 @@ theorem closing_public_take_general
     .inl (by rcases state with h | h <;> rw [h] <;> trivial)
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
+      (fun _ _ => wake)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
@@ -127,7 +128,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have hfull3 : s3'.owed_len = Slice.len ((owedLaw laws).view s3'.owed) := hfull
   obtain ⟨o, howe, hview⟩ := TcpLayerTopHandshakeSynRecvUnsentArms.owe_with_ts_full laws s3' hfull3 ends (.Reset 0#u32) (row.tos &&& 252#u8)
     row.hop_limit present (TcpLayerTopCloseSpec.resetTimestampValue c1') ecr
-  have htake := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
+  obtain ⟨sfT, htake, hobsT⟩ := ((SynRecvFront.take_spec F hsr false present ecr hmarks (fun _ => hwr)).2 hnot_full
     (.Reset 0#u32) c1' (row.tos &&& 252#u8) row.hop_limit hopen hmarksR).2
     { s3' with owed := o } (fun h0 => by cases h0) howe
   have harr := htake_arr _ _ htake
@@ -197,8 +198,9 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (s0 := { s3' with owed := o }) (s := s3') hview rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
     (fun _ => rfl) hRel3 rows3 nb3 due3
   exact ⟨.Done, _, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    ⟨hRel4, reads1, rows4, nb4, due4, F.back_count c1', at_, row, eff, hslot, hle, F.back_other c1',
-      F.back_at c1'⟩, hAt, hOT⟩⟩
+    TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
+      ⟨hRel4, reads1, rows4, nb4, due4, F.back_count c1', at_, row, eff, hslot, hle, F.back_other c1',
+        F.back_at c1'⟩, hAt, hOT⟩⟩
 
 /-! ## Routes 7 and 5 -/
 

@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTakeUnicastInv
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Inv.TopInv.OfFrame
@@ -109,8 +110,8 @@ theorem arriveOblPlus_of_open_tick_taken
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
     (hign : syn_ignored sg.flags sy net = ok false)
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (hseg_hdr : seg.header =
+    (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (_hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
         dstPort := UInt16.ofNat decoded.fields.destination_port.val
         seq := UInt32.ofNat decoded.fields.sequence.val
@@ -141,9 +142,9 @@ theorem arriveOblPlus_of_open_tick_taken
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   obtain ⟨final_after, suffix, harr_after, hPlus_final, hAt_suf, hOT_suf⟩ := htaken
-  obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
+  obtain ⟨_, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
-      hslot_after hnotEst hrec_raw hseg_hdr harr_after
+      hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp; cases hro : after.reports_owed with
     | true => rfl
@@ -158,7 +159,7 @@ theorem arriveOblPlus_of_open_tick_taken
     take_general_obsEq_of_open_tick laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
-  have hPlus_s := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_final
+  have hPlus_s := tcpTopInvPlus_of_rowsEquiv (rowsEquiv_trans' hobs_final hfinA) hPlus_final
   have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rw [hclkAfter] at hAt_suf hOT_suf
@@ -190,8 +191,8 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     (hseg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hsy : syns_of dg = ok sy) (hce : ce_of net dg = ok ce)
     (hign : syn_ignored sg.flags sy net = ok false)
-    (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
-    (hseg_hdr : seg.header =
+    (_hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
+    (_hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
         dstPort := UInt16.ofNat decoded.fields.destination_port.val
         seq := UInt32.ofNat decoded.fields.sequence.val
@@ -222,9 +223,9 @@ theorem arriveOblPlus_of_open_tick_owed_pos
     ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
   have hRel_after := hPlus_after.toRel
   obtain ⟨a, final_after, harr_after, _, hbranch⟩ := hobl
-  obtain ⟨rfl, res, after0, hobs0, htg_after0⟩ :=
+  obtain ⟨rfl, res, after0, sgA, hobs0, htg_after0, hfinA⟩ :=
     arrive_take_unicast_inv hRel_after hafter_clk haddr hnet hunicast hbytes hsy hce hfind_after
-      hslot_after hnotEst hrec_raw hseg_hdr harr_after
+      hslot_after hnotEst hdec harr_after
   have hrep : current.reports.pending = true → after.reports_owed = true := by
     intro hp; cases hro : after.reports_owed with
     | true => rfl
@@ -242,11 +243,11 @@ theorem arriveOblPlus_of_open_tick_owed_pos
   have hclkAfter : (tcpHostForm config.receive_bytes key).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   rcases hbranch with ⟨suffix, hPlus_final, hAt_suf, hOT_suf, _, _⟩ | ⟨_, _, _, suffix, hPlus_off, hAt_off, hOT_off⟩
-  · have hPlus_s' := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_final
+  · have hPlus_s' := tcpTopInvPlus_of_rowsEquiv (rowsEquiv_trans' hobs_final hfinA) hPlus_final
     rw [hclkAfter] at hAt_suf hOT_suf
     exact finish_after_tick_plus now eff _ heff_clk hAt_tick hOT_tick harr_s
       (by simpa only [answer, List.append_nil] using hPlus_s') hAt_suf hOT_suf
-  · have hPlus_s' := tcpTopInvPlus_of_rowsEquiv hobs_final hPlus_off
+  · have hPlus_s' := tcpTopInvPlus_of_rowsEquiv (rowsEquiv_trans' hobs_final hfinA) hPlus_off
     rw [hclkAfter] at hAt_off hOT_off
     refine ⟨.Done, final_s0, harr_s, trivial, Or.inr ⟨rfl, hprep howed_pos, hctrl_s,
       events ++ suffix, by simpa only [← List.append_assoc] using hPlus_s', ?_, ?_⟩⟩

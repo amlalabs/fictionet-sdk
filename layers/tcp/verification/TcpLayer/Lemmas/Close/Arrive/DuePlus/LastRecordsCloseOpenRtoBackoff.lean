@@ -556,6 +556,8 @@ theorem phase3_public_take_general_plus
     (dueBefore : DueInv mem laws s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (phase3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
+    (hack_due : row.state = .Closing ∨ row.state = .LastAck →
+      row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
@@ -581,6 +583,7 @@ theorem phase3_public_take_general_plus
   have readCe : ce_of net dg = ok ce := ce_of_eq_dgCeBit addresses network
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin phase3
+      (fun h _ => hack_due h)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have hobs : TcpObsEq mem start s := ⟨rfl, same.1, same.2⟩
   obtain ⟨startRel, startRows, startNb, startDue⟩ :=

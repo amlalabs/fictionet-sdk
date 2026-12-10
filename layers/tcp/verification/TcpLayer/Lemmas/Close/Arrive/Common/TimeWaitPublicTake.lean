@@ -52,6 +52,7 @@ theorem time_wait_public_take_general
     .inl (by rw [state]; trivial)
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_phase3_to_general_received mem laws s net bytes sy ce now decode find slot fin closing
+      (fun h _ => by rcases h with h | h <;> rw [state] at h <;> cases h)
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have started : TcpTopRel mem laws config key start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)

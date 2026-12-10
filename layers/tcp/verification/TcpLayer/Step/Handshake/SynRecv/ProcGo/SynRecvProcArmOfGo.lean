@@ -12,6 +12,7 @@ import TcpProtoSpec.SackRecovery
 import Pool
 import CodecMeaning.Copy
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -66,7 +67,8 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
       hseg
     have hft : HasFourTuple row.state := by rw [hsr]; trivial
     -- The take writes the processed row back.
-    have harr := htake_arr _ _ (synRecv_take_none F hsr wr hrw hnot hopen)
+    obtain ⟨sfT, htkT, hobsT⟩ := synRecv_take_none F hsr wr hrw hnot hopen
+    have harr := htake_arr _ _ htkT
     obtain ⟨_, hb, _, _, _, _⟩ := synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F hR hRows hft
       hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
     obtain ⟨hR1, hAt, hOT⟩ := arrive_process_step_rel_of_out (b := .Upward (.Transport proto dg))
@@ -89,7 +91,7 @@ theorem synRecvProcArm_of_go (go : SynRecvGoStep) : SynRecvProcArm := by
             have := hRel.host_queue.reports_owed_sound hro at_ row hslot
             rw [hp] at this; cases this)
       F.advice_owed F.deferred_mask F.deferred_at (F.back_count _) (F.back_other _) (F.back_at _)
-    refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, hR1, hAt, hOT, ?_, ?_⟩⟩
+    refine ⟨.Done, _, harr, trivial, Or.inl ⟨_, (TcpLayerFlow.tcpTopRel_of_flowsObs hobsT (hR1)), hAt, hOT, ?_, ?_⟩⟩
     · intro h0; cases h0
     · intro _ h0; cases h0
   · -- `accept_ack` on the row that left SYN-RECEIVED answers `Go`.

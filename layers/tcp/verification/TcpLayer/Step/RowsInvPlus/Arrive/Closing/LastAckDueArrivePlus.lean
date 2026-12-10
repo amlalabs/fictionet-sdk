@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
+import TcpLayer.Lemmas.Close.Arrive.DuePlus.Phase3PublicTakeFlows
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.PeerFinDueTickPlus
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -141,8 +142,7 @@ theorem closing_due_unicast_plus
   obtain ⟨cs, reads, rowsPlus, notBefore, dueBefore⟩ := relPlus.witness
   obtain ⟨net, bytes, sy, ce, rows, startRel, startRowsPlus, startNb, startDue, observed,
     startTarget, publicRun⟩ :=
-    phase3_public_take_general_plus now b rel reads rowsPlus notBefore dueBefore
-      selected.target (.inl (close_state_closing state)) unicast
+    phase3_public_take_flows now b rel reads rowsPlus notBefore dueBefore selected.target unicast
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have ⟨_, _, _, _, _, _, _, _, _, dec0, _, _, startFind, startSlot, _⟩ := observed
   by_cases due : row.timers.wake.val ≤ (arrivalClock s now).val ∧ row.timers.wake.val < seq.FAR.val
@@ -170,7 +170,7 @@ theorem closing_due_unicast_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
           startRel (TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv) observed
-          startTarget (fun r final run => ⟨final, publicRun r final run, TcpLayerTopDataGeneralDefs.TcpObsEq.refl mem final⟩)
+          startTarget publicRun
           step tick frame currentSlot currentClosed keptPlus atTime onTime ?_
         intro proto' dg' src' dst' decoded' seg' input' addr' net' data' dec' segOf' full noRst'
         obtain ⟨_, idle | ⟨_, _, outstanding, _⟩ | ⟨defDue, reached⟩⟩ := closes

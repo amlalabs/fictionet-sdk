@@ -183,7 +183,7 @@ theorem resetMarks_exists {B E : Type}
       fun _ => ⟨TcpLayerTopHandshakeSynRecvArmRstItem.tx_tos_rst_spec iR iM eR eM c, rfl⟩⟩
 
 /-- The take when the row answers no reply: `.Row at_`, the row written back,
-its report flag noted. -/
+its report flag noted, up to the flow table and the row table's representation. -/
 theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {now : U64}
@@ -204,10 +204,11 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.None, c')) :
-    (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) =
-      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-        reports_owed := c'.reports.pending || s2.reports_owed }) := by
+    ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows }
+        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+          reports_owed := c'.reports.pending || s2.reports_owed } := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -236,10 +237,11 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Advise, c')) :
-    (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) =
-      ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
-        reports_owed := c'.reports.pending || s2.reports_owed, advice_owed := true }) := by
+    ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows }
+        { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
+          reports_owed := c'.reports.pending || s2.reports_owed, advice_owed := true } := by
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

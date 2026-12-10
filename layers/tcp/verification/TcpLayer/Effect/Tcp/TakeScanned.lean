@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 
 /-! # The translated take_scanned equation -/
 
@@ -16,13 +16,27 @@ theorem Tcp.take_scanned_eq
   Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (source_port : Std.U16) (destination_port : Std.U16)
-  (seq_wire : Std.U32) (ack_wire : Std.U32) (w3 : Std.U32) (w4 : Std.U32)
-  (data_offset : Std.Usize) (header_len : Std.Usize) (flags : Std.U8)
-  (window : Std.U16) (now : Std.U64) :
+  (syns : Syns) (now : Std.U64) :
 
-  fictionet_layer_tcp.Tcp.take_scanned memoryMemoryInst self network bytes syns source_port destination_port seq_wire ack_wire w3 w4 data_offset header_len flags window now =
+  fictionet_layer_tcp.Tcp.take_scanned memoryMemoryInst self network bytes syns now =
     ((do
+      let w0 ← be32 bytes 0#usize
+      let i ← w0 >>> 16#i32
+      let source_port ← lift (UScalar.cast .U16 i)
+      let i1 ← lift (w0 &&& 65535#u32)
+      let destination_port ← lift (UScalar.cast .U16 i1)
+      let seq_wire ← be32 bytes 4#usize
+      let ack_wire ← be32 bytes 8#usize
+      let w3 ← be32 bytes 12#usize
+      let i2 ← w3 >>> 28#i32
+      let data_offset ← lift (UScalar.cast .Usize i2)
+      let i3 ← w3 >>> 16#i32
+      let i4 ← lift (i3 &&& 255#u32)
+      let flags ← lift (UScalar.cast .U8 i4)
+      let i5 ← lift (w3 &&& 65535#u32)
+      let window ← lift (UScalar.cast .U16 i5)
+      let w4 ← be32 bytes 16#usize
+      let header_len ← data_offset * 4#usize
       let o ←
         Tcp.find_for memoryMemoryInst self network source_port destination_port
       match o with
@@ -47,8 +61,8 @@ theorem Tcp.take_scanned_eq
             | Arrived.Closed => ok false
           if b
           then
-            let i ← flow_of destination_port source_port
-            let self2 ← Tcp.file memoryMemoryInst self1 «at» i
+            let i6 ← flow_of destination_port source_port
+            let self2 ← Tcp.file memoryMemoryInst self1 «at» i6
             ok (taken, self2)
           else ok (taken, self1)
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows

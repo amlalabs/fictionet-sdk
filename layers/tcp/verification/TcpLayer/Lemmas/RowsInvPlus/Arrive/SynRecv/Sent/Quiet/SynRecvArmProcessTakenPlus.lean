@@ -12,6 +12,7 @@ import Pool
 import CodecMeaning.Copy
 import Endpoints
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -376,8 +377,8 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         · exact conn.Fin.noConfusion (none.symm.trans recorded)
         · exact conn.Fin.noConfusion (queued.symm.trans recorded))
       (fun _ _ pos low high => by omega) retry
-  have harr := htake_arr _ _
-    (TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen)
+  obtain ⟨sfT, htkT, hobsT⟩ := TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_take_none F hsr wr hrw hnot hopen
+  have harr := htake_arr _ _ htkT
   obtain ⟨_, hb, _, _, _, _⟩ :=
     TcpLayerTopHandshakeSynRecvArmOtherRx.synRecv_rx_facts (h := h) (proto := proto) (dg := dg) F
       hR hRows hft hm hloc_eq hret hbelow_eq hnet_pair .process ceHon q samp
@@ -406,7 +407,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ⟨ack, w, mw, wl1, cm, step, c2, h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, hgoS⟩ rfl hseg
         ceHon q samp rest inc' urg hout, fun _ _ waiting => (notWaiting waiting).elim⟩)
       hretry
-  exact ⟨_, _, harr, TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2, hAt, hOT⟩
+  exact ⟨_, _, harr, (TcpLayerFlow.tcpTopInvPlus_of_flowsObs hobsT (TcpTopInvPlus.of_step hR1 hstepRec hRowsPlus.2)), hAt, hOT⟩
 
 #print axioms synRecv_arm_process_taken_plus
 end TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet

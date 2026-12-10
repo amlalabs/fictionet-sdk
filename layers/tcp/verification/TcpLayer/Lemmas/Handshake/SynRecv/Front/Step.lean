@@ -20,6 +20,8 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
+import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
@@ -150,16 +152,29 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hrow_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row) := by
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
-  have hnot_est : ∀ j rj,
-      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
-      SlotSome mem s j rj → rj.state ≠ .Established := by
-    intro j rj hf hsj
-    rw [hfind] at hf; obtain rfl := Option.some.inj (ok_inj hf)
-    obtain ⟨_, _, _, hr2⟩ := hsj
-    rw [hrow_at] at hr2; obtain rfl := Option.some.inj (ok_inj hr2)
-    rw [hsr]; intro hc; cases hc
-  obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel hnot_est hrec_raw hseg_hdr
+  -- The take answers `take_general`'s answer on `s0` up to flows (`take_with_ce_route`).
+  obtain ⟨eff, hclk, -, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+  have heffN : TcpLayerStepClock.effNow s now = eff := by
+    have h1 := TcpLayerStepClock.step_clock_eq (mem := mem) s now
+    rw [hclk] at h1; exact (Prod.mk.inj (ok_inj h1)).1.symm
+  obtain ⟨cs_r, -, hrows_r, hnb_r, -⟩ := hRel.witness
+  obtain ⟨rows', same, fold⟩ := TcpLayerTopCloseArriveUntaken.take_with_ce_route hrows_r hnb_r
+    hRel.host_queue net bytes syns ce now decoded hdec
+  let s0 : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows' }
+  have heq0 : TcpRowsEquiv mem s0 { s with clock := eff } :=
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl⟩
+  have htk_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
+      ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+        else Tcp.take mem s net bytes syns now) = ok (arr, sf) ∧
+        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := sg.flows } sg := by
+    intro arr sg h
+    have h' : Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now, rows := rows' }
+        net bytes syns ce (TcpLayerStepClock.effNow s now) = ok (arr, sg) := by
+      rw [heffN]; exact h
+    obtain ⟨sf, h1, h2⟩ := fold arr sg h'
+    refine ⟨sf, ?_, h2⟩
+    cases ce <;> simp only [TcpLayerTakeWithCe.take_with_ce_eq, Bool.false_eq_true, ↓reduceIte] at h1 ⊢ <;>
+      exact h1
   obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0
@@ -331,7 +346,7 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
   refine ⟨eff, s0, s2, back2, sg, ends,
     { eff_eq := heff'
       clock_eq := ?_
-      take_eq := htk_eq
+      take_fold := htk_fold
       step_clock0 := hclk0
       find0 := by rw [hs0eta]; exact hfind0
       tick := htick

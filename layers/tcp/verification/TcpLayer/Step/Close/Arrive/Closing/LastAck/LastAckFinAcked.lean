@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Close.Arrive.Untaken.TakeWithCeRoute
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -110,10 +111,10 @@ theorem lastAck_fin_acked
   have hinc_last := hact.2.2.1
   have hinc_mem := List.mem_of_getLast? hinc_last
   -- the take path
-  have hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true) :=
-    Or.inl (by rw [state]; trivial)
-  obtain ⟨rows', hsame, htwc⟩ := take_with_ce_phase3_to_general_received mem laws s net bytes sy
-    (dgCeBit dg) now hdec hfind hslot hfin_eq hp3
+  -- a pure ACK that takes our FIN's ACK goes to `take_fast_ack_state` when no timer is due:
+  -- `take_with_ce` answers what `take_general` answers, up to the flow table
+  obtain ⟨rows', hsame, hfold⟩ := take_with_ce_route hRows hNb rel.host_queue net bytes sy
+    (dgCeBit dg) now decoded hdec
   -- addresses, ports, the record
   obtain ⟨hdp_eq, hsp_eq, hnet_m⟩ := find_for_conn_ends mem s net decoded.fields.source_port
     decoded.fields.destination_port i row hfind hslot h4t
@@ -227,14 +228,14 @@ theorem lastAck_fin_acked
       hrem_port hnet_pair hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1
       htw1 hws1 hrsE htrk hno1 sy (dgCeBit dg) hdec hseg hign_seg hfind hsame hwake htw env hlift
       hin hfin hrst hchecks hsyn hack_flag reply hrun
-  have harr : (tcpTakes mem).arrive s now b =
-      ok (.Done, { s with clock := now1, rows := rows_final, reports_owed := true }) := by
+  obtain ⟨sf, htwc, hobs⟩ := hfold _ _ htake
+  have harr : (tcpTakes mem).arrive s now b = ok (.Done, sf) := by
     rw [hb_eq]
-    exact takes_arrive_of_take_with_ce mem s
-      { s with clock := now1, rows := rows_final, reports_owed := true } now proto dg
-      haddr hnet hbytes hsy hce (htwc.trans htake) (unicast _ _ _ _ _ hb_eq haddr hnet)
+    exact takes_arrive_of_take_with_ce mem s sf now proto dg
+      haddr hnet hbytes hsy hce htwc (unicast _ _ _ _ _ hb_eq haddr hnet)
   exact ⟨.Done, _, harr, trivial,
-    Or.inl ⟨es, hrel', hat, htime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
+    Or.inl ⟨es, TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (rowsEquiv_of_obsEq_flows hobs) hrel',
+      hat, htime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
 #print axioms lastAck_fin_acked
 
