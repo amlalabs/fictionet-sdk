@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep
 
 /-!
 # A non-SYN segment to a LISTEN row: the two runs of the confirm hook
@@ -13,16 +14,17 @@ import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 `take_general` runs `open_cookie_listener` on the LISTEN row it found before
 the row takes the segment (RFC 4987 §3.6). With a cookie key it either seats
 the connection the cookie stood for (`OpenCookieListenerRun.seated`) or leaves
-the host as it was. The two cases are stated here as the steps they prove:
+the host as it was. The two cases:
 
 * `ListenFront`: what `arrive_transport_listen_non_syn` reads (the relation,
   the segment, the LISTEN row `find_for` names, the take's answer).
 * `ListenRun`: the front of the take, `take_general` on `s0` after the clock
   step, the row ticked into `s2`.
-* `CookieSeatStep`: the seated case, the confirm seating the connection on
-  the row: the step's obligation (`ArriveObl`).
+* The seated case is `CookieSeatStep`
+  (`TcpLayer.Lemmas.Handshake.Cookie.Path2.SeatStep`), stated from after the
+  lookup and the tick, so that it serves this step and every step whose first
+  row closed in its tick before the second lookup named a listener.
 * `ListenQuietStep`: every other case, the confirm leaving `s2` as it was.
-* `cookieSeatStep_none`: without a key no confirmation is seated.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -110,51 +112,6 @@ structure ListenRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow)
   seg : arrive.seg_of decoded (Slice.len bytes) = ok sg
   tick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2)
 
-/-- **The seated step** (RFC 4987 §3.6): a non-SYN segment to a LISTEN row whose
-confirm hook seats the connection the cookie stood for on the row (the fields
-of `OpenCookieListenerRun.seated`, on `s2` at `eff`, mtu 0) meets the step's
-obligation. The take then goes on with the seated SYN-RECEIVED row in
-`{ s2 with rows := back (some (cookieSynAckSent seatedRow sent)) }`. -/
-def CookieSeatStep (cookieKey : Option TcpCookieKey) : Prop :=
-  ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
-    {srcA dstA : fictionet_core.addresses.Address}
-    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
-    {segIn : TcpProtoSpec.SegmentIn} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {sg : arrive.Seg}
-    {codec : cookie.CookieCodec} {row2 listener accepted seatedRow : conn.Conn Bf Rn}
-    {ends : conn.Ends} {peerMss : U16} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64},
-    ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
-      segIn decoded seg at_ row →
-    ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg →
-    s2.cookies = some codec →
-    TcpEffect.confirmBits sg.flags = arrive.ACK →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ = ok (some row2) →
-    row2.incarnation.state = .Listen →
-    ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends →
-    cookie.Tcp.cookie_of mem s2 ends sg eff = ok (some peerMss) →
-    TcpEffect.deviceMss ends.network 0#u32 ≠ 0#u64 →
-    mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
-      ok (some listener, back) →
-    user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst listener (some peerMss) none
-      fictionet_proto_tcp.segment.Permitted.No (TcpEffect.rebuiltSynSeg sg) ends eff 0#u32 =
-        ok accepted →
-    conn.Conn.room mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpEffect.cookieEdged accepted) = ok free →
-    user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
-      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst
-      (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
-      (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow →
-    seatedRow.incarnation.send.iss + 1#u64 = ok sent →
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
-
 /-- **Every other step**: a non-SYN segment to a LISTEN row whose confirm hook
 leaves the host as it was meets the step's obligation. -/
 def ListenQuietStep (cookieKey : Option TcpCookieKey) : Prop :=
@@ -172,17 +129,5 @@ def ListenQuietStep (cookieKey : Option TcpCookieKey) : Prop :=
     ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg →
     cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg eff 0#u32 = ok s2 →
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
-
-/-- Without a key no confirmation is seated: the relation says the host has no
-codec, and the clock step and the tick keep it. -/
-theorem cookieSeatStep_none : CookieSeatStep none := by
-  intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
-    decoded seg at_ row eff s0 s2 sg codec row2 listener accepted seatedRow ends peerMss back free
-    sent F R key2 _ _ _ _ _ _ _ _ _ _ _
-  have tick := TcpLayerCookie.tick_row_for_take_cookies mem R.tick
-  have equiv : s0.cookies = s.cookies := R.equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
-  have noKey : s.cookies = none := TcpLayerTopInv.ClockInv.cookies_none_of F.rel.clock_inv rfl
-  rw [tick, equiv, noKey] at key2
-  cases key2
 
 end TcpLayerCookieListenSplit

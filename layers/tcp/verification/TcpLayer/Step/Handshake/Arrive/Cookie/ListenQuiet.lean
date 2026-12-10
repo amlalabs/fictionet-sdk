@@ -51,12 +51,9 @@ segment without SYN is dropped.
 
 This is `TcpLayerTopHandshakeArriveDispatch.arrive_transport_listen_non_syn`'s
 proof with the take read through the confirm run it is given
-(`takeOut_quiet`) instead of through a host without a key. The proof reads no
-key itself; `[NoCookieKey cookieKey]` stays only for the three relation steps
-it calls, which are still stated without a key:
-`TcpLayerTopHandshakeArriveDispatch.step_host_non_conn_with_rec`,
-`TcpLayerTopHandshakeArriveDispatch.step_host_reply_owe` and
-`TcpLayerTopHandshakeArriveDispatch.replace_listen_row_now_rel`.
+(`takeOut_quiet`) instead of through a host without a key. It holds at any
+key: the relation steps it calls (`step_host_non_conn_with_rec`,
+`step_host_reply_owe`, `replace_listen_row_now_rel`) are stated at any key.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -149,11 +146,9 @@ theorem takeOut_quiet (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
       (.kept hclk hdec hseg hign (.row hfind htick quiet atRow)))
     hmarks hmut notTimeWait hends hrw opening
 
-/-- **`ListenQuietStep`**: a non-SYN segment to a LISTEN row whose confirm
-hook left the host as it was meets the step's obligation. `[NoCookieKey]` is
-read only by `step_host_non_conn_with_rec`, `step_host_reply_owe` and
-`replace_listen_row_now_rel` (see the module comment). -/
-theorem listen_quiet_step [noCookie : NoCookieKey cookieKey] : ListenQuietStep cookieKey := by
+/-- **`ListenQuietStep`**, at any key: a non-SYN segment to a LISTEN row whose
+confirm hook left the host as it was meets the step's obligation. -/
+theorem listen_quiet_step : ListenQuietStep cookieKey := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 sg F R quiet
   obtain ⟨hRel, hnet_of, hdec, hsyns, hign, hfind, hslot, hlis, hnon_syn, hnot_full, hrec_raw,
