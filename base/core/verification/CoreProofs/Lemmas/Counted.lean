@@ -37,6 +37,89 @@ instance : Monad C where
   pure := C.pure
   bind := C.bind
 
+/-! Lower the translated subset of do notation to explicit counted binds.
+Unlike the ordinary Monad notation, a counted bind may connect different
+universes. The existing parser supplies the sequence and branch syntax. -/
+
+open Lean in
+syntax (name := countedDo) "counted_do " doSeq : term
+
+section CountedSyntax
+open Lean Parser Term
+
+mutual
+
+private meta partial def lowerCountedSeq (seq : TSyntax ``doSeq) : MacroM (TSyntax `term) := do
+  match seq with
+  | `(doSeq| $[$elems $[;]?]*) => lowerCountedElems elems.toList
+  | _ => Macro.throwErrorAt seq "unsupported counted sequence"
+
+private meta partial def lowerCountedElems (elems : List (TSyntax `doElem)) : MacroM (TSyntax `term) := do
+  match elems with
+  | [] => Macro.throwError "empty counted sequence"
+  | elem :: rest =>
+    match elem with
+    | `(doElem| let $x:ident $[: $ty?]? ← $rhs) =>
+      let action ← lowerCountedElems [rhs]
+      let next ← lowerCountedElems rest
+      if let some ty := ty? then
+        `(_root_.Counted.C.bind $action (fun ($x : $ty) => $next))
+      else
+        `(_root_.Counted.C.bind $action (fun $x => $next))
+    | `(doElem| let $pat:term ← $rhs) =>
+      let action ← lowerCountedElems [rhs]
+      let next ← lowerCountedElems rest
+      `(_root_.Counted.C.bind $action (fun countedValue => match countedValue with | $pat => $next))
+    | `(doElem| let $x:ident $[: $ty?]? := $rhs) =>
+      let next ← lowerCountedElems rest
+      if let some ty := ty? then `(let $x : $ty := $rhs; $next)
+      else `(let $x := $rhs; $next)
+    | `(doElem| let $pat:term := $rhs) =>
+      let next ← lowerCountedElems rest
+      `(let countedValue := $rhs; match countedValue with | $pat => $next)
+    | `(doElem| if $cond:doIfCond then $thenSeq:doSeq
+          $[else if $econds:doIfCond then $eseqs:doSeq]* else $elseSeq:doSeq) =>
+      let branches := (#[(cond, thenSeq)] ++ econds.zip eseqs).toList
+      let mut action ← lowerCountedSeq elseSeq
+      for (c, branch) in branches.reverse do
+        let yes ← lowerCountedSeq branch
+        match c with
+        | `(doIfCond| $p:term) => action ← `(if $p then $yes else $action)
+        | `(doIfCond| $h : $p) =>
+          let binder : TSyntax `Lean.binderIdent := ⟨h.raw⟩
+          action ← `(if $binder : $p then $yes else $action)
+        | _ => Macro.throwErrorAt c "unsupported counted condition"
+      lowerCountedRest action rest
+    | `(doElem| match $[(generalizing := $gen?)]? $[$motive?:motive]? $discrs,* with $alts:matchAlt*) =>
+      let arms : Array (TSyntax ``Term.matchAlt) ← alts.mapM fun alt => do
+        match alt with
+        | `(matchAltExpr| | $pats,* => $body) =>
+          let rhs ← lowerCountedSeq ⟨body.raw⟩
+          `(matchAltExpr| | $pats,* => $rhs)
+        | _ => Macro.throwErrorAt alt "unsupported counted match arm"
+      let action ← `(match $[(generalizing := $gen?)]? $[$motive?]? $[$discrs],* with $arms:matchAlt*)
+      lowerCountedRest action rest
+    | `(doElem| do $seq:doSeq) =>
+      let action ← lowerCountedSeq seq
+      lowerCountedRest action rest
+    | `(doElem| $expr:term) => lowerCountedRest expr rest
+    | _ => Macro.throwErrorAt elem "unsupported counted element"
+
+private meta partial def lowerCountedRest (action : TSyntax `term)
+    (rest : List (TSyntax `doElem)) : MacroM (TSyntax `term) := do
+  match rest with
+  | [] => pure action
+  | _ =>
+    let next ← lowerCountedElems rest
+    `(_root_.Counted.C.bind $action (fun _ => $next))
+
+end
+
+macro_rules
+  | `(counted_do $seq:doSeq) => lowerCountedSeq seq
+
+end CountedSyntax
+
 /-- A `Result` action, counted 0. -/
 def lift {α : Type u} (m : Result α) : C α :=
   (Std.bind m fun a => Result.ok (a, 0) : Result (α × Nat))
@@ -629,6 +712,31 @@ example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
 
 example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
     Down (Std.bind n (fun _ => m)) (C.bind (Counted.storage n) (fun _ => Counted.storage m)) := by
+  count_walk
+-- The generated notation admits both orders of independent universes.
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Up (Std.bind m (fun _ => n)) (counted_do
+      let _ ← Counted.storage m
+      Counted.storage n) := by
+  count_walk
+
+example {α : Type u} {β : Type v} (m : Result α) (n : Result β) :
+    Down (Std.bind n (fun _ => m)) (counted_do
+      let _ ← Counted.storage n
+      Counted.storage m) := by
+  count_walk
+
+-- A pattern bind and a branch retain their result types across the bind.
+example {α : Type u} {β : Type v} (m : Result (α × β)) (choice : Option α)
+    (flag : Bool) :
+    Up (Std.bind m (fun p => match p with
+      | (a, _) => match choice with
+        | none => ok a
+        | some b => if flag then ok b else ok a)) (show C α from counted_do
+      let (a, _) ← Counted.storage m
+      match choice with
+      | none => C.pure a
+      | some b => if flag then C.pure b else C.pure a) := by
   count_walk
 
 end Counted
