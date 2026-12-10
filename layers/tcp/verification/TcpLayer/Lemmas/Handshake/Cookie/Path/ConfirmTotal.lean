@@ -11,6 +11,7 @@ import TcpLayer.Effect.User.SeatIss
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Acceptable
 import TcpLayer.Lemmas.Handshake.Conn.Ops.AcceptSynFullSpec
+import TcpLayer.Lemmas.Host.SendOfOwedOk
 
 /-!
 # `open_cookie_listener` always answers
@@ -87,8 +88,8 @@ theorem cookie_of_total (s : Tcp M Bf Rn Rw Ow) (ends : conn.Ends) (seg : arrive
 host whenever the host's storage is lawful. -/
 theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sg : arrive.Seg) (now : U64) :
-    ∃ s3, cookie.Tcp.open_cookie_listener mem s at_ network decoded sg now 0#u32 = ok s3 := by
+    (sg : arrive.Seg) (syns : Syns) (now : U64) :
+    ∃ s3, cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now 0#u32 = ok s3 := by
   cases key : s.cookies with
   | none => exact ⟨s, open_cookie_listener_of_run mem (.noKey key)⟩
   | some codec =>
@@ -114,6 +115,11 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
         by_cases route : deviceMss ends.network 0#u32 = 0#u64
         · exact ⟨s, open_cookie_listener_of_run mem
             (.noRoute key bits read state readEnds cookie route)⟩
+        obtain ⟨ignored, readIgnored⟩ := TcpLayerHost.syn_ignored_at_total syns network
+        cases ignored
+        case true =>
+          exact ⟨s, open_cookie_listener_of_run mem
+            (.synIgnored key bits read state readEnds cookie route readIgnored)⟩
         obtain ⟨accepted, ⟨acc, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
             -, -, -, rbl, -⟩, -, cold, -⟩ :=
           TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -157,6 +163,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (cookieAckOwed accepted (UScalar.cast .U64 held))) start).incarnation.send.iss)
             (y := 1#u64) (by show start.val + 1 ≤ _; scalar_tac))
         exact ⟨_, open_cookie_listener_of_run mem
-          (.seated key bits read state readEnds cookie route write acceptSyn room seatIss synAckEnd)⟩
+          (.seated key bits read state readEnds cookie route readIgnored write acceptSyn room seatIss
+            synAckEnd)⟩
 
 end TcpLayerCookieConfirmTotal

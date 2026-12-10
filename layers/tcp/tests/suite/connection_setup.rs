@@ -381,6 +381,24 @@ fn a_fin_confirms_a_cookie() {
     assert_eq!(host.rows[1].incarnation.state, State::CloseWait);
 }
 
+/// The SYN a cookie stood for is rebuilt from the ACK that confirms it and
+/// arrives as the ACK did. When IP says the ACK's source is not valid as a
+/// source (a directed broadcast or an anycast address), TCP would ignore
+/// that SYN (RFC 9293 section 3.9.2.3, MUST-63), so the confirmation opens
+/// nothing: the row stays in LISTEN.
+#[test]
+fn a_cookie_confirmation_from_an_invalid_source_opens_nothing() {
+    let (mut host, confirmation) = cookie_then_listen();
+    let ack = to_listener(10001, 201, confirmation, F_ACK);
+    host.take(&A_TO_B, &ack, Syns::Ignored, 2);
+    assert_eq!(host.rows[1].incarnation.state, State::Listen);
+    let sent = drain(&mut host, 2);
+    assert!(
+        flags_of_all(&sent).iter().all(|f| f & F_SYN == 0),
+        "no SYN,ACK or connection for an invalid source"
+    );
+}
+
 /// On a host with fixed arenas a cookie SYN,ACK still offers window 0, so
 /// the client sends nothing a row could not take; the row that takes the
 /// confirmation then offers its own window.

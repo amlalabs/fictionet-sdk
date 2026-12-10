@@ -20,8 +20,9 @@ MSS, no window scale, no Timestamps).
 composed step builds (`SeatValidHyp`). It is
 `TcpLayerCookieHost.cookie_open_valid` with:
 
-* `r`: its octets received as it (`received_synRx`), no SYN IP discards, the
-  cookie's MSS (`sendMss_synRx`), no Timestamps;
+* `r`: its octets received as it (`received_synRx`), no SYN IP discards
+  (`discardsSyn_synRx`: it arrives as the <ACK> did, from a valid source),
+  the cookie's MSS (`sendMss_synRx`), no Timestamps;
 * `s`: `sendOk_synAck` (its MSS the device MSS, at most 1460:
   `deviceMss_zero_le_1460`), the agreement (`agreedOk_rs`), the ISN clock
   and key rules of `tcpLocalConfigOf` (`isnClockOk_tcp`, `isnKeyedOk_tcp`);
@@ -61,19 +62,19 @@ theorem seated_receiveMss_le {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn
 theorem seatValidHyp : SeatValidHyp := by
   intro M Bf Rn Rw Ow mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
     seatedRow sent nm inc net tag p si x q bytes sack sackLen ce reply c' ctx hrecv _hlocal _hopts
-    _hroute _hbcast hgrp
+    _hroute hbcast hvalid hspec hgrp
   have sh := ctx.op.shape
   have hlm := seated_receiveMss_le ctx.run
   have hpm : peerMss.val < 65536 := by have := peerMss.hBounds; simpa using this
-  have hmss := sendMss_synRx net.version eff.val net x peerMss.val hpm
+  have hmss := sendMss_synRx net.version eff.val net si x peerMss.val hpm
   refine TcpLayerCookieHost.cookie_open_valid config.receive_bytes key net _ sh rfl rfl rfl rfl rfl rfl rfl
-    (received_synRx _ _ _ _) (discardsSyn_synRx _ _ _ _) hgrp hmss rfl
+    (received_synRx _ _ _ _ _) (discardsSyn_synRx _ _ _ _ _ hbcast hvalid hspec) hgrp hmss rfl
     rfl (fun cap h => by simp [tcpLocalConfigOf] at h) (Nat.le_refl _) (fun h => by cases h)
     ⟨TcpLayerTopTimersRowEmitResidual.isnClockOk_tcp _ _,
       TcpLayerTopTimersRowEmitActive.isnKeyedOk_tcp _⟩
     (agreedOk_rs net.version _ _ sh hmss rfl rfl rfl rfl)
     (sendOk_synAck config.receive_bytes key net _ sh rfl rfl (by rw [sh.r_data]; decide)
-      (synAckTx_ack _ _ _ _ _)
+      (synAckTx_ack _ _ _ _ _ _)
       (by
         intro v hv
         rw [synAckTx_mssValues, List.mem_singleton] at hv

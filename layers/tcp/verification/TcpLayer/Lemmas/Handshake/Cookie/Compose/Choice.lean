@@ -12,7 +12,9 @@ This file names those entries, as the composed step chooses them:
 * `synRx`: the rebuilt <SYN> (`Cookie.rebuiltSyn` of the <ACK>'s segment
   with the cookie's MSS) as the record takes it in LISTEN: processed and
   accepted, nothing queued, no Timestamp, from the active side (not a
-  reopen), its octets the segment framed over the pair's network;
+  reopen), its octets the segment framed over the pair's network; it arrives
+  as the <ACK> did (`ackArrival` with the rebuilt segment), and IP passed
+  it with the <ACK>'s RecvMore;
 * `synAckTx`: the rebuilt <SYN,ACK> (`Cookie.rebuiltSynAck`), window 0,
   sent with no IP options and nothing held;
 * `ackRx`: the <ACK> as the seated SYN-RECEIVED row takes it (`openRx`),
@@ -20,8 +22,8 @@ This file names those entries, as the composed step chooses them:
   connection agreed no ECN) and no RTT sample;
 * `seatAgreed`: the cookie connection's agreement: the cookie's MSS, no
   window scale, no Timestamps;
-* `seatRm`, `seatSm`: what IP passes with the rebuilt pair: the pair's local
-  address, no IP options, the TTL and DiffServ settings of the listener's
+* `seatSm`: what TCP hands IP with the rebuilt <SYN,ACK>: the pair's local
+  address, no source route, the TTL and DiffServ settings of the listener's
   log;
 * `cookieRest`: the <ACK>'s reactions as calls-log events: the urgent report,
   if any, and the first congestion record (`advRest` with no RTT sample and
@@ -59,11 +61,22 @@ def synAckPre (x : Segment) (localMss : Nat) : Segment :=
 theorem rebuiltSynAck_eq (net : Network) (x : Segment) (localMss : Nat) :
     Cookie.rebuiltSynAck net x localMss = WireRoundTrip.sent net (synAckPre x localMss) := rfl
 
-/-- The rebuilt <SYN> as the record takes it in LISTEN at `t`. -/
-def synRx (t : Nat) (net : Network) (x : Segment) (peerMss : Nat) : Rx :=
+/-- What IP handed up with the <ACK>'s octets, the octets read as `x`. -/
+def ackArrival (x : Segment) (si : SegmentIn) : Arrival :=
+  { segment := x
+    broadcastDestination := si.facts.broadcastDestination
+    sourceValid := si.facts.sourceValid
+    more := si.facts.more
+    ce := si.facts.ce
+    returnRoute := si.facts.returnRoute
+    sourceUnspecified := si.facts.sourceUnspecified }
+
+/-- The rebuilt <SYN> as the record takes it in LISTEN at `t`: it arrives as
+the <ACK> `x` did (`si`), with the rebuilt segment. -/
+def synRx (t : Nat) (net : Network) (si : SegmentIn) (x : Segment) (peerMss : Nat) : Rx :=
   { t := t
     bytes := WireRoundTrip.encode net (synPre x peerMss)
-    arrival := { segment := Cookie.rebuiltSyn net x peerMss }
+    arrival := { ackArrival x si with segment := Cookie.rebuiltSyn net x peerMss }
     d := { rcvNxt := 0, rcvWnd := 0, inWindow := true, tsVal := none, invalidate := false,
            verdict := .accept, action := .process, ceHonored := false } }
 
@@ -74,16 +87,6 @@ def synAckTx (t : Nat) (net : Network) (x : Segment) (localMss : Nat) : Tx :=
     seg := Cookie.rebuiltSynAck net x localMss
     ect := false
     loc := { rcvWnd := 0, ipOptionSize := 0, sndUp := none, held := fun _ => false } }
-
-/-- What IP handed up with the <ACK>'s octets, the octets read as `x`. -/
-def ackArrival (x : Segment) (si : SegmentIn) : Arrival :=
-  { segment := x
-    broadcastDestination := si.facts.broadcastDestination
-    sourceValid := si.facts.sourceValid
-    more := si.facts.more
-    ce := si.facts.ce
-    returnRoute := si.facts.returnRoute
-    sourceUnspecified := si.facts.sourceUnspecified }
 
 /-- The <ACK> as the seated row `c` takes it at `t`: processed, no CE
 honored, the positions `q` queued, no RTT sample. -/
@@ -101,9 +104,6 @@ theorem ackRx_seg {B E : Type} (c : conn.Conn B E) (t : Nat) (si : SegmentIn) (x
 Timestamps. -/
 def seatAgreed (peerMss : Nat) : Agreed :=
   { sendMss := peerMss, rcvShift := 0, sndShift := 0, tsOk := false, pawsEnabled := true }
-
-/-- What IP passed with the rebuilt <SYN>: the pair's local address, no options. -/
-def seatRm (net : Network) : RecvMore := { localAddress := net.localAddress, ipOptions := [] }
 
 /-- What TCP hands IP with the rebuilt <SYN,ACK>: the settings of the
 listener's log `tr`, no source route, the pair's local address. -/

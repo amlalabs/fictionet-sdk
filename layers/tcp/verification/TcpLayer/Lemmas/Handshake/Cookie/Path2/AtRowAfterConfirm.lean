@@ -36,8 +36,8 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst)
     {s s3 s' : Tcp M Bf Rn Rw Ow} {at_ : Usize} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
-    {ce : Bool} {eff : U64} {r : Arrived}
-    (confirm : cookie.Tcp.open_cookie_listener mem s at_ net decoded sg eff 0#u32 = ok s3)
+    {syns : Syns} {ce : Bool} {eff : U64} {r : Arrived}
+    (confirm : cookie.Tcp.open_cookie_listener mem s at_ net decoded sg syns eff 0#u32 = ok s3)
     (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce eff r s') :
     s3 = s ∨ r = .Row at_ := by
   have run := TcpEffect.open_cookie_listener_to_run mem confirm
@@ -48,7 +48,8 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
   | notListen _ _ _ _ => exact .inl rfl
   | noCookie _ _ _ _ _ _ => exact .inl rfl
   | noRoute _ _ _ _ _ _ _ => exact .inl rfl
-  | vacant _ _ slot _ _ _ _ slotMut =>
+  | synIgnored _ _ _ _ _ _ _ _ => exact .inl rfl
+  | vacant _ _ slot _ _ _ _ _ slotMut =>
     exfalso
     obtain ⟨o, b, read, write⟩ := rows.1 s.rows at_
     rw [slot] at read
@@ -56,7 +57,7 @@ theorem atRow_after_confirm {mem : memory.Memory M Bf Rn Rw Ow}
     rw [slotMut] at write
     cases (Prod.mk.inj (Library.ok_inj write)).1
   | @seated codec row listener accepted seatedRow ends peerMss back free sent key bits slot state
-      readEnds cookie route slotMut acceptSyn room seatIss synAckEnd =>
+      readEnds cookie route _ slotMut acceptSyn room seatIss synAckEnd =>
     right
     have same : listener = row := by
       obtain ⟨o, b, read, write⟩ := rows.1 s.rows at_

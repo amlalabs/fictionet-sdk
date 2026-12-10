@@ -51,7 +51,7 @@ theorem take_general_seated_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (htick : Tcp.tick_row_for_take mem clocked initial now1 = ok (closed, s2))
     (hselect : if closed then Tcp.find_for mem s2 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_) else initial = at_)
-    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg now1 0#u32 = ok s3)
+    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg sy now1 0#u32 = ok s3)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s3.rows at_ =
       ok (some row3, back))
     (hstate : row3.incarnation.state = .SynReceived)

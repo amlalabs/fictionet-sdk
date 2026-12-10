@@ -33,17 +33,17 @@ time and the route. The segment then takes the CLOSED path of RFC 9293
 answers no reply, the CLOSED rule (`ClosedOk`) allows none. -/
 theorem cookie_absent_rfc {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw Ow)
     (noKey : s.cookies = none) (network : fictionet_proto_tcp.segment.Network)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (now : U64) (mtu : U32)
-    (at_ : Usize) :
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (syns : Syns) (now : U64)
+    (mtu : U32) (at_ : Usize) :
     cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (none, s) ∧
-      cookie.Tcp.open_cookie_listener mem s at_ network decoded seg now mtu = ok s ∧
+      cookie.Tcp.open_cookie_listener mem s at_ network decoded seg syns now mtu = ok s ∧
       ∀ arr : TcpProtoSpec.Arrival, TcpProtoSpec.Lookup.discardsIngress arr = false →
         arr.segment.header.seq = UInt32.ofNat seg.seq.val →
         arr.segment.header.flags = TcpProtoSpec.Flags.ofNat seg.flags.val →
         seg.text.val = arr.segment.data.length → seg.text.val < 4294967296 →
         ∃ rep, arrive.reset_for seg = ok rep ∧ (rep = .None → TcpProtoSpec.ClosedOk arr none) :=
   ⟨TcpLayerCookie.cookie_overflow_no_key mem network decoded seg now mtu noKey,
-    TcpEffect.open_cookie_listener_no_key mem s at_ network decoded seg now mtu noKey,
+    TcpEffect.open_cookie_listener_no_key mem s at_ network decoded seg syns now mtu noKey,
     fun arr admitted hseq hf ht hlt => closed_reply_rfc seg arr admitted hseq hf ht hlt⟩
 
 #print axioms cookie_absent_rfc

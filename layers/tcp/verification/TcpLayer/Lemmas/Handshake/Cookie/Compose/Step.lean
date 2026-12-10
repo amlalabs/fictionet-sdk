@@ -11,6 +11,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.Seated.Trace.OfListen
 import TcpLayer.Lemmas.Handshake.Cookie.Host.ValidNil
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Helpers
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Admitted
 
 /-!
 # The seated cookie step, composed
@@ -61,12 +62,14 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
   intro M Bf Rn Rw Ow mem laws config key after l events h start clocked startNow clock proto dg
     srcA dstA net0 bytes syns ce segIn decoded seg sg at_ row cs F hR hRows hNB hDue S
   obtain @⟨codec, row2, listener, accepted, seatedRow, ends, peerMss, back, free, sent, keyc, bits,
-    slot2, state2, readEnds, cookieOk, route, slotMut, acceptSyn, room, seatIss, synAckEnd⟩ := S
+    slot2, state2, readEnds, cookieOk, route, admitted, slotMut, acceptSyn, room, seatIss,
+    synAckEnd⟩ := S
   -- The hook's run.
-  have confirm : cookie.Tcp.open_cookie_listener mem after at_ net0 decoded sg clock 0#u32 =
+  have confirm : cookie.Tcp.open_cookie_listener mem after at_ net0 decoded sg syns clock 0#u32 =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) } :=
     TcpEffect.open_cookie_listener_of_run mem
-      (.seated keyc bits slot2 state2 readEnds cookieOk route slotMut acceptSyn room seatIss synAckEnd)
+      (.seated keyc bits slot2 state2 readEnds cookieOk route admitted slotMut acceptSyn room seatIss
+        synAckEnd)
   -- The listener the hook seated on is the LISTEN row.
   have hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after.rows at_ =
       ok (some row) := by
@@ -92,7 +95,7 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
     ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩ with hp
   have pairNet : network p = some net := F.net_pair _ _
   have localNet : net.localAddress = tcpToAddr dstA := TcpLayerTopRecoverable.network_localAddress pairNet
-  obtain ⟨noOptions, noRoute, -⟩ := segIn_meta F.below_eq
+  obtain ⟨noOptions, noRoute, unspec⟩ := segIn_meta F.below_eq
   have localGroup : net.localGroup = false := by
     have hb := F.bcast_eq
     rw [F.not_broadcast] at hb
@@ -141,8 +144,8 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
     (TcpLayerSackInv.boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
       (keptPeerFin c').toList with hq
   set a := seatAgreed peerMss.val with ha
-  set r := synRx clock.val net x peerMss.val with hr
-  set rm := seatRm net with hrm
+  set r := synRx clock.val net segIn x peerMss.val with hr
+  set rm := segIn.ip with hrm
   set s := synAckTx clock.val net x localMss with hs
   set sm := seatSm net (entries inc.log) with hsm
   set y := ackRx c clock.val segIn x q with hy
@@ -189,13 +192,16 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
       sm y bytes sack sackLen ce' .None c' :=
     ⟨run, op, rfl, localPort, ack⟩
   have sh := op.shape
+  -- The rebuilt <SYN> arrives as the <ACK> did, from a source the seat admitted.
+  obtain ⟨srcValid, srcSpec⟩ := admitted_source r.seg (by rw [sh.r_flags]; rfl) F.net_of F.syns_eq
+    admitted F.srcv_eq unspec
   -- The open's protocol log meets the event rules.
   have hvalid : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 a
       [.received r, .sent s, .received y] :=
     valid ctx (by
         rw [F.bytes_eq]
         exact received_swap _ _ _ hrecv)
-      (F.loc_eq.trans localNet.symm) noOptions noRoute F.not_broadcast localGroup
+      (F.loc_eq.trans localNet.symm) noOptions noRoute F.not_broadcast srcValid srcSpec localGroup
   -- The seated log's endpoint trace.
   obtain ⟨oldNet, -, -, checked⟩ := hrec_nm.incOk inc hmem
   rw [notReopened] at checked
@@ -203,8 +209,8 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
     key (tcpLocalConfigOf config.receive_bytes) key oldNet net inc.agreed a tcpEndpointConfig row.bound
     (entries inc.log) (TcpLayerCookieTag.tcpCookieTag codec.key) peerMss.val localMss r rm s sm y
     checked hclean.2.2.1 awaiting before (TcpLayerCookieHost.validNil_of_valid hvalid) rfl
-    (localBound_of_takes F.takes) hconf rfl rfl rfl rfl hvalid rfl rfl rfl rfl rfl rfl rfl rfl
-    ⟨rfl, rfl⟩
+    (localBound_of_takes F.takes) hconf rfl rfl rfl rfl hvalid rfl rfl rfl rfl noRoute
+    (F.loc_eq.trans localNet.symm) rfl rfl ⟨rfl, rfl⟩
   have htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       (seatInc inc p a r rm s sm).agreed (entries (seatInc inc p a r rm s sm).log)
       (seatInc inc p a r rm s sm).start.isReopened (fun _ => []) false true := by
@@ -299,19 +305,23 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
       F.rel hR hRows htag F.slot F.lis hcs hclean F.takes F.net_of rfl awaiting pairNet
       ⟨by rw [ackRx_seg, hxhdr], by rw [ackRx_seg, hxhdr]⟩ before hRclock.symm hconf rfl rfl rfl rfl
       hvalid (localBound_of_takes F.takes) rfl rfl
-      ⟨by show discardsSyn r.arrival = false; simp [discardsSyn, hr, synRx], rfl,
+      ⟨by
+          show discardsSyn r.arrival = false
+          simp [discardsSyn, hr, synRx, ackArrival, F.not_broadcast, srcValid, srcSpec],
+        by show discardsBroadcast r.arrival = false; exact F.not_broadcast,
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl,
         by rw [show r.arrival.segment = r.seg from rfl, sh.r_flags]; rfl, Or.inl rfl⟩
+      rfl rfl
       (by
         show (discardsBroadcast y.arrival || discardsSyn y.arrival) = false
         have hnosyn : x.header.flags.syn = false := sh.y_syn
         simp [discardsBroadcast, discardsSyn, hy, ackRx, openRx, ackArrival, F.not_broadcast, hnosyn])
-      rfl rfl rfl
+      rfl rfl noRoute
       (fun h0 => by simp [hy, ackRx, openRx, ackArrival, noRoute] at h0)
-      rfl rfl (F.loc_eq.trans localNet.symm) rfl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
+      (F.loc_eq.trans localNet.symm) rfl (F.loc_eq.trans localNet.symm) rfl ⟨rfl, rfl⟩ ⟨rfl, rfl⟩
       (TcpLayerCookieFinal.seated_urgent run op localPort bits hfit hrun rfl)
-      (TcpLayerCookieFinal.seated_record run op bits hfit hrun rfl
+      (TcpLayerCookieFinal.seated_record run op bits hfit hrun noRoute
         (by simp [hy, ackRx, openRx, ackArrival, noRoute]) config.receive_bytes ym optUrg)
       (toHostLog_cookieRest nm y.t optUrg cv) (cookieRest_internal nm y.t optUrg cv)
       F.below_eq hclk' hq' hs2_cnt hs2_at hs2_ne hgen (by rw [show c'.state = .Established from hest]; trivial)

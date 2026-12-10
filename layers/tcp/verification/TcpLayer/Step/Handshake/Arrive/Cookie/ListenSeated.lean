@@ -82,7 +82,7 @@ theorem seatOut_of_datagram_of_hyps
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events))
-    (seated : SeatedRun mem after at_ net decoded sg clock) :
+    (seated : SeatedRun mem after at_ net decoded sg sy clock) :
     SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
       net bytes sy ce :=
   seatOut_of_datagram (cookieSeatStep_of_records records retry npo valid) addresses network data

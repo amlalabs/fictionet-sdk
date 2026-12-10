@@ -409,6 +409,9 @@ public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
 public import FictionetLayerTcp.Groups.output_shift_for_loop
+public import FictionetLayerTcp.Groups.addresses_of
+public import FictionetLayerTcp.Groups.syn_source_unspecified
+public import FictionetLayerTcp.Groups.Syns
 public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V4
 public import FictionetLayerTcp.Groups.flight_PacketRun_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.flight_PacketRun_single
@@ -429,9 +432,11 @@ public import FictionetLayerTcp.Groups.icmp_MTU_MIN_V6
 public import FictionetLayerTcp.Groups.icmp_plateau_below
 public import FictionetLayerTcp.Groups.icmp_Conn_sent_unacknowledged
 public import FictionetLayerTcp.Groups.icmp_Conn_hard_icmp_close
-public import FictionetLayerTcp.Groups.Syns
-public import FictionetLayerTcp.Groups.addresses_of
-public import FictionetLayerTcp.Groups.syn_source_unspecified
+public import FictionetLayerTcp.Groups.Syns_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.Syns_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.Syns_Insts_CoreCmpPartialEqSyns_eq
+public import FictionetLayerTcp.Groups.syns_of
+public import FictionetLayerTcp.Groups.syn_ignored
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Owed_Insts_CoreCmpPartialEqOwed_eq
 public import FictionetLayerTcp.Groups.Owed_wire_len
