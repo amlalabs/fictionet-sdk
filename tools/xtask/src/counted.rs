@@ -425,7 +425,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
 }
 
 /// The explicit parameter names of the binders, and those that are trait
-/// instances (Aeneas names them `<trait>Inst`).
+/// instances (Aeneas names them `<trait>Inst`, with a numeric suffix when needed).
 fn parameters(binders: &str) -> (Vec<String>, BTreeSet<String>) {
     let mut explicit = Vec::new();
     let mut instances = BTreeSet::new();
@@ -456,7 +456,9 @@ fn parameters(binders: &str) -> (Vec<String>, BTreeSet<String>) {
             if let Some((names, _)) = inner.split_once(':').filter(|_| open == '(') {
                 for n in names.split_whitespace() {
                     explicit.push(n.to_string());
-                    if n.ends_with("Inst") {
+                    if n.trim_end_matches(|c: char| c.is_ascii_digit())
+                        .ends_with("Inst")
+                    {
                         instances.insert(n.to_string());
                     }
                 }
@@ -1125,4 +1127,33 @@ fn loop_lemmas(f: &Fun, haves: &str, orig: &str, tw: &str) -> io::Result<String>
     )
     .expect("write to String");
     Ok(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn numbered_instances_are_counted_as_callbacks() {
+        let (explicit, instances) = parameters(
+            " (VisitInst : Visit A) (VisitInst1 : Visit B) (VisitInst12 : Visit C) \
+             (value1 : Nat)",
+        );
+        assert_eq!(
+            explicit,
+            ["VisitInst", "VisitInst1", "VisitInst12", "value1"]
+        );
+        assert_eq!(
+            instances,
+            ["VisitInst", "VisitInst1", "VisitInst12"]
+                .into_iter()
+                .map(str::to_owned)
+                .collect()
+        );
+        let body = "  let a ← VisitInst1.visit value1\n  pure a";
+        assert_eq!(
+            wrap_actions(body, &instances, &BTreeSet::new()),
+            "  let a ← _root_.Counted.storage (VisitInst1.visit value1)\n  pure a"
+        );
+    }
 }
