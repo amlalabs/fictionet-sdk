@@ -16,23 +16,13 @@
 
 use std::collections::VecDeque;
 
-use crate::common::{A_TO_B, B_TO_A, Opens, checksum, prepare};
+use crate::common::{A_TO_B, B_TO_A, Heap, Opens, checksum, prepare};
 use fictionet_core::layer::{Layer, Pulled, Rows, Takes};
 use fictionet_interface_streams::tcp::{TcpBound, TcpHostCall, TcpName};
 use fictionet_layer_tcp::{
-    Arenas, Bound, Config, Conn, Ends, FAR, Memory, NO_RESET, Owed, Run, Syns, Tcp, layout,
-    runs_for,
+    Arenas, Bound, Config, Conn, Ends, FAR, NO_RESET, Run, Syns, Tcp, layout, runs_for,
 };
 use fictionet_proto_tcp::segment::{self, Outgoing, Summary};
-
-struct Heap;
-
-impl Memory for Heap {
-    type Buffer = Vec<u8>;
-    type Runs = Vec<Run>;
-    type Rows = Vec<Conn<Vec<u8>, Vec<Run>>>;
-    type Owed = Vec<Owed>;
-}
 
 type Host = Tcp<Heap>;
 
