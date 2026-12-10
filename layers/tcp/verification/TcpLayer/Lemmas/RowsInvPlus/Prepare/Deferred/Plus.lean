@@ -769,7 +769,7 @@ theorem timerRowDeferred_plus
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   intro m r
-  obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat⟩ :=
+  obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat, -⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts H.toRel prep selected
   -- The stored plan is the planner's for this row, as at emit (`prepare_row_origin_spec`).
   have planFlags := TcpLayerTopTimersRowEmitResidual.prepare_row_flag_facts laws now hd at_ row
