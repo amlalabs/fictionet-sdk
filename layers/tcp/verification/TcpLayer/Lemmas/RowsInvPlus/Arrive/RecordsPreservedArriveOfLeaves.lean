@@ -746,7 +746,7 @@ theorem arrive_transport_listen_non_syn_with {s : Tcp M Bf Rn Rw Ow} {l : List (
     rw [hr1] at hr2; obtain rfl := Option.some.inj (ok_inj hr2)
     rw [hlis]; intro hc; cases hc
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel hnot_est hrec_raw hseg_hdr
+    decoded seg hRel hnot_est (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hlis])) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   have heq0c := heq0

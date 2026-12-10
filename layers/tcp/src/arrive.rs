@@ -1521,7 +1521,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
     /// FIN-WAIT-1 when a CLOSE queued a FIN (section 3.10.4). In every state
     /// the window is taken from this segment, whatever SND.WL1 and SND.WL2
     /// hold: SND.WND <- SEG.WND, SND.WL1 <- SEG.SEQ, SND.WL2 <- SEG.ACK.
-    const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
+    pub(crate) const fn ack_of_syn(&mut self, seg_seq: u32, window: u16, ack: u64) {
         if matches!(self.incarnation.state, State::SynReceived) {
             self.incarnation.state = if matches!(self.incarnation.send.fin, Fin::None) {
                 State::Established
@@ -1548,7 +1548,7 @@ impl<B: AsRef<[u8]> + AsMut<[u8]>, E: AsRef<[Run]> + AsMut<[Run]>> Conn<B, E> {
         reason = "tiny established-state check inside arrive_ack_with"
     )]
     #[cfg_attr(not(feature = "small"), inline(always))]
-    const fn after_ack(&mut self) -> Step {
+    pub(crate) const fn after_ack(&mut self) -> Step {
         let fin_acked = match self.incarnation.send.fin {
             Fin::Sent(at) => self.incarnation.send.una > at,
             _ => false,
