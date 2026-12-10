@@ -12,6 +12,7 @@ import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NeighbourTimer
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.StationSend
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -41,7 +42,8 @@ structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-      ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001)
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
   cache_agree : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
       _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
       ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en → en.reach ≠ .incomplete →
@@ -54,6 +56,7 @@ structure PruneOwedWithUpSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
   owed_up_len_eq : (s.now.val < s.due.val → s'.owed_up_len = s.owed_up_len)
+  deferred_eq : s'.deferred = s.deferred
 
 /-- Pruning runs due timers and expires anycast advertisements. The cached
 link of each queued advertisement agrees with the final state invariant. -/
@@ -71,7 +74,7 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
        (s.now.val < s.due.val → s1.nd.own = s.nd.own) ∧
        (s.now.val < s.due.val → s1 = s) ∧
        RsFieldsUnchangedOrCleared s s1) ∧
-      StateInv c s1 q1 := by
+      StateInv c s1 q1 ∧ s1.deferred = s.deferred := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, es1, q1, timers_post⟩ := timers_spec inv hdue
       have ht := timers_post.run
@@ -84,11 +87,11 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
         ⟨ha1, hnb1, hkm1, had1, hownl1,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega,
          fun hlt => by have : s.due.val ≤ s.now.val := hdue; omega, hrs1⟩,
-        hinv1⟩
+        hinv1, timers_post.deferred_eq⟩
     · exact ⟨s, [], q, by rw [ite_eq_right hdue], .nil rfl, by simp, rfl,
-        ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv⟩
+        ⟨rfl, rfl, rfl, rfl, rfl, fun _ => rfl, fun _ => rfl, rsFieldsUnchangedOrCleared_refl s⟩, inv, rfl⟩
   obtain ⟨s1, es1, q1, hs1_exec, hruns1, hsil1, hs1_now,
-    ⟨ha1, hnb1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1⟩ := htm
+    ⟨ha1, hnb1, hkm1, had1, hownl1, hown1, hident1, hrs1⟩, hinv1, hdef1⟩ := htm
   obtain ⟨s2, es2, q2, expire_anycast_owed_post⟩ :=
     expire_anycast_owed_spec hinv1
   have hexp_exec := expire_anycast_owed_post.run
@@ -103,9 +106,12 @@ theorem prune_owed_with_up_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {
     (List.mem_append.mp he).elim (hsil1 e) (fun h => hs1_now ▸ hsil2 e h)
   refine ⟨s2, es1 ++ es2, q2, {
     run := ?_, runs := runs, silent := silent, now_eq := hs2_now.trans hs1_now,
-    anycast_fresh := by rw [hs2_now]; exact hnoexp2
+    anycast_fresh := by
+      rw [deferredBefore_congr hs2_now (by rw [hs2_eq]) (by rw [hs2_eq]), hs2_now]
+      exact hnoexp2
     cache_agree := fun _ queued => hinv2.owed_cache_agree queued
-    fields_kept := ?_, inv := hinv2, owed_up_len_eq := ?_ }⟩
+    fields_kept := ?_, inv := hinv2, owed_up_len_eq := ?_,
+    deferred_eq := by rw [hs2_eq]; exact hdef1 }⟩
   · rw [LinkEffect.prune_owed_eq]
     rw [hs1_exec, Std.bind_ok, ← hs1_now, hexp_exec]
   · have upper := owed_up_len_le_of_silent_runs inv hinv2 runs silent
@@ -130,7 +136,8 @@ structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
   silent : (∀ e ∈ es, SilentAt c s.now.val e)
   now_eq : s'.now = s.now
   anycast_fresh : (∀ out ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8),
-      ∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val < t0.val + 1001)
+      ∀ t0 : U64, out.anycast_at = .At t0 →
+        s'.now.val < t0.val + 1001 ∨ LinkEffect.deferredBefore s' s'.now = true)
   cache_agree : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
       _root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
       ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en → en.reach ≠ .incomplete →
@@ -142,6 +149,7 @@ structure PruneOwedSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q : 
       (s.now.val < s.due.val → s'.nd.own = s.nd.own) ∧
       RsFieldsUnchangedOrCleared s s')
   inv : StateInv c s' q'
+  deferred_eq : s'.deferred = s.deferred
 
 theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q) :
@@ -163,7 +171,8 @@ theorem prune_owed_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _roo
                        anycast_fresh := expiry,
                        cache_agree := agree,
                        fields_kept := fields,
-                       inv := valid }⟩
+                       inv := valid,
+                       deferred_eq := prune_owed_with_up_post.deferred_eq }⟩
 
 /-- Before its effective deadline, pruning does not enqueue upward notices. -/
 theorem prune_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
@@ -187,7 +196,8 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
     (result : Option (fictionet_core.layer.Header fictionet_interface_frames.Device))
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
       Mem s now = ok (result, next)) : next.owed_up_len = s.owed_up_len ∧
-      (result = none → next.owed_len = 0#usize) := by
+      (result = none → next.owed_len = 0#usize ∨ ∃ s1 s2 s3, LinkEffect.PrepareSettle Mem s now s1 s2 s3 ∧
+        LinkEffect.deferredAt s3.deferred s3.now = true) := by
   let clock : U64 := if callNow now > s.now then callNow now else s.now
   let advanced : ArrayLink := { s with now := clock }
   have clockVal : clock.val = max (min now.val (U64.max - 1)) s.now.val := by
@@ -236,16 +246,19 @@ theorem prepare_before_due_frame_spec {c : _root_.Link.Calls.Config}
   | nd settle =>
     obtain ⟨-, retained, -⟩ := settled settle
     exact ⟨retained, fun h => by cases h⟩
-  | due settle empty _ _ _ _ tail =>
+  | due settle _ empty _ _ _ _ tail =>
     obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
     rw [clockStep] at tail
     obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => empty⟩
-  | idle settle empty _ tail =>
+    exact ⟨retained, fun _ => Or.inl empty⟩
+  | idle settle _ empty _ tail =>
     obtain ⟨clockStep, retained, prunedArp⟩ := settled settle
     rw [clockStep] at tail
     obtain ⟨rfl, rfl⟩ := tail.quiet_of (arpQuiet _ prunedArp)
-    exact ⟨retained, fun _ => empty⟩
+    exact ⟨retained, fun _ => Or.inl empty⟩
+  | held settle hdef held =>
+    obtain ⟨-, retained, -⟩ := settled settle
+    cases held <;> exact ⟨retained, fun _ => Or.inr ⟨_, _, _, settle, hdef⟩⟩
 
 theorem prepare_owed_up_eq_before_due {c : _root_.Link.Calls.Config}
     {s next : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)

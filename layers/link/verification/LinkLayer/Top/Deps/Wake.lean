@@ -201,8 +201,8 @@ theorem link_wake_spec {c : _root_.Link.Calls.Config}
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  obtain ⟨q, hrun, -, inv, -, -, -⟩ := hrel
-  exact LinkLayerProgress.wake_spec inv hrun
+  obtain ⟨_, body⟩ := hrel
+  exact LinkLayerProgress.wake_spec body.inv body.runs body.quiet_next
 
 /-- Shared burst-decrease proof for `emit` and `unsent` after `prepare = ok (some hd, s')`. -/
 theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
@@ -257,6 +257,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   have hr3_le : LinkLayerWakeProgress.dadRetryRank s3 ≤ LinkLayerWakeProgress.dadRetryRank s := by omega
   have settle : LinkEffect.PrepareSettle Mem s now s1 s2 s3 :=
     { advance := advance_spec s now, timers := htm, prune := hpr }
+  have hdef := run.not_held_of_some settle
   have hadv3 : fictionet_layer_link.Link.advance Mem s3 now = ok s3 := by
     rw [advance_spec]
     have hnot : ¬ (callNow now > s3.now) := by intro h; have : s3.now.val < (callNow now).val := h; rw [hs3_now, callNow_val] at this; omega
@@ -278,7 +279,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hiff0 := nd_ready_len_post.len_zero_iff
       by_cases hpos : len > 0#usize
       · -- Branch A1: ND ready frame
-        obtain ⟨hhd_eq, hs'_eq⟩ := run.nd_of settle hreq_eq hge_due hrl hpos
+        obtain ⟨hhd_eq, hs'_eq⟩ := run.nd_of settle hdef hreq_eq hge_due hrl hpos
         cases hhd_eq; subst hs'_eq
         have hlen_s3 : discovery.Link.nd_ready_len Mem s3 s3.now = ok len := by rw [hs3_now]; exact hrl
         have hdad_s3 : discovery.Link.ready_dad Mem s3 s3.now = ok dad := by rw [hs3_now]; exact hdad
@@ -379,7 +380,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         exact Or.inl (hemit_lt s_scr s2' out2' hem')
       · -- Branch A2: `len = 0`, `due := next_due`, ARP request
         obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
-        have tail := run.due_of settle hreq_eq hge_due hrl hpos hd_ok
+        have tail := run.due_of settle hdef hreq_eq hge_due hrl hpos hd_ok
         let s3d : ArrayLink := { s3 with due := d }
         have inv3d : StateInv c s3d q3 := inv3.with_due hd_bound
         have hb3d : LinkLayerWakeProgress.linkBurst s3d = LinkLayerWakeProgress.linkBurst s3 :=
@@ -590,7 +591,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             rw [← emit_eq_at_now s4 now (by rw [hs4_now]; change min now.val (U64.max - 1) ≤ s3.now.val; rw [hs3_now]; exact hnow_le_now1)]; exact hem
           exact Or.inl (hemit_lt s_scr s2' out2' hem')
     · -- Branch A3: `s1.now < s3.due`, ARP request
-      have tail := run.idle_of settle hreq_eq hge_due
+      have tail := run.idle_of settle hdef hreq_eq hge_due
       by_cases hlt_arp : s1.now < s3.arp_due
       · cases (tail.quiet_of hlt_arp).1
       · have hprep := tail.request_of hlt_arp
@@ -739,7 +740,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hn_ok := owed_len_of_post.run
     have hn_arp := owed_len_of_post.arp_len
     obtain ⟨hhd_eq, hs'_eq⟩ :=
-      run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hitem hn_ok
+      run.owed_of settle hdef hreq_eq (mem_owed_ref s3.owed) hitem hn_ok
     cases hhd_eq; subst hs'_eq
     have hring_get : (ringElems s3.owed.val s3.owed_start.val s3.owed_len.val 8)[0]? = some item := by
       unfold ringElems

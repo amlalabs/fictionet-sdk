@@ -31,7 +31,8 @@ theorem configure_loop0_eq
       link.neighbours_used, link.neighbour_hint, link.keep_ms,
       link.unreachable_ms, link.nd, link.owed, link.owed_start, link.owed_len,
       link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices,
-      link.now, link.due, link.arp_due)
+      link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
+      link.prior_deferral)
   ) := by
   exact Stack.configure_loop0.eq_def link
 
@@ -162,7 +163,8 @@ theorem configure_loop3_eq
       link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
       link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
       link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-      link.upward_notices, link.now, link.due, link.arp_due)
+      link.upward_notices, link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
+      link.prior_deferral)
   ) := by
   exact Stack.configure_loop3.eq_def addrs6 now len6 link «at»
 

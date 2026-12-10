@@ -122,10 +122,19 @@ def TimersQuiescent (s : ArrayLink) : Prop :=
   (∀ r ∈ s.nd.routers.val, r.address ≠ 0#u128 → s.now.val < r.since.val + r.lifetime_ms.val)
 
 /-- No queued anycast Neighbor Advertisement in `s.owed` has exceeded its
-`MAX_ANYCAST_DELAY_TIME` window at `s.now`. -/
+`MAX_ANYCAST_DELAY_TIME` window at `s.now`, unless the layer below answered
+"later" at the time before (that moved its deadline to `s.now`). -/
 def NoExpiredAnycast (s : ArrayLink) : Prop :=
   ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
-    ∀ t : U64, out.anycast_at = .At t → s.now.val < t.val + 1001
+    ∀ t : U64, out.anycast_at = .At t →
+      s.now.val < t.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
+
+/-- Every owed anycast advertisement of `n` is inside its window at `t`, or a
+deferral at `t - 1` moved it to `t`. -/
+def NaFresh (n : _root_.Link.Calls.NdState) (t : Nat) : Prop :=
+  ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
+    t ≤ sol.received + 1000 ∨
+      n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True)
 
 theorem activeAt_le (n : Nat) : activeAt n ≤ n := Nat.min_le_left _ _
 
@@ -226,8 +235,8 @@ theorem nd_step_silent_of_evict {c : _root_.Link.Calls.Config} {t : Nat}
 
 theorem nd_step_silent_of_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
     {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac} :
-    SilentAt c t (.retargetNa t sol mac) :=
-  ⟨rfl, rfl, rfl, rfl, Or.inr rfl⟩
+    SilentAt c t (.retargetNa sol mac) :=
+  ⟨rfl, rfl, rfl, rfl, Or.inl rfl⟩
 
 /-! ### `nd.redirect_learn` vs `Link.Nd.Host.redirectLearn` (RFC 4861 §8.3) -/
 
@@ -692,7 +701,8 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd s.now.val m) :
     ∀ x ∈ dropped, m = true := by
   intro x hx
@@ -700,7 +710,8 @@ theorem missed_of_dropped_mem {c : _root_.Link.Calls.Config} {s : ArrayLink}
   rcases hdrop x hx with hmd | ⟨hanyc, hres, hexp⟩
   · exact Or.inl hmd
   · right
-    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp⟩)))⟩
+    refine ⟨inv.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hanyc, hres, hexp.1,
+      fun ⟨_, hs, _⟩ => by rw [hexp.2 _ (by omega)] at hs; cases hs⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
 end LinkLayerNdRecv

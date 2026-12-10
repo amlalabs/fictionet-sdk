@@ -7,6 +7,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.StationSend
 import LinkLayer.Effect.Nd.Source
 import LinkLayer.Record.Clause.Calls
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Link layer verification: state invariant, readings, and low-level helpers
 
@@ -314,6 +315,12 @@ theorem new_ok_refines_eth (config : memory.Config) (arenas : ArrayArenas)
                 exact absurd (by unfold NeighbourHint.EMPTY; rfl) hnz
               owed_start_lt := by simp
               owed_len_le := by simp
+              deferred_le := fun _ ht => by cases ht
+              deferred_last := fun _ ht => by cases ht
+              last_deferral_le := fun _ ht => by cases ht
+              prior_deferral_lt := fun _ ht => by cases ht
+              deferrals_rel := fun _ _ => by simp [LinkEffect.whenAt, _root_.Link.Calls.State.initial]
+              deferred_now_fresh := fun h => by cases h
               owed_arp_rel := by simp [ringElems, owedArps, _root_.Link.Calls.State.initial]
               owed_nd_rel := ⟨[], [], .refl _, by simp, by simp [ringElems, owedNds]⟩
               owed_up_start_lt := by simp
@@ -544,6 +551,14 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         state_frame_rest
         case clockEq =>
           exact rfl
+        case deferredLe =>
+          exact fun t ht => Nat.le_trans (inv.deferred_le t ht) hle
+        case lastDeferralLe =>
+          exact fun u hu => Nat.le_trans (inv.last_deferral_le u hu) hle
+        case deferralsRel =>
+          exact fun t ht => inv.deferrals_rel t (by simp only at ht; omega)
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_tick inv now' hle
         case nbResolvedInTable =>
           exact fun n hn hr hlt =>
               inv.nb_resolved_in_table n hn hr (Nat.lt_of_le_of_lt hle hlt)
@@ -570,7 +585,8 @@ theorem StateInv.tick {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           refine ⟨dropped, live, heq, fun x hx => ?_, hlive.imp fun {out sol} h => ?_⟩
           · rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
             · exact Or.inl hmd
-            · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3 hle⟩
+            · exact Or.inr ⟨h1, h2, Nat.lt_of_lt_of_le h3.1 hle,
+                fun t ht => h3.2 t (by simp only at ht; omega)⟩
           · refine { h with received_le := Nat.le_trans h.received_le ?_ }
             change q.arp.clock ≤ now'.val
             rw [inv.clock_eq]; exact hle

@@ -159,7 +159,7 @@ structure TimersLoop0QuiescentPost (c : _root_.Link.Calls.Config) (s : ArrayLink
        s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
        s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
        s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due)
+       s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral)
   frame : s' = { s with
       nd := { s.nd with own := s'.nd.own, generation := s'.nd.generation }
       owed_up := s'.owed_up, owed_up_len := s'.owed_up_len }
@@ -310,7 +310,7 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
               s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
-              s'.now, s'.due, s'.arp_due) ∧
+              s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val := by
   intro m; induction m with
@@ -344,7 +344,17 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
           have hexp : ∃ (w : When) (expired : Bool),
               (match out.anycast_at with
                | When.Never => ok (When.Never, false)
-               | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; let e ← elapsed s.now t i; ok (out.anycast_at, e)) =
+               | When.At t => do
+                   let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                   let b ← elapsed s.now t i
+                   let b1 ←
+                     if b
+                     then
+                       do
+                       let b2 ← Link.deferred_before Mem s s.now
+                       ok (¬ b2)
+                     else ok false
+                   ok (out.anycast_at, b1)) =
               ok (w, expired) := by
             cases hat : out.anycast_at with
             | Never => exact ⟨When.Never, false, rfl⟩
@@ -352,7 +362,10 @@ private theorem resolve_owed_na_loop_pure (dst : U128) (link : Std.Array U8 6#us
               obtain ⟨c1, hc1, -⟩ := LinkStationSend.ok_of_spec
                 (U64.add_spec (x := nd.MAX_RTR_SOLICITATION_DELAY_MS) (y := 1#u64)
                   (by simp [nd.MAX_RTR_SOLICITATION_DELAY_MS]; have := u64_max_nat; scalar_tac))
-              exact ⟨When.At t, decide (t.val + c1.val ≤ s.now.val), by simp [hc1, elapsed_spec]⟩
+              by_cases hle : t.val + c1.val ≤ s.now.val
+              · exact ⟨When.At t, !LinkEffect.deferredBefore s s.now,
+                  by simp [hc1, elapsed_spec, hle, LinkEffect.deferred_before_eq]⟩
+              · exact ⟨When.At t, false, by simp [hc1, elapsed_spec, hle]⟩
           obtain ⟨w, expired, hexp_eq⟩ := hexp
           cases hexp_b : expired with
           | true =>

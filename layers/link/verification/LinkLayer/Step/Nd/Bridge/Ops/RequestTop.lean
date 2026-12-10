@@ -209,7 +209,8 @@ structure PruneOwedTopSpecPost (c : _root_.Link.Calls.Config) (s : ArrayLink) (q
   arp_due_eq : s'.arp_due = s.arp_due
   owed_up_len_le : s.owed_up_len.val ≤ s'.owed_up_len.val
   owed_post : (∀ out, Owed.Nd out ∈ ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 →
-      (∀ t0 : U64, out.anycast_at = .At t0 → s'.now.val ≤ t0.val + 1000) ∧
+      (∀ t0 : U64, out.anycast_at = .At t0 →
+        s'.now.val ≤ t0.val + 1000 ∨ LinkEffect.deferredBefore s' s'.now = true) ∧
       (_root_.Link.Nd.isMulticast (ip6Of out.destination) = false →
         ∀ en mac, q'.nd.cache (ip6Of out.destination) = some en →
           en.reach ≠ .incomplete → en.linkAddr = some mac → macOf out.to = mac))
@@ -249,7 +250,9 @@ theorem prune_owed_top_spec {c : _root_.Link.Calls.Config}
     exact hnow' ▸ cleanAt_of_not_overdue inv' hnm' (hnow'.symm ▸ hnod')
   · intro out hout
     exact ⟨fun t0 ht0 => by
-        have := hnoexp out (list_mem_owedNds_iff.mpr hout) t0 ht0; omega,
+        rcases hnoexp out (list_mem_owedNds_iff.mpr hout) t0 ht0 with h | h
+        · left; omega
+        · exact Or.inr h,
       fun hnm en mac hc hne hm => hcache out hout hnm en mac hc hne hm⟩
 
 end LinkLayerNdBridge

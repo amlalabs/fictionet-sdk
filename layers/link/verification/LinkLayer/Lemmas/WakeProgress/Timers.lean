@@ -625,7 +625,7 @@ private theorem expire_anycast_owed_loop_rank :
            s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
            s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
            s'.upward_notices,
-           s'.now, s'.due, s'.arp_due) ∧
+           s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         knownNdCount s' ≤ knownNdCount s := by
@@ -668,13 +668,22 @@ private theorem expire_anycast_owed_loop_rank :
         have hexp_comp : ∃ expired : Bool,
             (match out.anycast_at with
              | .Never => ok false
-             | .At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i) = ok expired := by
+             | .At t => do
+                 let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                 let b ← elapsed s.now t i
+                 if b then
+                   let b1 ← Link.deferred_before Mem s s.now
+                   ok (¬ b1)
+                 else ok false) = ok expired := by
           cases out.anycast_at with
           | Never => exact ⟨false, rfl⟩
           | At t =>
             have hel : elapsed s.now t 1001#u64 = ok (decide (t.val + 1001 ≤ s.now.val)) := by
               simpa using elapsed_spec s.now t 1001#u64
-            exact ⟨decide (t.val + 1001 ≤ s.now.val), by simp only [h1001, Std.bind_ok, hel]⟩
+            by_cases hle : t.val + 1001 ≤ s.now.val
+            · exact ⟨!LinkEffect.deferredBefore s s.now,
+                by simp [h1001, hel, hle, LinkEffect.deferred_before_eq]⟩
+            · exact ⟨false, by simp [h1001, hel, hle]⟩
         obtain ⟨expired, hexp_exec⟩ := hexp_comp
         by_cases hexp_t : expired = true
         · obtain ⟨_, s1, pop_owed_post⟩ :=
@@ -699,7 +708,13 @@ private theorem expire_anycast_owed_loop_rank :
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
-                | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i
+                | When.At t => do
+                    let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                    let b ← elapsed s.now t i
+                    if b then
+                      let b1 ← Link.deferred_before Mem s s.now
+                      ok (¬ b1)
+                    else ok false
               if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
               else do let k1 ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1) =
               discovery.Link.expire_anycast_owed_loop Mem s1 s.now 8#usize k := by
@@ -717,7 +732,13 @@ private theorem expire_anycast_owed_loop_rank :
           have hstep_b : (do
               let expired_ ← match out.anycast_at with
                 | When.Never => ok false
-                | When.At t => do let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64; elapsed s.now t i
+                | When.At t => do
+                    let i ← nd.MAX_RTR_SOLICITATION_DELAY_MS + 1#u64
+                    let b ← elapsed s.now t i
+                    if b then
+                      let b1 ← Link.deferred_before Mem s s.now
+                      ok (¬ b1)
+                    else ok false
               if expired_ = true then do let (_, self1) ← Link.pop_owed Mem s k; discovery.Link.expire_anycast_owed_loop Mem self1 s.now 8#usize k
               else do let k1_ ← k + 1#usize; discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1_) =
               discovery.Link.expire_anycast_owed_loop Mem s s.now 8#usize k1 := by

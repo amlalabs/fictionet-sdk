@@ -134,9 +134,7 @@ structure Na (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solic
   ipv6_on : q.nd.ipv6Disabled = false
   owed_split : q.nd.owedNa = pre ++ s :: post
   missed : missedAt c q.nd t m
-  answers :
-    Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)]
+  answers : NaAnswers c q.nd s t reply
   encodes :
     EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w
@@ -407,26 +405,23 @@ theorem collect_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} 
     exact ⟨h0, hRouter, en, m, h1, h2, h3, h4⟩
 
 /-- The facts of `Link.Calls.Step` at `.retargetNa`, by name. -/
-structure RetargetNa (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (s : Solicited) (mac : Mac)
-    (pre post : List Solicited) (m : Bool) (q' : Link.Calls.State) : Prop where
-  clock_le : q.arp.clock ≤ t
+structure RetargetNa (c : Link.Calls.Config) (q : Link.Calls.State) (s : Solicited) (mac : Mac)
+    (pre post : List Solicited) (q' : Link.Calls.State) : Prop where
   known_only : c.answerOnlyKnownNs = true
   ipv6_on : q.nd.ipv6Disabled = false
   owed_split : q.nd.owedNa = pre ++ s :: post
-  missed : missedAt c q.nd t m
   specified : isUnspecified s.ip.src = false
   resolved : ∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac
-  next : q' = { q.at t with nd := { q.nd with
-      owedNa := pre ++ { s with replyMac := some mac } :: post
-      missedDeadline := m } }
+  next : q' = { q with nd := { q.nd with
+      owedNa := pre ++ { s with replyMac := some mac } :: post } }
 
-theorem retargetNa_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {s : Solicited} {mac : Mac} :
-    Link.Calls.Step c q (.retargetNa t s mac) q' ↔ ∃ pre post m, RetargetNa c q t s mac pre post m q' := by
+theorem retargetNa_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {s : Solicited} {mac : Mac} :
+    Link.Calls.Step c q (.retargetNa s mac) q' ↔ ∃ pre post, RetargetNa c q s mac pre post q' := by
   constructor
-  · rintro ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
-    exact ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
-  · rintro ⟨pre, post, m, ⟨h0, h1, h2, h3, h4, h5, h6, h7⟩⟩
-    exact ⟨h0, h1, h2, pre, post, m, h3, h4, h5, h6, h7⟩
+  · rintro ⟨h1, h2, pre, post, h3, h5, h6, h7⟩
+    exact ⟨pre, post, ⟨h1, h2, h3, h5, h6, h7⟩⟩
+  · rintro ⟨pre, post, ⟨h1, h2, h3, h5, h6, h7⟩⟩
+    exact ⟨h1, h2, pre, post, h3, h5, h6, h7⟩
 
 /-- The facts of `Link.Calls.Step` at `.evict`, by name. -/
 structure Evict (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (claim : EvictClaim) (a : Ip6)
@@ -449,13 +444,14 @@ theorem evict_iff {c : Link.Calls.Config} {q q' : Link.Calls.State} {t : Nat} {c
 /-- Eviction advances the clock and preserves IPv4 failures and DAD nonces. -/
 theorem Evict.frame {c : Config} {q q' : State} {t : Nat} {claim : EvictClaim}
     {a : Ip6} {m : Bool} (h : Evict c q t claim a m q') :
-    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce := by
+    q'.arp.clock = t ∧ q'.failed4 = q.failed4 ∧ q'.nd.dadNonce = q.nd.dadNonce ∧
+      q'.nd.deferrals = q.nd.deferrals := by
   have body := h.body
   cases claim with
-  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl⟩
-  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+  | peer => obtain ⟨_, _, _, _, _, rfl⟩ := body; exact ⟨rfl, rfl, rfl, rfl⟩
+  | send => rcases body with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
   | router =>
-    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl⟩
+    rcases body with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- The facts of `Link.Calls.Step` at `.collectRouter`, by name. -/
 structure CollectRouter (c : Link.Calls.Config) (q : Link.Calls.State) (t : Nat) (a : Ip6) (m : Bool) (q' : Link.Calls.State) : Prop where

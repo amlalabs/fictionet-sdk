@@ -1,4 +1,5 @@
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Quiet
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Lengths
@@ -438,7 +439,7 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (inv : StateInv c s q) (inv' : StateInv c s' q')
+    (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
     (hpres :
       q.nd.missedDeadline = false →
@@ -456,7 +457,8 @@ theorem onTime_of_stateInv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     cases hm : q.nd.missedDeadline
     · rfl
     · exact absurd hrec (missedDeadline_not_recoverable hrun hm t')
-  have hnod : ¬ q.nd.Overdue c t' := fun hod => overdue_not_recoverable hrun hod hrec
+  have hnod : ¬ q.nd.Overdue c t' := fun hod =>
+    overdue_not_recoverable hrun hod (no_deferral_of_quiet inv quiet hnm hclk_pre hod) hrec
   obtain ⟨dropped, live, hperm, hdrop, hlive⟩ := inv.owed_nd_rel
   have hdrop_nil : dropped = [] := by
     cases hd : dropped with
@@ -474,15 +476,14 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {q : _root_.Link.Calls.State}
     (inv : StateInv c s q)
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
-      (_root_.Link.Calls.Step c) l q) :
+      (_root_.Link.Calls.Step c) l q) (qnext : QuietNext c s q) :
     ∃ w : U64, linkLayer.wake s = ok w ∧
       ((_root_.Link.Calls.rfc c).Recoverable l ((_root_.Link.Calls.rfc c).latest l) →
         ∀ t, ¬ (_root_.Link.Calls.rfc c).Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
-  let w : U64 := if (s.owed_len > 0#usize) || (s.owed_up_len > 0#usize) then 0#u64
-    else if s.arp_due < s.due then s.arp_due else s.due
-  have hw : linkLayer.wake s = ok w := wake_eval s
+  obtain ⟨w, hw, wrun⟩ := LinkEffect.wake_effect Mem s
   refine ⟨w, hw, ?_⟩
   intro hrec t hnrec
+  have big : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
   have hclk_le : s.now.val ≤ (_root_.Link.Calls.rfc c).latest l := by
     rw [← inv.clock_eq]; exact runs_clock_le_latest hrun
   have hnm : q.nd.missedDeadline = false := by
@@ -502,9 +503,48 @@ theorem wake_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
     by_contra hle
     exact hnrec (hrec.mono (by omega))
   have hnow_lt : s.now.val < t := by omega
+  -- The answers that are not the plain one: a record owed up (0), and a
+  -- frame owed now while deferred (the next time).
+  have hplain : w = LinkEffect.plainWake s ∨ w.val = 0 ∨
+      (w.val = min (s.now.val + 1) (U64.max - 1) ∧
+        LinkEffect.deferredAt s.deferred s.now = true) := by
+    cases wrun with
+    | plain _ => exact Or.inl rfl
+    | held hh d =>
+      cases d with
+      | up _ => exact Or.inr (Or.inl rfl)
+      | next _ _ hv => exact Or.inr (Or.inr ⟨hv, hh⟩)
+      | timer hup hnow =>
+        left
+        simp only [LinkEffect.owedNow, not_or] at hnow
+        have h1 : ¬ s.owed_len > 0#usize := hnow.1
+        simp [LinkEffect.plainWake, h1, hup]
+  rcases hplain with hplain | hzero | hnext
+  rotate_left
+  · exact ⟨by omega, by omega⟩
+  · by_cases hfar : s.now.val + 1 < t
+    · exact ⟨by omega, by omega⟩
+    · -- Deferred at the link's time with a frame owed now: nothing is
+      -- overdue the time after (`QuietNext`), so the log is finishable then.
+      exfalso
+      obtain ⟨-, hheld⟩ := hnext
+      have hat : s.deferred = .At s.now := by
+        cases hd : s.deferred with
+        | Never => rw [hd] at hheld; cases hheld
+        | At u =>
+          rw [hd] at hheld
+          simp only [LinkEffect.deferredAt, decide_eq_true_eq] at hheld
+          rw [hheld]
+      have hdef : (q.nd.deferrals s.now.val).isSome := by
+        rw [inv.deferrals_rel s.now.val (by omega), inv.deferred_last _ hat]
+        simp [LinkEffect.whenAt]
+      have ht : t = s.now.val + 1 := by omega
+      subst ht
+      exact hnrec (not_overdue_recoverable hrun inv hnm (qnext hdef)
+        (by rw [inv.clock_eq]; omega) hperm hlive)
   have hnot_ok : ¬ (w.val = U64.max ∨ t ≤ w.val) := by
     intro h
-    have hnod := wake_not_overdue inv hperm hlive hw hnow_lt h
+    have hnod := wake_not_overdue inv hperm hlive hplain hnow_lt h
     exact hnrec (not_overdue_recoverable hrun inv hnm hnod (by rw [inv.clock_eq]; omega) hperm hlive)
   push Not at hnot_ok
   exact ⟨hnot_ok.1, by omega⟩
