@@ -128,7 +128,8 @@ theorem deferred_move_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Ca
     (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hmove : (tcpTakes mem).LayerInst.deferred s₁ now = ok s') :
     nhSilent mem now s' < nhSilent mem now s₁ :=
-  have _ := (early, nextRel)
+  have _ := early
+  have _ := nextRel
   deferred_move_silent_lt_of_fresh now rel hprep hmove (prepare_reset_fresh rel hprep)
 
 #print axioms deferred_move_silent_lt_of_fresh

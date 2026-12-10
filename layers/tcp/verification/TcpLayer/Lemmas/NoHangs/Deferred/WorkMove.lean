@@ -23,6 +23,7 @@ The mark is set at the clock the move runs at: when the clock moves on,
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 open TcpLayerTopTimersChosen (deferRow)

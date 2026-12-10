@@ -144,7 +144,8 @@ theorem offer_coldOwes (laws : TcpStorageLaws mem)
             have hbTick : retryBurst mem self1 < retryBurst mem s0 := by
               by_cases hgt : s0.clock.val < eff.val
               · exact retryBurst_lt_of_burst mem (burst_lt_of_clock_gt mem (by rw [hclk1]; exact hgt))
-              · have hce : eff = s0.clock := UScalar.eq_of_val_eq (by omega)
+              · have hs0v : s0.clock.val = s.clock.val := rfl
+                have hce : eff = s0.clock := UScalar.eq_of_val_eq (by omega)
                 have hrb : rowBurstLe s0.clock row row1 := by
                   obtain ⟨_, _, _, _, _, _, _, hcfg, hbnd, _, hmin, hka_le, hidle, _, _⟩ := hwf.ft hft
                   rw [hce] at htk
