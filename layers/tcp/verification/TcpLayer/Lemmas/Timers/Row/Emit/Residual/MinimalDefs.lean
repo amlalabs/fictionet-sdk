@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
 import TcpLayer.Lemmas.Timers.Send.Endpoint.SentEndpointObl
 import TcpLayer.Lemmas.Timers.Send.Rfc
+import TcpLayer.Lemmas.IsnKeyedTcp
 
 /-! # TcpLayerTopTimersRowEmitResidual: ValidTraceUntimed and SentEndpointObl -/
 
@@ -77,19 +78,6 @@ namespace TcpLayerTopTimersRowEmitResidual
 /-! ## Section 6: `ValidTraceUntimed`, `SentEndpointObl`, Minimal Residual, & Assembly (`ValidSentAndMinimalResidual`) -/
 
 section ValidSentAndMinimalResidual
-
-/-- **100% unconditional `IsnClockOk`** for `tcpLocalConfigOf`'s 250 counts/ms ISN clock. -/
-theorem isnClockOk_tcp (rb : Usize) (key : Std.Array U8 32#usize) :
-    IsnClockOk (tcpLocalConfigOf rb key).isnClock 0 := by
-  refine ⟨by decide, fun t₁ t₂ h => ?_, fun t₁ t₂ h => ?_⟩
-  · change 250 * t₁ < 250 * t₂; omega
-  · change let counts := 250 * t₂ - 250 * t₁
-      let ideal := isnCountsPerMs * (t₂ - t₁)
-      counts * 1000000 ≤ ideal * 1000000 + 1000000 + 0 * ideal ∧
-      ideal * 1000000 ≤ counts * 1000000 + 1000000 + 0 * ideal
-    have hrate : isnCountsPerMs = 250 := rfl
-    have heq : 250 * t₂ - 250 * t₁ = 250 * (t₂ - t₁) := by omega
-    rw [hrate]; dsimp only; rw [heq]; omega
 
 /-- **`RowEmitStepResidual.valid_sent` producer** via `TcpLayerTopTimersSendRfc.validTraceUntimed_snoc_sent`:
 auto-discharges `ConnectionPortsOk`, `maxSndWndCap = none`, `TimesOk`, `IsnClockOk`,
