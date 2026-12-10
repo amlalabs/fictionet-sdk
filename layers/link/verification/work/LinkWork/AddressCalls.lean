@@ -1,7 +1,6 @@
 import FictionetLayerLinkCounted.Link_withdraw4_loop
-import LinkWork.IndexCalls
-import LinkWork.Loops.AddressMaintenance
-import LinkWork.Capacity
+import FictionetLayerLinkCounted.Link_ours_loop
+import LinkWork.NextArp
 import LinkLayer.Lemmas.Arp.Ring
 import Library
 

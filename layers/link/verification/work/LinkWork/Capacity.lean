@@ -32,29 +32,6 @@ theorem Link.first_free.work
   have hcount := hN count native
   bound_done
 
-theorem Link.next_arp.work
-  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
-  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
-  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
-  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
-  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
-  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
-  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
-  Clause0_OwedUp) {N : Nat}
-    (hN : ∀ count, fictionet_layer_link.Link.neighbours_len memoryMemoryInst self =
-      ok count → count.val ≤ N) :
-    Bounded (Link.next_arp memoryMemoryInst self) (1 + (Link.neighbours_len.cost + N * (2 + spaced_from.cost + Link.ready_at.cost))) := by
-  unfold Link.next_arp
-  apply Bounded.bind_tick
-  split
-  · exact Bounded.pure_le _ _
-  · apply Bounded.bind_dep (Link.neighbours_len.bounded memoryMemoryInst self)
-    intro count w hrun
-    have native := (Link.neighbours_len.erase memoryMemoryInst self count).mpr ⟨w, hrun⟩
-    have hcount := hN count native
-    bound_done
-
 theorem Link.wanted.work
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
