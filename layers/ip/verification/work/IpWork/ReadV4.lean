@@ -27,6 +27,10 @@ theorem v4.held.work
     Bounded (v4.held memoryMemoryInst host cast unit)
       (5000 + 100 * unit.length + host.v4_len.val * (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val) + (40 + 4 * host.routes4_len.val + 2 * host.groups4_len.val + 2 * host.v4_len.val)) := by
   unfold v4.held
-  bound_done_split
+  bound_walk_split
+  bound_prep
+  all_goals
+    simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    scalar_tac
 
 end fictionet_layer_ip.Counted
