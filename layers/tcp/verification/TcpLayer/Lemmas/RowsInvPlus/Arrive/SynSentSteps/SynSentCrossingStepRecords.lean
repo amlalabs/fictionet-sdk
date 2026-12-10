@@ -202,7 +202,8 @@ theorem connRst_step_records_rstTx
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold
@@ -542,7 +543,8 @@ theorem synSent_crossing_step_records
     (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
       TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [crossingInc inc a' x m]))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]

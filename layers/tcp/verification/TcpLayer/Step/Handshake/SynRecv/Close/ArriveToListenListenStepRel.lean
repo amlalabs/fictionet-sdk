@@ -87,7 +87,8 @@ theorem arrive_toListen_listen_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some (listenRow { row with now := n' } rs)))
     (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m

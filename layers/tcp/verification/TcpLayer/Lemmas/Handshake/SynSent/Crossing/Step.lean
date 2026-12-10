@@ -221,7 +221,8 @@ theorem synSent_crossing_step_rel
     (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (hs'_am : s'.cookie_ack_mtu = s.cookie_ack_mtu := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [procEv (slotRecordId at_ row) inc.pair x m]
