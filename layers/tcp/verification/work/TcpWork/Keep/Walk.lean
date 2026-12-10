@@ -46,6 +46,18 @@ def keepWalkOne (fresh : Name) (partsOnly : Bool) : TacticM Bool := withMainCont
       unless base == `hpart || (base.toString.startsWith "keep_h") do continue
     let some t ← keepRunOf? d.type | continue
     let some k ← keepStepOf t | continue
+    -- Taking only the runs `run_walk` left apart, split only those whose
+    -- answer holds a row, a table or a state: the others answer numbers.
+    if partsOnly && k == 2 then
+      let ty := (← instantiateMVars d.type).cleanupAnnotations
+      let some (_, _, rhs) := ty.eq? | continue
+      let aTy ← inferType ((rhs.getArg! 1).getArg! 2)
+      let relevant := (aTy.find? fun e => e.isConstOf `fictionet_layer_tcp.conn.Conn ||
+        e.isConstOf `fictionet_layer_tcp.conn.Incarnation ||
+        e.isConstOf `fictionet_layer_tcp.conn.State || e.isConstOf `fictionet_layer_tcp.conn.Sending ||
+        e.isConstOf `fictionet_layer_tcp.flight.Flight ||
+        e.isConstOf `fictionet_layer_tcp.assemble.Runs).isSome
+      unless relevant do continue
     let g ← getMainGoal
     let g ← g.rename d.fvarId fresh
     replaceMainGoal [g]
@@ -239,7 +251,9 @@ elab "keep_states" : tactic => do
         let g' ← g.assert (Name.mkSimple s!"keep_st{n}") goalTy (← instantiateMVars mv)
         let (_, g'') ← g'.intro1P
         replaceMainGoal [g'']
-    catch _ => s.restore
+    catch e =>
+      s.restore
+      logInfo m!"keep_states: {e.toMessageData}"
 
 /-- When `h` is the run of a `pure`, put its answer in place of what the run
 answers. -/
