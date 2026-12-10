@@ -365,9 +365,11 @@ theorem Down.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : 
       subst hq'
       rfl
 
--- The two ordinary result orders used by generated fixpoint inductions.
-private noncomputable abbrev resultCurryOrder (α : Type u) : CCPO (Result α) := inferInstance
-private noncomputable abbrev countedCurryOrder (α : Type u) : CCPO (C α) := inferInstance
+/-- The ordinary result order used by generated fixpoint inductions. -/
+noncomputable abbrev resultCurryOrder (α : Type u) : CCPO (Result α) := inferInstance
+
+/-- The counted result order used by generated fixpoint inductions. -/
+noncomputable abbrev countedCurryOrder (α : Type u) : CCPO (C α) := inferInstance
 
 open Lean Meta in
 /-- Build a function-space order from its result order, one binder at a time.
