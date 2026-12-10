@@ -127,7 +127,7 @@ theorem hostReads_handoff_normal_report {cookie : Bool} {cookies : Option TcpPro
     · simp only [List.mem_cons, List.not_mem_nil, or_false] at pair
       rcases pair with rfl | rfl <;> exact (Option.some.inj actual).symm.le
   obtain ⟨full, done⟩ := hostReads_snoc_report_closedNormally reads seen (.inr (.inr rfl))
-    record upToReport (TcpProtoSpec.NoPendingEndpointObligations.withCookie quiet _) past adjacent
+    record upToReport (by exact_flag quiet) past adjacent
   exact ⟨by simpa only [List.append_assoc, List.cons_append, List.nil_append] using full, done⟩
 
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}

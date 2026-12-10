@@ -211,13 +211,26 @@ macro "cookie_flag" : tactic => `(tactic| first
      intro _ m
      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)
-  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]))
+  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]; done)
+  | (simp (config := { zetaDelta := true }) [TcpLayerTopFrame.Inc.appendOwn, List.any_append,
+      List.any_map, Ev.isRebuilt]; done)
+  | (simp (config := { zetaDelta := true }) [TcpLayerTopRecoverable.extendLast, List.any_append,
+      Ev.isRebuilt]; done)
+  | (simp (config := { zetaDelta := true }) [TcpLayerTopTimersTickReads.extendMany, List.any_append,
+      List.any_map, Ev.isRebuilt]; done)
+  | (simp (config := { zetaDelta := true }) [TcpLayerTopDataGeneralGoLog.procInc, List.any_append,
+      List.any_map, Ev.isRebuilt]; done))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
 `t` without the flag (`withCookie`) or with the flag of a log the goal's extends by entries. -/
 syntax "exact_flag " term : tactic
 macro_rules
   | `(tactic| exact_flag $t) => `(tactic| first
+      | exact $t
       | exact ($t).withCookie _
-      | (refine ($t).cookie_eq ?_; cookie_flag))
+      | exact TcpProtoSpec.NoPendingEndpointObligations.withCookie $t _
+      | (refine ($t).cookie_eq ?_; cookie_flag)
+      | (refine TcpProtoSpec.NoPendingEndpointObligations.cookie_eq $t ?_; cookie_flag)
+      | (refine TcpProtoSpec.NoPendingEndpointObligations.cookie_eq
+          (TcpProtoSpec.NoPendingEndpointObligations.withCookie $t _) ?_; cookie_flag))
 

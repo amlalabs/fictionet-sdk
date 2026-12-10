@@ -93,7 +93,7 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [any_abortCall_snoc_icmp]; exact h
     · rw [connectionLive_snoc_icmp]; exact h
-  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨listening_snoc_icmp _ t err, ?_, any_closeCall_snoc_icmp _ t err, ?_⟩

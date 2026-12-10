@@ -543,7 +543,7 @@ theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProt
   obtain ⟨trace, pending⟩ :=
     TcpLayerTopTimersAuxRfc.endpointTraceUntimed_and_noPending_snoc_firstDeferred
       cfgOf secret net tolPpm cfg c.agreed (entries c.log) c.start.isReopened
-      t position syn valid (TcpProtoSpec.NoPendingEndpointObligations.withCookie done _) logged empty fresh
+      t position syn valid (by exact_flag done) logged empty fresh
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   have history : entries (extendMany c [.entry entry]).log = entries c.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
@@ -631,7 +631,7 @@ theorem kept_append_firstDeferred [noCookie : NoCookieKey cookieKey] {receiveByt
     rw [toHostLog_append]
     rfl
   rw [← host] at records
-  refine ⟨?_, records, (TcpProtoSpec.NoPendingEndpointObligations.withCookie pending _), projected⟩
+  refine ⟨?_, records, (by exact_flag pending), projected⟩
   apply TcpLayerTopTimersTickShared.kept_append_silent_list kept
   · intro ev member
     obtain rfl := List.mem_singleton.mp member

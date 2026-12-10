@@ -199,7 +199,7 @@ theorem rowMatchesInc_connRst_synRecv {Bf Rn : Type}
     intro o h
     rw [appendOwn_agreed, hp2, hafter.1] at h
     exact hm.no_owed_rst o h
-  case no_pending_obl => exact hno'.withCookie _
+  case no_pending_obl => exact_flag hno'
   case owed_sync =>
     intro _ r hr
     rw [appendOwn_agreed, hp2, hafter.1] at hr

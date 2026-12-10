@@ -57,9 +57,9 @@ theorem pending_report_pullable_of_clear {cookie : Bool}{inc : Inc Msg} {x : Rx}
     (clear : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := cookie)) :
     ¬ NoPendingEndpointObligations tcpEndpointConfig
-        (procInc inc (Entry.received x m :: es)) (cookie := cookie).agreed
+        (procInc inc (Entry.received x m :: es)).agreed
         (entries (procInc inc (Entry.received x m :: es)).log)
-        (procInc inc (Entry.received x m :: es)).start.isReopened → P := by
+        (procInc inc (Entry.received x m :: es)).start.isReopened (cookie := cookie) → P := by
   intro h
   rw [procInc_entries] at h
   exact (h clear).elim

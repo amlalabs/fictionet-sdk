@@ -501,7 +501,7 @@ theorem goStep_slice_urgent_reads [noCookie : NoCookieKey cookieKey] {mem : memo
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hnp _)
+    exact (by exact_flag hnp)
 
 #print axioms goStep_slice_urgent_reads
 

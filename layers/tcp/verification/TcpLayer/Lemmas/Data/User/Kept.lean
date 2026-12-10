@@ -114,7 +114,7 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [habort]; exact h
     · rw [hlive]; exact h
-  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]

@@ -426,7 +426,7 @@ theorem crossing_no_pending_obl {cookie : Bool}    (hno : NoPendingEndpointOblig
       inc.start.isReopened (cookie := cookie)) :
     Fld.no_pending_obl.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries, crossingInc_start]
-  exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _)
+  exact (by exact_flag hno)
 
 /-- A position past the left edge `s + 1` of the window of our SYN is not
 before it (the window is below 2^31). -/

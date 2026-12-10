@@ -462,7 +462,7 @@ theorem arrive_icmp_path_mtu_cong [noCookie : NoCookieKey cookieKey] {mem : memo
     case no_pending_obl =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      exact by rw [hinc'_ent]; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno' _)
+      exact by rw [hinc'_ent]; exact (by exact_flag hno')
     case listening_eq =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
@@ -1291,7 +1291,7 @@ theorem arrive_icmp_path_mtu_cong [noCookie : NoCookieKey cookieKey] {mem : memo
         · exact hdue.pending_reset_tracked j rj hsj hnr
       pending_report_pullable := fun j rj c0 ha hnp => by
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
-        · exact False.elim (hnp (by rw [hinc'_ent]; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno' _)))
+        · exact False.elim (hnp (by rw [hinc'_ent]; exact (by exact_flag hno')))
         · obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 ha0 hnp
           exact ⟨hp1, hrep_owed_true hp2⟩ }
   have hRel' : TcpTopRel mem laws config key none s' (l ++ es) (h ++ xs) :=

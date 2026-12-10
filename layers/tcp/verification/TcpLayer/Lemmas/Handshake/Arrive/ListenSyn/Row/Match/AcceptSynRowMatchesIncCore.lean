@@ -403,7 +403,7 @@ theorem accept_syn_rowMatchesInc_core {mem : memory.Memory M Bf Rn Rw Ow}
     exact fun reset impossible => by
         rw [hproto', replies] at impossible
         simp only [List.mem_cons, List.not_mem_nil, or_false, reduceCtorEq] at impossible
-  case no_pending_obl => rw [hlog', hreop_f']; exact (hnop'.withCookie _)
+  case no_pending_obl => rw [hlog', hreop_f']; exact (by exact_flag hnop')
   case sent_le_now =>
     exact fun time _ => by rw [hproto', hbytes0, hbytes0]
   case pair_eq =>

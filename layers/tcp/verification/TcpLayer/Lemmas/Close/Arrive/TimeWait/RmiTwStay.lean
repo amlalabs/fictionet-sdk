@@ -192,7 +192,7 @@ theorem rmi_tw_stay     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLa
   case no_pending_obl =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .no_pending_obl
     dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-    exact by rw [hag', hent']; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno' _)
+    exact by rw [hag', hent']; exact (by exact_flag hno')
   case sent_le_now =>
     change TcpLayerTopFrame.Fld.holds _ _ _ _ c' inc' .sent_le_now
     exact fun t ht => by

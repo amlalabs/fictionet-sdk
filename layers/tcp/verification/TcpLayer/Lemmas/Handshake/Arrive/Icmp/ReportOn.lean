@@ -427,7 +427,7 @@ theorem arrive_icmp_report_on [noCookie : NoCookieKey cookieKey] {mem : memory.M
     case no_pending_obl =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      exact by rw [hinc'_ent]; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno' _)
+      exact by rw [hinc'_ent]; exact (by exact_flag hno')
     case listening_eq =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ row' inc' .listening_eq
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]

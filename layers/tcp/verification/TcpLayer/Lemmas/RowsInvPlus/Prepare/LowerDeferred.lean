@@ -324,7 +324,7 @@ theorem rmi_snoc_lowerDeferred     {mid : List (CallsEv Msg)} {nm : Nat} {marked
       unfold connectionLive at hc ⊢
       rwa [hopen, hproj']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
-    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie pending _)
+    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact (by exact_flag pending)
     · dsimp only [Obs.Kept, keptOf]; intro _; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]

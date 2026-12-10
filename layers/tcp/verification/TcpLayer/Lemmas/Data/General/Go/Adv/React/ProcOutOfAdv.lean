@@ -511,7 +511,7 @@ theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key
     hm.in_names hcs hm.not_ended hnstart htimeH hact
     hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
-  exact ⟨h, (TcpProtoSpec.NoPendingEndpointObligations.withCookie hN _)⟩
+  exact ⟨h, (by exact_flag hN)⟩
 
 #print axioms go_slice_reads_proc
 

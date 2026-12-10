@@ -172,7 +172,7 @@ theorem synRecv_go_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     Fld.no_pending_obl.holds lwB lwE l nm row (procInc inc (Entry.received x m :: es)) := by
   dsimp only [Fld.holds]
   rw [procInc_entries]
-  exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie h _)
+  exact (by exact_flag h)
 
 #print axioms synRecv_go_no_pending_obl
 

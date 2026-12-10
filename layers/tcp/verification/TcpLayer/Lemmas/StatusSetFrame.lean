@@ -207,7 +207,7 @@ theorem quietUser_log_kept {cookie : Bool}(nm : Nat) (l : List (CallsEv Msg)) (i
     · rcases kind with setting | rfl
       · rw [connectionLive_snoc_status_or_setting _ _ _ t uc setting]; exact h
       · simpa [connectionLive, List.any_append, Entry.openCall, hproj] using h
-  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case syns => simp
   case stateFlags => simp

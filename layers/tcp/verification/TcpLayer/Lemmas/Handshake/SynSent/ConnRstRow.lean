@@ -266,7 +266,7 @@ theorem rowMatchesInc_snoc_synSent_connRst_rstTx {Bf Rn : Type}
         exact h
   case no_pending_obl =>
     rw [← hE]
-    exact hno'.withCookie _
+    exact_flag hno'
   case listen_sync =>
     rw [← hE]
     exact fun h => absurd (show row.state = .Listen from h) (by rw [hss]; intro h0; cases h0)

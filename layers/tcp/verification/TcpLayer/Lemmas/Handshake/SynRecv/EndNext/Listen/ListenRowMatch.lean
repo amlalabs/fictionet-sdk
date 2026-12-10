@@ -164,7 +164,7 @@ theorem listenRow_match_of {Bf Rn : Type}
   case not_pending_abort => rw [hproto]; rfl
   case no_owed_rst =>
     rw [hproto]; intro o ho; simp [owedReplies, withPrefix, withPrefixAux] at ho
-  case no_pending_obl => rw [hlog, hd_agreed, hd_start]; exact (hnp.withCookie _)
+  case no_pending_obl => rw [hlog, hd_agreed, hd_start]; exact (by exact_flag hnp)
   case sent_le_now => intro t _; rw [hproto]; rfl
   case phase_eq => rw [hproto, hd_agreed]; rfl
   case listening_eq => rw [hlog]; exact hlistening

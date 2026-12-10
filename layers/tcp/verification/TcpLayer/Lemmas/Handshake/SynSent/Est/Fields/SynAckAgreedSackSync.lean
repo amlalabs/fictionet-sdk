@@ -486,7 +486,7 @@ theorem synAck_no_pending_obl {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lw
     Fld.no_pending_obl.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_entries,
     TcpLayerTopHandshakeSynSentEstKept.synAckInc_start]
-  exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno _)
+  exact (by exact_flag hno)
 
 /-- `agreed_sack_sync`: SACK is on exactly when the `<SYN,ACK>`, the one peer
 SYN, permits it (RFC 2018 section 2); every SYN of ours sent in SYN-SENT

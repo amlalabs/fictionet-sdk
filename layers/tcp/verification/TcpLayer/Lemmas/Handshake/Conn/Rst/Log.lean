@@ -291,7 +291,7 @@ theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProt
       (entries inc.log ++ [.received x m]) inc.start.isReopened
       (hostStaleOffer L cs nm inc) (hostHandedOff L cs nm inc) (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopDataArriveRfcCore.endpointTraceUntimed_snoc_nonProcess
-      htr0 (TcpProtoSpec.NoPendingEndpointObligations.withCookie hnp _) hend hntw hchallenge
+      htr0 (by exact_flag hnp) hend hntw hchallenge
       htime_tr (by rw [show proj (entries inc.log) = inc.proto from rfl]; exact hv1) hloc_net
       hretRoute hnab hne (fun hp hs _ => htsStart hp hs) hflt
   have hnp1 : NoPendingEndpointObligations cfg inc.agreed (entries inc.log ++ [.received x m])

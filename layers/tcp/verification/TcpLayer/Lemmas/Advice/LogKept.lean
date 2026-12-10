@@ -193,7 +193,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
       simpa [List.any_append, Entry.abortCall] using h
     · rw [TcpLayerTopDataRfcTick.connectionLive_snoc_timerOrAdvice _ _ _ _ (isTimerOrAdvice t)]
       exact id
-  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩ :=

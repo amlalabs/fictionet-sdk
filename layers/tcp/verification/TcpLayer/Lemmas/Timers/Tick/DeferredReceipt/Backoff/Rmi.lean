@@ -104,9 +104,10 @@ theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig
     (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened offer handed cookie)
     (hno' : NoPendingEndpointObligations tcpEndpointConfig
-      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)) (cookie := cookie).agreed
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).agreed
       (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
-      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened)
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened
+      ((Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).own.any Ev.isRebuilt))
     (hproto' : (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).proto = inc.proto)
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))

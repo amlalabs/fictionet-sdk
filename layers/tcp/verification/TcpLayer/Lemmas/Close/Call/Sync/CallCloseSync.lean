@@ -502,7 +502,7 @@ theorem close_sync_transition [noCookie : NoCookieKey cookieKey]
     case no_pending_obl =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .no_pending_obl
       dsimp (config := { zeta := false }) only [TcpLayerTopFrame.Fld.holds]
-      exact by rw [hinc1_ent]; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno1 _)
+      exact by rw [hinc1_ent]; exact (by exact_flag hno1)
     case sent_le_now =>
       change TcpLayerTopFrame.Fld.holds _ _ _ _ r1 inc1 .sent_le_now
       exact fun t0 ht0 => by
@@ -1733,7 +1733,7 @@ theorem close_sync_transition [noCookie : NoCookieKey cookieKey]
           · exact hdue.pending_reset_tracked j r' hsl0 hrst'
         pending_report_pullable := fun j r' c hact hnp => by
           rcases hactBack j r' c hact with ⟨rfl, rfl, rfl, _⟩ | ⟨_, ha0⟩
-          · exact absurd (by rw [hinc1_ent]; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie hno1 _)) hnp
+          · exact absurd (by rw [hinc1_ent]; exact (by exact_flag hno1)) hnp
           · obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c ha0 hnp
             exact ⟨h1, by rw [show s'.reports_owed = reports from rfl, hb_eq]; exact h2⟩ }
   have hrel' : TcpTopRel mem laws config key none s' (l ++ es)
