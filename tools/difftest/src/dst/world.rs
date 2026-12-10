@@ -227,7 +227,15 @@ pub struct Outcome {
     /// Round 14: the Neighbor Advertisements that answered the stack under
     /// test's duplicate address detection: when, and for which address.
     pub dad_answers: Vec<(i64, Ipv6Addr)>,
+    /// The IP fragments the stack under test received, as received (after
+    /// the round 12 network carried a segment as several frames): when,
+    /// source, destination, identification, offset, data octets, More
+    /// Fragments.
+    pub fragments_in: Vec<InFragment>,
 }
+
+/// An IP fragment the stack under test received.
+pub type InFragment = (i64, IpAddr, IpAddr, u32, u32, usize, bool);
 
 /// Frames one connection may send (both ends together) in one run.
 ///
@@ -1623,6 +1631,15 @@ pub fn run(scenario: &Scenario, subject: &mut dyn Stack, peer: &mut dyn Peer) ->
             edge.inbound(Direction::In, &mut frame);
             // Round 12: the network may carry it as more than one frame.
             for f in edge.carry_in(now, frame) {
+                if let Some(wire::Frame {
+                    packet: Packet::Ip(ip),
+                    ..
+                }) = wire::parse(&f)
+                    && let Some((offset, more, id)) = ip.fragment
+                {
+                    out.fragments_in
+                        .push((now, ip.src, ip.dst, id, offset, ip.data_len, more));
+                }
                 subject.receive(f);
             }
         }

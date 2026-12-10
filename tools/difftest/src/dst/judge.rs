@@ -822,6 +822,120 @@ fn fragment_zero_delivered(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> b
         })
 }
 
+/// How long a reassembly is kept (RFC 1122 3.3.2, RFC 8200 4.5: 60 s).
+const REASSEMBLY_US: i64 = 60_000_000;
+
+/// A reassembly buffer of `may_be_evicted`'s model.
+struct Buffer {
+    /// When its first fragment came.
+    first: i64,
+    /// One flag per eight data octets held.
+    blocks: Vec<bool>,
+    /// The data length, once the last fragment came.
+    total: Option<usize>,
+    /// IPv6: given up on an overlap, kept until its timeout (RFC 5722 4).
+    abandoned: bool,
+}
+
+/// What placing a fragment did to its buffer.
+enum Placed {
+    /// The buffer stays.
+    Kept,
+    /// The buffer is gone: complete, or (IPv4) discarded on a partial
+    /// overlap.
+    Gone,
+}
+
+/// Places a fragment of `len` data octets at `offset` in `b`: an IPv6
+/// overlap abandons the buffer (RFC 5722 4); an IPv4 copy of held octets is
+/// ignored and a partial overlap discards the buffer (#438's ruling); a
+/// buffer with every block up to its end frees (RFC 791 3.2).
+fn place(b: &mut Buffer, offset: usize, len: usize, more: bool, v6: bool) -> Placed {
+    let (first, last) = (offset / 8, (offset + len).div_ceil(8));
+    if b.blocks.len() < last {
+        b.blocks.resize(last, false);
+    }
+    let held = b.blocks[first..last].iter().filter(|x| **x).count();
+    if b.abandoned || (v6 && held > 0) {
+        b.abandoned = true;
+        return Placed::Kept;
+    }
+    if held > 0 {
+        return if held == last - first {
+            Placed::Kept
+        } else {
+            Placed::Gone
+        };
+    }
+    for bit in &mut b.blocks[first..last] {
+        *bit = true;
+    }
+    if !more {
+        b.total = Some(offset + len);
+    }
+    match b.total {
+        Some(t)
+            if b.blocks.len() >= t.div_ceil(8)
+                && b.blocks.iter().take(t.div_ceil(8)).all(|x| *x) =>
+        {
+            Placed::Gone
+        }
+        _ => Placed::Kept,
+    }
+}
+
+/// Whether the reassembly of UDP item `i` may have been given up before its
+/// timeout to make room: while it was unfinished, a fragment of another
+/// datagram arrived that would start a new reassembly when every slot of the
+/// stack under test (`fictionet_layer_ip::SLOTS`, each holding up to
+/// `fictionet_stack::REASSEMBLY_DATA` octets; a piece past that takes no
+/// slot) held an unfinished one (#438). An evicted reassembly did not time
+/// out, so it owes no Time Exceeded (RFC 792 code 1, RFC 1122 3.3.2 tie it
+/// to the timer). The fragments the stack under test received are replayed
+/// in arrival order through RFC 791 3.2's procedure (`place`): a buffer per
+/// datagram, freed when complete, given up at the timeout; a fragment of a
+/// datagram with no buffer starts one.
+fn may_be_evicted(s: &Scenario, out: &Outcome, i: usize, v6: bool) -> bool {
+    let id = udp_fragment_id(s, i);
+    let id = if v6 { id } else { id & 0xffff };
+    let data_max = fictionet_stack::REASSEMBLY_DATA;
+    let mut buffers: Vec<((std::net::IpAddr, std::net::IpAddr, u32), Buffer)> = Vec::new();
+    let mut mine: Option<(std::net::IpAddr, std::net::IpAddr, u32)> = None;
+    for &(at, src, dst, x, offset, len, more) in &out.fragments_in {
+        buffers.retain(|(_, b)| at < b.first + REASSEMBLY_US);
+        let key = (src, dst, x);
+        let offset = offset as usize;
+        // A piece past what one slot holds is refused before it takes a slot.
+        if len > data_max || offset > data_max - len {
+            continue;
+        }
+        if x == id && offset == 0 && mine.is_none() && src.is_ipv6() == v6 {
+            mine = Some(key);
+        }
+        let slot = if let Some(k) = buffers.iter().position(|(kk, _)| *kk == key) {
+            k
+        } else {
+            if buffers.len() >= fictionet_layer_ip::SLOTS
+                && mine.is_some_and(|m| buffers.iter().any(|(kk, _)| *kk == m))
+            {
+                return true;
+            }
+            let fresh = Buffer {
+                first: at,
+                blocks: Vec::new(),
+                total: None,
+                abandoned: false,
+            };
+            buffers.push((key, fresh));
+            buffers.len() - 1
+        };
+        if let Placed::Gone = place(&mut buffers[slot].1, offset, len, more, src.is_ipv6()) {
+            buffers.remove(slot);
+        }
+    }
+    false
+}
+
 /// Round 14: the ICMP Time Exceeded (code 1, fragment reassembly time
 /// exceeded) the stack under test sent quoting UDP item `i`'s first
 /// fragment.
@@ -987,6 +1101,7 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         && !near
                         && fragment_zero_delivered(s, out, i, v6)
                         && !time_exceeded_for(s, out, i, v6)
+                        && !may_be_evicted(s, out, i, v6)
                     {
                         j.findings.push(finding(
                             "reassembly-time-exceeded",
