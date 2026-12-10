@@ -415,7 +415,7 @@ stream of the endpoint trace `htr`); within half the sequence space of the old
 SND.UNA the old row's `sent_before` reads it, beyond it nothing was sent
 (`TcpLayerTopDataProcSnd.sentBefore_false_beyond_half`). `hlen` is the send
 buffer kept (the ACK covers only our SYN: `synRecv_go_send_len`). -/
-theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+theorem synRecv_go_sent_before {cookie : Bool} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
@@ -423,7 +423,7 @@ theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hui : c.send.una = c.send.iss) (hsynmax : c.send.max.val ≤ c.send.iss.val + 1)
     {b : Bool} (k : SynRecvGoKeep c c' sg b) (hes : ∀ e ∈ es, ReactEntry e)

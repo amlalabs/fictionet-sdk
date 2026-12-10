@@ -2063,7 +2063,7 @@ row keeps SND.UP and clears the urgent flag exactly when SEG.ACK reaches it
 (`hurg`, `huact`: `synRecv_go_cold_urgent`); the reaction entries are no
 `SEND` calls and only `cwndReduced` protocol events. -/
 theorem synRecv_go_urgent_sync
-    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+{cookie : Bool}    {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
@@ -2071,7 +2071,7 @@ theorem synRecv_go_urgent_sync
     {sg : arrive.Seg} {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (hm : RowMatchesInc lwB lwE l nm c inc) (hft : HasFourTuple c.state)
     (hfin0 : c.send.fin = .None ∨ c.send.fin = .Queued)
     (hui : c.send.una = c.send.iss)
