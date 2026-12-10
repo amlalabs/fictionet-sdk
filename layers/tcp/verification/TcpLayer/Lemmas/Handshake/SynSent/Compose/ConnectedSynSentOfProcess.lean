@@ -583,7 +583,7 @@ theorem arrive_synSent_zeroMss_full_reset
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMss.arrive_synSent_zeroMss_bare`. -/
-theorem arrive_synSent_zeroMss_bare_taken
+theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -626,7 +626,7 @@ theorem arrive_synSent_zeroMss_bare_taken
 
 /-- Zero-duplication `TakenArriveObl` wrapper for
 `TcpLayerTopHandshakeSynSentZeroMssAbort.arrive_synSent_zeroMss_synAck`. -/
-theorem arrive_synSent_zeroMss_synAck_taken
+theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1252,7 +1252,7 @@ structure SynSentComposeInputs
 
 /-- Constructs `SynSentComposeInputs` from the 5 canonical named inputs of
 `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem synSentComposeInputs_of_process
+theorem synSentComposeInputs_of_process [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (pathRoom : PathRoomOk mem laws config key cookieKey) (crossingOk : (CrossingRowOk cookieKey))
@@ -1277,7 +1277,7 @@ theorem synSentComposeInputs_of_process
 when `s.owed_len.val < cap` (in particular when `s.owed_len.val = 0`), every
 quiet sent `SYN-SENT` arrival satisfying `SynSentProcessGuard` is taken
 (`TakenArriveObl`). -/
-theorem arrive_synSent_process_taken_of_arms
+theorem arrive_synSent_process_taken_of_arms [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1306,6 +1306,8 @@ theorem arrive_synSent_process_taken_of_arms
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := H.toRel
   obtain ⟨v, hv⟩ := send_mss_for_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1331,7 +1333,7 @@ theorem arrive_synSent_process_taken_of_arms
 
 /-- Concrete 4-arm taken `SynSentProcessGuard` dispatcher directly from the 5
 canonical named inputs of `TcpLayerTopHandshakeSynSentProcess.arrive_synSent_process`. -/
-theorem arrive_synSent_process_taken
+theorem arrive_synSent_process_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -1370,7 +1372,7 @@ carrying `TcpTopInvPlus`:** after a due-timer tick that leaves `after.owed_len.v
 room (`0 < cap`), so `arrive_synSent_process_taken` discharges the post-tick
 taken continuation directly from `pathRoom`, `crossingOk`, `facts`, `react`, and
 `text`. -/
-theorem takenEmpty_of_process
+theorem takenEmpty_of_process [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
@@ -1403,9 +1405,11 @@ theorem takenEmpty_of_process
     (process : SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
-  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l' (effNow s now) =
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l' (effNow s now) =
       (effNow s now).val := by
-    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') = _
+    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l') = _
     rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   have room : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
     rw [empty]; exact H.toRel.clock_inv.owed_cap_pos
