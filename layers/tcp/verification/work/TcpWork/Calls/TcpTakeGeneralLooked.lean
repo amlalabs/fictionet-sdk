@@ -43,6 +43,7 @@ theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
   all_goals (try held_close rw)
   all_goals (try unfold Tcp.take_general_looked.handTailWork at *)
   all_goals (try unfold Tcp.take_general_looked.rowTailWork at *)
+  all_goals (try unfold fictionet_proto_tcp.Counted.segment.decodeWork)
   bound_prep
   all_goals scalar_tac
 
