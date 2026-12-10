@@ -42,4 +42,11 @@ theorem tx.drain_udp_pulls_loop_ordinary_work (udp : Udp M B P R AD)
       have stop := drain_udp_empty mem { udp with send_error := none } now rfl
       bound_done
 
+theorem tx.drain_udp_pulls_ordinary_work (udp : Udp M B P R AD) (now : U64)
+    (ordinary : ∀ reason, udp.send_error = some reason → udp.send_error_at ≠ UNFIT) :
+    Bounded (tx.drain_udp_pulls mem udp now) 4 := by
+  unfold tx.drain_udp_pulls
+  have loop := tx.drain_udp_pulls_loop_ordinary_work mem udp now true ordinary
+  bound_done
+
 end fictionet_stack.Counted

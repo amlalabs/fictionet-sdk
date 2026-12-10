@@ -39,6 +39,19 @@ def tx.drain_udp_pulls_loop
   else _root_.Counted.C.pure udp
 partial_fixpoint
 
+def tx.drain_udp_pulls
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64) :
+  C (fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+    Clause0_Addresses)
+  := counted_do
+  _root_.Counted.tick.{0}
+  tx.drain_udp_pulls_loop fictionet_layer_udpmemoryMemoryInst udp now true
+
 theorem tx.drain_udp_pulls_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
   : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
@@ -94,5 +107,39 @@ theorem tx.drain_udp_pulls_loop.erase
   Clause0_Addresses) (now : Std.U64) (active : Bool)  :
     Erases (fictionet_stack.tx.drain_udp_pulls_loop fictionet_layer_udpmemoryMemoryInst udp now active) (tx.drain_udp_pulls_loop fictionet_layer_udpmemoryMemoryInst udp now active) :=
   Erases.of (tx.drain_udp_pulls_loop.up fictionet_layer_udpmemoryMemoryInst udp now active) (tx.drain_udp_pulls_loop.down fictionet_layer_udpmemoryMemoryInst udp now active)
+
+theorem tx.drain_udp_pulls.up
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64)  :
+    Up (fictionet_stack.tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) (tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) := by
+  have := @fictionet_stack.Counted.tx.drain_udp_pulls_loop.up
+  unfold fictionet_stack.tx.drain_udp_pulls tx.drain_udp_pulls
+  count_walk
+
+theorem tx.drain_udp_pulls.down
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64)  :
+    Down (fictionet_stack.tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) (tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) := by
+  have := @fictionet_stack.Counted.tx.drain_udp_pulls_loop.down
+  unfold fictionet_stack.tx.drain_udp_pulls tx.drain_udp_pulls
+  count_walk
+
+theorem tx.drain_udp_pulls.erase
+  {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
+  : Type _} {Clause0_Addresses : Type _} (fictionet_layer_udpmemoryMemoryInst :
+  fictionet_layer_udp.memory.Memory M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses)
+  (udp : fictionet_layer_udp.Udp M Clause0_Meta Clause0_Payload Clause0_Rows
+  Clause0_Addresses) (now : Std.U64)  :
+    Erases (fictionet_stack.tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) (tx.drain_udp_pulls fictionet_layer_udpmemoryMemoryInst udp now) :=
+  Erases.of (tx.drain_udp_pulls.up fictionet_layer_udpmemoryMemoryInst udp now) (tx.drain_udp_pulls.down fictionet_layer_udpmemoryMemoryInst udp now)
 
 end fictionet_stack.Counted

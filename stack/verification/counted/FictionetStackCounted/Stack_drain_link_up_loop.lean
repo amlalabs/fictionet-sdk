@@ -2,6 +2,7 @@
 module
 public import FictionetStack.Groups.Stack_drain_link_up_loop
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple_pull
+public import FictionetStackCounted.Stack_sync_link_due
 public import FictionetStackCounted.deliver_link_up_notice
 public import FictionetStackCounted.link_notice_is_unreachable
 public import CoreProofs.Lemmas.CountedBound
@@ -67,6 +68,15 @@ def Stack.drain_link_up_loop
     | fictionet_core.layer.Pulled.Nothing =>
       Stack.drain_link_up_loop l1 i b now true
 partial_fixpoint
+
+def Stack.drain_link_up (self : Stack) :
+  C Stack
+  := counted_do
+  _root_.Counted.tick.{0}
+  let (l, i, b) ←
+    Stack.drain_link_up_loop self.link self.ip self.link_failed self.last_now
+      false
+  Stack.sync_link_due { self with link := l, ip := i, link_failed := b }
 
 theorem Stack.drain_link_up_loop.up
   (l : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -154,5 +164,23 @@ theorem Stack.drain_link_up_loop.erase
   61#usize)) (b : Bool) (now : Std.U64) (done1 : Bool)  :
     Erases (fictionet_stack.Stack.drain_link_up_loop l i b now done1) (Stack.drain_link_up_loop l i b now done1) :=
   Erases.of (Stack.drain_link_up_loop.up l i b now done1) (Stack.drain_link_up_loop.down l i b now done1)
+
+theorem Stack.drain_link_up.up (self : Stack)  :
+    Up (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) := by
+  have := @fictionet_stack.Counted.Stack.drain_link_up_loop.up
+  have := @fictionet_stack.Counted.Stack.sync_link_due.up
+  unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
+  count_walk
+
+theorem Stack.drain_link_up.down (self : Stack)  :
+    Down (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) := by
+  have := @fictionet_stack.Counted.Stack.drain_link_up_loop.down
+  have := @fictionet_stack.Counted.Stack.sync_link_due.down
+  unfold fictionet_stack.Stack.drain_link_up Stack.drain_link_up
+  count_walk
+
+theorem Stack.drain_link_up.erase (self : Stack)  :
+    Erases (fictionet_stack.Stack.drain_link_up self) (Stack.drain_link_up self) :=
+  Erases.of (Stack.drain_link_up.up self) (Stack.drain_link_up.down self)
 
 end fictionet_stack.Counted

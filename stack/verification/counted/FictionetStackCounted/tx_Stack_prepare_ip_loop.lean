@@ -5,6 +5,7 @@ public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32
 public import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header
 public import FictionetLayerLinkCounted.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
+public import FictionetStackCounted.Stack_sync_link_due
 public import CoreProofs.Lemmas.CountedBound
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -99,6 +100,16 @@ def tx.Stack.prepare_ip_loop
         tx.Stack.prepare_ip_loop now link ip2 result done1
 partial_fixpoint
 
+def tx.Stack.prepare_ip
+  (self : Stack) :
+  C ((Option tx.IpStep) × Stack)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let (link, ip, result) ←
+    tx.Stack.prepare_ip_loop self.last_now self.link self.ip none false
+  let self1 ← Stack.sync_link_due { self with link, ip }
+  _root_.Counted.C.pure (result, self1)
+
 theorem tx.Stack.prepare_ip_loop.up
   (now : Std.U64)
   (link : fictionet_layer_link.Link fictionet_layer_link.memory.Arrays (Array
@@ -190,5 +201,26 @@ theorem tx.Stack.prepare_ip_loop.erase
   61#usize)) (result : Option tx.IpStep) (done1 : Bool)  :
     Erases (fictionet_stack.tx.Stack.prepare_ip_loop now link ip result done1) (tx.Stack.prepare_ip_loop now link ip result done1) :=
   Erases.of (tx.Stack.prepare_ip_loop.up now link ip result done1) (tx.Stack.prepare_ip_loop.down now link ip result done1)
+
+theorem tx.Stack.prepare_ip.up
+  (self : Stack)  :
+    Up (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) := by
+  have := @fictionet_stack.Counted.tx.Stack.prepare_ip_loop.up
+  have := @fictionet_stack.Counted.Stack.sync_link_due.up
+  unfold fictionet_stack.tx.Stack.prepare_ip tx.Stack.prepare_ip
+  count_walk
+
+theorem tx.Stack.prepare_ip.down
+  (self : Stack)  :
+    Down (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) := by
+  have := @fictionet_stack.Counted.tx.Stack.prepare_ip_loop.down
+  have := @fictionet_stack.Counted.Stack.sync_link_due.down
+  unfold fictionet_stack.tx.Stack.prepare_ip tx.Stack.prepare_ip
+  count_walk
+
+theorem tx.Stack.prepare_ip.erase
+  (self : Stack)  :
+    Erases (fictionet_stack.tx.Stack.prepare_ip self) (tx.Stack.prepare_ip self) :=
+  Erases.of (tx.Stack.prepare_ip.up self) (tx.Stack.prepare_ip.down self)
 
 end fictionet_stack.Counted

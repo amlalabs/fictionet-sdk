@@ -66,4 +66,19 @@ theorem Stack.drain_link_up_loop_work
         rw [Stack.drain_link_up_loop]
         exact Bounded.pure_le _ _
 
+theorem Stack.drain_link_up_work (self : Stack)
+    (valid : ArrayLink → Prop) (rank : ArrayLink → Nat) (pullWork deliveryWork : Nat)
+    (pullCost : ∀ l, valid l → Bounded (pullLink l self.last_now) pullWork)
+    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (decreases : ∀ l record l' c, valid l →
+      (pullLink l self.last_now).run = ok ((.Up record, l'), c) →
+      valid l' ∧ rank l' < rank l) (holds : valid self.link) :
+    Bounded (Stack.drain_link_up self)
+      (1 + ((rank self.link + 1) *
+        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork) + Stack.sync_link_due.cost)) := by
+  unfold Stack.drain_link_up
+  have loop := Stack.drain_link_up_loop_work self.link self.ip self.link_failed self.last_now false
+    valid rank pullWork deliveryWork pullCost deliveryCost decreases holds
+  bound_done
+
 end fictionet_stack.Counted

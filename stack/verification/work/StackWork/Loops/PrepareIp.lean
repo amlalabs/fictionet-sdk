@@ -78,4 +78,21 @@ theorem tx.Stack.prepare_ip_loop_work
             exact Nat.mul_le_mul_right _ (by omega)
           · omega
 
+theorem tx.Stack.prepare_ip_work (self : Stack) (rank : StackDriven.IpState → Nat)
+    (P H W U : Nat)
+    (prepareCost : ∀ ip, Bounded (prepare ip self.last_now) P)
+    (headerCost : ∀ link request, Bounded (header link request) H)
+    (wantCost : ∀ link request, Bounded (want link self.last_now request) W)
+    (unsentCost : ∀ ip why, Bounded (unsent ip self.last_now why) U)
+    (decreases : ∀ ip unit ip1 ip2 why c d,
+      (prepare ip self.last_now).run = ok ((some unit, ip1), c) →
+      (unsent ip1 self.last_now why).run = ok (ip2, d) →
+      rank ip2 < rank ip) :
+    Bounded (tx.Stack.prepare_ip self)
+      (1 + ((rank self.ip + 1) * (1 + P + H + W + U) + Stack.sync_link_due.cost)) := by
+  unfold tx.Stack.prepare_ip
+  have loop := tx.Stack.prepare_ip_loop_work self.last_now self.link self.ip none false rank
+    P H W U prepareCost headerCost wantCost unsentCost decreases
+  bound_done
+
 end fictionet_stack.Counted
