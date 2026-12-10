@@ -230,7 +230,7 @@ theorem finish_tw_stay [noCookie : NoCookieKey cookieKey]
   have arrivalOfferAt : arrivalOffer (entries inc.log).length = [some x.d.timestampOffer] := ite_eq_left rfl
   have het₀ : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net' 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened arrivalOffer
-      (hostHandedOff (toHostLog l) cs nmId inc) :=
+      (hostHandedOff (toHostLog l) cs nmId inc) (inc.own.any Ev.isRebuilt) :=
     het_inc.congr_staleOffer (fun k y more got _ => by
       have inside := (List.getElem?_eq_some_iff.mp got).1
       exact (ite_eq_right (Nat.ne_of_lt inside)).symm)
@@ -266,7 +266,7 @@ theorem finish_tw_stay [noCookie : NoCookieKey cookieKey]
       (hostHandedOff (toHostLog l) cs nmId inc) := by
     refine ⟨net', hnet_pair, ?_, by
       rw [hinc'_ent]
-      exact het'.cookie_eq ((TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans (TcpLayerCookie.own_rebuilt_false hR hrmi.in_names hinc_mem)).symm⟩
+      exact het'.cookie_eq (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).symm⟩
     intro ev hev
     simp only [inc', TcpLayerTopRecoverable.extendLast, List.mem_append, List.mem_singleton] at hev
     rcases hev with h0 | rfl

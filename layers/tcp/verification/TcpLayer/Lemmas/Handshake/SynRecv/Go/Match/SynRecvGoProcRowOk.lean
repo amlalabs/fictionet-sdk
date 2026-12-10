@@ -3550,14 +3550,14 @@ old row's `DueInv.owed_conn_replies` (`old_owed`) carries over. The old row `c`
 (the slot's row with its clock step) meets the clauses given as `old_*`, against
 the host clock `clk`, at most the new one. -/
 theorem synRecv_go_procRowOk
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+{cookie : Bool}    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {l rest : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)} {at_ : Usize}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState} {s' : Tcp M B E Rw Ow} {clk : U64}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l (slotRecordId at_ c) c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)

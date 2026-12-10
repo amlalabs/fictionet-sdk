@@ -31,12 +31,12 @@ namespace TcpLayerTopCloseArriveTwRfc
 `.report x.t .aborted`: closes the incarnation with `EndpointTraceUntimed`,
 `NoPendingEndpointObligations`, `owedReplies = []`, `pendingAbort = false`, `ended = true`,
 `RetransmittedOnExpiry`, and `ActiveOpenSentOk`! -/
-theorem endpoint_snoc_tw_reset {Secret M : Type}
+theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network) (tolPpm : Nat)
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry M)) (reopened : Bool)
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
-    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff)
+    (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
     (hno : NoPendingEndpointObligations cfg a tr reopened)
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
