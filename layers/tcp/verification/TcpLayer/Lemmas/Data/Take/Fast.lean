@@ -343,7 +343,7 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
             decide ¬(decide (row.timers.wake ≤ now1) && decide (row.timers.wake < seq.FAR)) = true) = true
   swap
   · rw [ite_eq_right_of_eq_false _ _ (eq_false hrg)] at htk
-    (try simp only [bind_ok, uncurry_apply_pair] at htk); exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
+    (try simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at htk); exact fall _ (hback _ (by rw [← hst, ← hfin, ← hidl])) htk
   rw [ite_eq_left_of_eq_true _ _ (eq_true hrg)] at htk
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hrg hhdr
   obtain ⟨⟨⟨⟨⟨⟨hlen_max, hseq_eq⟩, hearly⟩, hka⟩, hsw⟩, hwin⟩, hnot_due⟩ := hrg
