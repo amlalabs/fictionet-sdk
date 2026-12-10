@@ -99,7 +99,7 @@ theorem cookieOpensOk_append {tag : Option Cookie.Tag} {log suf : List (HostEv M
     · exact ⟨hi, by rwa [List.getElem?_append_left hi] at at_i⟩
     · rw [List.getElem?_append_right (by omega)] at at_i
       exact absurd rebuilt (fresh _ (List.mem_of_getElem? at_i) nm x en rfl)
-  have keep : ∀ j e, log[j]? = some e → (log ++ suf)[j]? = some e := by
+  have keep : ∀ (j : Nat) (e : HostEv Message), log[j]? = some e → (log ++ suf)[j]? = some e := by
     intro j e at_j
     have hj : j < log.length := (List.getElem?_eq_some_iff.mp at_j).1
     rw [List.getElem?_append_left hj]
