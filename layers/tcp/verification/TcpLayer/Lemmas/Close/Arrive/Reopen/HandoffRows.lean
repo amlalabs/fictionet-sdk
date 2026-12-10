@@ -173,7 +173,7 @@ theorem handoff_rows_body
 
 /-- The completed arrival marks only the accepted listener as the new recipient.
 Earlier recipients keep their evidence after the donor report. -/
-theorem handoff_rows_inv [noCookie : NoCookieKey cookieKey]
+theorem handoff_rows_inv
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (rows : RowsInv mem laws config tcpKey cookieKey host cs l)
@@ -220,8 +220,6 @@ theorem handoff_rows_inv [noCookie : NoCookieKey cookieKey]
       (sndState receipt.previous.agreed (proj (entries receipt.previousLog))).nxt - 1) :
     RowsInv mem laws config tcpKey cookieKey final after lf ∧
       ActiveRowOwns mem laws final lf (slotRecordId listener next) opened := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let log := toHostLog l
   let donorId := slotRecordId donor previous
   let listenerId := slotRecordId listener next
@@ -275,7 +273,7 @@ theorem handoff_rows_inv [noCookie : NoCookieKey cookieKey]
     (handoff_closed_inc_facts run rows reads afterReads afterClock donorSlot listenerSlot frame
       donorNamed listenerNamed donorRecord listenerRecord donorRecordFinal listenerAfter
       facts retiredOk activeRecipient)
-  have finalRows : RowsInv mem laws config tcpKey none final after lf := by
+  have finalRows : RowsInv mem laws config tcpKey cookieKey final after lf := by
     refine rows.keep (fun _ _ => handoff_old_name frame donorNamed listenerNamed) body
       (gen := by rw [run.host_frame])
       (complete := by
