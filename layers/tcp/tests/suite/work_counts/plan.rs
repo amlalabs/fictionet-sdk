@@ -1,7 +1,9 @@
 //! Work counts of the plan lane's calls (`stack/verification/work/StackWork/Tcp`):
 //! `unblocked`, `pull`, `wake`, `prepare` and the calls that take a fixed
 //! number of steps, each on two sizes, its storage callbacks against a Rust
-//! copy of its bound in `Bounds.lean`.
+//! copy of its bound in `Bounds.lean`. A test build checks the flights
+//! before some calls (`assert_flights`, not in the translation): its
+//! callbacks are taken off, as in `hosts.rs`.
 #![allow(dead_code, clippy::pedantic, clippy::nursery)]
 
 use fictionet_core::layer::{Holds, Layer, Takes};
@@ -103,7 +105,9 @@ fn pull_walks_the_rows_once() {
     let one = |sizes: Sizes| {
         let mut h = host(sizes, 1);
         h.reports_owed = true;
+        let (fc, ()) = counted(|| h.assert_flights());
         let (c, _) = counted(|| Takes::pull(&mut h, 1));
+        let c = c - fc;
         (c, pull_bound(layout(&sizes.config()).rows))
     };
     check("pull", one(small().0), one(large().0));
@@ -115,7 +119,9 @@ fn wake_plans_every_owing_row() {
         let mut h = host_with_flight(sizes, flight);
         listening_owing(&mut h);
         h.clock = FAR / 2;
+        let (fc, ()) = counted(|| h.assert_flights());
         let (c, _) = counted(|| Layer::wake(&h));
+        let c = c - fc;
         let (n, r, f, s) = named(sizes, flight);
         (c, wake_bound(n, r, f, s))
     };
@@ -127,7 +133,9 @@ fn prepare_offers_every_owing_row() {
     let one = |(sizes, flight): (Sizes, usize)| {
         let mut h = host_with_flight(sizes, flight);
         listening_owing(&mut h);
+        let (fc, ()) = counted(|| h.assert_flights());
         let (c, header) = counted(|| Layer::prepare(&mut h, 1));
+        let c = c - fc;
         assert!(header.is_none());
         let n = layout(&sizes.config()).rows;
         std::println!("prepare: rows {n}: {c} callbacks");
@@ -142,7 +150,10 @@ fn prepare_offers_every_owing_row() {
 fn fixed_calls_take_a_fixed_number_of_steps() {
     let one = |sizes: Sizes| {
         let mut h = host(sizes, 1);
+        let (fc, ()) = counted(|| h.assert_flights());
         let (c, ()) = counted(|| Layer::deferred(&mut h, 1));
+        std::println!("deferred: {c} callbacks, {fc} of them the flights' check");
+        let c = c.saturating_sub(fc);
         assert!(c <= DEFERRED_BOUND);
         let (c1, _) = counted(|| h.single_row_idle_wake());
         assert!(c1 <= SINGLE_ROW_IDLE_WAKE_BOUND);
