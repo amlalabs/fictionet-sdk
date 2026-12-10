@@ -56,12 +56,31 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
   Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash24_total k0 k1 m)).symm.trans h)
 
 /-- The cookie tag of a host's cookie key: the low 32 bits of SipHash-2-4
-over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). -/
-noncomputable def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
+over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). An irreducible
+definition (`tcpCookieTag_def` states it): statements read it as the tag
+function of the key, not as the SipHash computation. -/
+private noncomputable def tcpCookieTagBody (key : Std.Array U8 32#usize) : Cookie.Tag :=
   fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
+
+private structure CookieTagValue where
+  tag : Std.Array U8 32#usize → Cookie.Tag
+  equation : tag = tcpCookieTagBody
+
+private noncomputable opaque tcpCookieTagValue : CookieTagValue :=
+  { tag := tcpCookieTagBody, equation := rfl }
+
+noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
+  tcpCookieTagValue.tag
+
+theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
+    tcpCookieTag key = (fun net lp rp isn e b =>
+    UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
+      (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
+        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) :=
+  congrFun tcpCookieTagValue.equation key
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
@@ -92,7 +111,7 @@ theorem encode_token (codec : cookie.CookieCodec) (ends : conn.Ends) (isn : U32)
   have tag : tcpCookieTag codec.key (TcpSegmentRfc.netOf ends.network)
       (UInt16.ofBitVec ends.local_port.bv) (UInt16.ofBitVec ends.remote_port.bv)
       (UInt32.ofBitVec isn.bv) e.val ⟨b.val, hb⟩ = UInt32.ofBitVec (UScalar.cast .U32 v).bv := by
-    unfold tcpCookieTag
+    simp only [tcpCookieTag_def]
     rw [keyWords_eq hk, nativeEnds_of, u64_of_val, u32_of_val,
       show (⟨(UInt32.ofBitVec isn.bv).toBitVec⟩ : U32) = isn from rfl, sipOf_eq hv]
   unfold Cookie.token
