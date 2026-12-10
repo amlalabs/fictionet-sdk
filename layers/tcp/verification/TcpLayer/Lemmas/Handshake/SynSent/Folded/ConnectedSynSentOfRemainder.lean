@@ -80,7 +80,7 @@ theorem arrive_synSent_full_reset_with
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -269,7 +269,7 @@ theorem arrive_synSent_full_reset
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded} {sy : Syns}
     {slot : Usize} {row : conn.Conn Bf Rn}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (addresses : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (network : network_of src dst = ok (some net))
     (datagram : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -379,7 +379,7 @@ theorem connected_synSent_of_remainder_stamps
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
     (stampsOff : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
@@ -454,7 +454,7 @@ theorem connected_synSent_of_remainder
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
     (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

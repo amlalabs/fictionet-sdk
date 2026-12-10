@@ -123,7 +123,7 @@ theorem time_wait_due
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now))
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)

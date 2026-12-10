@@ -116,7 +116,7 @@ go through `closing_due_kept_plus`; closing ticks through `finish_open_after_clo
 theorem closing_due_unicast_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -278,7 +278,7 @@ and `timerTickDeferredReceipt`. -/
 theorem closing_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -311,7 +311,7 @@ requires **zero** `TickDeferredPlusReceipt` and **zero**
 theorem lastAck_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)

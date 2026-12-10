@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 /-! # TcpLayerTopDataArriveDuePlus: dataDue_plus from the residuals -/
 
