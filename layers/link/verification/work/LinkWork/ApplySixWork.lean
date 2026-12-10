@@ -25,6 +25,15 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
     (failCost : ∀ l a, Bounded (discovery.Link.fail_resolution6 Mem l now a) F)
     (finishCost : ∀ l at_ place, Bounded (discovery.Link.finish_apply6 Mem l now at_ place) G) :
     Bounded (discovery.Link.apply6 Mem self now address after actions confirmed) (apply6_bound F G) := by
+  have cacheLength : ∀ (a : Array nd.Neighbour6 8#usize) (rows : Slice nd.Neighbour6),
+      Mem.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref a = ok rows →
+      (Slice.len rows).val ≤ 8 := by
+    intro a rows run
+    rw [mem_cache_ref] at run
+    have e := Library.ok_inj run
+    subst rows
+    simp only [Slice.len_val, Slice.length, Array.val_to_slice, a.property]
+    scalar_tac
   have removeCost := discovery.Link.remove_router_configured_work
   have placeCost := nd.Nd.place_configured_work
   have lenCost := nd.Nd.cache_len_configured_work
@@ -34,7 +43,7 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
   unfold discovery.Link.apply6 apply6_bound
   bound_walk
   bound_prep
-  all_goals omega
+  all_goals first | (apply cacheLength; assumption) | omega
 
 theorem discovery.Link.timers_loop1_composed_work (self : ArrayLink) (now : U64) (at_ : Usize)
     (F G : Nat)
