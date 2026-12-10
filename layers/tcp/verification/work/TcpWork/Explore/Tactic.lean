@@ -417,7 +417,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let gs ← runTac g (← `(tactic| obtain ⟨$(mkIdent a), $(mkIdent c1), $(mkIdent c2),
         $(mkIdent h1), $(mkIdent h2), $(mkIdent hc)⟩ := $lem $h))
       let [g] := gs | throwError "explore: bind"
-      let [g] ← runTac g (← `(tactic| try dsimp only at $(mkIdent h2):ident))
+      let [g] ← runTac g (← `(tactic| (try clear $h:ident); (try dsimp only at $(mkIdent h2):ident)))
         | throwError "explore: bind"
       walk keep g ((h1, true) :: (h2, false) :: rest) k
     | .branch =>
@@ -435,19 +435,18 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let [g] ← runTac g (← `(tactic| dsimp only at $h:ident)) | throwError "explore: let"
       walk keep g ((hn, false) :: rest) k
     | .pure =>
-      let hc ← fresh "hc"
+      let hc ← fresh "hc"; let hv ← fresh "hv"
       let lem := if t.getAppFn.isConstOf ``Counted.C.pure then mkIdent ``Counted.run_pure_value_ok
         else mkIdent ``Counted.run_pure_ok
-      let gs ← (try runTac g (← `(tactic| obtain ⟨rfl, $(mkIdent hc)⟩ := $lem $h))
-        catch _ => do
-          let hv ← fresh "hv"
-          runTac g (← `(tactic| obtain ⟨$(mkIdent hv), $(mkIdent hc)⟩ := $lem $h)))
-      let [g] := gs | throwError "explore: pure"
+      let [g] ← runTac g (← `(tactic| obtain ⟨$(mkIdent hv), $(mkIdent hc)⟩ := $lem $h))
+        | throwError "explore: pure"
+      let [g] ← runTac g (← `(tactic| (try clear $h:ident); (try subst $(mkIdent hv):ident)))
+        | throwError "explore: pure"
       walk keep g rest k
     | .lift | .storage =>
       let hm ← fresh "hm"; let hc ← fresh "hc"
       let lem := if kind matches .lift then mkIdent ``Counted.run_lift' else mkIdent ``Counted.run_storage'
-      let [g] ← runTac g (← `(tactic| obtain ⟨$(mkIdent hm), $(mkIdent hc)⟩ := $lem $h))
+      let [g] ← runTac g (← `(tactic| (obtain ⟨$(mkIdent hm), $(mkIdent hc)⟩ := $lem $h; try clear $h:ident)))
         | throwError "explore: lift"
       let g ← g.withContext do
         let some d := (← getLCtx).findFromUserName? hm | return g
@@ -455,12 +454,12 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       walk keep g rest k
     | .tick =>
       let hc ← fresh "hc"
-      let [g] ← runTac g (← `(tactic| have $(mkIdent hc) := Counted.run_tick' $h))
+      let [g] ← runTac g (← `(tactic| (have $(mkIdent hc) := Counted.run_tick' $h; try clear $h:ident)))
         | throwError "explore: tick"
       walk keep g rest k
     | .copy =>
       let hc ← fresh "hc"
-      let [g] ← runTac g (← `(tactic| have $(mkIdent hc) := Counted.run_copy' $h))
+      let [g] ← runTac g (← `(tactic| (have $(mkIdent hc) := Counted.run_copy' $h; try clear $h:ident)))
         | throwError "explore: copy"
       walk keep g rest k
     | .call n =>
