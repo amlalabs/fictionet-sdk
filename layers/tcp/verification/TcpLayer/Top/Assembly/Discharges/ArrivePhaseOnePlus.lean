@@ -207,10 +207,10 @@ theorem connected_synSent_plus_joined [noCookie : NoCookieKey cookieKey]
       TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now H.toRel hR hRowsPlus
         hslot)
     TcpLayerTopHandshakeSynSentProcess.pathRoomOk_of_plus
-    TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
+    (TcpLayerTopHandshakeSynSentEstReact.synAckReactOk (cookieKey := cookieKey))
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
-      TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
-      TcpLayerTopHandshakeSynSentEstReact.synAckReactOk)
+      (TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records (cookieKey := cookieKey))
+      (TcpLayerTopHandshakeSynSentEstReact.synAckReactOk (cookieKey := cookieKey)))
 
 /-- Records-aware `SYN-RECEIVED` Phase-1 continuation wiring
 `TcpLayerTopHandshakeSynRecvDuePlus.{synRecv_due_arrive_plus, synRecv_unsent_route_plus,
@@ -695,7 +695,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst =>
         TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus
-          ⟨@TcpLayerTopOpenGoRowRecords.openGoRowRecords⟩ prepareTotalPlus deferredPlus quietGo
+          ⟨(TcpLayerTopOpenGoRowRecords.openGoRowRecords (cookieKey := none))⟩ prepareTotalPlus deferredPlus quietGo
           peerFinGo now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8 hslot
           hst
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -737,7 +737,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
                   (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus
                     selected last).unheld_deferred)
                 target four hdef)
-            unicast).2 @TcpLayerTopOpenGoRowRecords.openGoRowRecords }
+            unicast).2 (TcpLayerTopOpenGoRowRecords.openGoRowRecords (cookieKey := none)) }
 
 /-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
