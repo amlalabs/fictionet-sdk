@@ -1607,14 +1607,7 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        // A segment `take_cookie_ack` takes comes here through `take`, at MTU
-        // zero, with the device MTU in `cookie_ack_mtu`. The test is made
-        // here, not in the cold call: a call to a cold function on every
-        // segment's path would make the rest of that path cold too.
-        if self.cookies.is_some() && seg.flags & (SYN | ACK | RST) == ACK {
-            let cookie_mtu = if mtu == 0 { self.cookie_ack_mtu } else { mtu };
-            self.open_cookie_listener(at, network, decoded, &seg, syns, now, cookie_mtu);
-        }
+        self.confirm_cookie(at, network, decoded, &seg, syns, now, mtu);
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
         // the TIME-WAIT record ends. When no listener can take the SYN,
