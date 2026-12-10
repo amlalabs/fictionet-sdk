@@ -459,6 +459,7 @@ public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
