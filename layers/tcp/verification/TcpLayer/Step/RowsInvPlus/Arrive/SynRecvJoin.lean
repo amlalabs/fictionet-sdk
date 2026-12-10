@@ -312,7 +312,7 @@ theorem synRecv_unsent_held_future_carried {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
 
 /-- Route 4 (unsent, R2): the retry limit is reached
 (`TcpLayerTopRowsInvPlusArriveSynRecvUnsentR2.synRecv_unsent_r2_plus`). -/
-theorem synRecv_unsent_r2_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_r2_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
