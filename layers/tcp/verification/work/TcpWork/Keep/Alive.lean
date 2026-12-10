@@ -1,6 +1,7 @@
 import FictionetLayerTcpCounted.alive_Conn_owe_keep_alive
 import FictionetLayerTcpCounted.seq_wire
 import TcpWork.Keep.CloseRow
+import TcpLayer.Effect.Alive.ArmIdle
 
 /-! # The idle timers
 
@@ -15,15 +16,17 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {B E : Type _} {i1 : core.convert.AsRef B (Slice Std.U8)}
+variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
   {i2 : core.convert.AsMut B (Slice Std.U8)} {i3 : core.convert.AsRef E (Slice assemble.Run)}
   {i4 : core.convert.AsMut E (Slice assemble.Run)}
 
-theorem alive.Conn.arm_idle.keep {self : conn.Conn B E}  {out : conn.Conn B E} {c : Nat}
-    (h : (alive.Conn.arm_idle i1 i2 i3 i4 self ).run = ok (out, c)) : Shrinks self out := by
-  unfold alive.Conn.arm_idle at h
-  run_walk h
-  keep_close h
+theorem alive.Conn.arm_idle.keep {self : conn.Conn B E} {out : conn.Conn B E} {c : Nat}
+    (h : (alive.Conn.arm_idle i1 i2 i3 i4 self).run = ok (out, c)) : Shrinks self out := by
+  have h' := (alive.Conn.arm_idle.erase i1 i2 i3 i4 self out).mpr ⟨c, h⟩
+  rw [TcpEffect.arm_idle_eq] at h'
+  simp only [Result.ok.injEq] at h'
+  subst h'
+  exact Shrinks.of_eq rfl rfl rfl rfl rfl rfl
 
 theorem alive.Conn.owe_keep_alive.keep {self : conn.Conn B E} {now : Std.U64} {out : conn.Conn B E} {c : Nat}
     (h : (alive.Conn.owe_keep_alive i1 i2 i3 i4 self now).run = ok (out, c)) : Shrinks self out := by

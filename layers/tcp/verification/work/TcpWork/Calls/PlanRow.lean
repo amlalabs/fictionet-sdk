@@ -28,7 +28,7 @@ with its SipHash, the steps after the plan, the persist timer) at most `436`,
 one plan and one build of at most `80 + 8 * E` (in the `436`). -/
 def planRowWorkOf (R E F S : Nat) : Nat := 436 + planWorkOf R F S + 8 * E
 
-variable {B E : Type _}
+variable {B E : Type}
 
 /-- A row with `RowWork R E F S` plans within `planWorkOf R F S`. -/
 theorem output.Conn.plan.rowWork (i1 : core.convert.AsRef B (Slice Std.U8))
@@ -42,7 +42,7 @@ theorem output.Conn.plan.rowWork (i1 : core.convert.AsRef B (Slice Std.U8))
     have hspan : openSpan row =
         row.incarnation.send.max.val - row.incarnation.send.una.val := by
       unfold openSpan
-      rcases hopen with e | e | e | e | e | e <;> rw [e]
+      rcases hopen with e | e | e | e | e | e <;> rw [e] <;> rfl
     exact Nat.mul_le_mul (by omega) (by omega)
   · unfold planWorkOf
     omega

@@ -16,7 +16,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {M Bf Rn Rw Ow : Type _} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 
 include hRows in
@@ -29,6 +29,7 @@ theorem Tcp.offer_after_tick.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize
   all_goals keep_pure h
   all_goals keep_saturate
   all_goals keep_states
+  all_goals keep_clear_runs
   all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold
@@ -43,6 +44,7 @@ theorem Tcp.offer.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {now : St
   all_goals keep_pure h
   all_goals keep_saturate
   all_goals keep_states
+  all_goals keep_clear_runs
   all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold

@@ -12,7 +12,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {B E : Type _} {i1 : core.convert.AsRef B (Slice Std.U8)}
+variable {B E : Type} {i1 : core.convert.AsRef B (Slice Std.U8)}
   {i2 : core.convert.AsMut B (Slice Std.U8)} {i3 : core.convert.AsRef E (Slice assemble.Run)}
   {i4 : core.convert.AsMut E (Slice assemble.Run)}
 

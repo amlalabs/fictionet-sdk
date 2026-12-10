@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {M Bf Rn Rw Ow : Type _} {mem : memory.Memory M Bf Rn Rw Ow}
+variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 theorem Tcp.step_clock.keep {self : Tcp M Bf Rn Rw Ow} {now : Std.U64}
     {p : Std.U64 × Tcp M Bf Rn Rw Ow} {c : Nat} (h : (Tcp.step_clock mem self now).run = ok (p, c)) :
@@ -53,8 +53,8 @@ theorem Tcp.offer_reset.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {no
   run_walk h
   all_goals keep_pure h
   all_goals keep_saturate
-  all_goals keep_debug
   all_goals keep_states
+  all_goals keep_clear_runs
   all_goals (try subst_vars)
   all_goals table_chain hRows
   all_goals keep_unfold

@@ -42,11 +42,10 @@ theorem rows_work_of_inv {s : fictionet_layer_tcp.Tcp M Bf Rn Rw Ow} {l : _} {h 
   unfold Counted.RowWork
   refine ⟨by omega, by omega, by omega, ?_⟩
   unfold Counted.openSpan
-  split
-  all_goals first
+  cases hst : row.incarnation.state <;> simp only [Counted.spanOf] <;>
+    first
     | omega
-    | (rename_i e
-       have := ho (by rw [e]; trivial)
+    | (have := ho (by rw [hst]; trivial)
        omega)
 
 end StackWork.Tcp

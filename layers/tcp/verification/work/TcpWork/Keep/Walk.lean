@@ -267,19 +267,24 @@ elab "keep_pure " h:ident : tactic => withMainContext do
 
 /-- The facts the closing reads, unfolded: each `Shrinks`, `RowWork` or
 `TableKeeps` hypothesis by its definition, each equation of pairs by its
-parts; then the goal. -/
+parts, each state named by `keep_states` put in place; then the goal. -/
 elab "keep_unfold" : tactic => do
   let ds ← withMainContext do return (← getLCtx).decls.toList.filterMap id
   let mut n := 0
+  let mut facts : Array Ident := #[]
+  let mut states : Array Ident := #[]
   for d in ds do
     if d.isImplementationDetail then continue
     let ty := (← withMainContext (instantiateMVars d.type)).cleanupAnnotations
     let isFact := ty.isAppOf `fictionet_layer_tcp.Counted.Shrinks ||
       ty.isAppOf `fictionet_layer_tcp.Counted.RowWork
-    let isPairEq := match ty.eq? with
-      | some (_, l, r) => l.isAppOf ``Prod.fst || l.isAppOf ``Prod.mk || r.isAppOf ``Prod.mk
+    let isState := match ty.eq? with
+      | some (_, l, _) => l.isAppOfArity ``Prod.fst 3
       | none => false
-    unless isFact || isPairEq do continue
+    let isPairEq := match ty.eq? with
+      | some (_, l, r) => l.isAppOf ``Prod.mk || r.isAppOf ``Prod.mk
+      | none => false
+    unless isFact || isState || isPairEq do continue
     n := n + 1
     let hn := Name.mkSimple s!"keep_u{n}"
     let g ← getMainGoal
@@ -287,21 +292,31 @@ elab "keep_unfold" : tactic => do
         try pure (some (← g.rename d.fvarId hn)) catch _ => pure none) | continue
     replaceMainGoal [g']
     let h := mkIdent hn
-    let s ← saveState
-    try
-      let names := #[mkIdent `fictionet_layer_tcp.Counted.Shrinks,
-        mkIdent `fictionet_layer_tcp.Counted.RowWork, mkIdent `fictionet_layer_tcp.Counted.openSpan]
-      if isFact then
-        evalTactic (← `(tactic| simp only [$(names[0]!):ident, $(names[1]!):ident,
-          $(names[2]!):ident] at $h:ident))
-      else
-        evalTactic (← `(tactic| simp only [Prod.mk.injEq] at $h:ident))
-    catch _ => s.restore
+    if isFact then facts := facts.push h
+    else if isState then states := states.push h
+    else
+      let s ← saveState
+      try evalTactic (← `(tactic| simp only [Prod.mk.injEq] at $h:ident)) catch _ => s.restore
   try evalTactic (← `(tactic| subst_vars)) catch _ => pure ()
-  try evalTactic (← `(tactic| simp only [$(mkIdent `fictionet_layer_tcp.Counted.Shrinks):ident,
-    $(mkIdent `fictionet_layer_tcp.Counted.RowWork):ident,
-    $(mkIdent `fictionet_layer_tcp.Counted.openSpan):ident]))
-  catch _ => pure ()
+  let names : Array Ident := #[mkIdent `fictionet_layer_tcp.Counted.Shrinks,
+    mkIdent `fictionet_layer_tcp.Counted.RowWork, mkIdent `fictionet_layer_tcp.Counted.openSpan,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_same,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_Closed,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_Listen,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_SynSent,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_SynReceived,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_Established,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_FinWait1,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_FinWait2,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_CloseWait,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_Closing,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_LastAck,
+    mkIdent `fictionet_layer_tcp.Counted.spanOf_TimeWait]
+  let lemmas ← (names ++ states).mapM fun i => `(Lean.Parser.Tactic.simpLemma| $i:ident)
+  for h in facts do
+    let s ← saveState
+    try evalTactic (← `(tactic| simp only [$lemmas,*] at $h:ident)) catch _ => s.restore
+  try evalTactic (← `(tactic| simp only [$lemmas,*])) catch _ => pure ()
 
 /-- Each equation of pairs by its parts, then every variable an equation
 names put in place. -/
@@ -338,5 +353,16 @@ elab "keep_debug" : tactic => withMainContext do
         pure m!"matcher {mapp.matcherName} discrs {ds.toList}"
       else pure m!"head {t.getAppFn}"
     logInfo m!"{d.userName}: {info}"
+
+/-- Clear every run hypothesis `t.run = ok _` once what it says was read:
+the closing works on the facts alone, and a large run stays out of every
+substitution. -/
+elab "keep_clear_runs" : tactic => withMainContext do
+  let mut fvs : Array FVarId := #[]
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    if (← keepRunOf? d.type).isSome then fvs := fvs.push d.fvarId
+  let g ← getMainGoal
+  replaceMainGoal [← g.tryClearMany fvs]
 
 end Counted

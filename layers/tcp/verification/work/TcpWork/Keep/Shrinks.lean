@@ -18,15 +18,52 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {B E : Type _}
+variable {B E : Type}
+
+/-- How far SND.MAX (`mx`) lies past SND.UNA (`una`) in a state that plans
+with `plan_open`, `0` in any other. -/
+def spanOf : conn.State → Nat → Nat → Nat
+  | .Closed, _mx, _una => 0
+  | .Listen, _mx, _una => 0
+  | .SynSent, _mx, _una => 0
+  | .SynReceived, _mx, _una => 0
+  | .Established, mx, una => mx - una
+  | .FinWait1, mx, una => mx - una
+  | .FinWait2, mx, una => mx - una
+  | .CloseWait, mx, una => mx - una
+  | .Closing, mx, una => mx - una
+  | .LastAck, mx, una => mx - una
+  | .TimeWait, _mx, _una => 0
+
+theorem spanOf_Closed (mx una : Nat) : spanOf .Closed mx una = 0 := rfl
+
+theorem spanOf_Listen (mx una : Nat) : spanOf .Listen mx una = 0 := rfl
+
+theorem spanOf_SynSent (mx una : Nat) : spanOf .SynSent mx una = 0 := rfl
+
+theorem spanOf_SynReceived (mx una : Nat) : spanOf .SynReceived mx una = 0 := rfl
+
+theorem spanOf_Established (mx una : Nat) : spanOf .Established mx una = mx - una := rfl
+
+theorem spanOf_FinWait1 (mx una : Nat) : spanOf .FinWait1 mx una = mx - una := rfl
+
+theorem spanOf_FinWait2 (mx una : Nat) : spanOf .FinWait2 mx una = mx - una := rfl
+
+theorem spanOf_CloseWait (mx una : Nat) : spanOf .CloseWait mx una = mx - una := rfl
+
+theorem spanOf_Closing (mx una : Nat) : spanOf .Closing mx una = mx - una := rfl
+
+theorem spanOf_LastAck (mx una : Nat) : spanOf .LastAck mx una = mx - una := rfl
+
+theorem spanOf_TimeWait (mx una : Nat) : spanOf .TimeWait mx una = 0 := rfl
+
+theorem spanOf_same (st : conn.State) (mx : Nat) : spanOf st mx mx = 0 := by
+  cases st <;> simp [spanOf]
 
 /-- How far SND.MAX lies past SND.UNA in a state that plans with `plan_open`,
 `0` in any other. -/
 def openSpan (row : conn.Conn B E) : Nat :=
-  match row.incarnation.state with
-  | .Established | .FinWait1 | .FinWait2 | .CloseWait | .Closing | .LastAck =>
-    row.incarnation.send.max.val - row.incarnation.send.una.val
-  | _ => 0
+  spanOf row.incarnation.state row.incarnation.send.max.val row.incarnation.send.una.val
 
 /-- The step from `a` to `b` raises none of the numbers a plan reads. -/
 def Shrinks (a b : conn.Conn B E) : Prop :=
@@ -76,9 +113,10 @@ macro_rules
     keep_saturate
     all_goals keep_states
     all_goals first
-      | (keep_unfold; omega)
+      | (keep_clear_runs; keep_unfold; omega)
       | (keep_walk_parts
          keep_saturate
          all_goals keep_states
+         all_goals keep_clear_runs
          all_goals keep_unfold
          all_goals omega)))

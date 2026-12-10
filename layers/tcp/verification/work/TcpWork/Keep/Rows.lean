@@ -15,7 +15,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-variable {M Bf Rn Rw Ow : Type _}
+variable {M Bf Rn Rw Ow : Type}
 
 /-- Every row of table `t` has `RowWork R E F S`. -/
 def TableWork (mem : memory.Memory M Bf Rn Rw Ow) (R E F S : Nat) (t : Rw) : Prop :=
