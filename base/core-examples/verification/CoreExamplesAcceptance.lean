@@ -153,7 +153,7 @@ theorem initialized_start (port : U16) (s₀ s₁ : discard.Discard) (choice : O
     exact discard_meets_rfc port s₀ start
   | some value =>
     change ok s₀ = ok s₁ at installed
-    have same := Result.ok.inj installed
+    simp only [Result.ok.injEq] at installed
     subst s₁
     exact discard_meets_rfc port s₀ start
 
@@ -172,7 +172,7 @@ theorem directly_initialized_start (port : U16) (s₀ s₁ : discard.Discard)
     (start : discard.Discard.new ports port = ok (some s₀))
     (installed : discard.Discard.Insts.CoreCloneClone.clone s₀ = ok s₁) : Meets s₁ := by
   change ok s₀ = ok s₁ at installed
-  have same := Result.ok.inj installed
+  simp only [Result.ok.injEq] at installed
   subst s₁
   exact discard_meets_rfc port s₀ start
 
