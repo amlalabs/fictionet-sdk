@@ -491,6 +491,31 @@ def closeLeaf (g : MVarId) : TacticM (Array MVarId) := do
     unless ← omegaGoal g' do left := left.push g'
   return left
 
+/-- The head of a run's twin text, reduced: a `fun` applied, a `let` or a
+`have` of a value, a `match` on a constructor. Only the head: the rest of a
+long text is left as it is (simplifying all of it at each step would take a
+walk quadratic time). -/
+partial def reduceHead (t : Expr) : MetaM Expr := do
+  let t := t.consumeMData.headBeta
+  if t.isLet then return ← reduceHead (t.letBody!.instantiate1 t.letValue!)
+  if t.isAppOfArity ``letFun 4 then return ← reduceHead ((t.getArg! 3).beta #[t.getArg! 2])
+  match ← Meta.reduceMatcher? t with
+  | .reduced e => reduceHead e
+  | _ => return t
+
+/-- `h`'s run with its head reduced. -/
+def normRunHyp (g : MVarId) (hn : Name) : MetaM MVarId := g.withContext do
+  let some d := (← getLCtx).findFromUserName? hn | return g
+  let ty ← instantiateMVars d.type
+  let some (_, lhs, _) := ty.eq? | return g
+  unless lhs.isAppOfArity ``Counted.C.run 2 do return g
+  let t := lhs.getArg! 1
+  let t' ← reduceHead t
+  if t' == t then return g
+  let lhs' := mkAppN lhs.getAppFn #[lhs.getArg! 0, t']
+  let ty' := mkAppN ty.getAppFn #[ty.getArg! 0, lhs', ty.getArg! 2]
+  g.replaceLocalDeclDefEq d.fvarId ty'
+
 mutual
 
 /-- Walk the runs `todo` (a part of a bind first) in `g`; the goals left. -/
@@ -499,6 +524,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
   match todo with
   | [] => closeLeaf g
   | (hn, part) :: rest =>
+    let g ← normRunHyp g hn
     let info ← g.withContext do
       let some d := (← getLCtx).findFromUserName? hn | return none
       let some (t, v, c) ← runEq? d.type | return none
@@ -515,7 +541,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let gs ← runTac g (← `(tactic| obtain ⟨$(mkIdent a), $(mkIdent c1), $(mkIdent c2),
         $(mkIdent h1), $(mkIdent h2), $(mkIdent hc)⟩ := $lem $h))
       let [g] := gs | throwError "explore: bind"
-      let [g] ← runTac g (← `(tactic| ((try clear $h:ident); (try dsimp only at $(mkIdent h2):ident))))
+      let [g] ← runTac g (← `(tactic| try clear $h:ident))
         | throwError "explore: bind"
       walk keep g ((h1, true) :: (h2, false) :: rest) k
     | .branch =>
@@ -528,19 +554,29 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
         else if tb.isAppOfArity ``dite 5 then
           runTac g (← `(tactic| (rcases Counted.run_dite_inv $h with ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩
             <;> try clear $h:ident)))
-        else
-          (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+        else do
+          let env ← getEnv
+          let some info := isMatcherAppCore? env tb | pure []
+          let discrs := tb.getAppArgs.extract info.getFirstDiscrPos
+            (info.getFirstDiscrPos + info.numDiscrs)
+          if hsz : discrs.size = 1 then
+            let d := discrs[0]'(by omega)
+            if d.isFVar then
+              try
+                let sgs ← g.cases d.fvarId!
+                pure (sgs.toList.map (·.mvarId))
+              catch _ => (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+            else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+          else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
       for g' in gs do
         let hn' := if tb.isAppOfArity ``ite 5 || tb.isAppOfArity ``dite 5 then h' else hn
-        let [g'] ← runTac g' (← `(tactic| try dsimp only at $(mkIdent hn'):ident))
-          | throwError "explore: branch"
         left := left ++ (← walk keep g' ((hn', false) :: rest) k)
       return left
     | .letE =>
       if part then nested keep g fv hn t v rest k else
-      let [g] ← runTac g (← `(tactic| dsimp only at $h:ident)) | throwError "explore: let"
+      let g ← normRunHyp g hn
       walk keep g ((hn, false) :: rest) k
     | .pure =>
       let hc ← fresh "hc"; let hv ← fresh "hv"
