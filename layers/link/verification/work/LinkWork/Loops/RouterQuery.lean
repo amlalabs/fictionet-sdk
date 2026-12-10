@@ -46,12 +46,18 @@ theorem nd.Nd.entry_configured_work (self : ArrayNd) (address : U128) :
     simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.cache.property]
     decide
   unfold nd.Nd.entry
+  apply (Bounded.bind_tick (K := 11))
+  apply (Bounded.bind (K₂ := 1) placeCost)
+  intro at_
   bound_done
 
 theorem nd.Nd.resolved_configured_work (self : ArrayNd) (address : U128) :
     Bounded (nd.Nd.resolved Mem self address) 13 := by
   have entryCost := nd.Nd.entry_configured_work self address
   unfold nd.Nd.resolved
+  apply (Bounded.bind_tick (K := 12))
+  apply (Bounded.bind (K₂ := 0) entryCost)
+  intro entry
   bound_done_split
 
 theorem nd.Nd.reachable_router_loop_rounds_le (self : ArrayNd) (limit at_ : Usize) :
