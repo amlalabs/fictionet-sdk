@@ -12,27 +12,29 @@ private theorem update_length {T : Type _} (s : Slice T) (j : Usize) (x : T)
     (out : Slice T) (h : Slice.update s j x = ok out) : out.length = s.length := by
   unfold Slice.update at h
   split at h <;> simp_all [Slice.length]
-
-private theorem range_back_length {T : Type _} {s view : Slice T} {back : Slice T → Slice T}
-    {r : core.ops.range.Range Usize}
-    (h : core.slice.index.Slice.index_mut (core.slice.index.SliceIndexRangeUsizeSlice T) s r =
-      ok (view, back)) (out : Slice T) : (back out).length = s.length :=
-  (Counted.len_index_mut_range h).2.2 out
+  subst out
+  simp [Slice.from]
 
 theorem ipv4.rejoin_length (unit : Slice U8) (hl : Usize) (ecn : U8)
     (out : Bool × Slice U8) (cost : Nat)
     (h : (ipv4.rejoin unit hl ecn).run = ok (out, cost)) : out.2.length = unit.length := by
+  have hUpdate := @update_length U8
+  have hPut := ipv4.put16_length
   unfold ipv4.rejoin at h
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
-  all_goals solve_by_elim [ipv4.put16_length, update_length, Eq.trans]
+  bound_sat3
+  all_goals scalar_tac
 
 theorem ipv6.rejoin_length (unit : Slice U8) (field : Usize) (next ecn : U8)
     (out : Bool × Slice U8) (cost : Nat)
     (h : (ipv6.rejoin unit field next ecn).run = ok (out, cost)) : out.2.length = unit.length := by
+  have hUpdate := @update_length U8
   unfold ipv6.rejoin at h
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
-  all_goals solve_by_elim [range_back_length, update_length, Eq.trans]
+  all_goals try bound_back_len
+  bound_sat3
+  all_goals scalar_tac
 
 end fictionet_proto_ip.Counted
