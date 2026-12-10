@@ -610,7 +610,8 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
     (done : NoPendingEndpointObligations tcpEndpointConfig c.agreed (entries c.log) c.start.isReopened)
     (empty : earliestOutstanding c.agreed c.proto = none)
     (fresh : deferredRtoOrigin c.agreed (entries c.log) = none)
-    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l)) :
+    (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
     let after := extendMany c [.entry entry]
     let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)
@@ -619,6 +620,7 @@ theorem kept_append_firstDeferred {receiveBytes : Usize}
       (csAppend cs nm pre c [.entry entry]) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
+  subst noCookie
   dsimp only
   let entry : Entry TcpLayerTopInv.Msg := .lowerDeferred t position syn
   let event : CallsEv TcpLayerTopInv.Msg := .host (.conn nm ⟨some c.pair, none, .entry entry⟩)

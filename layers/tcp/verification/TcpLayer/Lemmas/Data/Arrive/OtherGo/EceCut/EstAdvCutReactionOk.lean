@@ -250,7 +250,7 @@ theorem est_adv_cut_congestion
   obtain ⟨ce, frame, -, round, hc2, -⟩ :=
     adv_ece_congestion (runsLaw laws) env.sacked hlim env.cong notSynReceived notTimeWait
       env.next_lim env.send_shift hgo hlift hadv hle hnf hon hece hquiet
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, cubic, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, cubic, -, -⟩ :=
     TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_ece (runsLaw laws) env.sacked hlim
       env.cong notSynReceived notTimeWait env.next_lim env.send_shift hgo hlift hadv hle hnf hon
       hece

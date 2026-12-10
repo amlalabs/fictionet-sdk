@@ -104,7 +104,7 @@ theorem output_retransmit_timeout_spec {B E : Type}
              c'.incarnation.timers.idle.val =
                min c'.incarnation.keep_alive_at.val c'.incarnation.user_timeout_at.val)) ∧
          c'.incarnation.send.next = c.incarnation.send.una)) := by
-  obtain ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack, -, hcfg, hb, hgen, hends, hnow, hdisj⟩ :=
+  obtain ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack, -, hcfg, hb, hgen, hends, hnow, hdisj, -⟩ :=
     output_retransmit_timeout_guarded_spec lwB lwE c now hne_synr hwf_tx hwf_rx hmss hrtt_cfg hrtt_b
   refine ⟨c', hc', htx, hrx, htxst, hrxst, hest, hsst, hsack hflight, hcfg, hb, hgen, hends, hnow, ?_⟩
   rcases hdisj with ⟨hcl, hpend, -⟩ | ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12, h13, h14, h15,

@@ -158,7 +158,7 @@ theorem closing_arrive_row_timeWait
   have h16 := inRangeFacts.clock_kept
   have h58 := inRangeFacts.fin_transition
   obtain ⟨at', hsent, hat'⟩ := hfin
-  obtain ⟨hgo, htwst, -, -, -, -, -, -, -, -, -, htwv, -, -, -, hfar⟩ :=
+  obtain ⟨hgo, htwst, -, -, -, -, -, -, -, -, -, htwv, -, -, -, hfar, -⟩ :=
     (h58.2 (by simp only [hsent]; exact decide_eq_true hat')).2.1 hcl
   subst hgo
   have htw2 : TwEntered ackRow row.now :=

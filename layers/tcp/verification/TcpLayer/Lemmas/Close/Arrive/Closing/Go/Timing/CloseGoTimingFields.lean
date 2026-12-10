@@ -551,7 +551,7 @@ theorem close_go_same_ack_ecn_row (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
     have e : c'.ecn.timer_hold = c2.ecn.timer_hold := by rw [k_ecn]
     rw [e, khold, d32]
   -- the ACK stage's timer: kept, or armed at now + RTO
-  obtain ⟨ack2, r, hlift2, -, -, -, -, -, -, -, -, -, -, s_rt, s_same, -⟩ :=
+  obtain ⟨ack2, r, hlift2, -, -, -, -, -, -, -, -, -, -, s_rt, s_same, -, -⟩ :=
     close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
   rw [hlift] at hlift2
   obtain rfl := TcpLayerArrive.ok_inj hlift2
@@ -742,10 +742,10 @@ theorem closing_go_retransmit_armed (lwB : PoolProofs.Lawful iR iM)
         (Nat.le_refl _)))
   · -- An ACK of nothing new: the data was outstanding on the old row.
     have hle : ack.val ≤ c.send.una.val := Nat.le_of_not_lt hadv
-    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -⟩ :=
+    obtain ⟨-, -, e_una, e_max, -, -, -, -, -, e_hold, -, -, e_rt, -, -, -, -⟩ :=
       close_go_same_ack_ecn_row lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
         hlift hle hfin_flight
-    obtain ⟨ack1, r, hl1, -, -, r_rtt, -, -, -, -, -, -, -, -, r_same, -⟩ :=
+    obtain ⟨ack1, r, hl1, -, -, r_rtt, -, -, -, -, -, -, -, -, r_same, -, -⟩ :=
       close_go_stage lwB lwE env hst hrfin hcwfin hseg hrst hsyn hack hverd hgo hrun
     rw [hlift] at hl1
     obtain rfl := TcpLayerArrive.ok_inj hl1

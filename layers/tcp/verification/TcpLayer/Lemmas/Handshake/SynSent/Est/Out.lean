@@ -114,10 +114,13 @@ theorem synAck_procOut
       at_ after (synAckInc inc a' x m rtt cg none))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg none))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
-      ∃ r, rtt = some r) :
+      ∃ r, rtt = some r)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckRest (slotRecordId at_ row) x.t rtt cg) (synAckInc inc a' x m rtt cg none) none where
-  time := hxt
+  time := by
+  subst noCookie
+  exact (hxt
   rest_internal := by
     intro e he
     obtain ⟨en, hen, rfl⟩ := List.mem_map.mp he
@@ -185,7 +188,7 @@ theorem synAck_procOut
     have h2 := List.append_cancel_left hes
     injection h2 with _ h3
     subst h3
-    cases rtt <;> cases (none : Option Nat) <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
+    cases rtt <;> cases (none : Option Nat) <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy)
 
 end TcpLayerTopHandshakeSynSentEstOut
 

@@ -243,7 +243,7 @@ theorem ack_adv_recovery (adv : c.send.una.val < c2.send.una.val) :
         · cases ece : (TcpProtoSpec.Flags.ofNat sg.flags.val).ece
           · exact Or.inr rfl
           · exact (echo ⟨enabled, ece⟩).elim
-      obtain ⟨bytes, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -⟩ :=
+      obtain ⟨bytes, r, cg, before, after, step, bcong, -, -, bu, bm, -, -, tail, branch, -, -⟩ :=
         TcpLayerTopDataGeneralGoAdvCongCc.adv_ack_congestion_cases_cc (runsLaw laws) henv.sacked
           unaLimit henv.cong.1 nsr ntw henv.next_lim henv.send_shift hack lifted advA hle cf
           noEcho henv.cold

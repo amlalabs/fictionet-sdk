@@ -719,7 +719,7 @@ theorem ack_iw_count_nonadvancing (k : TailKeep c2 c')
     rw [una, ite_eq_left advancing] at same
     rw [same] at advancing
     omega
-  obtain ⟨cg, next, frame, _, duplicate, other, outcome, _, _, _, _, firstDup, _, _, fastKept, _⟩ :=
+  obtain ⟨cg, next, frame, _, duplicate, other, outcome, _, _, _, _, firstDup, _, _, fastKept, _, -⟩ :=
     TcpLayerTopDataGeneralGoReactCong.same_ack_congestion (runsLaw laws) henv.sacked
       (Nat.lt_of_le_of_lt henv.una_le_max henv.max_lim) henv.cong henv.cold
       (Nat.le_trans henv.iss_lo henv.iss_le_una) (Nat.le_of_lt henv.max_lim) henv.state hack lifted leAck

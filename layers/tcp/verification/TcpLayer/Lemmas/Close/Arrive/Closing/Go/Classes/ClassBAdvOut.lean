@@ -281,7 +281,7 @@ theorem out_of_parts (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hs_le : s.clock.val ≤ s'.clock.val := by
     rw [H.clk, H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   have hnow' : c.now.val ≤ s'.clock.val := by rw [H.now_eq, H.clk]
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, t_rhi, -, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTimers.close_go_timer_clauses hRows H.nb H.slot H.cs_nm H.match0
       H.env hst3 hrfin hseg H.rst H.syn H.ackf hverd H.go H.run hs_le
   have hecn_hold_clock : EcnHoldClock c' s'.clock :=
@@ -625,7 +625,7 @@ theorem classE3_loss_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, -, -, -, rhold, -, rcut1, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, -, -, -, rhold, -, rcut1, -, -, rmono, -, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle

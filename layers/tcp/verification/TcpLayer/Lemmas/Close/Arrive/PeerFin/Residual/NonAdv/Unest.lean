@@ -145,7 +145,7 @@ theorem nonAdv_rto_last_karn_urgent_unest {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
   have hfl : c.send.max.val - c.send.una.val < 2 ^ UScalarTy.Usize.numBits := by
     rw [UScalarTy.Usize_numBits_eq]; have := env.flight_le
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
-  obtain ⟨ack', step', c2', hstep', hlift', hout, hin2, -, -, -, -, -, -, -, -, -⟩ :=
+  obtain ⟨ack', step', c2', hstep', hlift', hout, hin2, -, -, -, -, -, -, -, -, -, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)

@@ -50,7 +50,7 @@ theorem crossing_retry {B E : Type}
     (rxNoAck : x.seg.header.flags.ack = false) :
     RowRetry lwE row (init ++ [inc]) → RowRetry lwE after (init ++ [crossingInc inc a' x m]) := by
   have four : HasFourTuple row.state := by rw [state]; trivial
-  obtain ⟨after', arrival', -, -, -, -, -, -, -, -, -, -, sameUna, sameMax, sameFin, -⟩ :=
+  obtain ⟨after', arrival', -, -, -, -, -, -, -, -, -, -, sameUna, sameMax, sameFin, -, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift

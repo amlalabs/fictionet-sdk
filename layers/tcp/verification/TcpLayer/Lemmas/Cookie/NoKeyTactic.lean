@@ -42,13 +42,13 @@ end TcpLayerTopInv
 /-- Closes `s.cookies = none` from the relation or its clock group in context. -/
 macro "cookie_none" : tactic => `(tactic| first
   | assumption
-  | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> assumption)
-  | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> assumption)
+  | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl)
+  | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl)
   | (dsimp only; first
       | assumption
-      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> assumption)
-      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> assumption))
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl))
   | (simp only [TcpLayerStepClock.stepped_eq]; first
       | assumption
-      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> assumption)
-      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> assumption)))
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl)))

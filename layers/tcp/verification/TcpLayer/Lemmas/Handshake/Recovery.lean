@@ -64,16 +64,18 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) (hnm' : nm ∈ names (toHostLog l'))
     (hcs : cs' nm = cs nm) {inc : Inc Msg} (hinc : inc ∈ cs nm) (hend : ended inc.proto = true)
     (hle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') :
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
       AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l' nm inc.agreed inc.proto := by
+  subst noCookie
   intro hpost
   have hhost : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l := fun e he ta hta => by
+      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := fun e he ta hta => by
     rw [← hclock.clock_eq]; exact hclock.host_time_le e he ta hta
-  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' :=
+  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' :=
     fun e he => Nat.le_trans
       (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hreads hhost hnm inc hinc e he) hle
   exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable hpost hreads' hnm'

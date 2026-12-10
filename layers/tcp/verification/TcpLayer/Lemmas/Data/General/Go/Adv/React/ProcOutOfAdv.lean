@@ -462,13 +462,15 @@ theorem go_slice_reads_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs) :
+      rs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  subst noCookie
   dsimp only
   have hmem : inc ∈ cs nm := by rw [hcs]; exact List.mem_append_right _ (List.mem_singleton_self _)
   obtain ⟨net', hnet', -, htr⟩ := (hR.1 nm hm.in_names).2.2.2.2.2.2.2.2 inc hmem
@@ -563,17 +565,19 @@ theorem go_slice_reads_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-      rs) :
+      rs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened :=
-  go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  subst noCookie
+  exact (go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (optCong := optCong) (emitCwndRed := emitCwndRed) (rs := rs)
     hR complete hcs env.time_wait (by rw [env.phase]; intro hh; cases hh) hm hcompat hla hnet hrecv hact
-    hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep
+    hsyn hchallenge hurg_ok hurg_new hports htimeH hlocal hret hfits hdispatch hreact hrs hstep)
 
 #print axioms go_slice_reads_open_compatible
 

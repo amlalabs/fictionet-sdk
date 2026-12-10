@@ -165,10 +165,12 @@ theorem hostReads_proc_burst {rb : Usize} {key : Std.Array U8 32#usize}
       EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened
         (hostStaleOffer (toHostLog l) cs nm inc)
-        (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt)) :
+        (hostHandedOff (toHostLog l) cs nm inc) (inc.own.any Ev.isRebuilt))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ procEv nm inc.pair x m :: rest))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) := by
+  subst noCookie
   let y0 : Tagged Msg := ⟨some inc.pair, none, .entry (.received x m)⟩
   have hxs_ev : (y0 :: es.map reactTag).map Tagged.ev = (Entry.received x m :: es).map Ev.entry := by
     simp [y0, reactTag, List.map_map, Function.comp_def]

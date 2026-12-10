@@ -324,7 +324,7 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
   subst noCookie
   intro finalRow matchedFinalRow
   have rowFacts :=
-    @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   obtain ⟨_, _, _, _, hgen_pos⟩ := (hrows.slot_wf at_ row hslot).listener hlis

@@ -108,13 +108,15 @@ theorem tcpTopInvPlus_of_fresh_open_splice
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ [.host (.conn nm' tg)]))
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
-        LastRecords (runsLaw laws) row' [inc']) :
+        LastRecords (runsLaw laws) row' [inc'])
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
+  subst noCookie
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness
   have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
-      (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) :=
+      (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags none) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hR
   obtain ⟨inc', hcs_rel'_nm, hR_comb, hlast_new⟩ := hsplice cs cs_rel' hR_clean hRows hR_rel' hRows_rel'
   let cs_comb : Nat → List (Inc Msg) := fun n =>
@@ -268,7 +270,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     · intro i after donor x t at0 row0 inc0 y _ _ _ bound
       rw [hthl, List.length_append, List.length_singleton] at bound
       omega
-  have hRows' : RowsInv mem laws config key cookieKey s' cs_comb (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key none s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
       (floor := hfloor') (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok

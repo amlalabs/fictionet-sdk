@@ -1008,7 +1008,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       hst hrfin hseg hrst hsyn hack hverd hgo hrun hclk
   -- no keep-alive owed: `heard` clears it with the idle state on, and it is off with it off
   have hkao0 : c'.keep_alive_owed = .No := by
-    obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -⟩ :=
+    obtain ⟨-, -, -, a_now, -, -, a_os, -, a_send, -, a_idle, a_kam, a_utm, -, a_on, -, -⟩ :=
       TcpLayerTopCloseArriveClosingGoTailAny.close_tail_any (bufLaw laws) (runsLaw laws) env hst
         hrfin hseg hrst hsyn hack hverd hgo hrun
     cases hid : c2.idle with

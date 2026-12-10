@@ -231,7 +231,7 @@ theorem rowsInv_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     {s0 s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (heq : TcpRowsEquiv mem s0 s) (hrows : RowsInv mem laws config key cookieKey s cs l) :
     RowsInv mem laws config key cookieKey s0 cs l := by
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -⟩ := heq
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by
@@ -345,7 +345,7 @@ theorem tick_row_for_take_quiet_of_open
     (hadv : current.retrans.negative_advice_owed = true → after.advice_owed = true) :
     ∃ after1, Tcp.tick_row_for_take mem after0 slot eff = ok (false, after1) ∧
       TcpRowsEquiv mem after1 after := by
-  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0⟩ := hobs
+  obtain ⟨ho, hos, hol, hk, ht, hp, hb, hre, hae, hdm, hda, hclk, hcnt0, hrow0, hgen0, hck0, -⟩ := hobs
   obtain ⟨_, _, _, hread⟩ := hslot
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 after0.rows slot
   have hread0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row after0.rows slot = ok (some current) :=

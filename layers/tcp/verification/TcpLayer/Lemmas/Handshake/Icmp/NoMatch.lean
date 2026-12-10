@@ -85,9 +85,11 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {p : Lookup.Pair AddressesRoutes.Address}
-    (noSlot : ∀ i row, SlotSome mem s i row → HasFourTuple row.state → endsToPair row.ends ≠ p) :
+    (noSlot : ∀ i row, SlotSome mem s i row → HasFourTuple row.state → endsToPair row.ends ≠ p)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       p ∉ (held cs' (toHostLog l)).tcbs := by
+  subst noCookie
   intro cs' reads' held'
   obtain ⟨cs, hreads, hrows, -, -⟩ := hRel.witness
   have heldCs := Uniq.held_tcbs_sub hreads reads'
@@ -107,11 +109,13 @@ theorem icmp_unmatched_of_no_connection {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {ends : conn.Ends}
-    (noConnection : ∀ j r, SlotSome mem s j r → ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
+    (noConnection : ∀ j r, SlotSome mem s j r → ¬ (HasFourTuple r.state ∧ r.ends = ends))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
-      endsToPair ends ∉ (held cs' (toHostLog l)).tcbs :=
-  icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
-    noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩
+      endsToPair ends ∉ (held cs' (toHostLog l)).tcbs := by
+  subst noCookie
+  exact (icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
+    noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩)
 
 #print axioms icmp_unmatched_of_no_slot
 #print axioms icmp_unmatched_of_no_connection

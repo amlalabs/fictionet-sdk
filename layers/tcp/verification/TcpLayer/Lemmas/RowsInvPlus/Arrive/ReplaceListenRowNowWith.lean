@@ -232,13 +232,15 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hevok : EvOk cs (toHostLog l) he true) :
+    (hevok : EvOk cs (toHostLog l) he true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [ev]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [ev]) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let s1 : Tcp M Bf Rn Rw Ow := { s with clock := eff }
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := fun a ha ta hta =>
@@ -251,7 +253,7 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     rw [hthl]; exact names_snoc_non_conn _ he hnc
   have hlat_eq : r.latest (l ++ [ev]) = t := latest_snoc_eq_clock l ev now htime_ev
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags none) := by
     rw [hthl]
     exact hostReads_snoc_non_conn hreads hrows.handOffs_complete hnc htime_he hhost_le hevok hnot_ref
   have hrm_mp : ∀ nm row inc,

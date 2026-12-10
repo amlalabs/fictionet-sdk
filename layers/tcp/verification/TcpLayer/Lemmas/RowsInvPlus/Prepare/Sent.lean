@@ -60,7 +60,7 @@ private theorem sent_cold_preserves_path_cmss_reopen {B E : Type}
     r'.incarnation.send_cold.path_mss = r.incarnation.send_cold.path_mss ∧
     r'.incarnation.congestion.mss = r.incarnation.congestion.mss ∧
     r'.reopen = r.reopen := by
-  obtain ⟨r1, hr1, _, _, _, _, _, _, _, hcong, _, _, _, _, hreop, _⟩ :=
+  obtain ⟨r1, hr1, _, _, _, _, _, _, _, hcong, _, _, _, _, hreop, _, -⟩ :=
     TcpLayerTopTimersEmitSent.sent_cold_spec bR bM eR eM r pl pm ex now hsound
   obtain rfl := ok_inj (hrun.symm.trans hr1)
   refine ⟨?_, congrArg (·.mss) hcong, hreop⟩

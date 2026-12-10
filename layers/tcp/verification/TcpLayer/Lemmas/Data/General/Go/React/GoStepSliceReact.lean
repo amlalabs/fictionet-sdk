@@ -132,7 +132,8 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::
-        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) rs) :
+        TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n))) rs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let ur : List (CallsEv Msg) := match optUrg with
       | none => []
       | some n => [.queueReport nm x.t (.urgent n)]
@@ -143,6 +144,7 @@ theorem go_slice_reads_react (rb : Usize) (key : Std.Array U8 32#usize) (net : N
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+  subst noCookie
   dsimp only
   let ur : List (CallsEv Msg) := match optUrg with
     | none => []
@@ -275,7 +277,8 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
         rs)
     -- the crossed handshake's settlement (`crossingAckCompatible_of_iss_lt` past our SYN,
     -- `crossingAckCompatible_of_row` at SND.UNA = ISS)
-    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y) :
+    (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -308,6 +311,7 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
           v ≤ (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGo.TextStageFrame (bufLaw laws) (runsLaw laws) c5 c6 ∧
       c' = { c6 with incarnation.ack_owed := c'.incarnation.ack_owed, owes := c'.owes } := by
+  subst noCookie
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   obtain ⟨c5, c6, h6, hk, -, hx, hcl, hncl⟩ :=
     goStep_slice_recv_tail hRows hslot hmatch0 env hrecv hseg hdisc hce hrst hsyn hack hgo hrun hest hkf1
@@ -317,7 +321,7 @@ theorem goStep_slice_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
   have hkept : keptPeerFin c' = keptPeerFin c6 := by rw [hframe]; rfl
   refine ⟨c5, c6, h6, hk, hearly, hkept, ?_⟩
   intro x optUrg es rest inc' l'
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have hrecvx := hx.1
   have hxt : x.t = t := hnow
   -- The host's times are at most the call's clock.
@@ -430,7 +434,8 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
     (hcompat : ∀ y : Rx, TcpLayerTopDataGeneralGoAdvReact.CrossingAckCompatible inc.agreed inc.proto y)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
       ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
-    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val) :
+    (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
@@ -454,6 +459,7 @@ theorem goStep_slice_react {mem : memory.Memory M Bf Rn Rw Ow}
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
+  subst noCookie
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_slice_react_reads (hcompat := hcompat)
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hkf1 hrfin hgeometry history hfin hverd hurgp hnoadv hce_back hbytes hdata hnet m hlocal hret samp

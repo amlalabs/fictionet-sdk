@@ -304,7 +304,7 @@ theorem adv_entry_epoch_off (lwE : PoolProofs.Lawful eR eM)
         hiu hgo hlift hadv hle hf hcms (hsum hf)
     exact (hepo (epoch hact)).2 hf
   by_cases hE : c.agreed.ecn = .On ∧ (TcpProtoSpec.Flags.ofNat seg.flags.val).ece = true
-  · obtain ⟨_, _, _, -, -, -, -, -, -, -, -, -, -, -, epoch, -⟩ :=
+  · obtain ⟨_, _, _, -, -, -, -, -, -, -, -, -, -, -, epoch, -, -⟩ :=
       adv_ack_congestion_cases_ece lwE hsacked hlim hwfc
         notSynReceived notTimeWait recvLimit shift hgo hlift hadv hle hf hE.1 hE.2
     exact (epoch (fun e => (hepo e).1) hact).2.2 hentered

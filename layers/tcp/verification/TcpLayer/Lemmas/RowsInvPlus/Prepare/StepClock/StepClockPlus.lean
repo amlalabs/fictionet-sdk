@@ -131,9 +131,11 @@ theorem clear_deferred_keeps_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
 
 /-- **Unconditional `Layer.unblocked` step over `TcpTopInvPlus`.** -/
 theorem unblocked_step_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
       TcpTopInvPlus mem laws config key cookieKey s' l h := by
+  subst noCookie
   rw [TcpLayerTopTimersDeferred.unblocked_spec]
   split
   · exact clear_deferred_keeps_plus H

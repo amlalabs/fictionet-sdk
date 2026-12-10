@@ -666,14 +666,14 @@ theorem tw_branch_ack_go
       · simp only [hce_on, ↓reduceIte] at hce_spec
         obtain ⟨cm5, hc5_eq, hdef5, hsound5, hlim5⟩ := hce_spec
         subst hc5_eq
-        obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
+        obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, -⟩ :=
           hrest cm5 { es with ece_owed := true } hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         exact ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,
           by rw [hdef5, hcm4], hsound5, fun _ _ => rfl, fun _ => rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, by simp only [hce_on, ↓reduceIte], by rw [← hcm4]; exact hlim5⟩
       · simp only [hce_on, Bool.false_eq_true, ↓reduceIte] at hce_spec
         subst hce_spec
-        obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16⟩ :=
+        obtain ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16, -⟩ :=
           hrest c4.cold_mask es hes.1 hes.2.1 hes.2.2.1 hes.2.2.2
         have hmono : es.ece_owed = true → c1.ecn.ece_owed = true := fun h => hc4_ece.symm.trans (hes_ece h)
         refine ⟨r1, r2, r3, r4, r5, r6, r7, r8, r9, r10, r11, r12, r13, r14, r15, r16,

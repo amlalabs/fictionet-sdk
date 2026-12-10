@@ -91,7 +91,7 @@ theorem tcpTopRel_snoc_hostRefused_with
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
   obtain ⟨hkept', hat'⟩ := kept_snoc_hostRefused hrel.kept now q err why out' nm herr hask_call
-  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (l := l)
+  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (cookieKey := none) (l := l)
     now (tcpReading.above (ups h) (.call q)) why
   have hto_eq : toHostLog (l ++ [ev]) = toHostLog l := by
     rw [toHostLog_append]; simp [ev, toHostLog]

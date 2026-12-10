@@ -161,7 +161,7 @@ theorem synRecv_go_owed_sync
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have k := synRecv_go_keep state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
     hnoKept hbytes hgo hrun
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hmono, hcap, hedge', -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, hmono, hcap, hedge', -, -⟩ :=
     synRecv_go_tail_rows state wf hlo hwnd hruns hroom hnot hseg hrst hsyn hack (fun _ => hfin0) hverd hrfin
       hnoKept hbytes hgo hrun
   have hcap' : c'.recv.next.val ≤ c.recv.edge.val := by rw [← hedge']; exact hcap
@@ -174,7 +174,7 @@ theorem synRecv_go_owed_sync
   -- the arrival settles what is owed
   -- A segment outside the window (the zero-window allowance) also demands an ACK at RCV.NXT
   -- (RFC 9293 section 3.8.6.1), which the run owes (`synRecv_go_send`).
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes, -⟩ :=
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, outsideOwes, -, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hz := fun hout => (outsideOwes hout).1

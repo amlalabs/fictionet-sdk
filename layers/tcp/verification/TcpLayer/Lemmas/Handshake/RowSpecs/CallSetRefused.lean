@@ -75,7 +75,7 @@ theorem witness_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     (hdue : DueInv mem laws s cs l) :
     RowsInv mem laws config key cookieKey s0 cs l ∧ NotBeforeInv mem laws s0 cs l ∧
       DueInv mem laws s0 cs l := by
-  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen, -⟩ := heq
+  obtain ⟨-, -, -, -, -, -, -, hrep, -, -, -, hclk, hcnt, hrow, hgen, -, -⟩ := heq
   have hslot_iff : ∀ i r, SlotSome mem s0 i r ↔ SlotSome mem s i r := by
     intro i r; simp only [SlotSome, hcnt, hrow]
   have hact_iff : ∀ i r inc, ActiveRowInc mem laws s0 cs l i r inc ↔ ActiveRowInc mem laws s cs l i r inc := by

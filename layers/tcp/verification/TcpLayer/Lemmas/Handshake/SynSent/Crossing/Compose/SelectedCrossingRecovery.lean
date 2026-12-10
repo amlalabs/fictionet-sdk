@@ -311,7 +311,7 @@ theorem crossing_issGuard {B E : Type}
       seg bytes shift = ok (.None, after))
     (old : TcpLayerTopRowReads.RowReads row inc) :
     TcpLayerTopRowReads.IssGuard after := by
-  obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -⟩ :=
+  obtain ⟨after', nativeRun, -, -, -, -, -, -, -, -, -, iss, una, maxRead, finRead, -, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.arrive_syn_sent_crossing_facts bR bM eR eM
       { row with now := clock } mss ws sack_perm seg bytes shift v noAck noRst synSet room
       positive hshift

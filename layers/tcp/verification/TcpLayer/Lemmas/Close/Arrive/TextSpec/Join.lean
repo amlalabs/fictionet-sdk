@@ -176,7 +176,7 @@ theorem join_early_held_readback (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
           final.recv.next.val = beforeFin.recv.next.val + (if c.recv.fin then 0 else 1)) ∨
         (¬ (beforeFin.recv.next = c.recv_cold.early_fin ∧ beforeFin.recv.next < c.recv.edge) ∧
           final = beforeFin)) := by
-  obtain ⟨mask, next, buffer, early, runsJoin, ge, le, storage, start, len, wf, _, _, deferred, _, scan⟩ :=
+  obtain ⟨mask, next, buffer, early, runsJoin, ge, le, storage, start, len, wf, _, _, deferred, _, scan, -⟩ :=
     join_early_held_before_fin_spec iR iM eR eM lwB lwE c lo sound ring runs lower window
   let beforeFin := { c with
     incarnation.ack_owed := true, incarnation.cold_mask := mask,

@@ -663,7 +663,7 @@ theorem join_early_held_open_frame (lwB : PoolProofs.Lawful iR iM)
     (bounded : c.recv.edge.val ≤ seq.LIMIT.val)
     (run : arrive.Conn.join_early_held iR iM eR eM c = ok final) :
     OpenTextStep c final := by
-  obtain ⟨mask, next, buffer, early, joined, _, upper, _, _, _, _, _, _, _, assembled, _⟩ :=
+  obtain ⟨mask, next, buffer, early, joined, _, upper, _, _, _, _, _, _, _, assembled, _, -⟩ :=
     join_early_held_before_fin_spec iR iM eR eM lwB lwE c lo sound ring runs lower window
   let beforeFin := { c with
     incarnation.ack_owed := true, incarnation.cold_mask := mask,

@@ -321,11 +321,14 @@ theorem synAck_urgProcOut
       at_ after (synAckInc inc a' x m rtt cg urg))
     (est : TcpLayerTopRowRecovery.RtoEst after (synAckInc inc a' x m rtt cg urg))
     (hsettle : after.agreed.stamps = .Off → after.karn.active = false → row.karn.active = true →
-      ∃ r, rtt = some r) :
+      ∃ r, rtt = some r)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l t at_ row after init inc x m
       (synAckUrgRest (slotRecordId at_ row) x.t rtt cg urg) (synAckInc inc a' x m rtt cg urg)
       urg where
-  time := hxt
+  time := by
+  subst noCookie
+  exact (hxt
   rest_internal := by
     intro e he
     rcases List.mem_append.mp he with he | he
@@ -417,7 +420,7 @@ theorem synAck_urgProcOut
     have h2 := List.append_cancel_left hes
     injection h2 with _ h3
     subst h3
-    cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy
+    cases rtt <;> cases urg <;> simp [TcpLayerTopHandshakeEstRxTrace.estTail] at hy)
 
 /-! ## URG, and no FIN or a FIN at or past the window -/
 
