@@ -259,7 +259,7 @@ theorem listen_tick_records
       · rcases hdrop with hns | hfin
         · rw [synBit, hns]; simp
         · rw [finBit, bne_iff_ne.mpr hfin]; simp
-    have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+    have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (ce := ce) (wr := false) hs0_clk hdec hseg
       hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => hwrF) (fun _ => howF)
     let ready : conn.Conn Bf Rn := { current with now := eff }
     have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
@@ -343,7 +343,7 @@ theorem listen_tick_records
         have room := roomOf (by simp [bne_iff_ne.mpr ackSet])
         have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := fun full =>
           (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
-        have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := true) hs0_clk hdec hseg
+        have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (ce := ce) (wr := true) hs0_clk hdec hseg
           hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
           (fun full => (roomNe full).elim)
         let ready : conn.Conn Bf Rn := { current with now := eff }
@@ -480,7 +480,7 @@ theorem listen_tick_records
           have quietOpening : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss =
               ok false := by
             rw [opening, usableStampMss, Bool.and_false, Bool.false_and]
-          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (ce := ce) (wr := false) hs0_clk hdec hseg
             hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => quietReset)
             (fun _ => quietOpening)
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
@@ -557,7 +557,7 @@ theorem listen_tick_records
           have room := roomOf (by rw [opens, Bool.or_true])
           have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := fun full =>
             (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
-          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (ce := ce) (wr := false) hs0_clk hdec hseg
             hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
             (fun full => (roomNe full).elim)
           obtain ⟨_, inc, latest, matched, _⟩ :=
