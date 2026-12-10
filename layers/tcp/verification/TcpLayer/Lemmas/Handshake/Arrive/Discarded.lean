@@ -488,7 +488,7 @@ theorem take_decode_error_shape {mem : memory.Memory M Bf Rn Rw Ow}
               rw [bind_ok, uncurry_apply_pair, hb_rch, bind_ok,
                 Bool.and_false, Bool.false_and, Bool.false_and, Bool.false_and, Bool.false_and,
                 ite_eq_right_of_eq_false _ _ Bool.false_eq_true]
-              simp only [bind_ok, uncurry_apply_pair]
+              simp only [bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
               exact hfalse_close _ _ _ hest hfin_n hidle_on
           all_goals (
             rename_i hfin_ne
