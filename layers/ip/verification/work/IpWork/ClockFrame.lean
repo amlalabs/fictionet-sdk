@@ -32,9 +32,10 @@ theorem Host.set_now_sizes
   unfold Host.set_now at h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
   obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  rcases p with ⟨_, _⟩
   dsimp only at h
-  split at h <;> rw [← (Counted.run_pure_ok h).1] <;> exact ⟨rfl, rfl⟩
+  split at h <;> simp only [Counted.c_pure_bind] at h
+  all_goals
+    dsimp only at h
+    split at h <;> rw [← (Counted.run_pure_ok h).1] <;> exact ⟨rfl, rfl⟩
 
 end fictionet_layer_ip.Counted
