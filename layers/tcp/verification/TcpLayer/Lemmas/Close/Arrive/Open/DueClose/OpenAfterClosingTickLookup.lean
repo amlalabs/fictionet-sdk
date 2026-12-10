@@ -322,7 +322,9 @@ theorem open_due_controlOnly
 /-- Second-lookup classification after a closing `tick_row_for_take` on a
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
-closed-port path (`restart`, `receiveReset`, or `untaken`). -/
+no-row path: the take on `after` (`restart`, answered as
+`after_tick_no_row_with` says at any cookie key), or a reset dropped
+(`receiveReset`). -/
 theorem open_after_closing_tick_lookup
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
