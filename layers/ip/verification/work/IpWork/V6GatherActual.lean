@@ -84,9 +84,9 @@ theorem v6.gather_capacity_work
                 · intro eff _ _
                   apply Bounded.bind_lift
                   intro stop hStop
-                  apply Bounded.bind_sub (Ip.expire_key_actual_work memoryMemoryInst ip _ now N hRead hMut)
+                  apply Bounded.bind_sub (Ip.expire_key_actual_work memoryMemoryInst ip _ eff N hRead hMut)
                   · intro ip1 c hKey
-                    have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ now hKey
+                    have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ eff hKey
                     rcases hk with ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩
                     apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
                     · intro slot cSlot hSlot
