@@ -798,7 +798,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
-        | OpenActive row la lp ra cookieKey rp =>
+        | OpenActive row la lp ra rp =>
           exact TcpLayerTopRowsInvPlusHost.call_open_active_plus now row la lp ra rp data hRel
         | OpenPassive row lp bound =>
           exact TcpLayerTopRowsInvPlusHost.call_open_passive_plus now row lp bound data hRel

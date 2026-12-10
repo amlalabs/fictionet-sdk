@@ -38,8 +38,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRouteFree
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-- An entry that carries no source route: a received segment without a
 return route, an active OPEN without a route. -/
 def RouteFreeEntry (e : Entry Msg) : Prop :=
@@ -390,7 +388,7 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ y ∈ entries c.log, RouteFreeEntry y := by
   obtain ⟨⟨c0, rest, hcs, _, hcar0⟩, hlink, _, hreop, _, hflat, _, htag, hok⟩ := hreads.1 nm hnm
@@ -426,7 +424,7 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, returnRoutes (entries c.log) = [] ∧ userRoute (entries c.log) = none := by
   intro c hc
@@ -439,7 +437,7 @@ theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {sec
     {cs : Nat → List (Inc Msg)}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ t b r, Entry.user t (.openActive none b r) ∉ entries c.log := by
   intro c hc t b r hm

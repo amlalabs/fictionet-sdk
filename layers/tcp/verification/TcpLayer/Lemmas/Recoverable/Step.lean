@@ -29,15 +29,11 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 variable {Message : Type}
 
 /-! ## The delete step -/
 
 section Step
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -65,7 +61,7 @@ theorem current_key_csSnoc_prefix {L : List (HostEv Message)}
 
 /-- Attach a log extended without an arrival to the updated host readings. -/
 theorem incOk_snoc_no_receive {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (reads : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (named : nm ∈ names L)
+    (reads : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (named : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (records : cs nm = pre ++ [c])
     (x : Tagged Message) (noReceive : ∀ r m, Entry.received r m ∉ entries [x.ev])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete L)
@@ -105,7 +101,7 @@ host reading, given that the extended log meets the connection's rules
 arrival rules (`hpair`, `hevok`), and that the record holds no TCB after it
 that it did not hold before (`htcb`). -/
 theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (x : Tagged Message)
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -127,7 +123,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
     (notRebuilt : ∀ en, x.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm x])
-      (csSnoc cs nm pre c x.ev) cookies := by
+      (csSnoc cs nm pre c x.ev) := by
   set c' := extendLast c x.ev with hc'
   set cs' := csSnoc cs nm pre c x.ev with hcs'
   obtain ⟨hrec, hrules⟩ := hR
@@ -410,7 +406,7 @@ theorem hostReads_snoc {L : List (HostEv Message)} {cs : Nat → List (Inc Messa
 its deletion at `t` keeps the host reading, given that the extended log
 meets the connection's rules. -/
 theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} {cause : CloseCause} (hnt : cause ≠ .toListenTimeout)
     (hni : ∀ passive, cause ≠ .hardIcmp passive)
@@ -424,7 +420,7 @@ theorem hostReads_close {L : List (HostEv Message)} {cs : Nat → List (Inc Mess
         (csSnoc cs nm pre c (closeEv t cause)) nm (extendLast c (closeEv t cause))))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendLast c (closeEv t cause)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ [HostEv.conn nm (closeTag t cause)])
-      (csSnoc cs nm pre c (closeEv t cause)) cookies := by
+      (csSnoc cs nm pre c (closeEv t cause)) := by
   refine hostReads_snoc hR hnm hcs (closeTag t cause) ht rfl (tagOk_close _ t cause) rfl rfl
     (fun _ _ => by
       cases cause with

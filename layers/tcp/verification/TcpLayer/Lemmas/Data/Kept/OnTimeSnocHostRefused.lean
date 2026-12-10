@@ -244,7 +244,7 @@ theorem kept_snoc_hostRefused {receiveBytes : Usize} {key : Std.Array U8 32#usiz
       rw [toHostLog_append]; simp [ev, toHostLog]
     refine ⟨?_, ⟨st0, owedState_snoc_hostRefused t _ why hst0⟩,
       ⟨prs0, pendingReports_snoc_hostRefused t _ why hprs0⟩, hnd, ?_, ?_⟩
-    · show (HostForm.form Msg _ key 0 tcpEndpointConfig).Allowed (toHostLog (l ++ [ev]))
+    · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog (l ++ [ev]))
       rw [hto]; exact hk.allowed.1
     · exact unmatchedIcmpOk_append hk.allowed.2.2.2.2.1 (by
         intro x hx ti e

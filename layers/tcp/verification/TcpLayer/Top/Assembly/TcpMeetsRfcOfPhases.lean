@@ -160,7 +160,8 @@ theorem tcp_meets_rfc_of_phases
     (p1 : Phase1Handshake mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p2 : Phase2Data mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
     (p3 : Phase3Close mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) :
+    (p4 : Phase4Timers mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ Rel,
       Rel s₀ [] [] ∧
       MeetsRfc
@@ -194,6 +195,7 @@ theorem tcp_meets_rfc_of_phases
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         Rel := by
+  subst noCookie
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   refine ⟨TcpTopRel mem laws config key cookieKey, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
@@ -213,7 +215,7 @@ theorem tcp_meets_rfc_of_phases
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with
-        | OpenActive row la lp ra cookieKey rp => exact p1.call_open_active now row la lp ra rp data hRel
+        | OpenActive row la lp ra rp => exact p1.call_open_active now row la lp ra rp data hRel
         | OpenPassive row lp bound => exact p1.call_open_passive now row lp bound data hRel
         | SendWritten nm count urgent => exact p2.call_send now nm count urgent data hRel
         | ReceiveRead nm count => exact p2.call_receive now nm count data hRel

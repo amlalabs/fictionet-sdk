@@ -50,8 +50,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickReads
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 /-- The record's logs with the last one extended by the events `es`. -/
@@ -60,8 +58,6 @@ def csAppend (cs : Nat → List (Inc Message)) (nm : Nat) (pre : List (Inc Messa
   fun n => if n = nm then pre ++ [extendMany c es] else cs n
 
 section Step
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
@@ -75,7 +71,7 @@ meets the host's arrival rules (`hpair`, `hevok`), that after every nonempty
 prefix of `xs` the record holds no TCB it did not hold before (`htcb`), and
 that the final log, if it ends, starts the record afresh (`hnext`). -/
 theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -102,7 +98,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (xs.map (·.ev))) cookies := by
+      (csAppend cs nm pre c (xs.map (·.ev))) := by
   set cs' := csAppend cs nm pre c (xs.map (·.ev)) with hcs'
   have hnopen : ∀ x ∈ xs, x.ev.isOpen = false := fun x hx => isOpen_eq_false_of_openCall (hcall x hx)
   obtain ⟨hrec, hrules⟩ := hR
@@ -420,7 +416,7 @@ theorem hostReads_append_entries_checked {L : List (HostEv Message)} {cs : Nat �
         exact ht a ha ta hta
 
 theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List (Inc Message)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc Message)} {c : Inc Message} (hcs : cs nm = pre ++ [c])
     {t : Nat} (xs : List (Tagged Message))
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t)
@@ -445,7 +441,7 @@ theorem hostReads_append_entries {L : List (HostEv Message)} {cs : Nat → List 
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (xs.map (·.ev))]))
     (notRebuilt : ∀ x ∈ xs, ∀ en, x.ev ≠ .rebuilt en := by no_rebuilt_tags) :
     HostReads cfgOf secret tolPpm cfg (L ++ xs.map (HostEv.conn nm))
-      (csAppend cs nm pre c (xs.map (·.ev))) cookies :=
+      (csAppend cs nm pre c (xs.map (·.ev))) :=
   hostReads_append_entries_checked hR hnm hcs xs ht hxt hpair hcall
     (fun _ x h => hevok x (List.mem_of_getElem? h) _ _) hnext htcb complete ordinary issChange hok hre
     notRebuilt

@@ -194,7 +194,7 @@ private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (
     UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (l ++ [e] ++ m) (tcpCookieTags cookieKey) ↔
     UnmatchedIcmpOk (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (l ++ m) (tcpCookieTags cookieKey) := by
   have inserted := TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_insert_empty_host
-    (pre := l) (post := m) (receiveBytes := rb) (key := key) e he.1
+    (pre := l) (post := m) (receiveBytes := rb) (key := key) (cookieKey := cookieKey) e he.1
   refine ⟨fun h => (inserted.mp h).1, fun h => inserted.mpr ⟨h, ?_⟩⟩
   exact unmatchedIcmpOk_append (TcpLayerTopHandshakeSpecs.unmatchedIcmpOk_append_iff.mp h).1 (by
     intro x hx
@@ -205,14 +205,15 @@ private theorem unmatched_neutral {l m : List (CallsEv Msg)} {e : CallsEv Msg} (
 /-- `Allowed` survives a neutral event at a time no earlier than the log's. -/
 theorem allowed_neutral {l : List (CallsEv Msg)} {e : CallsEv Msg} {t : Nat}
     (he : Neutral e) (het : e.time = some t) (hlt : (tcpHostForm rb key (tcpCookieTags cookieKey)).latest l ≤ t)
-    (h : (tcpHostForm rb key (tcpCookieTags cookieKey)).Allowed l) : (tcpHostForm rb key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) := by
+    (h : (tcpHostForm rb key (tcpCookieTags cookieKey)).Allowed l) :
+    (tcpHostForm rb key (tcpCookieTags cookieKey)).Allowed (l ++ [e]) := by
   obtain ⟨h1, h2, h3, h4, hi, ht⟩ := h
   have hh := toHostLog_neutral he l []
   have ho := owedState_neutral he l []
   have hp := pendingReports_neutral he l []
   simp only [List.append_nil] at hh ho hp
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩
-  · show (HostForm.form Msg _ key 0 tcpEndpointConfig).Allowed (toHostLog (l ++ [e]))
+  · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog (l ++ [e]))
     rw [hh]; exact h1
   · rw [ho]; exact h2
   · rw [hp]; exact h3

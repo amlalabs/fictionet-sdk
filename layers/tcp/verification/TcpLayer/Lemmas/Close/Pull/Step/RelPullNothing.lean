@@ -183,7 +183,7 @@ theorem kept_pullReport (rb : Usize) (key : Std.Array U8 32#usize)
       (fun x hx => by cases hx)
     simpa using this
   refine ⟨⟨?_, by rw [howed]; exact h2, ⟨prs', hpend⟩, hnd, ?_, ?_⟩, ?_, ?_, ?_, ?_⟩
-  · show (HostForm.form Msg _ key 0 tcpEndpointConfig).Allowed (toHostLog _); rw [hhost]; exact h1
+  · show (HostForm.form Msg _ key 0 tcpEndpointConfig (tcpCookieTags cookieKey)).Allowed (toHostLog _); rw [hhost]; exact h1
   · exact unmatchedIcmpOk_append hicmp (by
       intro e he t' err same
       rw [List.mem_singleton] at he
