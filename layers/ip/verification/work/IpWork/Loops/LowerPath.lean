@@ -34,8 +34,9 @@ theorem v4.lower_path_loop_rounds_le
     have hslice : (lift (Array.to_slice plateaus) : Result (Slice U16)) =
         ok (Array.to_slice plateaus) := rfl
     have hlen : (Slice.len (Array.to_slice plateaus)).val = 9 := by
-      simp [Slice.len_val, Array.to_slice, Slice.length]
+      simp [Array.to_slice]
     bound_bind
+    dsimp only
     bound_ite
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next index 9#usize (by scalar_tac)
