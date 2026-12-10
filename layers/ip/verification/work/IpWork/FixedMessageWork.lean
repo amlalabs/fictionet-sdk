@@ -21,6 +21,21 @@ theorem icmp.put16.work
     fun a _ h => lifted_array_slice_length a h
   bound_done_split
 
+theorem icmp.put16_length (out : Slice U8) (j : Usize) (value : U16)
+    (out' : Slice U8) (c : Nat)
+    (h : (icmp.put16 out j value).run = ok (out', c)) :
+    out'.length = out.length := by
+  unfold icmp.put16 at h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨pair, _, _, hi, h, -⟩ := Counted.run_bind_inv h
+  rcases pair with ⟨view, back⟩
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  rw [(Counted.run_pure_ok h).1]
+  exact (Counted.len_index_mut_range (Counted.run_lift_ok hi)).2.2 _
+
 theorem icmp.put32.work
   (out : Slice Std.U8) («at» : Std.Usize) (value : Std.U32) :
     Bounded (icmp.put32 out «at» value) (6) := by
@@ -50,12 +65,14 @@ theorem icmp.write.work
 
 theorem icmp.seal4.work (message : Slice Std.U8) :
     Bounded (icmp.seal4 message) (100 + 20 * message.length) := by
+  have hLength := icmp.put16_length message
   unfold icmp.seal4
   bound_done_split
 
 theorem icmp.seal6.work
   (source : Std.U128) (destination : Std.U128) (message : Slice Std.U8) :
     Bounded (icmp.seal6 source destination message) (3000 + 300 * message.length) := by
+  have hLength := icmp.put16_length message
   unfold icmp.seal6
   bound_done_split
 

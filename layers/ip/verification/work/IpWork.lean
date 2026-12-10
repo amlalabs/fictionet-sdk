@@ -63,3 +63,4 @@ import IpWork.BuildGroups
 import IpWork.BuildGroupStorage
 import IpWork.BuildCapacity
 import IpWork.FixedMessageWork
+import IpWork.QueueSlotLength
