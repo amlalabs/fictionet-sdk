@@ -327,7 +327,7 @@ goes again only at its own position or past SND.NXT, `fin_sent_at_ge`); the peer
 taken in SYN-RECEIVED (`synRecv_recv_fin_false`), ESTABLISHED (`est_recv_fin`) or FIN-WAIT-1,
 and is in CLOSE-WAIT (`RecvFinState`). -/
 theorem emit_touched_state_sync
-{cookie : Bool}    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}

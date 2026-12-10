@@ -416,7 +416,7 @@ stream of the endpoint trace `htr`); within half the sequence space of the old
 SND.UNA the old row's `sent_before` reads it, beyond it nothing was sent
 (`TcpLayerTopDataProcSnd.sentBefore_false_beyond_half`). `hlen` is the send
 buffer kept (the ACK covers only our SYN: `synRecv_go_send_len`). -/
-theorem synRecv_go_sent_before {cookie : Bool} {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
+theorem synRecv_go_sent_before {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}

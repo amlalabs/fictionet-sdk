@@ -78,7 +78,7 @@ private abbrev NoPendingOther {M : Type} (cfg : EndpointConfig) (a : Agreed) (tr
         ∃ j te, j < i ∧ tr[j]? = some (.timerExpired te) ∧
           inResponse tr j i = true ∧ inResponse tr j k = true))
 
-private theorem endpoint_snoc_close_early_core {cookie : Bool}
+private theorem endpoint_snoc_close_early_core 
     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (e : Entry M)

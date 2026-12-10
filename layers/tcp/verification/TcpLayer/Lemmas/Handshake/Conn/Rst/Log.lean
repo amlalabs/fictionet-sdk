@@ -135,7 +135,7 @@ theorem lastRxTsVals_snoc_received (p : List Event) (x : Rx) :
 /-- The arrival `x` (`RxAction.replyRst`) and the reset `rstTx net x.seg t stamp hold`
 (either form of `RstFormOk x.seg`) that answers it, on the last log `inc` of record `nm`: the host's reading,
 the extended log's correctness, and no pending endpoint obligation. -/
-theorem connRst_hostReads_rstTx_of_tcb {cookie : Bool} {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
+theorem connRst_hostReads_rstTx_of_tcb {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {init : List (Inc Msg)} {inc : Inc Msg} {net : Network}

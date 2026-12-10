@@ -90,7 +90,7 @@ theorem sentNew_le_of_una_iss (hm : RowMatchesInc lwB lwE l nm row inc)
 from SND.UNA to the data end: the log's SND.NXT - SND.UNA is SND.MAX - SND.UNA (`snd_sync`), the
 new data, the SYN and the FIN past the acknowledged offset
 (`TcpLayerTopDataSend.seqState_ackedStreamOffset`), and the data end is SND.MAX less the FIN. -/
-theorem sentNew_le_of_trace {cookie : Bool} {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
+theorem sentNew_le_of_trace {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))

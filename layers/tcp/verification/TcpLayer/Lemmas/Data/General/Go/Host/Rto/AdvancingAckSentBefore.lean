@@ -421,7 +421,7 @@ theorem advancing_ack_send_fields {B E : Type}
 open TcpLayerTopDataGeneralGoLog TcpLayerTopFrame in
 /-- The actual ACK, the matched endpoint history and the send-side frame
 establish the outstanding send history of the processed row. -/
-theorem advancing_ack_sent_before {cookie : Bool} {B E : Type}
+theorem advancing_ack_sent_before {B E : Type}
     {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.Lawful eR eM)
