@@ -20,7 +20,7 @@ From `prepare`'s post (`PreparePost`) at a call before `U64.max / 2`, with
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_ip IpLayerWire IpLayerHost IpLayerQueue IpLayerReassemble
-open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire IpLayerEffect
+open IpLayerSend IpLayerV4 IpLayerV6 IpLayerExpire IpEffect
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
@@ -33,16 +33,16 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
   {o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))}
   {ag : List Whole.Ev} {ds : List StackBoundary.Frame} {es : List Whole.Ev}
 
-theorem PreparePost.burst_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
+theorem _root_.IpLayerExpire.PreparePost.burst_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     ipBurst mem s' ≤ ipBurst mem s := by
   have := P.active_eq; have := P.owed_len_le; unfold ipBurst; omega
 
-theorem PreparePost.rank_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
+theorem _root_.IpLayerExpire.PreparePost.rank_le (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     ipRank mem s' ≤ ipRank mem s := by
   have := P.active_eq; have := P.owed_len_le; have := P.want_weight; unfold ipRank; omega
 
 /-- IP's clock after `prepare` is between its clock before and `eff`. -/
-theorem PreparePost.now_between (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
+theorem _root_.IpLayerExpire.PreparePost.now_between (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     s.host.now.val ≤ s'.host.now.val ∧
       s'.host.now.val ≤ max (min now.val (U64.max - 1)) s.host.now.val := by
   by_cases hde : ag = [] ∧ ds = [] ∧ es = []
@@ -55,21 +55,21 @@ theorem PreparePost.now_between (P : PreparePost mem c e4 e6 g4 g6 s q now o s' 
       · exact Or.inl h0
     rw [P.now_moved hm]; omega
 
-theorem PreparePost.deferredNow_iff (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
+theorem _root_.IpLayerExpire.PreparePost.deferredNow_iff (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es) :
     IpLayerExpire.DeferredNow s' now ↔ IpLayerExpire.DeferredNow s now := by
   obtain ⟨h1, h2⟩ := P.now_between
   unfold IpLayerExpire.DeferredNow
   rw [P.deferred_eq, Machines.callNow_val]
   omega
 
-theorem PreparePost.len_zero (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
+theorem _root_.IpLayerExpire.PreparePost.len_zero (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) (hnd : ¬ IpLayerExpire.DeferredNow s' now) : s'.host.icmp.len.val = 0 := by
   have := P.inv.owed.frames_len
   rw [P.none_owed_nil hnone hnd] at this
   simpa using this.symm
 
 /-- **Answering nothing, `prepare` leaves a wake after the call.** -/
-theorem PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
+theorem _root_.IpLayerExpire.PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) {w : U64}
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s' = ok w)
     (early : now.val < U64.max / 2) : now.val < w.val := by
@@ -98,7 +98,7 @@ theorem PreparePost.wake_gt (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' a
     split_ifs <;> omega
 
 /-- **A due IP whose `prepare` answers nothing lowers `ipRank`.** -/
-theorem PreparePost.rank_lt_of_due (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
+theorem _root_.IpLayerExpire.PreparePost.rank_lt_of_due (P : PreparePost mem c e4 e6 g4 g6 s q now o s' q' ag ds es)
     (hnone : o = none) {w : U64}
     (hw : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem s = ok w)
     (hdue : w.val ≤ now.val) (early : now.val < U64.max / 2) :
