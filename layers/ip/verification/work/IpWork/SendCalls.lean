@@ -8,6 +8,8 @@ import FictionetLayerIpCounted.routes_earliest_expiry6_loop
 
 open Aeneas Aeneas.Std Result Counted
 
+counted_work fictionet_layer_ip.Counted.Host.header_any_ip4
+counted_work fictionet_layer_ip.Counted.Host.cache_hop4
 counted_work fictionet_layer_ip.Counted.Host.header_for
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
 counted_work fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.want
