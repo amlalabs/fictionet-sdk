@@ -31,7 +31,7 @@ def Link.supports_family
   | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure true
   | fictionet_core.addresses.Address.V6 _ =>
     let b ← Link.ipv6_disabled memoryMemoryInst self
-    _root_.Counted.C.pure (¬ b)
+    _root_.Counted.C.pure (Bool.not b)
 
 theorem Link.supports_family.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}

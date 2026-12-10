@@ -68,7 +68,7 @@ def discovery.Link.resolve_owed_na_loop
               then
                 counted_do
                 let b2 ← Link.deferred_before memoryMemoryInst self now
-                _root_.Counted.C.pure (¬ b2)
+                _root_.Counted.C.pure (Bool.not b2)
               else _root_.Counted.C.pure false
             _root_.Counted.C.pure (out.anycast_at, b1)
         if expired
