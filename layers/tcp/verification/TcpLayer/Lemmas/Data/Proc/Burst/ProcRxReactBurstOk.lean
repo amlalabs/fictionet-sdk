@@ -247,7 +247,7 @@ theorem proc_rx_rtt_trace_ok {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore} {r : Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hact : x.d.action = .process) (htime : ∀ y ∈ tr, y.time ≤ x.t)
     (sample : ReceiveRttWitness a tr x r) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a

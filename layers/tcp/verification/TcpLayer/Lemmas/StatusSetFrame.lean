@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A STATUS or setting call through the frame (`TcpLayerTopStatusSetFrame`)
 
@@ -206,7 +207,7 @@ theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (
     · rcases kind with setting | rfl
       · rw [connectionLive_snoc_status_or_setting _ _ _ t uc setting]; exact h
       · simpa [connectionLive, List.any_append, Entry.openCall, hproj] using h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
   case bytesSent => exact fun _ => trivial
   case syns => simp
   case stateFlags => simp

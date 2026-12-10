@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the observers after a lowerDeferred entry -/
 
@@ -324,7 +325,7 @@ theorem rmi_snoc_lowerDeferred
       unfold connectionLive at hc ⊢
       rwa [hopen, hproj']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
-    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact pending
+    · dsimp only [Obs.Kept, keptOf]; intro _; rw [htr']; exact (TcpProtoSpec.NoPendingEndpointObligations.withCookie pending _)
     · dsimp only [Obs.Kept, keptOf]; intro _; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]; rw [hproto']
     · dsimp only [Obs.Kept, keptOf]

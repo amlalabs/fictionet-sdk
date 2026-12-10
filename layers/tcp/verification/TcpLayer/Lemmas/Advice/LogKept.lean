@@ -8,6 +8,7 @@ import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
 import TcpLayer.Lemmas.Log.ReleasedKept
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The log observers across a negative-advice entry
 
@@ -192,7 +193,7 @@ theorem advice_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t :
       simpa [List.any_append, Entry.abortCall] using h
     · rw [TcpLayerTopDataRfcTick.connectionLive_snoc_timerOrAdvice _ _ _ _ (isTimerOrAdvice t)]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
   case bytesSent => exact fun _ => trivial
   case calls =>
     obtain ⟨n1, n2, n3, n4, n5, n6, n7, n8, n9, n10⟩ :=

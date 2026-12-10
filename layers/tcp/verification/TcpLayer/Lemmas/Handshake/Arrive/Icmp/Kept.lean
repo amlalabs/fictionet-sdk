@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # An ICMP error entry keeps the log observers (`TcpLayerTopHandshakeArriveIcmpKept`)
 
@@ -92,7 +93,7 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [any_abortCall_snoc_icmp]; exact h
     · rw [connectionLive_snoc_icmp]; exact h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (TcpProtoSpec.NoPendingEndpointObligations.withCookie obligations _)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨listening_snoc_icmp _ t err, ?_, any_closeCall_snoc_icmp _ t err, ?_⟩

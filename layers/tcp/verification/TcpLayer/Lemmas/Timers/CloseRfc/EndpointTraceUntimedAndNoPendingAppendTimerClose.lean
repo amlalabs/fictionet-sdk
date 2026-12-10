@@ -35,14 +35,14 @@ theorem endpointTraceUntimed_and_noPending_append_timer_close
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerCloseKind)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hno_abort : tr.any Entry.abortCall = false)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ timerCloseEntries t kind)))
     (hcond : TimerCloseCond cfg a tr t kind) :
     let tr' := tr ++ timerCloseEntries t kind
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
