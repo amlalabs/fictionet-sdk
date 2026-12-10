@@ -13,6 +13,7 @@ and the log carries rebuilt entries, so the clause asks nothing of any row:
 `openInc_karnUnsampled`.
 -/
 
+open fictionet_layer_tcp
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.Lookup
 open TcpLayerTopInv TcpLayerCookieShape
 
