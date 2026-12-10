@@ -119,7 +119,7 @@ variable {M Bf Rn Rw Ow : Type}
 floor: the clock step selects the row's path, and the native path-MTU cut (or its
 absence) gives the records step. Split out of `arrive_icmp_records`, which sits at its
 heartbeat limit; its hypotheses are the facts that proof has at this branch. -/
-theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -181,6 +181,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     (controlBounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (below : ¬ (if (tcpErroredOf e).ipv6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4)) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let v6 : Bool := (tcpErroredOf e).ipv6
   have hreading : icmp.reading msg v6 = ok (.TooBig mtu) := hreading
   have legacyQuote (ipv4 : v6 = false) :
