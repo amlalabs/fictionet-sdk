@@ -26,8 +26,6 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
-/-- The link at rest at its clock: the timers are calm whenever they are
-due, and no queued anycast advertisement is past its window. -/
 /-- Every queued anycast advertisement is inside its window, or the layer
 below answered "later" the time before, which keeps it queued
 (`discovery.rs` `expire_anycast_owed`: `expired` needs `!deferred_before`). -/
@@ -55,6 +53,9 @@ theorem AnycastOwedKept.frame {s s' : ArrayLink} (kept : AnycastOwedKept s)
   unfold AnycastOwedKept LinkEffect.deferredBefore at *
   rw [now, owed, start, len, last, prior]; exact kept
 
+/-- The link at rest at its clock: the timers are calm whenever they are
+due, and no queued anycast advertisement is past its window unless a
+"later" the time before keeps it. -/
 structure AtRest (s : ArrayLink) : Prop where
   calm : s.now ≥ s.due → TimersCalm s
   fresh : AnycastOwedKept s
@@ -92,7 +93,8 @@ theorem prune_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Li
   cases hdb : LinkEffect.deferredBefore s s.now with
   | true =>
     have run := post.run
-    rw [LinkLayerWakeProgress.expire_anycast_owed_held inv.owed_start_lt inv.owed_len_le hdb run]
+    have e := LinkLayerWakeProgress.expire_anycast_owed_held inv.owed_start_lt inv.owed_len_le hdb run
+    rw [e] at run
     exact run
   | false => rw [post.run, post.kept (Or.inl (rest.fresh.fresh hdb))]
 
