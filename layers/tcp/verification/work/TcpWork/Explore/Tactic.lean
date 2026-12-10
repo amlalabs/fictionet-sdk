@@ -216,7 +216,7 @@ def omegaGoal (g : MVarId) : TacticM Bool := do
     -- `scalar_tac` would simplify each of them.
     g'.tryClearMany drop
   try
-    let gs ← runTac g (← `(tactic| omega))
+    let gs ← runTac g (← `(tactic| first | omega | scalar_tac))
     return gs.isEmpty
   catch _ => return false
 
@@ -607,19 +607,21 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
             -- variable); the match then reduces at the head. `split` would
             -- simplify the whole run.
             let caseOn (g : MVarId) (x : FVarId) : TacticM (List MVarId) := do
-              let sgs ← g.cases x
+              let sgs ← g.withContext (g.cases x)
               pure (sgs.toList.map (·.mvarId))
             if d.isFVar then
               try caseOn g d.fvarId!
               catch e => throwError "explore: DEBUG split fallback {e.toMessageData}"
             else
               try
-                let some hd := (← g.getDecl).lctx.findFromUserName? hn | throwError "no run"
-                let x ← fresh "d"
-                let (_, xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
+                let (xs, g') ← g.withContext do
+                  let some hd := (← getLCtx).findFromUserName? hn | throwError "no run"
+                  let x ← fresh "d"
+                  let (_, xs, g') ← g.generalizeHyp #[{ expr := d, xName? := x }] #[hd.fvarId]
+                  pure (xs, g')
                 caseOn g' xs[0]!
               catch e => throwError "explore: DEBUG split fallback {e.toMessageData}"
-          else throwError "explore: DEBUG split fallback (discrs)"
+          else (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
       for g' in gs do
