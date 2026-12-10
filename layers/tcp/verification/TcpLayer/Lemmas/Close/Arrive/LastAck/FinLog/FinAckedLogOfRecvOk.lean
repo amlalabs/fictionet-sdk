@@ -1686,7 +1686,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
             rw [← htr2_r]
             exact htr2
   have hnp_full : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (tr ++ Entry.received x m :: rsE) inc.start.isReopened cookie := by
+      (tr ++ Entry.received x m :: rsE) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
     refine noPendingEndpointObligations_snoc_process_react hact hrsE_react (by exact_flag hm.no_pending_obl)
       ?_ ?_ ?_
     · dsimp only

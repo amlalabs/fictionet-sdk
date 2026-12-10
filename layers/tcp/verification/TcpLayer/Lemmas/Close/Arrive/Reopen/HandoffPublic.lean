@@ -201,7 +201,7 @@ theorem handoff_final_witness [noCookie : NoCookieKey cookieKey]
         (TcpLayerTopRecoverable.reportTag rx.t Report.closedNormally).ev]).own.any Ev.isRebuilt =
       priorDonor.own.any Ev.isRebuilt := by
     simp [TcpLayerTopTimersTickReads.extendMany, TcpLayerTopRecoverable.closeTag,
-      TcpLayerTopRecoverable.reportTag, Ev.isRebuilt, List.any_append]
+      TcpLayerTopRecoverable.closeEv, TcpLayerTopRecoverable.reportTag, Ev.isRebuilt, List.any_append]
   rw [donorFlag] at terminal
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot

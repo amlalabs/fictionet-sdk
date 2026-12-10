@@ -1135,7 +1135,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
         Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr
-    · rw [r2Entry, r1Entry]; exact noReport hasQueued
+    · rw [r2Entry, r1Entry]; exact_flag noReport hasQueued
   | true =>
     let closing : Ev Msg := .entry (.report t .closing)
     let r3 := TcpLayerTopRecoverable.extendLast r2 closing
