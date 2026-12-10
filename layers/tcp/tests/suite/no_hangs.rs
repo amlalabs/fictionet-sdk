@@ -250,11 +250,27 @@ mod measure {
         (0..h.rows.count()).filter_map(|at| h.rows.row(at))
     }
 
+    /// A row's `flightRetryWork`, with `end` taken as its `retry_end`:
+    /// twice the octets from `retry_at` to it, and the FIN repaired apart.
+    pub fn retry_work(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>, end: u64) -> u128 {
+        if !c.flight.has_retry() {
+            return 0;
+        }
+        2 * u128::from(end.saturating_sub(c.flight.retry_at())) + u128::from(c.flight.retries_fin())
+    }
+
+    /// Per row, `retry_work` with `ends`.
+    pub fn retry_works(h: &Host, ends: &[u64]) -> Vec<u128> {
+        (0..h.rows.count())
+            .map(|at| h.rows.row(at).map_or(0, |c| retry_work(c, ends[at])))
+            .collect()
+    }
+
     /// `nhWork`: `retryBurst` (its levels, highest first, the path repair
-    /// budget left out: `has_retry` is counted apart), then the owed
-    /// replies not deferred, the rows deferred that owe again, and the
-    /// reports owed up. Compared lexicographically.
-    pub fn work(h: &Host) -> [u128; 10] {
+    /// budget `repairBudget` with each row's `retry_end` taken from `ends`),
+    /// then the owed replies not deferred, the rows deferred that owe
+    /// again, and the reports owed up. Compared lexicographically.
+    pub fn work(h: &Host, ends: &[u64]) -> [u128; 10] {
         let clk = h.clock;
         let l5 = u128::from(h.deferred_mask != 0 && h.deferred_at < clk);
         let mut l4 = 0;
@@ -266,7 +282,7 @@ mod measure {
         let mut cold_owes = 0;
         let mut reps = 0;
         let mut retry = 0;
-        for c in rows(h) {
+        for (at, c) in (0..h.rows.count()).filter_map(|at| h.rows.row(at).map(|c| (at, c))) {
             l4 += probe_ans_bit(c);
             l3 += ticking(clk, c, deferred(c));
             resets += reset_bit(c);
@@ -276,7 +292,7 @@ mod measure {
             mss += mss_budget(c);
             cold_owes += u128::from(deferred(c) && c.owes);
             reps += reports(c);
-            retry += u128::from(c.flight.has_retry());
+            retry += retry_work(c, ends.get(at).copied().unwrap_or(c.incarnation.send.max));
         }
         let l2 = h.owed_len as u128 + resets;
         let owed_flag = u128::from(
@@ -465,14 +481,14 @@ fn poll(
         check_state(h, now, ticks, seen, tag);
         // A report owed goes up (`Step.up`).
         if h.reports_owed && rng.chance(50) {
-            let work_before = measure::work(h);
+            let w = Works::of(h);
             if let Pulled::Up(_) = Takes::pull(h, now) {
-                check_work(&work_before, h, "up", seen, tag, now);
+                check_work(&w, h, "up", seen, tag, now);
                 silent = 0;
                 continue;
             }
         }
-        let work_before = measure::work(h);
+        let work_before = Works::of(h);
         let caps = measure::caps(h);
         let lows = measure::lows(h);
         let retrying_before = measure::retrying(h);
@@ -630,15 +646,46 @@ fn check_state(h: &Host, now: u64, ticks: u64, seen: &mut Seen, tag: &str) {
     }
 }
 
-/// Every move at one time lowers `nhWork`.
-fn check_work(before: &[u128; 10], h: &Host, what: &str, seen: &mut Seen, tag: &str, now: u64) {
-    let after = measure::work(h);
-    if after < *before {
-        return;
+/// `nhWork` before a move, with each row's `retry_end` taken as its
+/// SND.MAX then (`caps`), and the rows' repair budgets with that and with
+/// `measure::lows`.
+struct Works {
+    work: [u128; 10],
+    caps: Vec<u64>,
+    retrying: Vec<bool>,
+    retry_caps: Vec<u128>,
+    retry_lows: Vec<u128>,
+}
+
+impl Works {
+    fn of(h: &Host) -> Self {
+        let caps = measure::caps(h);
+        let lows = measure::lows(h);
+        Self {
+            work: measure::work(h, &caps),
+            retrying: measure::retrying(h),
+            retry_caps: measure::retry_works(h, &caps),
+            retry_lows: measure::retry_works(h, &lows),
+            caps,
+        }
     }
-    if before[8] > 0 || after[8] > 0 {
-        // A path repair: its budget is not read natively.
-        seen.work_repair += 1;
+}
+
+/// Every move at one time lowers `nhWork`. The path repair budget is read
+/// as `check_silent` reads the repair part: exactly with SND.MAX before the
+/// move for a repair that goes on, and with the lower bound of `retry_end`
+/// before the move for one that ends.
+fn check_work(b: &Works, h: &Host, what: &str, seen: &mut Seen, tag: &str, now: u64) {
+    let retrying = measure::retrying(h);
+    let mut before = b.work;
+    for at in 0..retrying.len().min(b.retrying.len()) {
+        if b.retrying[at] && !retrying[at] {
+            before[8] -= b.retry_caps[at] - b.retry_lows[at];
+            seen.work_repair += 1;
+        }
+    }
+    let after = measure::work(h, &b.caps);
+    if after < before {
         return;
     }
     seen.work_kept.push(format!("{tag}: {what} at {now}: work {before:?} -> {after:?}"));
@@ -904,7 +951,7 @@ fn report(seen: &Seen) {
         seen.silent_max_ratio
     );
     println!(
-        "nhSilent max {} (ratio to one row's ticks {:.6}); nhWork checks passed over for a path repair {}; silent moves while a path repair is owed {}",
+        "nhSilent max {} (ratio to one row's ticks {:.6}); path repairs ended by a move {}; silent moves while a path repair is owed {}",
         seen.silent_measure_max,
         seen.silent_measure_max as f64 / ((1u64 << 32) + 64) as f64,
         seen.work_repair,
