@@ -248,15 +248,15 @@ abbrev TcpCookieKey : Type := Aeneas.Std.Array Aeneas.Std.U8 32#usize
 
 /-- The cookie tag the TCP host form reads for a host whose cookie key is
 `cookieKey` (none: a host that answers no SYN with a cookie). -/
-noncomputable def tcpCookieTags (cookieKey : Option TcpCookieKey) :
-    Option TcpProtoSpec.Cookie.Tag :=
-  cookieKey.map TcpLayerCookieTag.tcpCookieTag
+@[reducible] noncomputable def tcpCookieTags : Option TcpCookieKey → Option TcpProtoSpec.Cookie.Tag
+  | none => none
+  | some k => some (TcpLayerCookieTag.tcpCookieTag k)
 
 /-- The cookie codec `Tcp::set_cookie_key` installs for a key (`codecOf`
 keeps its seed). -/
-def tcpCodecs (cookieKey : Option TcpCookieKey) :
-    Option fictionet_layer_tcp.cookie.CookieCodec :=
-  cookieKey.map fun k => { key := k }
+@[reducible] def tcpCodecs : Option TcpCookieKey → Option fictionet_layer_tcp.cookie.CookieCodec
+  | none => none
+  | some k => some { key := k }
 
 @[simp] theorem tcpCookieTags_none : tcpCookieTags none = none := rfl
 @[simp] theorem tcpCodecs_none : tcpCodecs none = none := rfl

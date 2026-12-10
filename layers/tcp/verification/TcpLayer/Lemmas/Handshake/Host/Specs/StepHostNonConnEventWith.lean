@@ -304,12 +304,12 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
   subst noCookie
-  try simp only [tcpCookieTags_none, tcpCodecs_none] at *
+  try simp only [tcpCookieTags_none] at *
   let r := tcpHostForm config.receive_bytes key none
   let t := r.clock l now
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hlat_le : r.latest l ≤ r.latest (l ++ [.host he]) :=
-    latest_append_snoc l (.host he)
+    latest_append_snoc (cookieKey := none) l (.host he)
   have hthl : toHostLog (l ++ [.host he]) = toHostLog l ++ [he] := by
     rw [toHostLog_append]; rfl
   have hnames : HostForm.names (toHostLog (l ++ [.host he])) = HostForm.names (toHostLog l) := by

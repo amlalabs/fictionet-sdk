@@ -157,7 +157,7 @@ theorem recoverable_of_rel_at {mem : memory.Memory M Bf Rn Rw Ow}
     (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
   subst noCookie
-  try simp only [tcpCookieTags_none, tcpCodecs_none] at *
+  try simp only [tcpCookieTags_none] at *
   classical
   -- Step 1: Drain all owed resets and pending reports via `drainAll t ost prs`.
   obtain ⟨ost, host, -⟩ := hQ.owed_match
@@ -565,7 +565,7 @@ end FinishRecords
 
 section OnTimeHelpers
 
-variable {none : Option TcpCookieKey}
+variable {cookieKey : Option TcpCookieKey}
 
 open Aeneas Aeneas.Std Result
 
