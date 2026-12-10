@@ -93,4 +93,27 @@ theorem weight_le_core {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
     omega
   · omega
 
+/-- **Weights by their parts.** A step that keeps the state and the
+TIME-WAIT timer, raises neither probe nor reset bit, and lowers 8 per idle,
+ACK and retransmission timer reached plus `fpBody`, raising `fpBody` by less
+than 8, does not raise the weight. -/
+theorem weight_le_parts {Bf Rn : Type} {e : Nat} {row row' : conn.Conn Bf Rn}
+    (hstate : row'.incarnation.state = row.incarnation.state)
+    (htw : row'.incarnation.timers.time_wait = row.incarnation.timers.time_wait)
+    (hfar : row'.incarnation.tw_at_far = row.incarnation.tw_at_far)
+    (hp : probeAnsBit row' ≤ probeAnsBit row) (hr : resetBit row' ≤ resetBit row)
+    (hsum : 8 * (reachedAt row'.incarnation.timers.idle e + reachedAt row'.incarnation.timers.ack e +
+        reachedAt row'.incarnation.timers.retransmit e) + fpBody e false row' ≤
+      8 * (reachedAt row.incarnation.timers.idle e + reachedAt row.incarnation.timers.ack e +
+        reachedAt row.incarnation.timers.retransmit e) + fpBody e false row)
+    (hgain : fpBody e false row' ≤ fpBody e false row + 7) :
+    rowWeight e row' ≤ rowWeight e row := by
+  have hs : sends row' = sends row := by unfold TcpLayerNoHangs.sends; rw [hstate]
+  have htf : twFarBit e row' = twFarBit e row := by
+    unfold TcpLayerNoHangs.twFarBit; rw [hstate, htw, hfar]
+  have hl : liveBit row' = liveBit row := by unfold TcpLayerNoHangs.liveBit; rw [hstate]
+  unfold rowWeight
+  rw [tickingAt_false, tickingAt_false, flightPart_eq, flightPart_eq, hs, htf, hl, htw]
+  split <;> omega
+
 end TcpLayerNoHangs
