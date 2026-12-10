@@ -682,7 +682,7 @@ composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
 `peerFin_due_arrive_plus` and `peerFinKeptPlus_of_inputsResidual`, **eliminating `peerFinDue`**,
 `PrepareTotal`, `challengeCountOk`, `unaIssCrossingOffers`, `timerTickRecordInputs`, and
 `timerTickDeferredReceipt` completely. -/
-theorem peerFin_arrival_plus_of_residuals
+theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -698,6 +698,8 @@ theorem peerFin_arrival_plus_of_residuals
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey) :
     ArriveObl mem laws config key cookieKey s l h now b :=
+  match cookieKey, noCookie with
+  | _, ⟨rfl⟩ =>
     (peerFin_arrival_plus now b relPlus selected openRow
     (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
     (fun hdue =>
