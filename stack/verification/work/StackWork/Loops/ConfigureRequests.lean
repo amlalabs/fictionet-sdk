@@ -38,4 +38,42 @@ theorem Stack.configure_loop2_work
       bound_done
     · bound_done
 
+theorem Stack.configure_loop0_work
+    (link : ArrayLink) (withdrawWork : Nat)
+    (withdrawCost : ∀ (link : ArrayLink) (address : U32), Bounded
+      (fictionet_layer_link.Counted.Link.address4 Mem link
+        (fictionet_interface_packets.Address4Request.Withdraw address)) withdrawWork)
+    (decreases : ∀ (link : ArrayLink) (address : U32) (next : ArrayLink) (c : Nat),
+      link.addresses_len.val > 0 →
+      Array.index_usize link.addresses 0#usize = ok address →
+      (fictionet_layer_link.Counted.Link.address4 Mem link
+        (fictionet_interface_packets.Address4Request.Withdraw address)).run = ok (next, c) →
+      next.addresses_len.val < link.addresses_len.val) :
+    Bounded (Stack.configure_loop0 link)
+      (link.addresses_len.val * (1 + withdrawWork)) := by
+  generalize hk : link.addresses_len.val = k
+  induction k using Nat.strong_induction_on generalizing link with
+  | _ k ih =>
+    subst hk
+    rw [Stack.configure_loop0]
+    bound_ite
+    · rename_i hpos
+      have hp : 0 < link.addresses_len.val := by scalar_tac
+      have remain : link.addresses_len.val = (link.addresses_len.val - 1) + 1 := by omega
+      have costEq : link.addresses_len.val * (1 + withdrawWork) =
+          1 + (withdrawWork + (link.addresses_len.val - 1) * (1 + withdrawWork)) := by
+        calc
+          _ = ((link.addresses_len.val - 1) + 1) * (1 + withdrawWork) := congrArg (fun n => n * (1 + withdrawWork)) remain
+          _ = _ := by rw [Nat.add_mul, Nat.one_mul]; omega
+      rw [costEq]
+      apply Bounded.bind_tick
+      apply Bounded.bind_lift
+      intro address held
+      apply Bounded.bind_dep (withdrawCost link address)
+      intro next c run
+      have dec := decreases link address next c hp held run
+      apply (ih next.addresses_len.val dec next rfl).mono
+      exact Nat.mul_le_mul_right _ (by omega)
+    · bound_done
+
 end fictionet_stack.Counted
