@@ -1,0 +1,29 @@
+import FictionetStack.Groups.error_taken
+
+/-! # Stack storage aliases -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_stack
+open fictionet_layer_ip
+
+set_option autoImplicit false
+
+namespace StackEffect
+
+abbrev StackIp :=
+  fictionet_layer_ip.Ip IpArena
+    (Array fictionet_layer_ip.Cidr4 4#usize)
+    (Array fictionet_layer_ip.Cidr6 4#usize)
+    (Array fictionet_layer_ip.routes.Route4 8#usize)
+    (Array fictionet_layer_ip.routes.Route6 8#usize)
+    (Array fictionet_layer_ip.reasm.Slot 4#usize)
+    (Array U8 7280#usize)
+    (Array fictionet_layer_ip.icmp.Message 2#usize)
+    (Array U8 3000#usize)
+    (Array fictionet_layer_ip.PathMtu4 61#usize)
+    (Array fictionet_layer_ip.Pmtu6 61#usize)
+
+abbrev stackMem :=
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+
+end StackEffect

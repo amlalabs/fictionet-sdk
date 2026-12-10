@@ -200,6 +200,8 @@ theorem advance_una_inner_full_keeps (x d : conn.Conn B E) (ack : U64) (stamps :
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   simp only [lift, bind_ok] at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
+  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
   have h0 : Keeps x0 x := by

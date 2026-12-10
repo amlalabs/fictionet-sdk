@@ -304,10 +304,10 @@ theorem tick_quiet_timers {B E : Type}
                       conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount ready).val ∧
                       ¬ (ready.send.una ≠ ready.send.iss ∧ ready.send.window = 0#u64 ∧
                         ready.incarnation.probe_answered = conn.Answered.Yes) then
-                    { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+                    { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
                       incarnation.cold_mask := if ready.incarnation.retrans.r1_advised then
-                          (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation.cold_mask
-                        else (TcpLayerTopTimersTickRto.clearLimitedTransmit ready).incarnation.cold_mask ||| conn.COLD_RX
+                          (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation.cold_mask
+                        else (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready)).incarnation.cold_mask ||| conn.COLD_RX
                       incarnation.retrans := { ready.incarnation.retrans with
                         retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount ready
                         r1_advised := true
@@ -316,7 +316,7 @@ theorem tick_quiet_timers {B E : Type}
                         | false, .On => { ready.reports with r1 := true, pending := true }
                         | _, _ => ready.reports }
                   else
-                    { TcpLayerTopTimersTickRto.clearLimitedTransmit ready with
+                    { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled ready) with
                       incarnation.retrans := { ready.incarnation.retrans with
                         retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount ready } }
                 have markedFrame :
@@ -446,10 +446,10 @@ theorem tick_quiet_timers {B E : Type}
                     conn.R1_RETRANSMISSIONS.val ≤ (TcpLayerTopTimersTickRto.rtoExpiryCount self1).val ∧
                     ¬ (self1.send.una ≠ self1.send.iss ∧ self1.send.window = 0#u64 ∧
                       self1.incarnation.probe_answered = conn.Answered.Yes) then
-                  { TcpLayerTopTimersTickRto.clearLimitedTransmit self1 with
+                  { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled self1) with
                     incarnation.cold_mask := if self1.incarnation.retrans.r1_advised then
-                        (TcpLayerTopTimersTickRto.clearLimitedTransmit self1).incarnation.cold_mask
-                      else (TcpLayerTopTimersTickRto.clearLimitedTransmit self1).incarnation.cold_mask ||| conn.COLD_RX
+                        (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled self1)).incarnation.cold_mask
+                      else (TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled self1)).incarnation.cold_mask ||| conn.COLD_RX
                     incarnation.retrans := { self1.incarnation.retrans with
                       retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount self1
                       r1_advised := true
@@ -458,7 +458,7 @@ theorem tick_quiet_timers {B E : Type}
                       | false, .On => { self1.reports with r1 := true, pending := true }
                       | _, _ => self1.reports }
                 else
-                  { TcpLayerTopTimersTickRto.clearLimitedTransmit self1 with
+                  { TcpLayerTopTimersTickRto.clearLimitedTransmit (TcpLayerRetransmitTimeout.retransmitCancelled self1) with
                     incarnation.retrans := { self1.incarnation.retrans with
                       retransmissions := TcpLayerTopTimersTickRto.rtoExpiryCount self1 } }
               have markedFrame :

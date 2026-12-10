@@ -19,6 +19,7 @@ import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Conn.EnterTimeWait
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.PassiveBackToListen
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -278,26 +279,100 @@ abbrev ackReceiveStorage {B E : Type} (full : Bool) (row : conn.Conn B E) :=
     row.incarnation.send_cold.timer_resent_end,
     row.incarnation.send.fin, row.incarnation.send.max,
     bif full then 0#u64 else row.incarnation.send_cold.largest_flight_segment)
+/-- Storage and cursor fields read before and after ACK accounting. -/
+structure AckStorageReadback (B E : Type) where
+  recv : conn.Receiving
+  state : conn.State
+  send : conn.Sending
+  receiveStorage : U64 × ring.Ring B × assemble.Runs E ×
+    (conn.FirstHandoff × U64 × conn.FirstSynAck) × U64 × conn.Fin × U64 × U64
+  sendBuffer : ring.Ring B
+  flight : flight.Flight E
+  owes : Bool
+
+abbrev ackStorageReadback {B E : Type} (full : Bool) (row : conn.Conn B E) : AckStorageReadback B E where
+  recv := row.incarnation.recv
+  state := row.incarnation.state
+  send := row.incarnation.send
+  receiveStorage := ackReceiveStorage full row
+  sendBuffer := row.send_buffer
+  flight := row.flight
+  owes := row.owes
+
+abbrev AckStorageFrame {B E : Type} (full : Bool) (before after : conn.Conn B E) : Prop :=
+  ackStorageReadback full after = ackStorageReadback full before
+
+namespace AckStorageFrame
+
+variable {B E : Type} {full : Bool} {a b c : conn.Conn B E}
+
+theorem refl (row : conn.Conn B E) : AckStorageFrame full row row := rfl
+
+theorem trans (first : AckStorageFrame full a b) (second : AckStorageFrame full b c) :
+    AckStorageFrame full a c := Eq.trans second first
+
+theorem recv (frame : AckStorageFrame full a b) :
+    b.incarnation.recv = a.incarnation.recv :=
+  congrArg AckStorageReadback.recv frame
+
+theorem state (frame : AckStorageFrame full a b) :
+    b.incarnation.state = a.incarnation.state :=
+  congrArg AckStorageReadback.state frame
+
+theorem send (frame : AckStorageFrame full a b) :
+    b.incarnation.send = a.incarnation.send :=
+  congrArg AckStorageReadback.send frame
+
+theorem receiveStorage (frame : AckStorageFrame full a b) :
+    ackReceiveStorage full b = ackReceiveStorage full a :=
+  congrArg AckStorageReadback.receiveStorage frame
+
+theorem sendBuffer (frame : AckStorageFrame full a b) :
+    b.send_buffer = a.send_buffer :=
+  congrArg AckStorageReadback.sendBuffer frame
+
+theorem flight (frame : AckStorageFrame full a b) :
+    b.flight = a.flight :=
+  congrArg AckStorageReadback.flight frame
+
+theorem owes (frame : AckStorageFrame full a b) :
+    b.owes = a.owes :=
+  congrArg AckStorageReadback.owes frame
+
+end AckStorageFrame
+
 variable {B E : Type} (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8)) (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 variable (full : Bool)
+
+theorem set_retransmit_storage_frame (x d : conn.Conn B E) (t : U64)
+    (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
+    AckStorageFrame full x d := by
+  rewrite [conn.Conn.set_retransmit_eq] at h
+  obtain ⟨_, _, h⟩ := bind_ok_inv h
+  rw [← ok_inj h]
 
 theorem set_retransmit_frame (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
-  rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  have frame := set_retransmit_storage_frame iR iM eR eM true x d t h
+  exact ⟨frame.recv, frame.state, frame.send⟩
 
-theorem advance_una_cubic_frame (x d : conn.Conn B E) (ack acked next : U64)
+theorem advance_una_cubic_storage_frame (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
-    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
+    AckStorageFrame full x d := by
   unfold arrive.Conn.advance_una_cubic at h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨_, _, h⟩ := bind_ok_inv h
   obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩
+  rw [← ok_inj h]
+
+theorem advance_una_cubic_frame (x d : conn.Conn B E) (ack acked next : U64)
+    (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
+    d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
+  have frame := advance_una_cubic_storage_frame iR iM eR eM true x d ack acked next h
+  exact ⟨frame.recv, frame.state, frame.send⟩
 
 /-- Reading feedback for the recovery round only changes its send count. -/
 theorem ep_round_check_result (x d : conn.Conn B E) (covered : Bool)
@@ -317,13 +392,19 @@ theorem ep_round_ack_result (x d : conn.Conn B E) (ack : U64)
   unfold arrive.Conn.ep_round_ack at h
   exact ep_round_check_result iR iM eR eM x d _ h
 
+theorem clear_limited_storage_frame (x d : conn.Conn B E)
+    (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
+    AckStorageFrame full x d := by
+  rewrite [conn.Conn.clear_limited_transmit_eq] at h
+  simp only [lift, bind_ok] at h
+  split at h <;> rw [← ok_inj h] <;> rfl
+
 theorem clear_limited_receive_frame (x d : conn.Conn B E)
     (h : conn.Conn.clear_limited_transmit iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send ∧
       ackReceiveStorage full d = ackReceiveStorage full x := by
-  rewrite [conn.Conn.clear_limited_transmit_eq] at h
-  simp only [lift, bind_ok] at h
-  split at h <;> rw [← ok_inj h] <;> exact ⟨rfl, rfl, rfl, rfl⟩
+  have frame := clear_limited_storage_frame iR iM eR eM full x d h
+  exact ⟨frame.recv, frame.state, frame.send, frame.receiveStorage⟩
 
 theorem arm_idle_frame (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send = x.incarnation.send := by
@@ -347,29 +428,21 @@ theorem update_window_scaled_frame (x d : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     d.incarnation.recv = x.incarnation.recv ∧ d.incarnation.state = x.incarnation.state ∧ d.incarnation.send.una = x.incarnation.send.una ∧
       d.recv_buffer = x.recv_buffer := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl, rfl⟩)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  rw [← ok_inj h, TcpEffect.updateWindowScaled_frame x p a w]
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-! The ACK check leaves receive storage and the held FIN in place. -/
 
 theorem set_retransmit_ack_storage (x d : conn.Conn B E) (t : U64)
     (h : conn.Conn.set_retransmit iR iM eR eM x t = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  rewrite [conn.Conn.set_retransmit_eq] at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (set_retransmit_storage_frame iR iM eR eM full x d t h).receiveStorage
 
 theorem advance_una_cubic_ack_storage (x d : conn.Conn B E) (ack acked next : U64)
     (h : arrive.Conn.advance_una_cubic iR iM eR eM x ack acked next = ok d) :
-    ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.advance_una_cubic at h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨_, _, h⟩ := bind_ok_inv h
-  obtain ⟨⟨_, _⟩, _, h⟩ := bind_ok_inv h
-  rw [← ok_inj h]
+    ackReceiveStorage full d = ackReceiveStorage full x :=
+  (advance_una_cubic_storage_frame iR iM eR eM full x d ack acked next h).receiveStorage
 
 theorem arm_idle_ack_storage (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR iM eR eM x = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
@@ -379,9 +452,8 @@ theorem arm_idle_ack_storage (x d : conn.Conn B E) (h : alive.Conn.arm_idle iR i
 theorem update_window_scaled_ack_storage (x d : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) :
     ackReceiveStorage full d = ackReceiveStorage full x := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
-  split at h <;> rw [← ok_inj h]
+  rw [TcpEffect.update_window_scaled_eq] at h
+  rw [← ok_inj h, TcpEffect.updateWindowScaled_frame x p a w]
 
 end frames
 

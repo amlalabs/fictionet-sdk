@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -142,6 +143,8 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -973,9 +976,22 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         rowRecords_of_pmtu_no_reduce t ie old.snoc_last hpath'_inc' rfl rfl hinc'_ent hsm_eq
           hwindow hcm hcm_pos
           (by have := hf_i.una_le_next; have := hf_i.next_le_max; omega) hcm_est
+      have hmss : row'.agreed.send_mss = row.agreed.send_mss ∨ row.flight.retry_end = 0#u64 := by
+        rw [hred_eq] at noRetry
+        by_cases lower : smss < row.agreed.send_mss
+        · right
+          have unsynced : ¬ row.send.iss < row.send.una := fun synced => noRetry ⟨lower, synced⟩
+          have zero : row.flight.retry_end.val = 0 := by
+            by_contra armed
+            have := hwf_i.flight.bounds.retry_after_syn armed
+            exact unsynced this
+          exact UScalar.eq_of_val_eq zero
+        · left
+          exact UScalar.eq_of_val_eq (Nat.le_antisymm hsm (Nat.le_of_not_lt lower))
       exact LastRecords.snoc hrec_new
         (TcpLayerTopTimersTickCloseRow.orphanDeadlineStep_quiet hinc'_ent rfl rfl rfl rfl rfl rfl rfl
           (old.orphan_deadline inc (by simp)))
+        (old.retry.of_silent_one_idle rfl rfl rfl rfl hmss id rfl hinc'_ent rfl)
     · have hne_id := hslot_ne_nm j rj hja hsj
       simp only [cs', hne_id, ↓reduceIte]
       exact hrec j rj hsj

@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.Timers.IdleRestart.PlanOpenZeroOfEmpty
 import TcpLayer.Lemmas.Timers.IdleRestart.RestartAfterIdleFullFrame
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Inv.PathRetry.Kept
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -161,6 +162,9 @@ theorem idleRestartReceipt_plus
       change TcpLayerTopRowsInvPlus.LastRecords (runsLaw laws) row (cs nm) at hOldLast
       rw [hcs_eq] at hOldLast
       refine TcpLayerTopRowsInvPlus.LastRecords.of_snoc (inc' := inc') hOldLast
+        (retry := fun r => r.of_silent_one (by rw [hframe.eq]) (by rw [hframe.eq]) (by rw [hframe.eq])
+          (by rw [hframe.eq]) (by rw [hframe.eq]) (fun h => by rw [hframe.eq] at h; exact h)
+          hagr' hent' rfl)
         (fun hOldRec => ?_) ?_
       swap
       · intro _ _ waiting

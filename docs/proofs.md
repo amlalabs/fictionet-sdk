@@ -112,6 +112,12 @@ lists long files and step imports. The import chain of a file is its
 
 ## 3. Effect files
 
+The stack organizes effects under `StackProofs/Effect/Stack`, `Ingress`,
+`Tx`, and `Transports`. Each translated operation has its own equation or
+result lemmas. Shared record and cross-operation composition facts belong
+in `StackProofs/Lemmas`; acceptance imports the effect owners directly,
+not a differential-testing proof bundle.
+
 An effect file states what one translated function does, so that no other
 proof reads the function's body. It is the only file that unfolds the
 function, names its `match_N` matchers, or names its `*_loop`s.

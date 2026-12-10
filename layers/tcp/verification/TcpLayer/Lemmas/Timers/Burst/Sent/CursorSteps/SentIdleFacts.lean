@@ -22,8 +22,8 @@ import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Effect.Alive.ArmIdle
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Effect.Output.ResendWaits
-import TcpLayer.Effect.Output.Resent
 import TcpLayer.Effect.Output.Sent
+import TcpLayer.Effect.Output.Resent
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -152,7 +152,24 @@ theorem sent_tail_shape {B E : Type}
         let b9 ← seq.reached self7.incarnation.timers.persist self7.now
         ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
       else ok (self7, false)) = ok (self8, b_mt))
-    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
+    (h : (do
+      let (f1, b8) ← match self8.incarnation.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, true)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+        | conn.Fin.Sent _ => ok (self8.incarnation.send.fin, false)
+      let (r6, b9) ← match self8.incarnation.resend with
+        | conn.Resend.No => ok (conn.Resend.No, true)
+        | conn.Resend.First => ok (conn.Resend.First, false)
+        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+      let (ka1, b10) ← match self8.incarnation.keep_alive_owed with
+        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+      let (r7, b11) ← match self8.reset with
+        | conn.Reset.None => ok (conn.Reset.None, true)
+        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self8.reset, false)
+      if (((((((¬ self8.incarnation.ack_owed) && !(self8.flight.retry_end != 0#u64)) && (¬ b_mt)) && b8) && b9) && (¬ b10)) && b11) && (self8.incarnation.send.next != self8.incarnation.send.iss)
+      then ok { self8 with owes := false, incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }
+      else ok { self8 with incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }) = ok c1) :
     c1 = { self7 with owes := c1.owes } ∧ self7 = { self6 with incarnation.timers := self7.incarnation.timers } ∧
     self7.incarnation.timers.time_wait = self6.incarnation.timers.time_wait ∧ self7.incarnation.timers.idle = self6.incarnation.timers.idle ∧
     self7.incarnation.timers.retransmit = self6.incarnation.timers.retransmit ∧ self7.incarnation.timers.ack = self6.incarnation.timers.ack := by
@@ -174,10 +191,20 @@ theorem sent_tail_shape {B E : Type}
       obtain ⟨_, _, hs8⟩ := bind_ok_inv hs8
       obtain ⟨rfl, _⟩ := Prod.mk.inj (ok_inj hs8); rw [hn1_eq]
     · exact (Prod.mk.inj (ok_inj hs8)).1.symm
+  obtain ⟨⟨f1, _⟩, hf1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hf1_eq : f1 = self8.incarnation.send.fin := by
+    cases hf : self8.incarnation.send.fin <;> rw [hf] at hf1 <;> exact (Prod.mk.inj (ok_inj hf1)).1.symm
+  obtain ⟨⟨r6, _⟩, hr6, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr6_eq : r6 = self8.incarnation.resend := by
+    cases hr : self8.incarnation.resend <;> rw [hr] at hr6 <;> exact (Prod.mk.inj (ok_inj hr6)).1.symm
+  obtain ⟨⟨ka1, _⟩, hka1, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hka1_eq : ka1 = self8.incarnation.keep_alive_owed := by
+    cases hk : self8.incarnation.keep_alive_owed <;> rw [hk] at hka1 <;> exact (Prod.mk.inj (ok_inj hka1)).1.symm
+  obtain ⟨⟨r7, _⟩, hr7, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
+  have hr7_eq : r7 = self8.reset := by
+    cases hr : self8.reset <;> rw [hr] at hr7 <;> exact (Prod.mk.inj (ok_inj hr7)).1.symm
   have hc1_eq : c1 = { self7 with owes := c1.owes } := by
-    obtain rfl := (ok_inj h).symm
-    unfold TcpEffect.sentFinalRow
-    split <;> rw [hs8_eq]
+    split at h <;> (obtain rfl := ok_inj h; rw [hr6_eq, hka1_eq, hf1_eq, hr7_eq, hs8_eq])
   exact ⟨hc1_eq, hs7_f⟩
 
 theorem sent_tail_burst_eq {B E : Type}
@@ -193,7 +220,24 @@ theorem sent_tail_burst_eq {B E : Type}
         let b9 ← seq.reached self7.incarnation.timers.persist self7.now
         ok ({ self7 with settings.nagle := n1 }, (((unsent_v >= self7.incarnation.agreed.send_mss) || b8) || (self7.incarnation.send.next = self7.incarnation.send.una)) || b9)
       else ok (self7, false)) = ok (self8, b_mt))
-    (h : ok (TcpEffect.sentFinalRow self8 b_mt) = ok c1) :
+    (h : (do
+      let (f1, b8) ← match self8.incarnation.send.fin with
+        | conn.Fin.None => ok (conn.Fin.None, true)
+        | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+        | conn.Fin.Sent _ => ok (self8.incarnation.send.fin, false)
+      let (r6, b9) ← match self8.incarnation.resend with
+        | conn.Resend.No => ok (conn.Resend.No, true)
+        | conn.Resend.First => ok (conn.Resend.First, false)
+        | conn.Resend.Lost => ok (conn.Resend.Lost, false)
+      let (ka1, b10) ← match self8.incarnation.keep_alive_owed with
+        | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
+        | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
+      let (r7, b11) ← match self8.reset with
+        | conn.Reset.None => ok (conn.Reset.None, true)
+        | conn.Reset.Owed _ _ _ _ _ _ _ => ok (self8.reset, false)
+      if (((((((¬ self8.incarnation.ack_owed) && !(self8.flight.retry_end != 0#u64)) && (¬ b_mt)) && b8) && b9) && (¬ b10)) && b11) && (self8.incarnation.send.next != self8.incarnation.send.iss)
+      then ok { self8 with owes := false, incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }
+      else ok { self8 with incarnation.resend := r6, incarnation.keep_alive_owed := ka1, incarnation.send := { self8.incarnation.send with fin := f1 }, reset := r7 }) = ok c1) :
     probeAnsBit c1 = probeAnsBit self6 ∧
     tickingCount now c1 = tickingCount now self6 ∧
     resetBit c1 = resetBit self6 ∧
@@ -282,13 +326,13 @@ theorem probeAnsBit_clear_reopen {B E : Type} (before after : conn.Conn B E)
 theorem sent_selected_fields {B E : Type}
     (c self1 self2 self3 self4 self5 : conn.Conn B E) (next1 max1 cwnd reduced : U64)
     (hs1_eq : self1 =
-      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold })
+      { c with incarnation.resend := self1.incarnation.resend, incarnation.congestion := self1.incarnation.congestion, incarnation.send_cold := self1.incarnation.send_cold, flight := self1.flight })
     (hs2_eq : self2 = { self1 with
         incarnation.keep_alive_owed := self2.incarnation.keep_alive_owed, incarnation.probes_unanswered := self2.incarnation.probes_unanswered,
         incarnation.keep_alive_from := self2.incarnation.keep_alive_from, incarnation.outstanding_since := self2.incarnation.outstanding_since,
         incarnation.last_keep_alive := self2.incarnation.last_keep_alive })
     (hs3_eq : self3 = { self2 with
-        incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin } })
+        incarnation.state := self3.incarnation.state, reopen := self3.reopen, incarnation.send := { self2.incarnation.send with fin := self3.incarnation.send.fin }, flight := self3.flight })
     (hs4_eq : self4 = { self3 with incarnation.karn := self4.incarnation.karn })
     (hs5_eq : self5 = { self4 with
         incarnation.ack_owed := self5.incarnation.ack_owed, incarnation.last_ack_sent := self5.incarnation.last_ack_sent,
@@ -296,7 +340,7 @@ theorem sent_selected_fields {B E : Type}
         incarnation.send := { self4.incarnation.send with next := next1, max := max1 }, incarnation.recv := self5.incarnation.recv,
         incarnation.congestion.cwnd := cwnd, incarnation.ecn.reduced_until := reduced,
         incarnation.send_cold := { self4.incarnation.send_cold with
-          first_syn_ack := self5.incarnation.send_cold.first_syn_ack } }) :
+          first_syn_ack := self5.incarnation.send_cold.first_syn_ack }, flight := self5.flight }) :
     self5.incarnation.state = self3.incarnation.state ∧ self5.incarnation.resend = self1.incarnation.resend ∧ self5.incarnation.send_cold.rxt = self1.incarnation.send_cold.rxt ∧
     self5.incarnation.keep_alive_owed = self2.incarnation.keep_alive_owed ∧ self5.incarnation.keep_alive_from = self2.incarnation.keep_alive_from ∧
     self5.incarnation.outstanding_since = self2.incarnation.outstanding_since ∧ self5.incarnation.probes_unanswered = self2.incarnation.probes_unanswered ∧
@@ -449,49 +493,6 @@ private theorem resent_cold_counts {B E : Type}
   cases (TcpEffect.resent_effect iR iM eR eM c start text prevMax c').mp h <;>
     exact ⟨rfl, rfl, rfl, rfl⟩
 
-/-- The first send step keeps the largest flight segment and the Limited Transmit count and
-credit. -/
-theorem sent_resent_cold {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c self1 : conn.Conn B E) (built : output.Built) (plan : output.Plan)
-    (r0 : conn.Resend) (b0 : Bool) (hr0_eq : r0 = c.incarnation.resend)
-    (hs1 : (if b0 = true then ok ({ c with incarnation.resend := r0 }, built.plan)
-      else do
-        let self2 ←
-          if built.plan.text > 0#u64 then
-            output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
-              built.plan.seq built.plan.text c.incarnation.send.max
-          else do
-            let kept ← output.Conn.resend_waits iR iM eR eM { c with incarnation.resend := r0 } built.plan
-            if kept then ok { c with incarnation.resend := r0 }
-            else
-              output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
-                built.plan.seq built.plan.text c.incarnation.send.max
-        ok (self2, built.plan)) = ok (self1, plan)) :
-    self1.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
-    self1.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
-    self1.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
-    self1.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd := by
-  cases b0 with
-  | true =>
-    simp only [↓reduceIte] at hs1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    exact ⟨rfl, rfl, rfl, rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-    obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
-    rw [same] at selected
-    split at selected
-    · exact resent_cold_counts iR iM eR eM _ _ _ _ _ selected
-    · obtain ⟨kept, _, result⟩ := bind_ok_inv selected
-      cases kept
-      · exact resent_cold_counts iR iM eR eM _ _ _ _ _ result
-      · obtain rfl := ok_inj result
-        exact ⟨rfl, rfl, rfl, rfl⟩
-
 /-- The recovery bookkeeping `Conn::resent` leaves alone: the previous loss window, the
 episode's flight, budget, count, last send and round ends, and the congestion state. -/
 def ResentCongKeep {B E : Type} (c c' : conn.Conn B E) : Prop :=
@@ -514,45 +515,6 @@ private theorem resent_cong_keep {B E : Type}
     ResentCongKeep c c' := by
   cases (TcpEffect.resent_effect iR iM eR eM c start text prevMax c').mp h <;>
     exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-
-/-- The first send step keeps the recovery bookkeeping (`ResentCongKeep`). -/
-theorem sent_resent_cong {B E : Type}
-    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
-    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
-    (c self1 : conn.Conn B E) (built : output.Built) (plan : output.Plan)
-    (r0 : conn.Resend) (b0 : Bool) (hr0_eq : r0 = c.incarnation.resend)
-    (hs1 : (if b0 = true then ok ({ c with incarnation.resend := r0 }, built.plan)
-      else do
-        let self2 ←
-          if built.plan.text > 0#u64 then
-            output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
-              built.plan.seq built.plan.text c.incarnation.send.max
-          else do
-            let kept ← output.Conn.resend_waits iR iM eR eM { c with incarnation.resend := r0 } built.plan
-            if kept then ok { c with incarnation.resend := r0 }
-            else
-              output.Conn.resent iR iM eR eM { c with incarnation.resend := r0 }
-                built.plan.seq built.plan.text c.incarnation.send.max
-        ok (self2, built.plan)) = ok (self1, plan)) :
-    ResentCongKeep c self1 := by
-  cases b0 with
-  | true =>
-    simp only [↓reduceIte] at hs1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
-  | false =>
-    simp only [Bool.false_eq_true, ↓reduceIte] at hs1
-    obtain ⟨self2, selected, hs1⟩ := bind_ok_inv hs1
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hs1)
-    have same : { c with incarnation.resend := r0 } = c := by rw [hr0_eq]
-    rw [same] at selected
-    split at selected
-    · exact resent_cong_keep iR iM eR eM _ _ _ _ _ selected
-    · obtain ⟨kept, _, result⟩ := bind_ok_inv selected
-      cases kept
-      · exact resent_cong_keep iR iM eR eM _ _ _ _ _ result
-      · obtain rfl := ok_inj result
-        exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 open Classical in
 /-- Step 2 of `output.Conn.sent`: `Conn::idle_sent` when the idle timers run. -/
@@ -642,5 +604,66 @@ theorem sent_idle_facts {B E : Type}
           (built.plan.flags &&& arrive.FIN) = 0#u8
       · simp [hk, hon]
       · simp [hk]
+
+/-- Fields and resend obligations observed at the committed resend stage. -/
+structure SentResendFacts {B E : Type} (c out : conn.Conn B E) (plan : output.Plan) where
+  row : out = { c with
+    incarnation.resend := out.incarnation.resend
+    incarnation.congestion := out.incarnation.congestion
+    incarnation.send_cold := out.incarnation.send_cold }
+  noResend : c.incarnation.resend = .No → out.incarnation.resend = .No
+  resend : SendResendFrame c out plan
+  cursor : out.incarnation.congestion.recovery = c.incarnation.congestion.recovery ∧
+    out.incarnation.send_cold.timer_resent_end = c.incarnation.send_cold.timer_resent_end ∧
+    out.incarnation.send_cold.iw_sent = c.incarnation.send_cold.iw_sent ∧
+    out.incarnation.send_cold.ts_bytes = c.incarnation.send_cold.ts_bytes ∧
+    out.incarnation.send_cold.ts_bytes_at = c.incarnation.send_cold.ts_bytes_at ∧
+    out.incarnation.send_cold.prev_loss_end = c.incarnation.send_cold.prev_loss_end
+  cold : out.incarnation.send_cold.largest_flight_segment = c.incarnation.send_cold.largest_flight_segment ∧
+    out.incarnation.send_cold.limited_sent = c.incarnation.send_cold.limited_sent ∧
+    out.incarnation.send_cold.limited_credit = c.incarnation.send_cold.limited_credit ∧
+    out.incarnation.congestion.cwnd = c.incarnation.congestion.cwnd
+  congestion : ResentCongKeep c out
+
+theorem sent_resent_facts {B E : Type}
+    (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    {c out : conn.Conn B E} {plan : output.Plan}
+    (run : TcpEffect.SentResendRun iR iM eR eM c plan out) :
+    SentResendFacts c out plan ∧
+      (plan.text = 0#u64 → output.Conn.resend_waits iR iM eR eM c plan = ok true →
+        c.incarnation.resend = .First → out.incarnation.resend = .First) := by
+  have writes {row : conn.Conn B E} (pending : c.incarnation.resend ≠ .No)
+      (sent : output.Conn.resent iR iM eR eM c plan.seq plan.text c.incarnation.send.max = ok row) :
+      SentResendFacts c row plan := by
+    obtain ⟨frame, resend⟩ := resent_frame iR iM eR eM c row plan pending sent
+    exact ⟨frame, fun no => (pending no).elim, resend,
+      resent_cursor_fields iR iM eR eM _ _ _ _ _ sent,
+      resent_cold_counts iR iM eR eM _ _ _ _ _ sent, resent_cong_keep iR iM eR eM _ _ _ _ _ sent⟩
+  cases run with
+  | no_resend no =>
+    refine ⟨⟨rfl, id, Or.inr ⟨id, ?_, ?_, Or.inl ⟨rfl, Or.inr (Or.inr no)⟩⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩, fun _ _ first => first⟩
+    · intro first; rw [no] at first; cases first
+    · intro lost; rw [no] at lost; cases lost
+  | resent_text pending positive sent =>
+    refine ⟨writes pending sent, fun empty _ _ => ?_⟩
+    rw [empty] at positive
+    exact (Nat.lt_irrefl 0 positive).elim
+  | waits _ noText waits =>
+    have empty : plan.text = 0#u64 := by
+      apply UScalar.eq_of_val_eq
+      have narrowed : ¬ 0 < plan.text.val := noText
+      change plan.text.val = 0
+      omega
+    obtain ⟨ackOwed, ackFlags⟩ := resend_waits_ack iR iM eR eM c plan waits
+    exact ⟨⟨rfl, id, Or.inl ⟨rfl, rfl, ackOwed, ackFlags, empty⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩, ⟨rfl, rfl, rfl, rfl⟩,
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩⟩, fun _ _ first => first⟩
+  | resent_empty pending _ noWait sent =>
+    exact ⟨writes pending sent, fun _ waits _ => by
+      have impossible : false = true := Library.ok_inj (noWait.symm.trans waits)
+      cases impossible⟩
 
 end TcpLayerTopTimersBurstSent

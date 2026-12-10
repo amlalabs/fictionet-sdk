@@ -367,7 +367,7 @@ theorem ack_karn
     · obtain ⟨step, final, run, s, t, a⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_advancing_karn_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
-          henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
+          henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
           henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
           henv.cong henv.rtt_valid henv.rtt_bounded width adv
       rw [hack] at run
@@ -376,7 +376,7 @@ theorem ack_karn
     · obtain ⟨step, final, run, kept⟩ :=
         TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_nonadvancing_karn_spec _ _ _ _
           (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state
-          henv.cold henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una
+          henv.cold henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una
           henv.una_le_max (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift
           henv.cong henv.rtt_valid henv.rtt_bounded width adv
       rw [hack] at run
@@ -412,7 +412,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
     Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
   obtain ⟨ack, step, result, selected, lifted, out, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_retransmit_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
       henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
@@ -423,7 +423,7 @@ theorem ack_stage : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack ∧
   obtain ⟨step', c', r, run, -, stage, stall, -, una, smax, cong, ecn2⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted inside henv.state henv.cold
-      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
   rw [hack] at run
@@ -444,7 +444,7 @@ theorem ack_fin : c2.send.fin = c.send.fin := by
     Nat.lt_of_le_of_lt henv.iss_le_una unaLimit
   obtain ⟨ack, step', c2', hstep', -, hout', hin2, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf
+      (bufLaw laws) (runsLaw laws) c sg sack sack_len henv.state henv.cold henv.send_buf henv.flight.planning
       henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
@@ -459,15 +459,15 @@ theorem ack_fin : c2.send.fin = c.send.fin := by
   cases hfa : (match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
       | _ => false)
-  · exact (hF hfa).2.2.2.2.2.1
+  · exact (hF hfa).2.2.2.2.1
   · obtain ⟨hW1, hCl, hLA, hO⟩ := hT hfa
     by_cases s1 : c.state = .FinWait1
-    · exact (hW1 s1).2.2.2.2.2.2.1
+    · exact (hW1 s1).2.2.2.2.2.1
     by_cases s2 : c.state = .Closing
-    · exact (hCl s2).2.2.2.2.2.2.1
+    · exact (hCl s2).2.2.2.2.2.1
     by_cases s3 : c.state = .LastAck
     · exact absurd (hLA s3).1 (by intro h; cases h)
-    exact (hO s1 s2 s3).2.2.2.2.2.1
+    exact (hO s1 s2 s3).2.2.2.2.1
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm henv hack hrun hout x hx es hlog hes in
 /-- A CLOSING row whose SYN is unacknowledged is not in fast recovery
@@ -716,7 +716,7 @@ theorem ack_stage_after : ∃ ack : U64, seq.lift_seq c.send.una sg.ack = ok ack
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack lifted
       (TcpEffect.inside_of_go _ _ _ _ hack lifted) henv.state henv.cold
-      henv.send_buf henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
+      henv.send_buf henv.flight.planning henv.sacked henv.iss_lo issLimit henv.iss_le_una henv.una_le_max
       (Nat.le_of_lt henv.max_lim) unaLimit henv.next_lim henv.send_shift henv.cong
       henv.rtt_valid henv.rtt_bounded width
   rw [hack] at run

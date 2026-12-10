@@ -126,6 +126,8 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -147,7 +149,7 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
     hreads hrows hnb hdue
     (fun inc hlast => hpath inc (match_of_last hrows hslot hne_cl hlast))
     heff harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading
-    hlift huna_le hpos_lt htotal_read hihl_read hpmtu_run noCut hrow').toArriveObl
+    hlift huna_le hpos_lt htotal_read hihl_read hpmtu_run noCut noRetry hrow').toArriveObl
 
 /-- Carried `ArriveOblPlus` over `TcpTopInvPlus` for a matched in-flight ICMP `TooBig`
 arrival on the PMTU no-reduction branch (`noCut`). -/
@@ -188,6 +190,8 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val
         (cfgPath config.receive_bytes key (rowIpVersion row) [] - fixedHeaderLen)))
+    (noRetry : ¬ (reduced.incarnation.agreed.send_mss < row.incarnation.agreed.send_mss ∧
+      reduced.incarnation.send.iss < reduced.incarnation.send.una))
     (hrow' :
       s'.owed = s.owed ∧ s'.owed_start = s.owed_start ∧ s'.owed_len = s.owed_len ∧
       s'.key = s.key ∧ s'.turn = s.turn ∧ s'.prepared = s.prepared ∧ s'.built = s.built ∧
@@ -209,7 +213,7 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
       hreads hrows hnb hdue
       (fun inc hlast => ((hrec at_ row hslot).last inc hlast).2.2.1)
       heff harr hslot hft hproto6 hqpair hqseq hv6_eq hv6_net hmsg hbounds reading
-      hlift huna_le hpos_lt htotal_read hihl_read hpmtu_run noCut hrow')
+      hlift huna_le hpos_lt htotal_read hihl_read hpmtu_run noCut noRetry hrow')
 
 #print axioms arrive_icmp_path_mtu_no_reduce
 #print axioms arrive_icmp_path_mtu_no_reduce_plus

@@ -1,6 +1,8 @@
 import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Other.RetryR1
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.Sent.Quiet.RetryAdviceRecords
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.SynRecv.NonProcExtraOfUnsentRun
+import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Data.Arrive.RfcCore.NonProcess
 
 /-! # The passive SYN retry over the carried relation
 
@@ -114,6 +116,12 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     show RxAction.replyAck ≠ RxAction.process
     decide
   have notWait : row.state ≠ .FinWait2 := by rw [hsr]; exact conn.State.noConfusion
+  -- The retried SYN is not processed, so the send state of the log is the one before.
+  have sndKept : sndState inc'.agreed (proj (entries inc'.log)) =
+      sndState inc.agreed (proj (entries inc.log)) := by
+    show sndState inc.agreed inc'.proto = sndState inc.agreed inc.proto
+    rw [hproto]
+    exact TcpLayerTopDataArriveRfcCore.sndState_snoc_nonProcess _ _ _ hne
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
   · -- Past R1: the arrival and the negative advice.
     have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
@@ -143,7 +151,9 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           rowRecords_synRecv_retry_advice (inc1 := inc') (inc2 := inc2) eff hold hsr hle rfl hnc
             rfl hent rfl hent2 hnest
             env.una_iss hsent sendMax prior owed noFin)
-          (OrphanDeadlineStep.of_state notWait))
+          (OrphanDeadlineStep.of_state notWait)
+          (fun r => (r.of_received (row' := row') (inc' := inc') rfl rfl rfl rfl rfl id rfl hent
+            sndKept).of_silent_one rfl rfl rfl rfl rfl id rfl hent2 rfl))
     exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩
@@ -190,7 +200,9 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
           rowRecords_synRecv_retry eff hold hsr hle rfl hnc rfl hent hnest env.una_iss hsent
             sendMax prior owed noFin
             (r1Row_synRecv_retry eff hold.1 rfl rfl hent hnest (r1Advice_of_below (below3 hold))))
-          (OrphanDeadlineStep.of_state notWait))
+          (OrphanDeadlineStep.of_state notWait)
+          (fun r => r.of_received (row' := row') (inc' := inc') rfl rfl rfl rfl rfl id rfl hent
+            sndKept))
     exact ⟨_, _, harr, ⟨hR1.kept, hR1.clock_inv, hR1.host_queue,
       ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
       hR1.no_wire_close, hR1.no_rtt_cleared, hR1.open_first⟩, hAt, hOT⟩

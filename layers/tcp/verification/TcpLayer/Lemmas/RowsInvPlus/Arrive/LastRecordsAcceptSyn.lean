@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.SendColdEmpty
+import TcpLayer.Lemmas.PathRetry.Seated
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -544,11 +545,14 @@ theorem lastRecords_accept_syn {row row' : conn.Conn Bf Rn}
   obtain ⟨state, records⟩ :=
     rowRecords_accept_syn (ts_off := ts_off) hlis hacc hmss0 hhandoff hprobe_seen hprobe_at hent_ok hproto0 hlog' hproto' hece_off
       hchal_win hchal_cnt hopened
+  have seated := TcpLayerPathRetry.accept_syn_flight _ _ _ _ hacc
   exact LastRecords.snoc records
     (fun _ waiting => by
       change row'.state = .FinWait2 at waiting
       rw [state] at waiting
       cases waiting)
+    (TcpLayerPathRetry.RowRetry.snoc fun _ =>
+      TcpLayerPathRetry.RowPathRetry.of_cleared seated.2 seated.1)
 
 /-- The accepted listener keeps its live records when it inherits the donor floor
 and refreshes the cold mask. -/

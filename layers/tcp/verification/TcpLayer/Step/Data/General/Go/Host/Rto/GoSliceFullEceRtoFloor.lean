@@ -108,7 +108,7 @@ theorem go_slice_full_ece_rto_floor {B E : Type}
     rcases System.Platform.numBits_eq with width | width <;> rw [width] <;> omega
   have native := TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_full_ece_deadline
     iR iM eR eM lwB lwE c sg sack sack_len c.send.max
-    (by have := env.una_le_max; omega) env.cold env.send_buf env.sacked env.iss_lo
+    (by have := env.una_le_max; omega) env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
     (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
     env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
     (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

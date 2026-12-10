@@ -41,7 +41,8 @@ import TcpLayer.Effect.Seq.Max64
 SND.NXT and is a SYN, text within the send window and cwnd from SND.UNA, a FIN alone, a persist
 probe or Limited Transmit), or the segment `plan_first` owes again (a fast retransmit, a partial
 acknowledgment's retransmission, or the one-octet resend into a zero window), or the lost segment
-`plan_lost` gives (RFC 6675 section 4, `NextSeg` rule 1). -/
+`plan_lost` gives (RFC 6675 section 4, `NextSeg` rule 1), or an armed path-MTU repair
+`plan_path_retry` gives with no resend owed. -/
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -66,7 +67,9 @@ theorem plan_cwnd_walk {B E : Type}
     (h : output.Conn.plan iR iM eR eM c = ok (.Segment pl)) :
     (PlanNew c pl ∧ PlanRespectsInitialWindow c pl) ∨
       (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
-      (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+      (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
+      (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧
+        output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
   have ack {p : output.Plan} (four : HasFourTuple c.incarnation.state)
       (run : output.Conn.plan_ack iR iM eR eM c = ok (some p)) :
       PlanNew c p ∧ PlanRespectsInitialWindow c p := by
@@ -131,12 +134,16 @@ theorem plan_cwnd_walk {B E : Type}
     | syn _ ho h =>
       cases segOf h
       exact Or.inl <| syn hft (by rewrite [arrive.SYN_eq, arrive.ACK_eq, arrive.FIN_eq]; decide) ho
-    | fresh _ _ h => exact Or.inl (newPlan hft hntw h)
+    | pathRetry _ noResend active retry _ => exact Or.inr (Or.inr (Or.inr ⟨noResend, active, retry⟩))
+    | pathRetryAck _ _ _ _ _ ho => exact Or.inl (ack hft ho)
+    | fresh _ _ _ h => exact Or.inl (newPlan hft hntw h)
     | owed _ resend h =>
       have goOwed : ∀ out, TcpEffect.PlanOwedRun iR iM eR eM c out → out = .Segment pl →
           (PlanNew c pl ∧ PlanRespectsInitialWindow c pl) ∨
             (c.incarnation.resend = .First ∧ output.Conn.plan_first iR iM eR eM c = ok (some pl)) ∨
-            (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) := by
+            (c.incarnation.resend = .Lost ∧ output.Conn.plan_lost iR iM eR eM c = ok (some pl)) ∨
+            (c.incarnation.resend = .No ∧ flight.Flight.has_retry c.flight = ok true ∧
+              output.Conn.plan_path_retry iR iM eR eM c = ok (some pl)) := by
         intro out run heq
         match run with
         | .none (new_ok := hn) .. =>
@@ -145,7 +152,7 @@ theorem plan_cwnd_walk {B E : Type}
         | .direct (resend_some := hop) .. =>
           have e := output.Planned.Segment.inj heq; rw [e] at hop
           cases (TcpEffect.plan_resend_effect iR iM eR eM c (some pl)).mp hop with
-          | lost is_lost lost_ok => exact Or.inr (Or.inr ⟨is_lost, lost_ok⟩)
+          | lost is_lost lost_ok => exact Or.inr (Or.inr (Or.inl ⟨is_lost, lost_ok⟩))
           | first not_lost first_ok =>
             cases hres : c.incarnation.resend with
             | No => exact absurd hres resend

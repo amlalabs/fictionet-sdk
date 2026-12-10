@@ -227,7 +227,7 @@ theorem peerFin_cubic_sync {l l' : List (CallsEv Msg)} {nm nm' : Nat}
       rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
     obtain ⟨a0, st0, r0, hs0, hl0, hout, hi0, -⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+        (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
         env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
         (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -351,7 +351,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have huna_lim := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
     obtain ⟨ack, step', c2', hstep', hlift', hout, hin2⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+        (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
         env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
@@ -376,7 +376,7 @@ theorem peerFin_ecn_hold_clock {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       · simp [hst2]
     obtain ⟨step2, c2'', hstep2, hold2⟩ :=
       TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_hold_source _ _ _ _
-        (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrangeInside env.state env.cold env.send_buf
+        (bufLaw laws) (runsLaw laws) c sg sack sackLen ack hlift' hrangeInside env.state env.cold env.send_buf env.flight.planning
         env.sacked env.iss_lo (Nat.lt_of_le_of_lt env.iss_le_una huna_lim)
         env.iss_le_una env.una_le_max (le_of_lt env.max_lim) huna_lim env.next_lim env.send_shift
         env.cong env.rtt_valid env.rtt_bounded hfl'
@@ -542,7 +542,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack, step', c2', hstep', -, hout, hin2⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -551,6 +551,13 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
   have hrangeInside : TcpEffect.AckInside c ack :=
     TcpEffect.AckInside.of_out hout (by intro h; cases h)
   have inRangeFacts := hin2 hrangeInside
+  -- The ACK stage leaves a well-formed flight table (`AcceptAckFlightPost.afterFin`) and the
+  -- receive tail keeps it (`FinTailKeep.flight`).
+  have hflight' : FlightSlotWf (runsLaw laws) c'.flight c'.send.iss c'.send.una c'.send.max
+      c'.send_buffer.len := by
+    obtain ⟨_, post, -⟩ := inRangeFacts.flight_stage
+    rw [htk.flight, htk.send, htk.send_buffer]
+    exact post.afterFin.slot
   have hcfg2 := inRangeFacts.rtt_config_kept
   have hreset2 := inRangeFacts.reset_kept
   have hr2s2 := inRangeFacts.r2_syn_ms_kept
@@ -609,14 +616,22 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
             exact ⟨fun h => absurd h hncl', fun h => absurd h hnl', fun h => absurd h hnss'⟩
           case sendMaxLeBuf =>
             exact fun _ => f_smb)
-      slot_wf := ⟨hring'.2.1, g_sr,
-        hring'.2.2.1, g_sc, hearly_cap, g_kc, g_sb, hearly_runs,
-        g_ad, g_ch, hkam_wf, hutm_wf,
-        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
-        by rw [htk.settings, inRangeFacts.settings_kept]; exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
-        hidle_iff,
-        fun h => absurd h hncl', fun h => absurd h hnl',
-        fun _ => ⟨by rw [g_iss]; exact o_ci,
+      slot_wf := {
+        recv_ring := hring'.2.1, send_ring := g_sr,
+        recv_storage := hring'.2.2.1, send_storage := g_sc, early_rows := hearly_cap,
+        sacked_rows := g_kc, sack_board := g_sb, early_runs := hearly_runs,
+        ack_delay_le := g_ad, challenge_le := g_ch, keep_alive_ms_ok := hkam_wf,
+        user_timeout_ms_ok := hutm_wf,
+        keep_alive_intvl_ms_ok := by
+          rw [htk.settings, inRangeFacts.settings_kept]
+          exact (hRows.slot_wf at_ c hslot).keep_alive_intvl_ms_ok,
+        keep_alive_probes_ok := by
+          rw [htk.settings, inRangeFacts.settings_kept]
+          exact (hRows.slot_wf at_ c hslot).keep_alive_probes_ok,
+        idle_off_iff := hidle_iff,
+        closed := fun h => absurd h hncl', listener := fun h => absurd h hnl',
+        flight := hflight',
+        connected := fun _ => ⟨by rw [g_iss]; exact o_ci,
           by have := congrArg UScalar.val g_iss; omega,
           g_un, g_nm, by rw [g_max]; exact o_ml,
           ⟨by have := congrArg UScalar.val g_max; have := o_fl.1; omega, by
@@ -629,7 +644,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           by rw [hedge', g_agr]; omega, by rw [hedge']; exact o_el,
           g_rv, g_rb, hrlo, hrhi, hkaf, hus, hos, hlh, g_tx, g_cw, f_fp,
           hring'.2.2.2, hps,
-          by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩⟩
+          by rw [hrid]; exact hmatch', by rw [hgen]; exact o_gen⟩ }
       rto_floor := hrto_fl
       persist_floor := hpers_fl
       persist_at_una := hpers_w

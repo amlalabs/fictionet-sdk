@@ -420,7 +420,7 @@ theorem arrive_open_total_of_sync {M B E Rw Ow : Type}
     obtain ⟨self1, hself1_inner, _⟩ :=
       TcpLayerTopCloseArriveUnaSpec.advance_una_inner_total_spec iR iM eR eM
         (bufLaw laws) (runsLaw laws) { c_au with recovery_exit := none } ack seg.stamps false
-        sound sendRing sackBoard issFloor
+        sound sendRing slots.flight.bounds sackBoard issFloor
         (Nat.lt_of_le_of_lt (issUna.trans unaMax) maxLimit)
         issUna hltv hlev (Nat.le_of_lt maxLimit)
         congWf rttValid rttBounded

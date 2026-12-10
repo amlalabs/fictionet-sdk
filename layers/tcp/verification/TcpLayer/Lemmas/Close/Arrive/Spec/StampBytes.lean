@@ -104,6 +104,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
           incarnation.has_rx_ack_window := false,
           incarnation.last_rx_ack_window := 0#u16,
           sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+          flight := TcpEffect.flightCleared c.flight,
           incarnation.recv_cold := conn.RecvCold.EMPTY,
           incarnation.cc := { cubic := congestion.Cubic.INITIAL } } ∧
       shU8.val = TcpProtoSpec.HostCalls.tcpShiftFor sl.length ∧
@@ -175,6 +176,7 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
     incarnation.has_rx_ack_window := false,
     incarnation.last_rx_ack_window := 0#u16,
     sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+    flight := TcpEffect.flightCleared c.flight,
     incarnation.recv_cold := conn.RecvCold.EMPTY,
     incarnation.cc := { cubic := congestion.Cubic.INITIAL } }
   obtain ⟨idl0, w0, harm0, hidl0v, hw0v⟩ := arm_idle_general_spec iR iM eR eM c_pre_idle
@@ -204,10 +206,12 @@ theorem start_sending_reset_spec (lwB : PoolProofs.Lawful iR iM) (c : conn.Conn 
   obtain ⟨sc', hseat_run⟩ := hseat_ok
   have hrun : user.Conn.start_sending iR iM eR eM c = ok { c_idle with incarnation.cold_mask := cm1 } := by
     simp only [TcpEffect.start_sending_eq, TcpEffect.initializedSendRow]
-    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq]
+    simp only [TcpEffect.runs_clear_eq, TcpEffect.ring_clear_eq, TcpEffect.flight_clear_eq]
     have hsl : lwB.view c.recv_buffer.storage = sl := rfl
     change Std.bind (user.Conn.seat_iss iR iM eR eM c 0#u32) _ = _
-    rw [hseat_run, bind_ok, bind_ok, bind_ok, bind_ok, bind_ok, TcpEffect.capacity_lawful lwB, hsl, bind_ok]
+    rw [hseat_run]
+    simp only [bind_ok]
+    rw [TcpEffect.capacity_lawful lwB, hsl, bind_ok]
     rw [hsh_ok, bind_ok, hrtt_new, bind_ok, hcg0, bind_ok, lift, bind_ok, lift, bind_ok]
     simp only [TcpLayerSettleIdle.settle_idle_eq, TcpLayerSettleIdle.idleOf]
     by_cases hidle : (c.settings.keep_alive_ms &&& c.settings.user_timeout_ms) = seq.FAR <;>

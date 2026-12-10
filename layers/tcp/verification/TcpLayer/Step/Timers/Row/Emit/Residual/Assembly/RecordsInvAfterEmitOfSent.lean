@@ -88,14 +88,16 @@ theorem recordsInv_after_emit_of_sent
       row'.congestion.recovery = row.congestion.recovery ∧
       row'.congestion.mss = row.congestion.mss ∧
       row'.send.next = row.send.next ∧ row'.send.max = row.send.max ∧
-      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false) :
+      tx.seg.isSyn = false ∧ ∀ y, retransmits inc.agreed (proj (entries inc.log)) tx.seg y = false)
+    (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [Inc.appendOwn inc [.entry (.sent tx more)]])) :
     RecordsInv laws s'' cs' :=
   recordsInv_after_emit H matched hold hcore hmax hpost.path_mss_eq
     (by
       change row'.incarnation.congestion.mss = row.incarnation.congestion.mss
       rw [hpost.congestion_eq])
     hrec_new hrd_new
-    hfirst
+    hfirst hretry
 
 end ValidSentAndMinimalResidual
 

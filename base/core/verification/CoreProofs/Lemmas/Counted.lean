@@ -5,7 +5,7 @@ import all Init.Internal.Order.Basic
 
 @[expose] public section
 
-/-! # Counted twins of translated functions (way C of the #341 bake-off, W-0)
+/-! # Counted twins of translated functions
 
 `C α` is `Result (α × Nat)`: a run and the steps it took. A twin of a
 translated function is the same text in `C`: plain `Result` actions are lifted

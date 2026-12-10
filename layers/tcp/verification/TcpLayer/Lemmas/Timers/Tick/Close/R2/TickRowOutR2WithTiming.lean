@@ -336,7 +336,7 @@ theorem tick_row_r2_rel_with_timing_cs
         (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (by rw [hrowF]; rfl) (by rw [hrowF])
         (by rw [hrowF]; exact (TcpLayerTopCloseHelpers.coldMask_clear_deferred_iw _).1)
         (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF]) (by rw [hrowF])
-        (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]))
+        (by rw [hrowF, hIeq]) (by rw [hrowF, hIeq]) (hflight := by rw [hrowF, hIeq]))
     (fun inc net hold hlast hrmi hnet htr0 htimes => by
       have hft4 := hold.slot_wf.connected
       obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hus, _, _, _, _, _, _,

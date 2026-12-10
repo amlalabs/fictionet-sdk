@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Conn.ClearLimitedTransmit
 import TcpLayer.Effect.Arrive.ObserveRtt
 import TcpLayer.Effect.Arrive.SampleFromAck
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,8 +152,8 @@ theorem init_recovery_budget_tk {x d : conn.Conn B E} {fl una nx : U64}
 
 theorem update_window_scaled_tk {x d : conn.Conn B E} {p a w : U64}
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok d) : TailKeep x d := by
-  unfold arrive.Conn.update_window_scaled at h
-  iterate 4 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
+  rw [TcpEffect.update_window_scaled_eq] at h
+  unfold TcpEffect.updateWindowScaled at h
   split at h <;> (rw [← ok_inj h]; exact ⟨rfl, rfl, rfl⟩)
 
 theorem zwp_acked_tk {x d : conn.Conn B E}

@@ -20,6 +20,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Effect.Arrive.UpdateWindowScaled
 
 /-! # `take_window` on the header-predicted segments
 
@@ -55,20 +56,20 @@ variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
   (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
 
-/-- `update_window_scaled` either takes the window and both ends or answers
-the row unchanged. -/
+/-- `update_window_scaled` either takes the window and both ends (owing output when the
+window opens while a path repair is armed) or answers the row unchanged. -/
 theorem update_window_scaled_cases (x y : conn.Conn B E) (p a w : U64)
     (h : arrive.Conn.update_window_scaled iR iM eR eM x p a w = ok y) :
-    y = { x with incarnation := { x.incarnation with
-      send := { x.incarnation.send with window := w, wl1 := p, wl2 := a } } } ∨ y = x := by
-  unfold arrive.Conn.update_window_scaled at h
-  obtain ⟨i, -, h⟩ := bind_ok_inv h
-  obtain ⟨i1, -, h⟩ := bind_ok_inv h
-  obtain ⟨d, -, h⟩ := bind_ok_inv h
-  obtain ⟨nw, -, h⟩ := bind_ok_inv h
-  split at h
-  · exact Or.inl (ok_inj h).symm
-  · exact Or.inr (ok_inj h).symm
+    (∃ owes, y = { x with
+      incarnation := { x.incarnation with
+        send := { x.incarnation.send with window := w, wl1 := p, wl2 := a } },
+      owes := owes }) ∨ y = x := by
+  rw [TcpEffect.update_window_scaled_eq] at h
+  obtain rfl := ok_inj h
+  unfold TcpEffect.updateWindowScaled
+  split
+  · exact Or.inl ⟨_, rfl⟩
+  · exact Or.inr rfl
 
 /-- With SEG.ACK = SND.UNA on an open send window, `take_window` with the
 scaled field answers what `update_window` with the field answers. -/
@@ -89,7 +90,7 @@ theorem take_window_same_ack (x y : conn.Conn B E) (p a off : U64) (f : U16)
     rw [hz]; exact congrArg ok (UScalar.eq_of_val_eq (by rw [hzv]; simp))
   unfold arrive.Conn.take_window
   rw [hu, bind_ok]
-  rcases update_window_scaled_cases iR iM eR eM x y p a off hu with hy | hy
+  rcases update_window_scaled_cases iR iM eR eM x y p a off hu with ⟨_, hy⟩ | hy
   · subst hy; simp
   · subst hy
     split
@@ -148,7 +149,7 @@ theorem take_window_frame (x y : conn.Conn B E) (p u a w : U64)
   have h1 : y1.state = x.state ∧ y1.idle = x.idle ∧ y1.send.fin = x.send.fin ∧
       y1.agreed = x.agreed ∧ y1.recv = x.recv ∧ y1.send.max = x.send.max ∧
       y1.send.una = x.send.una := by
-    rcases update_window_scaled_cases iR iM eR eM x y1 p a w hy1 with e | e <;> subst e <;>
+    rcases update_window_scaled_cases iR iM eR eM x y1 p a w hy1 with ⟨_, e⟩ | e <;> subst e <;>
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   split at h
   · obtain ⟨i, -, h⟩ := bind_ok_inv h
@@ -170,7 +171,7 @@ theorem take_window_keep_alive (x y : conn.Conn B E) (p u a w : U64)
   unfold arrive.Conn.take_window at h
   obtain ⟨y1, hy1, h⟩ := bind_ok_inv h
   have h1 : y1.incarnation.last_keep_alive = x.incarnation.last_keep_alive := by
-    rcases update_window_scaled_cases iR iM eR eM x y1 p a w hy1 with e | e <;> subst e <;> rfl
+    rcases update_window_scaled_cases iR iM eR eM x y1 p a w hy1 with ⟨_, e⟩ | e <;> subst e <;> rfl
   split at h
   · obtain ⟨i, -, h⟩ := bind_ok_inv h
     obtain ⟨i1, -, h⟩ := bind_ok_inv h
@@ -202,7 +203,7 @@ theorem take_window_zero (x y : conn.Conn B E) (p u a w : U64)
       exact absurd hy hne
   · have e := (ok_inj h).symm
     subst e
-    rcases update_window_scaled_cases iR iM eR eM x y p a w hy1 with e | e
+    rcases update_window_scaled_cases iR iM eR eM x y p a w hy1 with ⟨_, e⟩ | e
     · subst e; exact absurd hy hw
     · subst e; exact absurd hy hx
 

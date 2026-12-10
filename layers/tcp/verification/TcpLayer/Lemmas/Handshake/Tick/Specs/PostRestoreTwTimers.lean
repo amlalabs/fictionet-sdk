@@ -245,7 +245,8 @@ theorem idle_due_syn_spec {B E : Type}
               close := if c.send.max > c.send.una then conn.CloseReport.UserTimeout else conn.CloseReport.Aborted,
               pending := true },
             reopen := rs,
-            sacked := { c.sacked with len := 0#usize, dropped := 0#u64 } }) ∧
+            sacked := { c.sacked with len := 0#usize, dropped := 0#u64 },
+            flight := TcpEffect.flightCleared c.flight }) ∧
       (¬ UtDueSyn c now →
         (c.timers.idle = seq.FAR ∨ now.val < c.timers.idle.val → b = false ∧ c' = c) ∧
         (c.timers.idle ≠ seq.FAR ∧ c.timers.idle.val ≤ now.val →

@@ -115,6 +115,8 @@ theorem post_slot_after_emit
       end1.val < seq.LIMIT.val ∧ end1.val - row.send.una.val + finRoom row'.send.fin ≤ 1073741826)
     (h_closing_no_queued : row.state = .Closing → row.send.una = row.send.iss →
       row.send.fin ≠ conn.Fin.Queued)
+    (htext_acked : 0 < s'.built.plan.text.val →
+      row.incarnation.send.iss.val < row.incarnation.send.una.val)
     (h_unacked_rx_le :
       (s'.built.plan.flags &&& arrive.ACK) ≠ 0#u8 →
       ∀ idx rx q, idx < inc.proto.length →
@@ -135,7 +137,7 @@ theorem post_slot_after_emit
     ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
   ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff
-      hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued,
+      hcs_nm hrm0 hrm' hmax_bound h_closing_no_queued htext_acked,
    changedNotBefore_after_emit hRows hNB hslot hclk ready hnow hsent hcore hcur hpost hcs_nm hrm0 hrm',
    changedDue_after_emit hRows hDue hslot hclk holdClock ready hsent hcore hcur hpost hcs_nm hrm0 hrm'
       hno_rst hack_bit hack_val h_unacked_rx_le gate⟩

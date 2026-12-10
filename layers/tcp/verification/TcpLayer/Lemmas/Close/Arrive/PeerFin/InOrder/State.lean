@@ -565,7 +565,7 @@ theorem peerFin_finWait1_in_order_state_sync
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack', step', c2', hstep', hlift', hout', hin2'⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_spec _ _ _ _
-      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.sacked
+      (bufLaw laws) (runsLaw laws) c sg sack sackLen env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift
@@ -583,7 +583,7 @@ theorem peerFin_finWait1_in_order_state_sync
   have hfin_eq2 : c2.send.fin = c.send.fin := by
     refine peerFin_bool_cases (b := match c.send.fin with
       | .Sent at' => decide ((if c.send.una.val < ack.val then ack.val else c.send.una.val) > at'.val)
-      | _ => false) (fun h => (hfin_cases.1 h).2.2.2.2.2.1) (fun h => (hfin_cases.2 h).1 hfw1 |>.2.2.2.2.2.2.1)
+      | _ => false) (fun h => (hfin_cases.1 h).2.2.2.2.1) (fun h => (hfin_cases.2 h).1 hfw1 |>.2.2.2.2.2.1)
   have h5fin : c5.send.fin = c.send.fin := by rw [hsend5]; exact hfin_eq2
   have h5una : c5.send.una = c2.send.una := by rw [hsend5]
   have h5max : c5.send.max = c.send.max := by rw [hsend5]; exact hmax2

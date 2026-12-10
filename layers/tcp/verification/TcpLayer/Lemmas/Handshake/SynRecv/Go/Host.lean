@@ -174,7 +174,8 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
       (by rcases openedState with e | f
           · exact Or.inl e
           · exact Or.inr (Or.inl f))
-      mask sendRing board issCycle (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
+      mask sendRing (TcpLayerTopInv.FlightSlotWf.planning (row := opened) wf0.flight) board issCycle
+      (issUna.trans_lt unaLimit) issUna (unaNxt.trans nxtMax)
       (Nat.le_of_lt maxLimit) unaLimit recvLimit shift congestion rttConfig rtt flight
   -- `accept_ack` on the opened row answers `Go`.
   have goStep : step' = .Go :=
@@ -226,12 +227,12 @@ theorem synRecv_ack_go {M B E Rw Ow : Type}
     cases done : (match opened.send.fin with
         | .Sent at' => decide ((if opened.send.una.val < ack.val then ack.val else opened.send.una.val) > at'.val)
         | _ => false) with
-    | false => exact (afterAck.1 done).2.2.2.2.1
+    | false => exact (afterAck.1 done).2.2.2.1
     | true =>
       rcases openedState with established | waiting
       · exact ((afterAck.2 done).2.2.2 (by rw [established]; nofun)
-          (by rw [established]; nofun) (by rw [established]; nofun)).2.2.2.2.1
-      · exact ((afterAck.2 done).1 waiting).2.2.2.2.2.1
+          (by rw [established]; nofun) (by rw [established]; nofun)).2.2.2.1
+      · exact ((afterAck.2 done).1 waiting).2.2.2.2.1
   exact ⟨next', by rw [hacc]; exact run', ⟨gen2, ends2, now2, advice2, def2⟩, sound2, state2,
     recv2, cold2, rep2⟩
 

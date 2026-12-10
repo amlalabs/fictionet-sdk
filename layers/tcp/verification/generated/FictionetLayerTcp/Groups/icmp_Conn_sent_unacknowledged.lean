@@ -2,11 +2,14 @@
 module
 public import Aeneas
 public import FictionetInterfaceDatagrams.Groups.IcmpMessage
+public import FictionetLayerTcp.Groups.conn_Fin
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.conn_ReportSwitch
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.assemble_Run
 public import FictionetLayerTcp.Groups.seq_HALF
+public import FictionetLayerTcp.Groups.flight_Flight_fin_needs_repair
+public import FictionetLayerTcp.Groups.flight_Flight_group
 public import FictionetLayerTcp.Groups.icmp_Reading
 public import FictionetLayerTcp.Groups.icmp_Effect
 public import FictionetLayerTcp.Groups.icmp_plateau_below
@@ -109,7 +112,50 @@ def icmp.Conn.icmp_error_with_quote
             coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst
             coreconvertAsMutESliceRunInst self mtu quoted_total_len
             quoted_ihl_bytes
-        ok (icmp.Effect.Kept, self1)
+        if (self1.incarnation.agreed.send_mss <
+          self.incarnation.agreed.send_mss) && (self1.incarnation.send.iss <
+          self1.incarnation.send.una)
+        then
+          let (f, b2) ←
+            match self1.incarnation.send.fin with
+            | conn.Fin.None => ok (conn.Fin.None, false)
+            | conn.Fin.Queued => ok (conn.Fin.Queued, false)
+            | conn.Fin.Sent «at» =>
+              do
+              let b3 ←
+                if self1.incarnation.send.una <= «at»
+                then ok true
+                else ok false
+              ok (self1.incarnation.send.fin, b3)
+          let (sc, retry_fin) ←
+            if b2
+            then
+              do
+              let retry_fin1 ←
+                flight.Flight.fin_needs_repair self1.flight
+                  self1.incarnation.send_cold.path_mss
+              ok (self1.incarnation.send_cold, retry_fin1)
+            else ok (self1.incarnation.send_cold, false)
+          let f1 ←
+            flight.Flight.begin_retry coreconvertAsRefESliceRunInst
+              coreconvertAsMutESliceRunInst self1.flight
+              self1.incarnation.send.una self1.incarnation.send.max
+              self1.incarnation.agreed.send_mss retry_fin
+          ok (icmp.Effect.Kept,
+            {
+              self1
+                with
+                incarnation :=
+                  {
+                    self1.incarnation
+                      with
+                      send := { self1.incarnation.send with fin := f },
+                      send_cold := sc
+                  },
+                owes := true,
+                flight := f1
+            })
+        else ok (icmp.Effect.Kept, self1)
       | icmp.Reading.Hard =>
         let (s, abort) ←
           match self.incarnation.state with

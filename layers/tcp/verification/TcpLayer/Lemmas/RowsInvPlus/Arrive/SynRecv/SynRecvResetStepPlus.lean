@@ -42,6 +42,8 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
+import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Close.Helpers.StateOfSnocAbortRstTcbs
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -289,7 +291,28 @@ theorem synRecv_connRst_step_plus
         rw [hcs_nm] at old
         exact old.of_snoc (row' := { row with now := n', owes := ow }) (inc' := inc2)
           (fun holdRec => rowRecords_synRecv_rstInc (tsval := tsval) n' ow holdRec hmatch0 hsr hn hact hack hnc)
-          (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion)))
+          (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
+          (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id rfl
+            (by
+              show entries (TcpLayerTopRecoverable.extendLast
+                (TcpLayerTopRecoverable.extendLast inc (.entry (.received x m)))
+                (.entry (.sent tx more))).log = _
+              rw [TcpLayerTopCloseHelpers.entries_extendLast_entry,
+                TcpLayerTopCloseHelpers.entries_extendLast_entry, List.append_assoc]
+              rfl)
+            (by
+              show sndState inc2.agreed inc2.proto = sndState inc.agreed inc.proto
+              rw [hproto2', htx_eq]
+              exact hsnd2.trans hsnd1)
+            (fun e member z m' same => by
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+              rcases member with rfl | rfl
+              · cases same
+              · cases same
+                exact Or.inr hquiet_tx.rst)
+            (fun e member t' n same => by
+              simp only [List.mem_cons, List.not_mem_nil, or_false] at member
+              rcases member with rfl | rfl <;> cases same)))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
     ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
@@ -359,6 +382,7 @@ theorem synRecv_reset_step_plus
     (hcold' : ColdMaskSound row') (hnow' : row'.now.val ≤ s'.clock.val)
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hnext_rtt : row'.next_rtt_config = row.next_rtt_config := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key
@@ -387,7 +411,7 @@ theorem synRecv_reset_step_plus
     hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle hack_delay hchal hreopen_tw
     (Or.inr ⟨rfl, rfl⟩) hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st htx_st
     hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow'
-    (hka_intvl := hka_intvl) (hka_probes := hka_probes)
+    (hka_intvl := hka_intvl) (hka_probes := hka_probes) (hflight := hflight)
   have records' := recordsInv_gone hRowsPlus.2 hs'_cnt hs'_other hslot hs'_at
     (by rw [hstate]; exact id) off
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,

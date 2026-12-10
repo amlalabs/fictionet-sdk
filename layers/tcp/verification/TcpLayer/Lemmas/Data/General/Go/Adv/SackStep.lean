@@ -276,7 +276,7 @@ theorem adv_entry_sack_lost (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.La
       simp only [UScalarTy.numBits, hn] <;> omega
   obtain ⟨-, -, -, -, -, -, row, sk1, hrs, hru, hrm, hing, -, hpr⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_hold_sack iR iM eR eM lwB lwE c seg sack
-      sack_len ack hlift (TcpEffect.AckInside.of_una_le hadv.le hle) env.state env.cold env.send_buf env.sacked env.iss_lo
+      sack_len ack hlift (TcpEffect.AckInside.of_una_le hadv.le hle) env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; omega) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) hlim env.next_lim env.send_shift env.cong env.rtt_valid
       env.rtt_bounded hflight hgo
@@ -488,7 +488,7 @@ theorem adv_sack_entry_step (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     rcases System.Platform.numBits_eq with hb | hb <;> rw [hb] <;> omega
   obtain ⟨ack', step', c3, selected, liftAck, -, inside, -⟩ :=
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sync_total_detail_spec
-      iR iM eR eM lwB lwE c seg sack sack_len env.state env.cold env.send_buf env.sacked
+      iR iM eR eM lwB lwE c seg sack sack_len env.state env.cold env.send_buf env.flight.planning env.sacked
       env.iss_lo (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

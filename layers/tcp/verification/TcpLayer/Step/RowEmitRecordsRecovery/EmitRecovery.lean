@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Sack.Recovery
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Lemmas.Stream.GoBack.EmitGoBackPending
+import TcpLayer.Lemmas.Stream.GoBack.EmitRecoverCover
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.Facts
 import TcpLayer.Lemmas.Timers.Burst.Sent.Plan.PlanTextAtMax
@@ -62,6 +63,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.Kept
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Lemmas.Flight.Query
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -190,7 +192,7 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
         (fun _ => by rw [esend]; exact issUna) (fun _ => by rw [esend]; exact issNext)
         (fun _ _ => by rw [esend]; exact unaNext) (fun _ => by rw [esend]; exact nextMax)
         (fun _ => by rw [esend]; exact unaMax) srcPlan occ' with
-      atNext | ⟨firstOwed, first⟩ | ⟨lostOwed, lost⟩
+      atNext | ⟨firstOwed, first⟩ | ⟨lostOwed, lost⟩ | ⟨-, -, pathRetry⟩
     · exfalso
       have e := congrArg UScalar.val atNext
       rw [esend] at e
@@ -244,6 +246,11 @@ theorem emit_rxt_high (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
       have rxtLe' : src.incarnation.send_cold.rxt.val ≤ s'.built.plan.seq.val := rxtLe
       rw [ecold] at rxtLe'
       exact ⟨rxtLe', fun c => (by have := rlost.symm.trans c; cases this), Or.inr tpos⟩
+    · -- a path retry is never planned in fast recovery (`plan_path_retry`)
+      exfalso
+      have ecg : src.incarnation.congestion.recovery = row.incarnation.congestion.recovery :=
+        by have e := congrArg (fun r : conn.Conn Bf Rn => r.incarnation.congestion.recovery) srcEq; exact e
+      exact TcpLayerFlight.plan_path_retry_not_fast pathRetry (ecg.trans fast)
   -- HighRxt after the send
   have rxtF := TcpLayerTopTimersBurstSent.sent_rxt_frame _ _ _ _ s'.clock row row' s'.built
     C.hsent C.ready.rto_ge
@@ -546,6 +553,7 @@ theorem emit_recovery (C : EmitRecCtx mem laws config key s' s'' cs l at_ row ro
   lost_owed := emit_lost_owed C h
   spec_round := TcpLayerTopRoundEmit.emit_spec_round C h h.spec_round
   r1 := emit_r1 C h
+  recover_cover := TcpLayerTopStreamGoBack.emit_recover_cover C h
 
 #print axioms emit_recovery
 

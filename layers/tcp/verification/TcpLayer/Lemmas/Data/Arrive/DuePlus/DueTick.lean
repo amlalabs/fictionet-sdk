@@ -27,6 +27,8 @@ import TcpLayer.Lemmas.Data.Arrive.DuePlus.DeferredBackoff.DeferredBackoffStepPl
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.EcnRelease
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.Helpers
 import TcpLayer.Lemmas.Data.Arrive.DuePlus.RtoBackoff
+import TcpLayer.Lemmas.PathRetry.RtoBackoff
+import TcpLayer.Lemmas.PathRetry.EcnRelease
 import TcpLayer.Lemmas.Data.Cong.EpisodeSpanOfSavedFlight
 import TcpLayer.Lemmas.Data.General.Env.Trace
 import TcpLayer.Lemmas.Frame.Host
@@ -513,13 +515,12 @@ theorem open_data_due_tick_plus
               steppedRows steppedSlot hcs_eq hrm0 (hst1.symm.trans waiting)).1
             exact (Nat.lt_irrefl _ (empty ▸ hout))
           have hRecs1 : RecordsInv laws installed records :=
-            recordsInv_of_slotUpdate steppedRec hup steppedSlot hoff (fun _ => by
+            recordsInv_of_slotUpdate steppedRec hup steppedSlot hoff (fun old => by
               dsimp only [records]
               rw [recordId_of_gen (i := at_) fields.generation_eq, step.cs'_nm]
-              exact ⟨fun c hc => by
-                simp only [List.getLast?_append, List.getLast?_singleton] at hc
-                obtain rfl := Option.some.inj hc; exact hrowRec1,
-                fun _ _ _ waiting => (notWaiting waiting).elim⟩)
+              rw [hcs_eq] at old
+              exact LastRecords.snoc hrowRec1 (fun _ waiting => (notWaiting waiting).elim)
+                (TcpLayerPathRetry.retry_rto_backoff inv hbr hrun0 old.retry))
           have hPlus1 : TcpTopInvPlus mem laws config key installed ((l ++ clockEvents) ++ evs) h :=
             ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
               ⟨records, hreads', ⟨hrows', hRecs1⟩, hnb', hdue'⟩, hrelAfter.no_wire_close, hrelAfter.no_rtt_cleared, hrelAfter.open_first⟩
@@ -591,21 +592,13 @@ theorem open_data_due_tick_plus
                     cases st <;> first | exact False.elim hO | simp) hlast hrm0)
                 hrun0
               have hRecs1 : RecordsInv laws after cs' :=
-                recordsInv_of_slotUpdate steppedRec hup' steppedSlot off (fun _ => by
-                  have hid := recordId_of_gen (i := at_) hgenEq
-                  have hlast_nm : (cs' (slotRecordId at_ row)).getLast? =
-                      some (TcpLayerTopRecoverable.extendLast inc1 (.entry (.timerExpired clocked.clock.val))) := by
-                    rw [hcs_after]; exact List.getLast?_concat
-                  refine ⟨fun c hc => by
-                    rw [hid, hlast_nm] at hc
-                    obtain rfl := Option.some.inj hc
-                    exact hrowRec1,
-                    ?_⟩
-                  intro c latest released waiting
-                  rw [hid, hlast_nm] at latest
-                  obtain rfl := Option.some.inj latest
-                  exact retainedDeadline ((steppedRec at_ row steppedSlot).orphan_deadline inc1 hlast)
-                    released waiting)
+                recordsInv_of_slotUpdate steppedRec hup' steppedSlot off (fun old => by
+                  rw [recordId_of_gen (i := at_) hgenEq, hcs_after]
+                  have deadline := old.orphan_deadline inc1 hlast
+                  rw [hcs_eq] at old
+                  exact LastRecords.snoc hrowRec1
+                    (fun released waiting => retainedDeadline deadline released waiting)
+                    (TcpLayerPathRetry.retry_ecn_release inv hbrEcn hfh hrun0 old.retry))
               have hPlus1 : TcpTopInvPlus mem laws config key after ((l ++ clockEvents) ++ events) h := by
                 rw [← hafterEq] at hrelAfter rows' nb' due'
                 exact ⟨hrelAfter.kept, hrelAfter.clock_inv, hrelAfter.host_queue,
@@ -849,15 +842,21 @@ theorem open_data_due_tick_plus
         recordsInv_of_tickFrame steppedRec frame steppedSlot curSlot (fun _ _ => rfl)
           (fun old => by
             rw [recordId_of_gen hgenEq]
-            refine ⟨fun c hc => rowRecords_open_calm_tick (old.last c hc) openRow hnow_le hk hack_s hrow1_tail,
-              ?_⟩
-            intro c latest released waiting
             have fields := idleKept_fields hk
-            exact OrphanDeadlineMatches.of_timer_frame
-              (old.orphan_deadline c latest (by rwa [hrow1_tail, fields.orphaned] at released)
-                (hstEq ▸ waiting))
-              (by rw [hrow1_tail]; exact fields.timers_time_wait)
-              (by rw [hrow1_tail]; exact fields.tw_at_far))
+            exact old.of_kept
+              (fun c _ o => rowRecords_open_calm_tick o openRow hnow_le hk hack_s hrow1_tail)
+              (fun read c latest released waiting => OrphanDeadlineMatches.of_timer_frame
+                (read c latest (by rwa [hrow1_tail, fields.orphaned] at released)
+                  (hstEq ▸ waiting))
+                (by rw [hrow1_tail]; exact fields.timers_time_wait)
+                (by rw [hrow1_tail]; exact fields.tw_at_far))
+              (fun r => TcpLayerPathRetry.RowRetry.of_kept r
+                (by rw [hrow1_tail]; exact fields.flight)
+                (by rw [hrow1_tail, fields.send])
+                (by rw [hrow1_tail, fields.send])
+                (by rw [hrow1_tail]; exact congrArg (·.fin) fields.send)
+                (by rw [hrow1_tail, fields.agreed])
+                (by rw [hstEq]; exact id)))
       subst hclF
       have hPlus1 : TcpTopInvPlus mem laws config key after (l ++ clockEvents) h :=
         ⟨keptRel.kept, keptRel.clock_inv, keptRel.host_queue,

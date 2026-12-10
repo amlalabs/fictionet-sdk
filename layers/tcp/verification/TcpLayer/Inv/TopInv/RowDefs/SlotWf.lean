@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.RowDefs.SendEnds
 import TcpLayer.Inv.TopInv.RowDefs.RowMatchesInc
+import TcpLayer.Inv.TopInv.RowDefs.PlanningFlightWf
 
 /-! # Slot well-formedness: `RowSlotWfWith`, its frame and `RowSlotWf` -/
 
@@ -90,6 +91,10 @@ structure RowSlotWfWith
     (row.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0
   listener : row.state = .Listen → row.timers.wake = seq.FAR ∧ matched
   connected : HasFourTuple row.state → ConnectedRowWfWith laws matched row
+  /-- The flight table, in every state. A step that keeps the table, the
+  send positions and the send buffer leaves this clause to its default. -/
+  flight : FlightSlotWf (runsLaw laws) row.flight row.send.iss row.send.una row.send.max
+    row.send_buffer.len := by flight_kept
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -111,7 +116,8 @@ theorem RowSlotWfWith.frame
       row'.owes = (match row'.reset with | conn.Reset.None => false | conn.Reset.Owed .. => true) ∧
       row'.timers.wake = seq.FAR ∧ (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (listener : row'.state = .Listen → row'.timers.wake = seq.FAR ∧ matched')
-    (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row') :
+    (connected : HasFourTuple row'.state → ConnectedRowWfWith laws matched' row')
+    (flight : row'.flight = row.flight := by rfl) :
     RowSlotWfWith laws config matched' row' where
   recv_ring := by rw [recv_buffer]; exact h.recv_ring
   send_ring := by rw [send_buffer]; exact h.send_ring
@@ -131,6 +137,14 @@ theorem RowSlotWfWith.frame
   closed := closed
   listener := listener
   connected := connected
+  flight := by rw [flight, send, send_buffer]; exact h.flight
+
+/-- The flight table of a slot's row as the planner's premise. -/
+theorem RowSlotWfWith.planning
+    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+    {matched : Prop} {row : conn.Conn Bf Rn} (h : RowSlotWfWith laws config matched row) :
+    PlanningFlightWf (runsLaw laws) row :=
+  h.flight.planning
 
 /-- `matched` for a slot whose last record is `last`: it is some `inc` the row
 matches, and the row's generation is positive. -/

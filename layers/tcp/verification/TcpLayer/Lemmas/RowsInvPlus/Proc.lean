@@ -30,7 +30,8 @@ import TcpLayer.Lemmas.Scoreboard
 `TcpLayerTopDataGeneralProcHost.arrive_process_step_rel` names the witness
 `cs'` of the grown log. With the new row's records against its record's new
 last log as one more input next to `ProcRowOk` (`hrecords`, from the old row's
-records against the old last log), the step is a records step from the old
+records against the old last log) and the new row's path retry against the new
+last log (`hretry`, from the old row's), the step is a records step from the old
 witness `cs`. `handoffIssued` is `arrive_process_step_rel`'s, closed by the
 row's state when it is not SYN-RECEIVED.
 -/
@@ -130,6 +131,8 @@ theorem arrive_process_step_records
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (hrecords : RowRecords (runsLaw laws) row inc →
       RowRecords (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
+    (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc']))
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption) :
@@ -156,7 +159,7 @@ theorem arrive_process_step_records
   rw [hid, hcs'_nm]
   rw [hcs_nm] at last
   obtain ⟨records, deadline⟩ := hrecords last.snoc_last
-  exact LastRecords.of_snoc last (fun _ => records) deadline
+  exact LastRecords.of_snoc last (fun _ => records) deadline hretry
 
 #print axioms arrive_process_step_records
 
@@ -201,6 +204,8 @@ theorem arrive_process_step_records_of_out
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hrecords : TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row inc →
       TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) row' inc' ∧ OrphanDeadlineStep row row' inc inc')
+    (hretry : TcpLayerPathRetry.RowRetry (runsLaw laws) row (init ++ [inc]) →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row' (init ++ [inc']))
     (hss : row.state ≠ .SynSent ∨ row'.state ≠ .TimeWait := by proc_ss)
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
@@ -224,7 +229,7 @@ theorem arrive_process_step_records_of_out
     hout.rest_urgent (by simp) (fun n hn => by simp [Function.update, hn]) hout.reads hout.carried
     hout.syns hout.acks hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm
     hs'_da hs'_cnt hs'_other hs'_at hout.gen hout.ends hout.not_closed hout.not_listen ?_
-    hout.deferred hout.reports_none hout.reports_some hout.advice hout.ok hrecords
+    hout.deferred hout.reports_none hout.reports_some hout.advice hout.ok hrecords hretry
   · intro hnone e he r hr
     obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
     rw [hnone] at hn

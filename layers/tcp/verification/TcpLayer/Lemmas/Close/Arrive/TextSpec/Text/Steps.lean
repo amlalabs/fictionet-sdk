@@ -132,6 +132,17 @@ theorem tailFrame_trans {a b c : conn.Conn B E} (h1 : TailFrame a b) (h2 : TailF
   conv_lhs => rw [h2]
   conv_lhs => rw [h1]
 
+/-- Text and peer-FIN processing keep the sender's flight bounds. -/
+theorem TailFrame.planning_flight {before after : conn.Conn B E}
+    {runsRef : core.convert.AsRef E (Slice assemble.Run)}
+    {runsMut : core.convert.AsMut E (Slice assemble.Run)}
+    {law : PoolProofs.Lawful runsRef runsMut}
+    (h : TailFrame before after) (flight : PlanningFlightWf law before) :
+    PlanningFlightWf law after := by
+  unfold TailFrame at h
+  rw [h]
+  exact flight.kept rfl rfl rfl
+
 /-- **`arrive_fin` changes only `TailFrame`'s fields**, from ESTABLISHED,
 FIN-WAIT-1 or FIN-WAIT-2 with RCV.NXT below the limit, whatever the peer's FIN
 and ours (`TcpLayerTopCloseArriveSpec.arrive_fin_spec`): the cold mask,

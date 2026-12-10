@@ -91,7 +91,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
   · unfold RttClearOk; rw [forall_snoc]
     exact ⟨hRttClear, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 7. RetransmitTimingOk
-  · unfold RetransmitTimingOk; rw [forall_snoc]
+  · unfold RetransmitTimingOkFor; rw [forall_snoc]
     exact ⟨hRetrans, by rcases he with ⟨_, rfl⟩ | ⟨_, rfl⟩ | ⟨_, rfl⟩ <;> trivial⟩
   -- 8. TimeoutResendOk
   · intro i j t0 hij hi hout

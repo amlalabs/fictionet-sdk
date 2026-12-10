@@ -486,6 +486,10 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
   simp only [lift, bind_ok] at h ⊢
   obtain ⟨r, hr, h⟩ := bind_ok_inv h
   refine bind_ok_step hr ?_
+  obtain ⟨⟨fb, f1⟩, hfl, h⟩ := bind_ok_inv h
+  refine bind_ok_step hfl ?_
+  obtain ⟨b1, hb1, h⟩ := bind_ok_inv h
+  refine bind_ok_step hb1 ?_
   obtain ⟨i2, hi2, h⟩ := bind_ok_inv h
   refine bind_ok_step hi2 ?_
   obtain ⟨x0, hx0, h⟩ := bind_ok_inv h
@@ -493,11 +497,11 @@ theorem advance_una_inner_rxw (x d : conn.Conn B E) (ack : U64) (stamps : Option
       arrive.Conn.left_handshake_edge iR iM eR eM
         (rxw a b { x with
           incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          send_buffer := r })
+          owes := b1, flight := f1, send_buffer := r })
         x.send.una ack
     else ok (rxw a b { x with
           incarnation := { x.incarnation with send := { x.incarnation.send with una := ack, next := i2, fin := f } },
-          send_buffer := r })) =
+          owes := b1, flight := f1, send_buffer := r })) =
       ok (rxw a b x0) := by
     split at hx0
     · rename_i hc

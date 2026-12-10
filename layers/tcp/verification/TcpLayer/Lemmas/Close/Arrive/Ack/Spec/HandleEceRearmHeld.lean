@@ -27,6 +27,7 @@ import TcpLayer.Effect.Congestion.CubicSsthresh
 import TcpLayer.Effect.Conn.SetRetransmit
 import TcpLayer.Effect.Arrive.Sample
 import TcpLayer.Effect.Arrive.SampleKarn
+import TcpLayer.Effect.Flight.HasRetry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -67,7 +68,11 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
          TcpProtoSpec.lt32 wl1_32 p32 ||
          (decide (wl1_32 = p32) &&
            TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val))
-       c' = if isNewer then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } }
+       c' = if isNewer then { c with
+              incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
+              owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes }
             else c) := by
   unfold arrive.Conn.update_window_scaled
   obtain ⟨wp, hwp, hwpv⟩ := TcpLayerArrive.wire_val position
@@ -112,11 +117,18 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
     have hlt_f : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = false := by
       rw [heq, TcpLayerArrive.lt32_nat]; simp
     refine ⟨if TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val)
-        then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } } else c,
+        then { c with
+          incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
+          owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes } else c,
       ?_, ?_⟩
-    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq]
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, hwl2, hwa, seq_le32_spec, hwl2_eq, hwa_eq,
+        TcpEffect.flight_has_retry_eq]
       by_cases h : TcpProtoSpec.le32 (UInt32.ofNat c.incarnation.send.wl2.val) (UInt32.ofNat ack.val) = true <;>
         simp only [h, Bool.false_eq_true, ↓reduceIte]
+      by_cases hw : window > c.incarnation.send.window <;>
+        by_cases hr : (c.flight.retry_end != 0#u64) = true <;> simp [hw, hr]
     · dsimp only
       rw [hlt_f, heq]
       simp only [Bool.false_or, decide_true, Bool.true_and]
@@ -139,11 +151,18 @@ theorem update_window_scaled_spec (c : conn.Conn B E) (position ack window : U64
       · rw [decide_eq_true (by omega), decide_eq_true (by omega)]
       · rw [decide_eq_false (by omega), decide_eq_false (by omega)]
     refine ⟨if TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val)
-        then { c with incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack } } else c,
+        then { c with
+          incarnation.send := { c.incarnation.send with window := window, wl1 := position, wl2 := ack },
+          owes := if window > c.incarnation.send.window then
+                  (if c.flight.retry_end != 0#u64 then true else c.owes)
+                else c.owes } else c,
       ?_, ?_⟩
-    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq]
+    · simp only [hwp, hwl1, bind_ok, lift, hd0', ↓reduceIte, seq_le32_spec, hle_eq,
+        TcpEffect.flight_has_retry_eq]
       by_cases h : TcpProtoSpec.lt32 (UInt32.ofNat c.incarnation.send.wl1.val) (UInt32.ofNat position.val) = true <;>
         simp only [h, Bool.false_eq_true, ↓reduceIte]
+      by_cases hw : window > c.incarnation.send.window <;>
+        by_cases hr : (c.flight.retry_end != 0#u64) = true <;> simp [hw, hr]
     · simp only [hne, decide_false, Bool.false_and, Bool.or_false]
 
 /-- `take_window` (RFC 9293 §3.10.7.4, §3.8.6), from the step of

@@ -25,6 +25,7 @@ import TcpLayer.Effect.Assemble.RunsReached
 import TcpLayer.Effect.Seq.Arm
 import TcpLayer.Effect.Seq.Le32
 import TcpLayer.Effect.Seq.Wire
+import TcpLayer.Effect.Flight.HasRetry
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -287,7 +288,9 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
     (c : conn.Conn B E) (pos ack win : U64) :
     ∃ c', arrive.Conn.update_window_scaled bR bM eR eM c pos ack win = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
+      c' = { c with
+        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+        owes := c'.owes } ∧
       (c'.send.window = win ∨ c'.send.window = c.send.window) := by
   unfold arrive.Conn.update_window_scaled
   obtain ⟨i, hi, -⟩ := seq_wire_spec pos
@@ -303,7 +306,13 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     rw [hi2, bind_ok, hi3, bind_ok, hb, bind_ok]
     cases b with
     | true =>
-      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+      simp only [↓reduceIte]
+      split
+      · rw [TcpEffect.flight_has_retry_eq, bind_ok]
+        split
+        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
+        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
+      · exact ⟨_, rfl, rfl, Or.inl rfl⟩
     | false =>
       exact ⟨c, rfl, rfl, Or.inr rfl⟩
   · simp only [hd, ↓reduceIte]
@@ -311,7 +320,13 @@ theorem arrive_update_window_scaled_spec {B E : Type}
     rw [hb, bind_ok]
     cases b with
     | true =>
-      exact ⟨{ c with incarnation.send := { c.send with window := win, wl1 := pos, wl2 := ack } }, rfl, rfl, Or.inl rfl⟩
+      simp only [↓reduceIte]
+      split
+      · rw [TcpEffect.flight_has_retry_eq, bind_ok]
+        split
+        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
+        · exact ⟨_, rfl, rfl, Or.inl rfl⟩
+      · exact ⟨_, rfl, rfl, Or.inl rfl⟩
     | false =>
       exact ⟨c, rfl, rfl, Or.inr rfl⟩
 
@@ -321,7 +336,9 @@ theorem arrive_update_window_spec {B E : Type}
     (c : conn.Conn B E) (pos ack : U64) (field : U16)
     (hshift : c.agreed.send_shift.val ≤ 14) :
     ∃ c', arrive.Conn.update_window bR bM eR eM c pos ack field = ok c' ∧
-      c' = { c with incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 } } ∧
+      c' = { c with
+        incarnation.send := { c.send with window := c'.send.window, wl1 := c'.send.wl1, wl2 := c'.send.wl2 },
+        owes := c'.owes } ∧
       (c'.send.window.val = field.val * 2 ^ c.agreed.send_shift.val ∨
         c'.send.window = c.send.window) ∧
       (c.send.window.val ≤ 1073741824 → c'.send.window.val ≤ 1073741824) := by

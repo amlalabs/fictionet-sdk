@@ -347,15 +347,6 @@ fn header(line: &str) -> Result<Box<Tcp<Heap>>, String> {
 // ---------------------------------------------------------------------
 // One line.
 
-fn closed(rx: usize, tx: usize, early: usize, sacked: usize) -> Row {
-    Conn::closed(
-        vec![0; rx],
-        vec![0; tx],
-        vec![Run::EMPTY; early],
-        vec![Run::EMPTY; sacked],
-    )
-}
-
 fn written(row: &mut Row, bytes: &[u8]) -> Result<(), String> {
     let free: &mut [u8] = match row.send_buffer.free_runs_mut() {
         Some((first, _)) => first,
@@ -392,7 +383,16 @@ where
         }
         "seat" => {
             let at = w.num()?;
-            let row = closed(w.num()?, w.num()?, w.num()?, w.num()?);
+            let rx = vec![0; w.num()?];
+            let tx = vec![0; w.num()?];
+            let early = vec![Run::EMPTY; w.num()?];
+            let sacked = vec![Run::EMPTY; w.num()?];
+            let row = if w.at < w.words.len() {
+                let flight = vec![Run::EMPTY; w.num()?];
+                Conn::closed_with_flight(rx, tx, early, sacked, flight)
+            } else {
+                Conn::closed(rx, tx, early, sacked)
+            };
             t.rows.seat(at, row)?;
             line.to_owned()
         }

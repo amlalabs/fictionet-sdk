@@ -2796,6 +2796,11 @@ structure LocalConfig where
   (Linux `tcp_invalid_ratelimit`). `none` keeps canonical unpaced RFC 9293
   §3.10.7.4 and RFC 5961 §7 behavior. -/
   invalidAckPaceMs : Option Nat := none
+  /-- It allows RFC 1191 §6.4 path-MTU retransmission of packets that were
+  outstanding and oversized at an earlier unconfirmed `.pathMtuReduced` cut,
+  across intervening inputs such as partial ACKs, window updates, or ignored
+  ICMP notices (`RetransmitTimingOk`). -/
+  delayedPathMtuRetry : Bool := false
 /-- A fresh connection starts with the default offered Timestamp setting. -/
 def LocalConfig.timestampsForNew (_ : LocalConfig) : Bool := false
 

@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Inv.PathRetry.Kept
 
 /-! # TcpLayerTopRowsInvPlusPrepare: the calm row tick -/
 
@@ -90,6 +91,8 @@ theorem rowRecords_tick_calm
       { row with now := if now > row.now then now else row.now } now = ok row1) :
     row1.state = row.state ∧ row1.reopen = row.reopen ∧ row.now.val ≤ row1.now.val ∧
     (∀ history : List (Inc Msg), OrphanDeadlineRead history row → OrphanDeadlineRead history row1) ∧
+    (∀ history : List (Inc Msg), TcpLayerPathRetry.RowRetry (runsLaw laws) row history →
+      TcpLayerPathRetry.RowRetry (runsLaw laws) row1 history) ∧
     ∀ inc, RowRecords (runsLaw laws) row inc → RowRecords (runsLaw laws) row1 inc := by
   have hle : row.now.val ≤ now.val := hsi.row_now_le
   have hnow_bump : (if now > row.now then now else row.now) = now := by
@@ -202,7 +205,9 @@ theorem rowRecords_tick_calm
       rw [i_tret]; exact hret
     rw [ite_eq_right noRto] at hstep
     subst row2
-    refine ⟨i_st, i_reop, by rw [i_now]; exact hle, ?_, fun inc hr0 => ?_⟩
+    refine ⟨i_st, i_reop, by rw [i_now]; exact hle, ?_,
+      fun _ retry => retry.of_send (TcpLayerTopTimersTickCalmIdle.idleKept_fields hk).flight i_send i_ag i_st,
+      fun inc hr0 => ?_⟩
     · intro history read
       obtain ⟨_, _, _, _, _, _, idleShape⟩ := TcpLayerTopTimersTickReturnRows.idleKept_eq hk
       subst rowI
@@ -276,7 +281,8 @@ theorem rowRecords_tick_calm
       exact (congrArg (·.timer_hold) i_ecn).trans (hr0.2.1.syn_sent hss0).hold_clear
   · have heq := hearly ⟨hw, hcalm'.timeWait⟩
     subst heq
-    refine ⟨rfl, rfl, hle, fun _ read => read.of_frame rfl rfl rfl rfl, fun inc hr0 => ?_⟩
+    refine ⟨rfl, rfl, hle, fun _ read => read.of_frame rfl rfl rfl rfl,
+      fun _ retry => retry.of_send rfl rfl rfl rfl, fun inc hr0 => ?_⟩
     exact rowRecords_of_same_fields hr0 rfl hle rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl
       rfl rfl rfl rfl rfl rfl rfl
       (fun hss => (hr0.2.1.syn_sent hss).ack_far)
@@ -329,7 +335,8 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     unfold TcpLayerTickRowForTake.TickRun
     simp only [trigger, ↓reduceIte]
     exact hrun0
-  obtain ⟨hst, hreop, hrowNow, deadline, hrec_tr⟩ := rowRecords_tick_calm hsi_now hft hcalm hrun0
+  obtain ⟨hst, hreop, hrowNow, deadline, retryStep, hrec_tr⟩ :=
+    rowRecords_tick_calm hsi_now hft hcalm hrun0
   have htick' := htick
   rw [TcpLayerTickRowForTake.tick_row_for_take_spec mem s at_ now row row1 back hmut' hrunT] at htick'
   obtain ⟨_, hs'_eq⟩ := Prod.mk.inj (ok_inj htick')
@@ -347,7 +354,7 @@ theorem tick_row_out_calm_plus {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
     hsi_now hft rfl (hcalm.withNow row.now) hrun
   rw [TcpLayerTopRowsInvPlusSteps.recordId_of_generation hgen]
-  exact hold.of_kept (fun inc _ => hrec_tr inc) (deadline _)
+  exact hold.of_kept (fun inc _ => hrec_tr inc) (deadline _) (retryStep _)
 
 end RowTickOfferAndPreparePlus
 

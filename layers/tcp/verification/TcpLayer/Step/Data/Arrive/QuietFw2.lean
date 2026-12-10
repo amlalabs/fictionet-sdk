@@ -134,7 +134,7 @@ theorem no_nonadv_entry_of_una_eq_max {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopCloseArriveAckSyncSpec.arrive_ack_with_sack_stage_spec _ _ _ _
       (bufLaw laws) (runsLaw laws) c sg sack sack_len ack hlift
       (TcpEffect.inside_of_go _ _ _ _ hgo hlift) env.state env.cold
-      env.send_buf env.sacked env.iss_lo
+      env.send_buf env.flight.planning env.sacked env.iss_lo
       (by have := env.iss_le_una; have := env.una_le_max; have := env.max_lim; omega)
       env.iss_le_una env.una_le_max (le_of_lt env.max_lim)
       (by have := env.una_le_max; have := env.max_lim; omega) env.next_lim env.send_shift

@@ -682,7 +682,8 @@ theorem arrive_icmp_abort_syn_sent {mem : memory.Memory M Bf Rn Rw Ow}
             early_runs := ?_
             closed := ?_
             listener := (fun h => by cases h)
-            connected := (fun h => False.elim h) }
+            connected := (fun h => False.elim h)
+            flight := FlightSlotWf.of_cleared (runsLaw laws) row.flight _ _ _ _ }
           · -- RingWf row2.recv.buffer (start = 0, len = 0)
             exact ⟨hwf_i.recv_ring.1, Nat.zero_le _, fun hpos => hpos, fun _ => ⟨rfl, rfl⟩⟩
           · -- RingWf row2.send.buffer (start = 0, len = 0)

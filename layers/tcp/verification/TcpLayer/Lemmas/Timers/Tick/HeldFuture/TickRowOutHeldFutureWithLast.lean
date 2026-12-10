@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Recoverable.Host.Lists
 import TcpLayer.Lemmas.Recoverable.Step
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Close.Row
@@ -440,6 +441,12 @@ theorem tick_row_held_future_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           (event := release) (rest := []) (old (owner ▸ released) (g1 ▸ waiting))
           (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release) rfl rfl rfl
           (by rw [hrow1, hr2eq, idle]) (by rw [hrow1, hr2eq, idle]))
+      (fun retry => retry.of_send_silent (by rw [hrow1, hr2eq]; exact keptIdleFields.flight)
+        (by rw [hrow1, hr2eq]; exact keptIdleFields.send)
+        (by rw [hrow1, hr2eq]; exact keptIdleFields.agreed)
+        (by rw [hrow1, hr2eq]; exact keptIdleFields.state) rfl
+        (TcpLayerTopTimersTickEcnRfc.entries_extendLast inc release)
+        (fun e member => by obtain rfl := List.mem_singleton.mp member; rfl))
   exact ⟨rel', by simpa only [hnow] using atClock, own, timed rel' reads' rows',
     ⟨cs', reads', rows', nb', due', other, hrec_step⟩, g2, g3, g1⟩
 

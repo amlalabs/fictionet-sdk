@@ -423,7 +423,7 @@ theorem go_slice_duplicate_ack_outcome (lwB : PoolProofs.Lawful iR iM)
     Nat.lt_of_le_of_lt env.una_le_max env.max_lim
   obtain ⟨actual, step, row, selected, actualLift, outside, _, _, _, _, _, _, _, _, _⟩ :=
     arrive_ack_with_sync_total_detail_spec iR iM eR eM lwB lwE c seg sack sack_len
-      env.state env.cold env.send_buf env.sacked env.iss_lo
+      env.state env.cold env.send_buf env.flight.planning env.sacked env.iss_lo
       (Nat.lt_of_le_of_lt env.iss_le_una unaLimit) env.iss_le_una env.una_le_max
       (Nat.le_of_lt env.max_lim) unaLimit env.next_lim env.send_shift env.cong
       env.rtt_valid env.rtt_bounded flight
