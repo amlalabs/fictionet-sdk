@@ -88,7 +88,8 @@ fn make_link(size: usize) -> Link<Counting> {
 #[test]
 fn address_table_work_at_two_sizes() {
     for size in [4, 12] {
-        let mut link = make_link(size);
+        let (mut link, reads, writes) = count(|| make_link(size));
+        assert_eq!((reads, writes), (9, 6));
         let addresses: Vec<_> = (1..=u32::try_from(size).expect("small table"))
             .map(|i| 0xc000_0200 + i)
             .collect();
