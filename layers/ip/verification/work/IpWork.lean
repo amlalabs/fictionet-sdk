@@ -24,3 +24,4 @@ import IpWork.Loops.MoveMessage
 import IpWork.Loops.FixedBytes
 import IpWork.PathWork
 import IpWork.Build
+import IpWork.FixedWrites
