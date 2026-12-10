@@ -135,6 +135,10 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueListenerResetPlu
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueListenerAcceptPlus
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.WrapPlus
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -235,10 +239,23 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
     (offeredControl : s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
+        (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))
+    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
+      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
+  -- The confirm hook on the listener the second lookup named, before any arm
+  -- (`lib.rs` runs it before the owed-ring check): seated, or quiet.
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+      (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
+  rotate_left
+  · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
+    exact TcpLayerCookieListenSplit.arriveOblPlus_of_seatOut
+      (TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
+        decode segment admitted unicast advance (.moved find tick next) slot listens clockAfter
+        prior.toRel reads0 rows0 nb0 due0 seated)
+      rec0 clockBefore priorAt priorOnTime publicRun
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]; exact full
@@ -278,12 +295,8 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
       obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
       obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
       rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
-      have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec
-        (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-          (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :))
-        mem laws
-        starting net bytes sy ce startNow clock decoded seg initial index clocked after
-        listener back ends present echo advance decode segment admitted stamps find tick next
+      have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (sy := sy) (ce := ce)
+        advance decode segment admitted (.moved find tick next) quiet stamps
         mutate (fun tw => by cases listens.symm.trans tw) readEnds
         ((seg.flags &&& arrive.ACK) != 0#u8) open_
         (fun _ => wouldReset) (fun _ => opening)).1 offered
@@ -301,7 +314,7 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
       · exact finish_open_due_listener_reset_ack_plus now clock startNow proto dg
           addresses network data syns decode segment admitted unicast advance find tick
           next slot listens noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
-          clockAfter clockBefore prior priorAt priorOnTime publicRun
+          clockAfter clockBefore prior priorAt priorOnTime publicRun (seat := seat)
       · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
         have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
           rcases flagged with ack | syn

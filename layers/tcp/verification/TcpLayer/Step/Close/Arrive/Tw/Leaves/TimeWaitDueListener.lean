@@ -41,6 +41,8 @@ import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -74,7 +76,9 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
+    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
+    (seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey :=
+      by exact TcpLayerCookieListenSplit.cookieSeatStep_of_noKey) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -136,7 +140,18 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
     exact onTime
   rcases lookup with ⟨index, listener, different, slot, listening, found⟩ |
       ⟨unmatched, restart, receiveReset, untaken⟩
-  · -- The listener found by the second lookup.
+  · -- The listener found by the second lookup. The confirm hook runs on it
+    -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
+    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+        (eff := effNow start now) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with _quiet | seated
+    rotate_left
+    · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness
+      obtain ⟨r, final, suffix, run, related, atSuffix, onSuffix, -⟩ :=
+        TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
+          decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
+          clockAfter kept reads rows notBefore dueInv seated
+      exact TcpLayerTopCloseArriveTwListener.finish_after_listener now (effNow start now) _
+        clockBefore atTime onTime (publicRun r final run) related atSuffix onSuffix
     refine dispatch_listener_after_timeout (laws := laws) now (effNow start now) sy ce
       step decode segment keepSeg findStepped tick found slot listening kept.clock_inv.owed_len_le
       ?_ ?_ ?_ ?_ ?_
@@ -153,6 +168,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
       exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRun
+        (seat := seat)
     · intro noRst noAck synSet noFin usable
       exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
