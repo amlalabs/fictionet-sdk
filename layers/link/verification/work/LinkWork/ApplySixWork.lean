@@ -32,7 +32,9 @@ theorem discovery.Link.apply6_work (self : ArrayLink) (now : U64) (address : U12
   have victimCost : ∀ s claim, Bounded (nd.Nd.victim Mem s claim) victimWork :=
     nd.Nd.victim_configured_work
   unfold discovery.Link.apply6 apply6_bound
-  bound_done_split
+  bound_walk
+  bound_prep
+  all_goals omega
 
 theorem discovery.Link.timers_loop1_composed_work (self : ArrayLink) (now : U64) (at_ : Usize)
     (F G : Nat)
