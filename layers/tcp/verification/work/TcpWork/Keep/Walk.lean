@@ -38,9 +38,12 @@ def keepStepOf (t : Expr) : MetaM (Option Nat) := do
 
 /-- One step of the walk on the main goal: take apart the first run
 hypothesis that can be, answering whether there was one. -/
-def keepWalkOne (fresh : Name) : TacticM Bool := withMainContext do
+def keepWalkOne (fresh : Name) (partsOnly : Bool) : TacticM Bool := withMainContext do
   for d in (← getLCtx) do
     if d.isImplementationDetail then continue
+    if partsOnly then
+      let base := d.userName.eraseMacroScopes
+      unless base == `hpart || (base.toString.startsWith "keep_h") do continue
     let some t ← keepRunOf? d.type | continue
     let some k ← keepStepOf t | continue
     let g ← getMainGoal
@@ -68,7 +71,7 @@ def keepWalkOne (fresh : Name) : TacticM Bool := withMainContext do
 
 /-- Take apart every run hypothesis of every goal, down to the runs of other
 twins. -/
-elab "keep_walk_all" : tactic => do
+def keepWalk (partsOnly : Bool) : TacticM Unit := do
   let mut fuel := 4000
   let mut todo ← getGoals
   let mut done : List MVarId := []
@@ -80,13 +83,20 @@ elab "keep_walk_all" : tactic => do
     | g :: rest =>
       setGoals [g]
       n := n + 1
-      let progressed ← keepWalkOne (Name.mkSimple s!"keep_h{n}")
+      let progressed ← keepWalkOne (Name.mkSimple s!"keep_h{n}") partsOnly
       if progressed then
         todo := (← getGoals) ++ rest
       else
         done := done ++ [g]
         todo := rest
   setGoals (done ++ todo)
+
+/-- Take apart every run hypothesis of every goal, down to the runs of other
+twins. -/
+elab "keep_walk_all" : tactic => keepWalk false
+
+/-- Take apart the runs `run_walk` left (its `hpart`s) and their parts. -/
+elab "keep_walk_parts" : tactic => keepWalk true
 
 /-- What a lemma or hypothesis `lem : ∀ …, (run) → P` says of the run
 hypothesis `d`: `P` with `lem`'s other premises from unification or, for a
@@ -238,9 +248,11 @@ elab "keep_pure " h:ident : tactic => withMainContext do
   let some d := (← getLCtx).findFromUserName? h.getId | return
   let some t ← keepRunOf? d.type | return
   if t.isAppOfArity ``Counted.C.pure 2 then
-    evalTactic (← `(tactic| obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok $h:ident))
+    evalTactic (← `(tactic| obtain ⟨keep_eq, -⟩ := Counted.run_pure_value_ok $h:ident
+      subst keep_eq))
   else if t.isAppOfArity ``Pure.pure 4 then
-    evalTactic (← `(tactic| obtain ⟨rfl, -⟩ := Counted.run_pure_ok $h:ident))
+    evalTactic (← `(tactic| obtain ⟨keep_eq, -⟩ := Counted.run_pure_ok $h:ident
+      subst keep_eq))
 
 /-- The facts the closing reads, unfolded: each `Shrinks`, `RowWork` or
 `TableKeeps` hypothesis by its definition, each equation of pairs by its

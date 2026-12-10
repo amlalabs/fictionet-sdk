@@ -75,5 +75,10 @@ macro_rules
     all_goals keep_pure $h:ident
     keep_saturate
     all_goals keep_states
-    all_goals keep_unfold
-    all_goals first | omega | scalar_tac))
+    all_goals first
+      | (keep_unfold; first | omega | scalar_tac)
+      | (keep_walk_parts
+         keep_saturate
+         all_goals keep_states
+         all_goals keep_unfold
+         all_goals first | omega | scalar_tac)))
