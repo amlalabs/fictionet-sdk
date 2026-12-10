@@ -152,12 +152,15 @@ elab "held_split_runs" : tactic => withMainContext do
   let g ← g.rename h `hsplit
   let g ← g.rename d `dsplit
   setGoals [g]
-  evalTactic (← `(tactic| (rcases dsplit with _ | _ <;> (try dsimp only at *))))
+  let ds := mkIdent `dsplit
+  evalTactic (← `(tactic| (rcases $ds:ident with _ | _ <;> (try dsimp only at *))))
 
 /-- Walk one run whose action is a `pure`, a bind or a `match` (not a step's
 own call), and read what its `pure` answered. -/
 elab "walk_one_run" : tactic => withMainContext do
   let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  if tgt.isAppOfArity ``LE.le 4 || tgt.isAppOfArity ``LT.lt 4 then throwError "a comparison"
   let env ← getEnv
   let some h ← g.withContext do
       for decl in (← getLCtx) do
@@ -175,9 +178,10 @@ elab "walk_one_run" : tactic => withMainContext do
     | throwError "walk_one_run: none"
   let g ← g.rename h `hwalk
   setGoals [g]
-  evalTactic (← `(tactic| (run_walk hwalk; all_goals (first
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok hwalk; cases hy)
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok hwalk; clear hwalk)
-    | clear hwalk))))
+  let hw := mkIdent `hwalk
+  evalTactic (← `(tactic| (run_walk $hw:ident; all_goals (first
+    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; cases hy)
+    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; clear $hw:ident)
+    | clear $hw:ident))))
 
 end TcpWork
