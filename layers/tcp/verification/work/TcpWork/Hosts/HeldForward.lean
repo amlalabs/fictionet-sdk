@@ -93,6 +93,7 @@ elab "bound_bind_match_option" : tactic => withMainContext do
   let tgt ← instantiateMVars (← g.getType)
   unless tgt.isAppOfArity ``Counted.Bounded 3 do throwError "not a bound"
   let t := tgt.getArg! 1
+  if (← instantiateMVars (tgt.getArg! 2)).isMVar then throwError "an open bound"
   let m ← if t.isAppOfArity ``Counted.C.bind 4 then pure (t.getArg! 2)
     else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
     else throwError "not a bind"
