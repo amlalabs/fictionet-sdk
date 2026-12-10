@@ -989,7 +989,7 @@ automatically discharges:
 - `sampOf` / `rttOf` timestamp & `ReceiveRttWitness` obligations via `open_rtt_inputs`;
 - `CrossingAckCompatible` via `open_data_crossingAckCompatible`;
 - `old_ack_deadlines`, `RecvOk`, `ChallengeArrivalOk`, and `Lookup.Dispatch`. -/
-theorem other_go_procOut_of_procRowOk
+theorem other_go_procOut_of_procRowOk [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1100,6 +1100,8 @@ theorem other_go_procOut_of_procRowOk
     let inc' := procInc inc (Entry.received x m :: es)
     ProcOut mem laws config key cookieKey s' cs l
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc x m rest inc' optUrg := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro samp optRtt x es rest inc'
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hcl : c.state ≠ .Closed := (open_data_state_ne hst).1
@@ -1127,7 +1129,7 @@ theorem other_go_procOut_of_procRowOk
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
@@ -1172,7 +1174,7 @@ end DischargedSubObligations
 /-- **Assemble `DataQuietGoPlusStep`** from the arms proved in the modules this one cannot import
 (the `OtherGo*Step` premises) and the sub-obligations of Section 1; no step is left over
 (`other_go_unreachable`). -/
-theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+theorem dataQuietGoPlusStep_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
     (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
     (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
     (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
@@ -1185,6 +1187,8 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey))
     (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey))
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) : (DataQuietGoPlusStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

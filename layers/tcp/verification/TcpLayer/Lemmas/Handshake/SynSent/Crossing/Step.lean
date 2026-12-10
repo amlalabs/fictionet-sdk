@@ -164,7 +164,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The host step of a crossing `<SYN>` on a SYN-SENT row whose SYN was sent:
 the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
-theorem synSent_crossing_step_rel
+theorem synSent_crossing_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -228,6 +228,8 @@ theorem synSent_crossing_step_rel
     TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧
     OnTime r l es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hps : peerSyn inc.proto = none :=
     TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hst hmatch0

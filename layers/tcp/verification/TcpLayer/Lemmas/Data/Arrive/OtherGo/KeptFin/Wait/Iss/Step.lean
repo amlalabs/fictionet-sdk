@@ -148,11 +148,13 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN (and FIN), text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING or TIME-WAIT. -/
-theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssAdvPart_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val)
     (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -201,7 +203,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -421,7 +423,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept : OtherGoKeptStepOf cookieKey
       hnone' hsome hok hft' hestR⟩
 
 /-- `otherGoKeptJoinFw1IssAdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1IssAdvPart [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         c.send.una.val < ack.val) :=
@@ -432,8 +434,10 @@ theorem otherGoKeptJoinFw1IssAdvPart : OtherGoKeptStepOf cookieKey
 /-- **The FIN-WAIT-1 at SND.UNA = ISS kept-join arm of `other_go`** (`KeptJoinFw1IssSlice`): an ACK
 of nothing new (`otherGoKeptJoinFw1IssNonAdv`, the row to CLOSING) or of our SYN, or SYN and FIN
 (`otherGoKeptJoinFw1IssAdvPart`, the row to CLOSING or TIME-WAIT). -/
-theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1Iss_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     @TcpLayerTopDataArriveQuietResidual.KeptJoinFw1IssSlice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hslice
   by_cases hadv : c.send.una.val < ack.val

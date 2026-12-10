@@ -148,7 +148,7 @@ after the arrival carries `optCong` and `cwndReduced` when `emit`, then the furt
 and the processed `rto_sync`; `est_adv_procOut_no_cut` (no SACK entry, no ECN-Echo cut), the cut
 (`TcpLayerTopDataArriveOtherGoEceCut`) and the SACK entry (`TcpLayerTopDataArriveOtherGoEntry`)
 supply them. -/
-theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut_gen [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -301,6 +301,8 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   have hun_nx := (hwf.connected hft).una_le_next

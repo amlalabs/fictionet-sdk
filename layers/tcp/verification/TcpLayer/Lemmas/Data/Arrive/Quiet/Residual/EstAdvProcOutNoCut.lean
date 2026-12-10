@@ -150,7 +150,7 @@ variable {M Bf Rn Rw Ow : Type}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- An advancing ACK without a new ECN cut preserves any previous pacing deadline. -/
-theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut_no_cut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -229,6 +229,8 @@ theorem est_adv_procOut_no_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss_of hni
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot

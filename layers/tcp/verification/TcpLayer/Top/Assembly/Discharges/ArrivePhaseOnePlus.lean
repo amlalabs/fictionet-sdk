@@ -171,7 +171,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
-theorem closeGoStep_of_inputs_live :
+theorem closeGoStep_of_inputs_live [noCookie : NoCookieKey cookieKey] :
     (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) →
       (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) :=
   TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs

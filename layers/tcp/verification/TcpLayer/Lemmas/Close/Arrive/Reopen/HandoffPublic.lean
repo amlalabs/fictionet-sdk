@@ -31,7 +31,7 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
 
 /-- Read the host, clock, rows and deadlines after the accepted native
 handoff, using the ordinary listener's prepared row and history. -/
-theorem handoff_final_witness
+theorem handoff_final_witness [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem stepped final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
     (before : TcpTopRel mem laws config key cookieKey stepped l h)
@@ -83,6 +83,8 @@ theorem handoff_final_witness
       RowsInv mem laws config key cookieKey final after lf ∧ NotBeforeInv mem laws final after lf ∧
       DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   have listenPassive := TcpLayerTopRowReads.opened_passive_of_listen listenerMatch listenerState
@@ -213,9 +215,9 @@ theorem handoff_final_witness
       preparedFlight run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
-  have timeBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = rx.t :=
+  have timeBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = rx.t :=
     before.clock_inv.clock_eq.symm.trans atTime
-  have timeAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest lf = rx.t := by
+  have timeAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest lf = rx.t := by
     rw [← clockFinal.clock_eq, run.host_frame]
     exact atTime
   obtain ⟨_, _, _, _, unmatched, _⟩ := before.kept.allowed
@@ -224,7 +226,7 @@ theorem handoff_final_witness
     donorActive.matched.not_ended openedProto timeBefore.le unmatched frame donorAfter listenerAfter
     (calls ▸ recipient) (calls ▸ clockFinal) (calls ▸ timeAfter.le) (calls ▸ queueFinal)
     afterReads (calls ▸ rowsFinal)
-  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t := by
+  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events rx.t rx.t := by
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing

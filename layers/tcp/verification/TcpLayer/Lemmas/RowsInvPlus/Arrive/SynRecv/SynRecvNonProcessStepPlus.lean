@@ -81,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Carried non-processing arrival step (`nonProc`) on a `SYN-RECEIVED` row. -/
-theorem synRecv_nonProcess_step_plus
+theorem synRecv_nonProcess_step_plus [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -162,6 +162,8 @@ theorem synRecv_nonProcess_step_plus
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t nm ev
   let row' := owing { row with now := eff } ak ow ch ece cm invAt
   have hRows := hRowsPlus.1
@@ -190,8 +192,8 @@ theorem synRecv_nonProcess_step_plus
     hts_sync' hece_sync' hinv_sync'
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = _
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = _
     rw [← hclk.clock_eq]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; exact Nat.le_max_right _ _
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -275,7 +277,7 @@ theorem synRecv_nonProcess_step_plus
   have notTw : timeWait inc.agreed inc.proto = false := by
     rw [(hmatch0.state_sync hft).1, hsr]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm
       hmatch0.not_ended hph_ne
@@ -327,7 +329,7 @@ theorem synRecv_nonProcess_step_plus
       TcpLayerTopDataRfcRx.ourSyns_snoc_received,
       TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
-  have hC : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ [ev]) at_ row' inc' := by
+  have hC : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ [ev]) at_ row' inc' := by
     refine
       { cold_mask_sound := hcold'
         live_no_reset := hRows.live_no_reset at_ row hslot

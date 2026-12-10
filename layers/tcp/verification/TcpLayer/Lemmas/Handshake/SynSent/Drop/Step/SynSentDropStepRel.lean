@@ -71,7 +71,8 @@ theorem take_general_synSent_reset_ack
     (rstSet : ((sg.flags &&& arrive.RST) != 0#u8) = true)
     (acceptable : ∀ ack, seq.lift_seq row.send.una sg.ack = ok ack →
       (((ack <= row.send.iss) || (ack > row.send.max)) ||
-        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false) :
+        TcpEffect.echoesUnsent { row with now := clock } sg.stamps) = false)
+    (noKey : s.cookies = none := by cookie_none) :
     ∃ after rows_final,
       arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

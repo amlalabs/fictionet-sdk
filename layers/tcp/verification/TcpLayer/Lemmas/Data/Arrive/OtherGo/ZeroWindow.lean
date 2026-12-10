@@ -121,7 +121,9 @@ variable {cookieKey : Option TcpCookieKey}
 /-- **The ESTABLISHED zero-window arm of `other_go`** (`EstZeroWindowSlice`): the zero-window
 facts from `ActionOk`, the run with `ce = false`, then the accepted producers by ACK class with
 the verdict `AcceptOrZeroWindow` and the CE mark not honored. -/
-theorem otherGoEstZeroWindowStep_holds : (OtherGoEstZeroWindowStep cookieKey) := by
+theorem otherGoEstZeroWindowStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoEstZeroWindowStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

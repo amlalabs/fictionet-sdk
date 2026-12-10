@@ -25,7 +25,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- A selected native handoff uses the ordinary listener receive for the
 decoded packet and records the donor close in the same public arrival. -/
-theorem public_handoff_of_selected_decoded
+theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {original start clocked stepped : Tcp M B E R O}
@@ -80,6 +80,8 @@ theorem public_handoff_of_selected_decoded
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
     (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs) :
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨next, closed, prepared, accepted, final, initial, ends, offset,
       listenerSlot, listenerState, listenerOffer, takes, first, _, nativeReceive, run⟩ :=
     accepted_handoff_of_selected mem (ce := ce) rows reads before.clock_inv atClock network segment
@@ -255,7 +257,7 @@ structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
 
 /-- The original transport entry follows the actual listener decision after
 the live donor tick. A selected listener yields both public record updates. -/
-theorem public_time_wait_handoff_or_donor
+theorem public_time_wait_handoff_or_donor [noCookie : NoCookieKey cookieKey]
     {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize} {s : Tcp M B E R O}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -272,6 +274,8 @@ theorem public_time_wait_handoff_or_donor
     (unicast : DestinationUnicast input) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now input ∨
       Nonempty (RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨net, bytes, syns, ce, startRows, startRel, sameRows, observed, _, publicRun⟩ :=
     TcpLayerTopCloseArriveDue.time_wait_public_take_general now input rel target state unicast
   obtain ⟨proto, dg, src, dst, decoded, inputIsTransport, addresses, network, datagram, decode, readSyns,
@@ -315,7 +319,7 @@ theorem public_time_wait_handoff_or_donor
     rwa [flags]
   obtain ⟨offers, recipient, selected⟩ :=
     time_wait_handoff_decision mem (decoded := decoded) (seg := seg) rowsTick readTick network live.slot kept.state
-  have timeEq : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have timeEq : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     unfold Machines.Rfc.clock
     rw [TcpLayerStepClock.effNow_val, startRel.clock_inv.clock_eq]
   cases recipient with

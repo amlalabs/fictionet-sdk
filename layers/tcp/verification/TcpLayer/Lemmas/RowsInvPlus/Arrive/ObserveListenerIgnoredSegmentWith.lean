@@ -415,7 +415,7 @@ theorem arrive_transport_group_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
       hostTime arrived group inputBytes localAddress pairNet below wire reads rows notBefore due
 
 /-- `step_host_reply_owe` at a named witness `cs`. -/
-theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_host_reply_owe_with [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h xs : List LayerEv} (now eff : U64) (ev : CallsEv Msg) (he : HostEv Msg)
     (arr : HostForm.Arriving) (r_seg : TcpProtoSpec.Segment) (bs : TcpProtoSpec.Bytes)
     (item : Owed)
@@ -466,6 +466,8 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
     RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel', hAt, hOT⟩ := step_host_reply_owe (hs'_ck := hs'_ck) now eff ev he arr r_seg bs item hRel heff
     hthl_ev hnc htime_ev htime_he howed_ev hrep_ev hne_def hevok hnot_ref hbelow habove hup hdown
     hs'_rows hs'_key hs'_turn hs'_rep hs'_adv hs'_dmask hs'_dat hs'_clk hs'_start hs'_cap hs'_len
@@ -477,7 +479,7 @@ theorem step_host_reply_owe_with {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   exact ⟨hRel', hAt, hOT, hreads', hrows', hnb', hdue'⟩
 
 /-- `step_host_non_conn_with_rec` at a named witness `cs`. -/
-theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_host_non_conn_with_rec_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h xs : List LayerEv} (now eff : U64) (he : HostEv Msg)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
@@ -507,6 +509,8 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [.host he]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hRel1, hAt, hOT⟩ := step_host_non_conn_with_rec now eff he hRel heff hnc hnorep htime
     hevok hnot_ref hbelow habove hup hdown
   obtain ⟨hreads', hrows1, hnb1, hdue1⟩ := witness_of_non_conn_ev now eff (.host he) he hRel heff
@@ -517,7 +521,7 @@ theorem step_host_non_conn_with_rec_with {s : Tcp M Bf Rn Rw Ow} {l : List (Call
 /-- `observe_closed_port_reset` at a named witness `cs`: the reset recorded at the unmatched
 port keeps the row table of `s` and the witness `cs` (`RowsSameAt`). It reads the event and
 its check from `observe_closed_port_reset`'s last conjunct. -/
-theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem observe_closed_port_reset_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {owed : Ow} (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -545,10 +549,12 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     ∃ es, RowsSameAt mem laws config key cookieKey s cs { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, evOk⟩ :=
     observe_closed_port_reset clock proto dg related atClock view networkEq selected wire
       sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
-  let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l clock)
+  let he : HostEv Msg := .closed ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l clock)
     ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none
   have effective : clock.val = max s.clock.val (callTime clock) := by
     rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm
@@ -565,7 +571,7 @@ the segment keeps the witness `cs`, and its row only moves its clock, so the rec
 keeps every record (`recordsInv_gone` at the listener's slot, which has no four-tuple). It
 reads the event, the relation before the row write and the event's check from
 `observe_listener_ignored_segment`'s last conjunct. -/
-theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem observe_listener_ignored_segment_with [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     {index : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (clock : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -597,10 +603,12 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
     observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
       networkEq takes pair localAddress accepted eligible ignored below
-  let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l clock)
+  let he : HostEv Msg := .listen ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l clock)
     (slotRecordId index row) arr none
   have effective : clock.val = max s.clock.val (callTime clock) := by
     rw [atClock]; exact (Nat.max_eq_left (TcpLayerStepClock.callTime_le clock)).symm

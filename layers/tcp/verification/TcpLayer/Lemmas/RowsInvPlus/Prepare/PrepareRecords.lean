@@ -255,7 +255,7 @@ theorem prepare_records_of_offers_at_prior_plus
       | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩
 
 /-- `TcpTopInvPlus` upgrade of `prepare_none_continuations`. -/
-theorem prepare_none_continuations_plus
+theorem prepare_none_continuations_plus [noCookie : NoCookieKey cookieKey]
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))

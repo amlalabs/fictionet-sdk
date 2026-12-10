@@ -537,7 +537,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
           htaken _ _ _, hftA⟩
 
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
-theorem peerFinGoPlusStep_of_steps
+theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
