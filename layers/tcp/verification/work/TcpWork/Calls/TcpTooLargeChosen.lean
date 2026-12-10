@@ -33,10 +33,10 @@ theorem rows_written_le {M Buffer Runs Rows Owed : Type}
   intro i conn hrow
   rw [((law.2.1 table at_ row back read written).2 i)] at hrow
   by_cases hi : i = at_
-  · rw [if_pos hi, ok.injEq, Option.some.injEq] at hrow
+  · simp only [hi, ↓reduceIte, ok.injEq, Option.some.injEq] at hrow
     subst hrow
     exact Nat.le_trans kept (bound at_ row (rows_row_of_row_mut law read))
-  · rw [if_neg hi] at hrow
+  · simp only [hi, ↓reduceIte] at hrow
     exact bound i conn hrow
 
 theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
@@ -59,15 +59,12 @@ theorem Tcp.too_large_chosen.work {M Buffer Runs Rows Owed : Type}
   dsimp only at h1
   have k0 := Counted.Bounded.tick.run_le h0
   have unsent := Tcp.unsent_chosen.work mem law
-  generalize self.prepared = p at h1
-  cases p with
-  | Nothing =>
-    have := (unsent self hF hR now).run_le h1
+  split at h1
+  · have := (unsent self hF hR now).run_le h1
     omega
-  | Reset =>
-    have := (unsent self hF hR now).run_le h1
+  · have := (unsent self hF hR now).run_le h1
     omega
-  | Row row =>
+  · rename_i row _
     obtain ⟨x, c2, c3, h2, h3, e3⟩ := Counted.run_bind_inv_explicit h1
     clear h1
     have k2 := (Counted.Bounded.storage _).run_le h2
