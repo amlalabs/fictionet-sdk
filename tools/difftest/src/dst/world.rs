@@ -15,8 +15,8 @@ use fictionet_difftest_guest::{GUEST_MAC, fill, mismatch};
 use super::edge::{Edge, EdgeLog};
 use super::frames::{self, Piece, Seg};
 use super::plan::{
-    Act, Chaos, Conn, Event as NetEvent, Forge, Icmp, Net, Open, Rng, Scenario, Strip, TimeWaitSyn,
-    To, Udp, When, flood_port,
+    Act, Chaos, Conn, Event as NetEvent, Forge, Fragments, Icmp, Net, Open, Rng, Scenario, Strip,
+    TimeWaitSyn, To, Udp, When, flood_port,
 };
 use crate::app::{App, Mode, Report, Role, Spec};
 use crate::link::Direction;
@@ -1289,13 +1289,13 @@ fn ip_frame_for(to_subject: bool, packet: &[u8]) -> Vec<u8> {
 /// payload, and the payload an overlapping fragment could leave.
 type UdpFrames = (Vec<(i64, Vec<u8>)>, Vec<u8>, Option<Vec<u8>>);
 
+/// A fragment plan applied: the pieces, when each goes (us, piece index)
+/// in sending order, and the payload other overlapping octets could leave.
+pub(crate) type FragmentSchedule = (Vec<Piece>, Vec<(i64, usize)>, Option<Vec<u8>>);
+
 /// The UDP datagram of item `i` cut into the frames the network sends, each
 /// with how long after the item's time it goes; also its payload and the
 /// payload an overlapping fragment could leave.
-#[allow(
-    clippy::too_many_lines,
-    reason = "the fragment plan applied step by step"
-)]
 fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
     let Udp::Inbound {
         v6,
@@ -1334,7 +1334,26 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
         return (vec![(0, ip_frame_for(to_subject, &packet))], payload, None);
     };
     let id = udp_fragment_id(scenario, i);
-    let mut pieces = frames::cut(&datagram, plan.size);
+    let (pieces, schedule, alternative) = fragment_schedule(&datagram, &plan);
+    let packets = frames::fragments(src, dst, 17, id, &pieces);
+    let out = schedule
+        .iter()
+        .map(|&(at, k)| (at, ip_frame_for(to_subject, &packets[k])))
+        .collect();
+    (out, payload, alternative)
+}
+
+/// The pieces fragment plan `plan` cuts `datagram` (the UDP header and
+/// payload) into, and when each goes (us after the item's time, with the
+/// piece's index), in sending order; also the payload an overlapping
+/// fragment with other octets could leave. The run sends these; the judge
+/// replays them (`judge::copies`).
+#[allow(
+    clippy::too_many_lines,
+    reason = "the fragment plan applied step by step"
+)]
+pub(crate) fn fragment_schedule(datagram: &[u8], plan: &Fragments) -> FragmentSchedule {
+    let mut pieces = frames::cut(datagram, plan.size);
     let mut alternative = None;
     let mut overlap_at = None;
     if let Some((k, same)) = plan.overlap {
@@ -1358,7 +1377,7 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
                     *b ^= 0x5a;
                 }
             }
-            let mut alt = datagram;
+            let mut alt = datagram.to_vec();
             alt[start..end].copy_from_slice(&data);
             alternative = Some(alt[8..].to_vec());
         }
@@ -1410,17 +1429,16 @@ fn udp_frames(scenario: &Scenario, i: usize, to_subject: bool) -> UdpFrames {
             order.push(d);
         }
     }
-    let packets = frames::fragments(src, dst, 17, id, &pieces);
     let late = plan.late.map(|(k, delay)| (k.min(count - 1), delay));
-    let out = order
+    let schedule = order
         .iter()
         .enumerate()
         .map(|(n, k)| {
             let at = n as i64 * 50 + late.filter(|(l, _)| l == k).map_or(0, |(_, d)| d);
-            (at, ip_frame_for(to_subject, &packets[*k]))
+            (at, *k)
         })
         .collect();
-    (out, payload, alternative)
+    (pieces, schedule, alternative)
 }
 
 /// Runs `scenario` with `subject` against `peer`.

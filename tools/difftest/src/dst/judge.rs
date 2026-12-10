@@ -588,6 +588,65 @@ pub enum Expect {
     Either(&'static str, &'static str),
 }
 
+/// How many complete copies of inbound UDP item `item` the wire carries.
+///
+/// 1 for a datagram sent whole; for one sent in fragments, how many times
+/// RFC 791 3.2's reassembly procedure completes it when the plan's
+/// fragments are replayed in arrival order. The procedure frees the
+/// buffer when the datagram is complete ("(16) free all reassembly
+/// resources for this BUFID"), so a later fragment of the same BUFID
+/// starts a new one ("(6) ELSE IF no buffer with BUFID is allocated (7)
+/// THEN allocate reassembly resources"). Timers are left out, so this is
+/// the most a host can deliver. It reads the wire, not a stack.
+#[must_use]
+pub fn copies(item: UdpItem) -> u64 {
+    let Udp::Inbound {
+        size,
+        fragments: Some(plan),
+        ..
+    } = item.udp
+    else {
+        return 1;
+    };
+    let datagram = vec![0u8; size + 8];
+    let (pieces, mut schedule, _) = super::world::fragment_schedule(&datagram, &plan);
+    // Arrival order: by sending time; a tie keeps the sending order.
+    schedule.sort_by_key(|&(at, _)| at);
+    let blocks = datagram.len().div_ceil(8);
+    // The buffer: the Fragment Received Bit Table and the Total Data
+    // Length, while one is allocated.
+    let mut buffer: Option<(Vec<bool>, Option<usize>)> = None;
+    let mut done = 0;
+    for &(_, k) in &schedule {
+        let p = &pieces[k];
+        // (2)-(5): a whole datagram flushes the buffer and is submitted.
+        if p.offset == 0 && !p.more {
+            buffer = None;
+            done += 1;
+            continue;
+        }
+        // (6)-(10).
+        let (rcvbt, tdl) = buffer.get_or_insert_with(|| (vec![false; blocks], None));
+        let first = p.offset / 8;
+        let last = (p.offset + p.data.len()).div_ceil(8).min(blocks);
+        for bit in rcvbt.iter_mut().take(last).skip(first) {
+            *bit = true;
+        }
+        if !p.more {
+            *tdl = Some(p.offset + p.data.len());
+        }
+        // (12)-(16).
+        if let Some(t) = *tdl
+            && t > 0
+            && rcvbt.iter().take(t.div_ceil(8)).all(|b| *b)
+        {
+            buffer = None;
+            done += 1;
+        }
+    }
+    done
+}
+
 /// How long an IPv6 address stays tentative here: duplicate address
 /// detection sends one Neighbor Solicitation and waits `RetransTimer`
 /// (RFC 4862 5.1: one transmit; RFC 4861 10: 1 s), with margin.
@@ -1007,18 +1066,24 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                         ));
                     }
                 }
+                // Each complete copy the wire carried may be delivered
+                // (RFC 791 3.2 frees the buffer on completion; RFC 768:
+                // "delivery and duplicate protection are not guaranteed").
+                let copies = copies(*item);
                 match expect(*item) {
-                    Expect::Once if delivered != 1 => j.findings.push(finding(
-                        "udp-delivery",
-                        "RFC 768, RFC 791 3.2, RFC 8200 4.5",
-                        Level::Must,
-                        who,
-                        name.clone(),
-                        format!(
-                            "delivered {delivered} times, once expected ({:?})",
-                            item.udp
-                        ),
-                    )),
+                    Expect::Once if delivered == 0 || delivered > copies => {
+                        j.findings.push(finding(
+                            "udp-delivery",
+                            "RFC 768, RFC 791 3.2, RFC 8200 4.5",
+                            Level::Must,
+                            who,
+                            name.clone(),
+                            format!(
+                                "delivered {delivered} times, 1 to {copies} expected (the complete copies on the wire) ({:?})",
+                                item.udp
+                            ),
+                        ));
+                    }
                     Expect::Never(rule, rfc) if delivered > 0 => j.findings.push(finding(
                         rule,
                         rfc,
@@ -1030,13 +1095,16 @@ fn udp_checks(s: &Scenario, out: &Outcome, j: &mut Judged) {
                             item.udp
                         ),
                     )),
-                    Expect::Either(..) if delivered > 1 => j.findings.push(finding(
+                    Expect::Either(..) if delivered > copies => j.findings.push(finding(
                         "udp-delivered-twice",
-                        "RFC 768",
+                        "RFC 791 3.2 (one datagram per complete copy)",
                         Level::Must,
                         who,
                         name.clone(),
-                        format!("delivered {delivered} times ({:?})", item.udp),
+                        format!(
+                            "delivered {delivered} times, the wire carried {copies} complete copies ({:?})",
+                            item.udp
+                        ),
                     )),
                     _ => {}
                 }
@@ -1965,6 +2033,75 @@ mod tests {
     use super::super::world::Injected;
     use super::*;
 
+    use super::super::plan::Fragments;
+
+    fn fragmented(size: usize, f: Fragments) -> UdpItem {
+        UdpItem {
+            at: 0,
+            udp: Udp::Inbound {
+                v6: false,
+                to: To::Own,
+                size,
+                open: true,
+                checksum: Checksum::Right,
+                fragments: Some(f),
+            },
+        }
+    }
+
+    const PLAIN: Fragments = Fragments {
+        size: 8,
+        order: 0,
+        duplicate: None,
+        missing: None,
+        overlap: None,
+        late: None,
+        odd_middle: false,
+    };
+
+    /// Seed 300000498840, udp 4 (#414): an overlapping piece X = 0..16 and
+    /// the last piece 16..18 complete the datagram after two frames; the
+    /// three original pieces that follow complete a second copy.
+    #[test]
+    fn overlap_then_the_pieces_are_two_copies() {
+        let f = Fragments {
+            order: 1,
+            duplicate: Some(2),
+            overlap: Some((0, true)),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(10, f)), 2);
+    }
+
+    #[test]
+    fn one_set_of_fragments_is_one_copy() {
+        assert_eq!(copies(fragmented(100, PLAIN)), 1);
+        let reversed_dup = Fragments {
+            order: 1,
+            duplicate: Some(0),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(100, reversed_dup)), 1);
+        let missing = Fragments {
+            missing: Some(3),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(100, missing)), 0);
+    }
+
+    /// A datagram that fits in one piece is sent whole (offset 0, More
+    /// Fragments clear); its duplicate is a second copy (RFC 791 3.2
+    /// steps (2)-(5)).
+    #[test]
+    fn a_whole_datagram_sent_twice_is_two_copies() {
+        let f = Fragments {
+            size: 64,
+            duplicate: Some(0),
+            ..PLAIN
+        };
+        assert_eq!(copies(fragmented(10, f)), 2);
+    }
+
     /// A default-profile scenario whose first connection is a passive open
     /// with no spoiler of its own, and an outcome where the stack under
     /// test stays in LISTEN and the peer's connect is over.
@@ -2185,7 +2322,7 @@ mod tests {
         (s, out)
     }
 
-    fn inbound(to: To, open: bool, fragments: Option<super::super::plan::Fragments>) -> Udp {
+    fn inbound(to: To, open: bool, fragments: Option<Fragments>) -> Udp {
         Udp::Inbound {
             v6: false,
             to,
@@ -2223,7 +2360,7 @@ mod tests {
     )]
     fn a_reassembly_timed_out_after_fragment_zero_without_time_exceeded_is_found() {
         use crate::scenarios::{peer_ip, subject_ip};
-        let f = super::super::plan::Fragments {
+        let f = Fragments {
             size: 256,
             order: 0,
             duplicate: None,
