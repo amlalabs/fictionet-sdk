@@ -128,10 +128,12 @@ theorem offer_reset_coldOwes_le
             rw [ok_inj hb1]; exact hb
           · simp only [↓reduceIte] at hb1
             rw [← ok_inj hb1] at hb; cases hb
-        exact coldOwes_back_le mem hRows hcnt hlt hmut0
-          (r' := { row with incarnation := { row.incarnation with state := st' }, owes := b1,
-            reset := conn.Reset.None }) (by rw [hs2eq])
-          (coldOwesBit_le_of rfl howes)
+        have hnew : coldOwesBit ({ row with
+            incarnation := { row.incarnation with state := st' }
+            owes := b1
+            reset := conn.Reset.None } : conn.Conn Bf Rn) ≤ coldOwesBit row :=
+          coldOwesBit_le_of rfl howes
+        exact coldOwes_back_le mem hRows hcnt hlt hmut0 (by rw [hs2eq]) hnew
 
 /-- **The plan step of an offer does not raise `coldOwes`.** -/
 theorem offerTail_coldOwes_le

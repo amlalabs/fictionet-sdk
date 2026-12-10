@@ -175,11 +175,11 @@ theorem nhSilent_lt_of_rows (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
     nhSilent mem now t < nhSilent mem now t₁ := by
   have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
   unfold nhSilent
-  split_ifs with h1 h2
-  · omega
-  · exact absurd (head h1) h2
-  · omega
-  · omega
+  by_cases h1 : 0 < t.owed_len.val ∧ ¬ owedDeferredAt (effAt now t) t
+  · rw [ite_eq_left h1, ite_eq_left (head h1)]
+    omega
+  · rw [ite_eq_right h1]
+    split <;> omega
 
 /-- `nhSilent` falls when the owed replies are kept, the head's bit falls,
 and the rows' part does not rise. -/
@@ -191,11 +191,9 @@ theorem nhSilent_lt_of_head (mem : memory.Memory M Bf Rn Rw Ow) (now : U64)
       sumRows mem t₁.rows (rowSilent (effAt now t₁) (marksAt (effAt now t₁) t₁))) :
     nhSilent mem now t < nhSilent mem now t₁ := by
   have hv : t.owed_len.val = t₁.owed_len.val := by rw [owed]
+  have hn : ¬ (0 < t.owed_len.val ∧ ¬ owedDeferredAt (effAt now t) t) := fun h1 => h1.2 after
   unfold nhSilent
-  split_ifs with h1 h2
-  · exact absurd after h1.2
-  · exact absurd before h2
-  · omega
-  · exact absurd before h2
+  rw [ite_eq_right hn, ite_eq_left before]
+  omega
 
 end TcpLayerNoHangs

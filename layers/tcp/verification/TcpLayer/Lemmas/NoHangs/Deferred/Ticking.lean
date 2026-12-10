@@ -1,4 +1,4 @@
-import TcpLayer.Lemmas.Timers.Burst.Lex6Le
+import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Lemmas.NoHangs.Deferred.PlanRowColdOwes
 
 /-! # A row's deferral mark stops its timers in `tickingCount`
