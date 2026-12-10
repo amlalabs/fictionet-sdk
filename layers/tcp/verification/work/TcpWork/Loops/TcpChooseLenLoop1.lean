@@ -38,7 +38,7 @@ private theorem Tcp.choose_len_loop1_ring
         ((k - 1) * (1 + R)) := by
     intro self hlast hne
     have hne' : start.val ≠ 0 := fun h0 => hne (by scalar_tac)
-    have hw := chooseRounds_wrap hstart (by scalar_tac) hne'
+    have hw := chooseRounds_wrap («at» := «at».val) hstart (by scalar_tac) hne'
     exact ih (k - 1) (by omega) self 0#usize (by scalar_tac) (by
       have h0 : (0#usize).val = 0 := by scalar_tac
       rw [h0]; omega)
