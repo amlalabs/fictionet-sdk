@@ -151,7 +151,7 @@ fn dead_peer(mut s: TestSocket) {
         let probe = s.pull(at).expect("a keep-alive");
         assert_eq!(probe.seq_number, LOCAL_SEQ, "SEG.SEQ = SND.NXT - 1");
         assert_eq!(probe.ack_number, Some(REMOTE_SEQ + 1));
-        assert!(probe.payload.is_empty());
+        assert_eq!(probe.payload, b"");
     }
     recv_nothing(&mut s, 4999);
     assert_eq!(s.state(), State::Established);
