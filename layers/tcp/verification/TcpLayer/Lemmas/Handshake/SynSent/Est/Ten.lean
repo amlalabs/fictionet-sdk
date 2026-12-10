@@ -110,7 +110,7 @@ theorem synAck_ten {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lwE : PoolPro
     (ha : a' = synAckSpecAgreed c mss ws shift seg)
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
-      inc.start.isReopened (cookie := cookie))
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt))
     (hest : established a' (inc.proto ++ [.received x]) = true)
     (hacks : acksNew a' inc.proto x = true)
     -- the processed `<SYN,ACK>`

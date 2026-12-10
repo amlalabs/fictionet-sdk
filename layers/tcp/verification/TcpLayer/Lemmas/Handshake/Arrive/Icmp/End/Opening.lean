@@ -88,7 +88,7 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
       | .Off => []
     let tr := entries inc.log ++ tail
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
       pendingAbort inc.agreed (proj tr) = false := by
   have state : row.state = .SynSent ∨ row.state = .SynReceived := opening.imp_left And.left

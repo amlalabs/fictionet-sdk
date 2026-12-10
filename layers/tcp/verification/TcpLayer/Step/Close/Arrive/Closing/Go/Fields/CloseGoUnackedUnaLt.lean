@@ -53,14 +53,14 @@ variable {Bf Rn : Type}
 /-- `ProcRowOk.pending_report_pullable` of any row after the arrival and its
 reaction, when no endpoint obligation is pending after them (the second
 conclusion of `TcpLayerTopDataGeneralGoAdvReact.go_slice_reads_open`). -/
-theorem pending_report_pullable_of_clear {cookie : Bool}{inc : Inc Msg} {x : Rx} {m : RecvMore}
+theorem pending_report_pullable_of_clear {inc : Inc Msg} {x : Rx} {m : RecvMore}
     {es : List (Entry Msg)} {P : Prop}
     (clear : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ¬ NoPendingEndpointObligations tcpEndpointConfig
         (procInc inc (Entry.received x m :: es)).agreed
         (entries (procInc inc (Entry.received x m :: es)).log)
-        (procInc inc (Entry.received x m :: es)).start.isReopened (cookie := cookie) → P := by
+        (procInc inc (Entry.received x m :: es)).start.isReopened (cookie := inc.own.any Ev.isRebuilt) → P := by
   intro h
   rw [procInc_entries] at h
   exact (h (by exact_flag clear)).elim

@@ -516,7 +516,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) →
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) →
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) →
     (∀ y ∈ tr, y.time ≤ x.t) →
     ended (proj tr) = false →
     awaitingRstClose (proj tr) = false →
@@ -525,7 +525,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     timeWait inc.agreed (proj tr) = false →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
       (tr ++ rest) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := cookie) := by
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   dsimp only
   intro htr hnp htime hend hrst hab hla htw
   have hbl : before.send_cold.limited_sent = c.send_cold.limited_sent := by rw [hbefore_send]

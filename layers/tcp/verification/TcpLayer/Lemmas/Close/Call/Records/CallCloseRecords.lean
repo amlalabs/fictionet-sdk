@@ -1172,7 +1172,7 @@ theorem call_close_records [noCookie : NoCookieKey cookieKey]
               have hw := hm.written_eq (by simp [HasFourTuple, hst])
               unfold queued; rw [hw, hlen0]; omega
           have hno2 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-              (entries inc2.log) inc.start.isReopened := by
+              (entries inc2.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
             rw [hinc2_ent]; exact hno2_zero hq_zero
           have hres_r1 : res = .Ok () ∧
               r1 = { r with
