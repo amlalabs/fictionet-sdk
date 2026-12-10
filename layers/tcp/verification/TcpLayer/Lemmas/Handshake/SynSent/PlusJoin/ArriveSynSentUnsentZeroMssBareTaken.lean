@@ -92,7 +92,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `TakenArriveOblPlus` for a quiet unsent `SYN-SENT` row receiving a bare `<SYN>`
 with effective send MSS `0` and room in the reset ring. -/
-theorem arrive_synSent_unsent_zeroMss_bare_taken
+theorem arrive_synSent_unsent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -111,6 +111,8 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard laws s row decoded) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot0, _⟩ := target
   have hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
@@ -396,7 +398,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds rowSeat :=
     TcpLayerTopFrame.rowBounds_of_rowsInv sb.rows sb.slot fourSeat
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matchedSeat.state_sync fourSeat
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, sb.state_eq]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, sb.state_eq]

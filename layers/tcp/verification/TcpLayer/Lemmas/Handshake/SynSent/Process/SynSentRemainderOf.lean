@@ -371,7 +371,7 @@ theorem arrive_synSent_zeroMss_full
 effective send MSS as `arrive.Conn.arrive_syn_sent` does (RFC 9293 3.7.1,
 3.10.7.3). Named inputs: the leaves' own (`CrossingRowOk`, `SynSentFactsOk`,
 `SynAckReactOk`), the text SYN,ACK (`SynAckTextArriveOk`) and `PathRoomOk`. -/
-theorem arrive_synSent_process
+theorem arrive_synSent_process [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -400,6 +400,8 @@ theorem arrive_synSent_process
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := H.toRel
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
       ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
@@ -417,7 +419,7 @@ theorem arrive_synSent_process
     · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
       · exact arrive_synSent_zeroMss_synAck rel target state sent quiet
           (pathRoom H selected state)
-          (controls (fun _ d => SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d)
+          (controls (fun _ d => SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d)
             ⟨ackSet, noRst, synSet, acceptable ackSet, mssRead, room⟩)
       · exact arrive_synSent_zeroMss_bare rel target state sent quiet
           (pathRoom H selected state)
@@ -431,7 +433,7 @@ theorem arrive_synSent_process
   · by_cases ackSet : ((decoded.fields.flags &&& arrive.ACK) != 0#u8) = true
     · by_cases bare : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = false
       · exact arrive_synSent_synAck_bare H target state sent quiet
-          (controls (fun b d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d b)
+          (controls (fun b d => SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, bare⟩)
           facts react
       · have textual : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = true := by
@@ -444,7 +446,7 @@ theorem arrive_synSent_process
             exact plain
           · rfl
         exact text H target state sent quiet
-          (controls (fun b d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row d b)
+          (controls (fun b d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d b)
             ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩, textual⟩)
     · exact arrive_synSent_crossing H target state sent quiet
         (controls (fun _ d => SynSentCrossingGuard mem row d)
@@ -456,7 +458,7 @@ theorem arrive_synSent_process
 /-- Case e's quiet-row continuation (`SynSentDueInputs.processOwedPos`): after
 the due tick, the ticked row is quiet at the arrival clock and the split runs
 on it. -/
-theorem process_after_tick
+theorem process_after_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {now : U64} {h : List LayerEv}
@@ -489,9 +491,11 @@ theorem process_after_tick
     (process : SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
     ArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
-  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l' (effNow s now) =
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l' (effNow s now) =
       (effNow s now).val := by
-    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') = _
+    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l') = _
     rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   exact arrive_synSent_process H (prepareAfter H) pathRoom crossingOk facts react text
     addresses network datagram decode unicast syns admitted find selected state sent
