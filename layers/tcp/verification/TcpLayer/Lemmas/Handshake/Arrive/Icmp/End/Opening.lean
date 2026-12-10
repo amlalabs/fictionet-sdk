@@ -75,7 +75,7 @@ theorem opening_hard_icmp_trace {B E Secret : Type}
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (opening : (row.state = .SynSent ∧ row.send.iss.val < row.send.max.val) ∨
       row.state = .SynReceived)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
       inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)

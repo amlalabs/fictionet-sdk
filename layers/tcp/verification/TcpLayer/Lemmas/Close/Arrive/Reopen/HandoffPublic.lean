@@ -5,6 +5,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Accept.ListenSynAcceptResult
 import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.Wf
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -198,7 +199,7 @@ theorem handoff_final_witness [noCookie : NoCookieKey cookieKey]
   obtain ⟨rowsFinal, recipient⟩ :=
     handoff_rows_inv run rows reads postReads clockFinal donorActive.slot listenerSlot four endpoints closedSlot
       (preparedShape.symm ▸ clauses) finalRowWf preparedPassive issuance donorActive.in_names listenerNamed donorRecord listenerRecord
-      rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter terminal receipt boundary floor
+      rfl listenerAfter quiet entriesOk rfl initialSyn logged.1 rfl alignedFrame donorAfter (by exact_flag terminal) receipt boundary floor
   have changed :=
     TcpLayerTopHandshakeArriveListenSyn.changedTiming_finish_listener_handoff
       (laws := laws) (s := final) (cs := after) (l := lf) (slot := listener)
