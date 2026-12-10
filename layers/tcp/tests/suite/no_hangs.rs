@@ -38,11 +38,12 @@ fn made(connections: usize, bytes: usize, resets: usize, seed: u32) -> Host {
     let need = layout(&config);
     let rows = (0..need.rows)
         .map(|_| {
-            Conn::closed(
+            Conn::closed_with_flight(
                 vec![0; need.receive_bytes],
                 vec![0; need.send_bytes],
                 vec![Run::EMPTY; need.early],
                 vec![Run::EMPTY; need.runs],
+                vec![Run::EMPTY; fictionet_layer_tcp::flight_runs_for(bytes)],
             )
         })
         .collect();
@@ -99,6 +100,44 @@ mod measure {
     /// `now` (`step_clock`).
     pub fn eff(h: &Host, now: u64) -> u64 {
         seq::clock_at(now).max(h.clock)
+    }
+
+    /// The flight's `retry_end` (SND.MAX when the path repair began), a
+    /// field private to `flight.rs`, read at its offset in the flight. The
+    /// offset is found once from a probe flight whose path repair ends at
+    /// a value no other field holds.
+    pub fn retry_end(f: &crate::flight::Flight<Vec<crate::Run>>) -> u64 {
+        use std::sync::OnceLock;
+        static OFFSET: OnceLock<usize> = OnceLock::new();
+        let at = *OFFSET.get_or_init(|| {
+            let base = 0x5151_0000_0000u64;
+            let end = base + 7777;
+            let mut probe = crate::flight::Flight::new(Some(vec![crate::Run::EMPTY; 8]));
+            probe.record(base, base + 9000, base);
+            probe.begin_retry(base, end, 536, false);
+            assert!(probe.has_retry(), "the probe repairs its path");
+            let size = std::mem::size_of_val(&probe);
+            let p = std::ptr::from_ref(&probe).cast::<u8>();
+            let hits: Vec<usize> = (0..=size - 8)
+                .step_by(8)
+                .filter(|&i| unsafe { std::ptr::read_unaligned(p.add(i).cast::<u64>()) } == end)
+                .collect();
+            assert_eq!(hits.len(), 1, "one field holds the probe's retry end");
+            hits[0]
+        });
+        unsafe { std::ptr::read_unaligned(std::ptr::from_ref(f).cast::<u8>().add(at).cast::<u64>()) }
+    }
+
+    /// The path repair still owed: the octets from the repair cursor
+    /// (`retry_at`, at least SND.UNA) to `retry_end`, and the FIN when it
+    /// is repaired apart.
+    pub fn repair(c: &crate::Conn<Vec<u8>, Vec<crate::Run>>) -> u128 {
+        if !c.flight.has_retry() {
+            return 0;
+        }
+        let from = c.flight.retry_at().max(c.incarnation.send.una);
+        u128::from(retry_end(&c.flight).saturating_sub(from)).min(FLIGHT)
+            + u128::from(c.flight.retries_fin())
     }
 
     fn reached(t: u64, clk: u64) -> u128 {
@@ -257,9 +296,15 @@ mod measure {
                 let next = u128::from(i.send.next);
                 let max = u128::from(i.send.max);
                 parts.push(("cursor", (una + FLIGHT).saturating_sub(next).min(FLIGHT)));
+                // A retransmission timeout due moves SND.NXT back to
+                // SND.UNA: the cursor rises by SND.NXT - SND.UNA.
                 parts.push((
                     "rto",
-                    if !cold && reached(i.timers.retransmit, e) == 1 { FLIGHT } else { 0 },
+                    if !cold && reached(i.timers.retransmit, e) == 1 {
+                        next.saturating_sub(una).min(FLIGHT)
+                    } else {
+                        0
+                    },
                 ));
                 parts.push((
                     "rxt",
@@ -271,6 +316,7 @@ mod measure {
                         Resend::No => 0,
                     },
                 ));
+                parts.push(("repair", repair(c)));
                 parts.push(("ack", 2 * u128::from(i.ack_owed)));
                 parts.push((
                     "keep-alive",
@@ -305,6 +351,9 @@ mod measure {
             let (u, n, m) = (i.send.una, i.send.next, i.send.max);
             if !(u <= n && n <= m && u128::from(m - u) <= FLIGHT) {
                 return Some(format!("una {u} next {n} max {m} state {:?}", i.state));
+            }
+            if c.flight.has_retry() && retry_end(&c.flight) > m {
+                return Some(format!("retry end {} past max {m}", retry_end(&c.flight)));
             }
         }
         None
@@ -362,6 +411,7 @@ struct Seen {
     silent_over: Vec<String>,
     flight_bad: Vec<String>,
     silent_measure_max: u128,
+    repair_silent: u64,
 }
 
 const MOVES_CAP: usize = 1_000_000;
@@ -403,6 +453,7 @@ fn poll(
         let work_before = measure::work(h);
         let silent_before = measure::silent(h, now);
         let parts_before = measure::silent_parts(h, now);
+        let repairing = parts_before.iter().any(|p| p.0 == "repair" && p.1 > 0);
         let silent_move;
         match prepare(h, now) {
             Some((len, _)) => {
@@ -487,6 +538,7 @@ fn poll(
         }
         if silent_move {
             silent += 1;
+            seen.repair_silent += u64::from(repairing);
             if due_before && rank(h) > rank_before {
                 seen.rank_raised.push(format!(
                     "{tag}: silent move at {now} raised rank {rank_before} -> {}",
@@ -627,7 +679,7 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
     let mut to_a: VecDeque<Vec<u8>> = VecDeque::new();
     let data = vec![0xa5u8; bytes];
     for step in 0..300 {
-        match rng.below(12) {
+        match rng.below(13) {
             0 => {
                 let gap = [0u64, 1, 5, 40, 200, 1000, 3000, 60_000, 1_000_000][rng.below(9) as usize];
                 now += gap;
@@ -700,6 +752,27 @@ fn run(seed: u64, connections: usize, bytes: usize, resets: usize, below: Below,
                 let _ = a.take(&B_TO_A, &seg, Syns::Taken, now);
             }
             7 => Layer::unblocked(&mut a),
+            12 => {
+                // A router on the path answers one of A's segments on the
+                // wire with a smaller MTU (RFC 1191, RFC 8201): the row
+                // repairs its flight at the new size.
+                if !to_b.is_empty() {
+                    let seg = &to_b[rng.below(to_b.len() as u64) as usize];
+                    let port = u16::from_be_bytes([seg[0], seg[1]]);
+                    let seq = u32::from_be_bytes([seg[4], seg[5], seg[6], seg[7]]);
+                    let at = usize::from(port.wrapping_sub(10000));
+                    if at < connections && a.rows.row(at).is_some() {
+                        let mtu = [576u16, 700, 1000, 1280][rng.below(4) as usize];
+                        let m = mtu.to_be_bytes();
+                        let too_big = fictionet_interface_datagrams::IcmpMessage {
+                            kind: 3,
+                            code: 4,
+                            rest: [0, 0, m[0], m[1]],
+                        };
+                        let _ = crate::common::icmp_error(&mut a, at, too_big, seq);
+                    }
+                }
+            }
             _ => {
                 // The wire: some segments each way, some lost.
                 for _ in 0..rng.below(6) {
@@ -757,10 +830,11 @@ fn report(seen: &Seen) {
         seen.silent_max_ratio
     );
     println!(
-        "nhSilent max {} (ratio to one row's ticks {:.6}); path repairs not read {}",
+        "nhSilent max {} (ratio to one row's ticks {:.6}); nhWork checks passed over for a path repair {}; silent moves while a path repair is owed {}",
         seen.silent_measure_max,
         seen.silent_measure_max as f64 / ((1u64 << 32) + 64) as f64,
-        seen.work_repair
+        seen.work_repair,
+        seen.repair_silent
     );
     for (what, v) in [
         ("hangs", &seen.hangs),
@@ -918,4 +992,67 @@ fn no_hangs_large_flight_refused() {
     assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
     assert!(seen.work_kept.is_empty() && seen.silent_kept.is_empty());
     assert!(seen.silent_over.is_empty() && seen.flight_bad.is_empty());
+}
+
+/// A path repair refused segment by segment: a flight in the network, a
+/// smaller path MTU for one of its segments (RFC 1191), then every segment
+/// the repair offers at one time refused, deferred, or either at random.
+/// `nhSilent` counts the repair still owed (`measure::repair`), and each
+/// silent move lowers it.
+#[test]
+fn no_hangs_path_repair_refused() {
+    use crate::common::{icmp_error, row_send, settle};
+    let mut seen = Seen::default();
+    for (round, below) in [Below::Refuses, Below::Defers, Below::Mixed, Below::Refuses]
+        .into_iter()
+        .enumerate()
+    {
+        let mut a = made(1, 65536, 2, 41 + round as u32);
+        let mut b = made(1, 65536, 2, 43 + round as u32);
+        b.listen(0, 80, Bound::Any).unwrap();
+        let ends = Ends {
+            network: A_TO_B,
+            local_port: 10000,
+            remote_port: 80,
+        };
+        a.connect(0, ends, 1).unwrap();
+        settle(&mut a, &mut b, 1);
+        let data = vec![0x44u8; 65536];
+        let mut now = 2;
+        for _ in 0..8 {
+            let _ = row_send(&mut a, 0, &data);
+            settle(&mut a, &mut b, now);
+            if let Some(name) = name_of(&b, 0) {
+                let (x, y) = b.readable(name);
+                let count = x.len() + y.len();
+                let _ = b.host_call(now, TcpHostCall::ReceiveRead { name, count });
+            }
+            settle(&mut a, &mut b, now);
+            now += 10;
+        }
+        let _ = row_send(&mut a, 0, &data);
+        let mut out = vec![0u8; 70000];
+        let mut seqs = Vec::new();
+        while let Some((n, _)) = crate::common::pull(&mut a, &mut out, now) {
+            seqs.push(u32::from_be_bytes([out[4], out[5], out[6], out[7]]));
+            assert!(n > 20);
+        }
+        assert!(seqs.len() > 3, "a flight of several segments");
+        let too_big = fictionet_interface_datagrams::IcmpMessage {
+            kind: 3,
+            code: 4,
+            rest: [0, 0, 0x02, 0x40],
+        };
+        let _ = icmp_error(&mut a, 0, too_big, seqs[1 + round % 2]);
+        assert!(a.rows[0].flight.has_retry(), "the row repairs its path");
+        let ticks = ticks(a.rows.count(), a.owed.len());
+        let mut rng = Rng(11 + round as u64);
+        let mut wire = VecDeque::new();
+        poll(&mut a, now, below, &mut rng, ticks, &mut wire, &mut seen, "path repair");
+    }
+    report(&seen);
+    assert!(seen.repair_silent > 0, "silent moves while a path repair is owed");
+    assert!(seen.over_ticks.is_empty() && seen.hangs.is_empty());
+    assert!(seen.silent_kept.is_empty() && seen.silent_over.is_empty());
+    assert!(seen.flight_bad.is_empty());
 }
