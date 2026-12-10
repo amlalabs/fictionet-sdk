@@ -23,6 +23,6 @@ theorem output.Conn.write.work {B : Type _} {E : Type _}
     Bounded (output.Conn.write i1 i2 i3 i4 self built out)
       (11000 + ring.Ring.run_at.cost + 8 * self.early.len.val + 4 * out.length) := by
   unfold output.Conn.write
-  bound_done
+  bound_done_split
 
 end fictionet_layer_tcp.Counted
