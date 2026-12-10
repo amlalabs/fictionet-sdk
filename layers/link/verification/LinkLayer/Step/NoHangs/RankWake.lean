@@ -37,7 +37,9 @@ set_option autoImplicit false
 
 namespace LinkNoHangs
 
-/-- **A due link that rests with a later wake has a lower rank.** -/
+set_option linter.unusedVariables false in
+/-- **A due link that rests with a later wake has a lower rank.** It does
+not read the wake after the rest: every rest of a due link lowers the rank. -/
 theorem rank_wake {s s' : ArrayLink} {now w w' : U64} (g : NhGround s)
     (early : now.val < U64.max / 2)
     (ew : linkTakes.LayerInst.wake s = ok w) (due : w.val ≤ now.val)
