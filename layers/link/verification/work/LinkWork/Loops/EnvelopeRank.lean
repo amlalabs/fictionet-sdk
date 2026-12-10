@@ -41,7 +41,9 @@ theorem ndwire.envelope_loop_input_rounds_le (p : Slice U8) (limit : Usize)
     rcases progress with terminal | advancing
     · obtain ⟨rfl, rfl, _⟩ := terminal
       refine ⟨held, ?_⟩
-      simp [headerRank, extension, active]
+      unfold headerRank
+      rw [ite_eq_left active]
+      simp [extension]
     · obtain ⟨advance, bound, _⟩ := advancing
       refine ⟨⟨bound, by omega⟩, ?_⟩
       unfold headerRank
