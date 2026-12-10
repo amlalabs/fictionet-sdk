@@ -176,21 +176,20 @@ inductive AtRow (h : Tcp M Bf Rn Rw Ow) (at_ : Usize)
         twOffers prevMax h') :
       AtRow h at_ network bytes decoded sg ce eff (.Row (handoffSlot handed at_)) h'
 
-/-- The decoded segment on the host `s1` (clock stepped to `eff`): no row,
-so `Untaken` or a reset owed; or the row `find_for` names, after its tick,
-or the row found again when the tick closed it. -/
+/-- The decoded segment on the host `s1` (clock stepped to `eff`), after the
+first row lookup `look` (in `take_general`, `find_for`): no row, so
+`Untaken` or a reset owed; or the row the lookup names, after its tick, or
+the row found again when the tick closed it. -/
 inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (ce : Bool) (eff : U64) : Arrived → Tcp M Bf Rn Rw Ow → Prop
+    (ce : Bool) (eff : U64) (look : Result (Option Usize)) : Arrived → Tcp M Bf Rn Rw Ow → Prop
   | untaken {owed : Slice Owed}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok none)
+      (find : look = ok none)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s1.owed = ok owed)
       (full : s1.owed_len = Slice.len owed) :
-      Found s1 network bytes decoded sg ce eff .Untaken s1
+      Found s1 network bytes decoded sg ce eff look .Untaken s1
   | closed {owed : Slice Owed} {ends : conn.Ends} {reply : arrive.Reply} {s2 : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok none)
+      (find : look = ok none)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s1.owed = ok owed)
       (room : s1.owed_len ≠ Slice.len owed)
       (readEnds : ends_of network decoded.fields.source_port
@@ -198,27 +197,24 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (resetFor : arrive.reset_for sg = ok reply)
       (owe : Tcp.owe_with_ts mem s1 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s2) :
-      Found s1 network bytes decoded sg ce eff .Closed s2
+      Found s1 network bytes decoded sg ce eff look .Closed s2
   | row {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
+      (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
       (atRow : AtRow mem s2 at_ network bytes decoded sg ce eff r s') :
-      Found s1 network bytes decoded sg ce eff r s'
+      Found s1 network bytes decoded sg ce eff look r s'
   | gone {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
+      (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok none)
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
       (readRst : arrive.has sg.flags arrive.RST = ok rst)
       (full : s2.owed_len = Slice.len owed) (noRst : rst = false) :
-      Found s1 network bytes decoded sg ce eff .Untaken s2
+      Found s1 network bytes decoded sg ce eff look .Untaken s2
   | goneClosed {at_ : Usize} {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
       {ends : conn.Ends} {reply : arrive.Reply} {s3 : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
+      (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok none)
@@ -230,15 +226,14 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (resetFor : arrive.reset_for sg = ok reply)
       (owe : Tcp.owe_with_ts mem s2 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s3) :
-      Found s1 network bytes decoded sg ce eff .Closed s3
+      Found s1 network bytes decoded sg ce eff look .Closed s3
   | moved {at_ at2 : Usize} {s2 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
-      (find : Tcp.find_for mem s1 network decoded.fields.source_port
-        decoded.fields.destination_port = ok (some at_))
+      (find : look = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
       (atRow : AtRow mem s2 at2 network bytes decoded sg ce eff r s') :
-      Found s1 network bytes decoded sg ce eff r s'
+      Found s1 network bytes decoded sg ce eff look r s'
 
 /-- What a run of `take_general` on the host `s` at `now` answered: the host
 clock stepped (`step_clock`), then a segment that does not decode is dropped,
@@ -262,7 +257,8 @@ inductive Run (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
       (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
       (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (keep : syn_ignored sg.flags syns network = ok false)
-      (found : Found mem s1 network bytes decoded sg ce eff r s') :
+      (found : Found mem s1 network bytes decoded sg ce eff
+        (Tcp.find_for mem s1 network decoded.fields.source_port decoded.fields.destination_port) r s') :
       Run s network bytes syns ce now r s'
 
 private theorem tuple6 {A B C D E F : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D} {e e' : E}
@@ -464,7 +460,7 @@ theorem of_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Ne
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
     (run : Run mem s network bytes syns ce now r s') :
     Tcp.take_general mem s network bytes syns ce now = ok (r, s') := by
-  unfold Tcp.take_general Tcp.take_general_with_mtu
+  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
   cases run with
   | dropped clock decode => simp only [clock, decode, bind_ok]; rfl
@@ -629,67 +625,75 @@ local macro "at_row_mp" targetSlot:ident : tactic => `(tactic| (
       arrive_mp $targetSlot))
 
 set_option hygiene false in
+/-- A run where the first lookup named no row (`find`), read back into `Found`. -/
+local macro "found_none_mp" : tactic => `(tactic| (
+    try simp only [] at h
+    obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+    by_cases full : s1.owed_len = Slice.len owed
+    · try simp only [eq_true full, ↓reduceIte] at h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .untaken find view full
+    · try simp only [eq_false full, ↓reduceIte] at h
+      obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+      obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+      obtain ⟨s2, oweRun, h⟩ := Library.bind_ok_inv h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .closed find view full readEnds resetFor (by simpa [stampEcr] using oweRun)))
+
+set_option hygiene false in
+/-- A run past the row the first lookup named, read back into `Found`. -/
+local macro "found_some_mp" atCur:ident : tactic => `(tactic| (
+    try simp only [] at h
+    obtain ⟨⟨closed, s2⟩, tick, h⟩ := Library.bind_ok_inv h
+    try simp only [uncurry_apply_pair] at h
+    cases closed with
+    | false =>
+      try simp only [Bool.false_eq_true, ↓reduceIte] at h
+      refine .row find tick ?_
+      at_row_mp $atCur
+    | true =>
+      try simp only [↓reduceIte] at h
+      obtain ⟨o2, findAgain, h⟩ := Library.bind_ok_inv h
+      cases o2 with
+      | none =>
+        try simp only [] at h
+        obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
+        obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
+        by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
+        · obtain ⟨full, noRst⟩ := refuse
+          subst noRst
+          try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
+            Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+          exact .gone find tick findAgain view readRst full rfl
+        · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
+            revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
+          try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
+          obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
+          obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
+          obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
+          obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+          exact .goneClosed find tick findAgain view readRst refuse readEnds resetFor
+            (by simpa [stampEcr] using oweRun)
+      | some at2 =>
+        try simp only [] at h
+        refine .moved find tick findAgain ?_
+        at_row_mp at2))
+
+set_option hygiene false in
 /-- A run past the segment's timestamps, read back into `Found`. -/
 local macro "found_mp" : tactic => `(tactic| (
     obtain ⟨o1, find, h⟩ := Library.bind_ok_inv h
     cases o1 with
-    | none =>
-      try simp only [] at h
-      obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-      by_cases full : s1.owed_len = Slice.len owed
-      · try simp only [eq_true full, ↓reduceIte] at h
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .untaken find view full
-      · try simp only [eq_false full, ↓reduceIte] at h
-        obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-        obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-        obtain ⟨s2, oweRun, h⟩ := Library.bind_ok_inv h
-        obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-        exact .closed find view full readEnds resetFor (by simpa [stampEcr] using oweRun)
-    | some atCur =>
-      try simp only [] at h
-      obtain ⟨⟨closed, s2⟩, tick, h⟩ := Library.bind_ok_inv h
-      try simp only [uncurry_apply_pair] at h
-      cases closed with
-      | false =>
-        try simp only [Bool.false_eq_true, ↓reduceIte] at h
-        refine .row find tick ?_
-        at_row_mp atCur
-      | true =>
-        try simp only [↓reduceIte] at h
-        obtain ⟨o2, findAgain, h⟩ := Library.bind_ok_inv h
-        cases o2 with
-        | none =>
-          try simp only [] at h
-          obtain ⟨owed, view, h⟩ := Library.bind_ok_inv h
-          obtain ⟨rst, readRst, h⟩ := Library.bind_ok_inv h
-          by_cases refuse : s2.owed_len = Slice.len owed ∧ rst = false
-          · obtain ⟨full, noRst⟩ := refuse
-            subst noRst
-            try simp only [full, decide_true, decide_false, Bool.not_false, Bool.true_and,
-              Bool.false_eq_true, not_false_eq_true, decide_not, ↓reduceIte] at h
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            exact .gone find tick findAgain view readRst full rfl
-          · have flag : (decide (s2.owed_len = Slice.len owed) && decide (¬ rst = true)) = false := by
-              revert refuse; cases rst <;> by_cases e : s2.owed_len = Slice.len owed <;> simp [e]
-            try simp only [flag, Bool.false_eq_true, ↓reduceIte] at h
-            obtain ⟨ends, readEnds, h⟩ := Library.bind_ok_inv h
-            obtain ⟨reply, resetFor, h⟩ := Library.bind_ok_inv h
-            obtain ⟨s3, oweRun, h⟩ := Library.bind_ok_inv h
-            obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
-            exact .goneClosed find tick findAgain view readRst refuse readEnds resetFor
-              (by simpa [stampEcr] using oweRun)
-        | some at2 =>
-          try simp only [] at h
-          refine .moved find tick findAgain ?_
-          at_row_mp at2))
+    | none => found_none_mp
+    | some atCur => found_some_mp atCur))
 
 /-- A run of `take_general` is a `Run`. -/
 theorem to_run {s : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {syns : Syns} {ce : Bool} {now : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
     (h : Tcp.take_general mem s network bytes syns ce now = ok (r, s')) :
     Run mem s network bytes syns ce now r s' := by
-  unfold Tcp.take_general Tcp.take_general_with_mtu at h
+  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked at h
   simp only [↓reduceIte] at h
   obtain ⟨⟨eff, s1⟩, clock, h⟩ := Library.bind_ok_inv h
   simp only [uncurry_apply_pair] at h
@@ -728,6 +732,108 @@ theorem take_general_effect (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_t
       Run mem s network bytes syns ce now r s' :=
   ⟨to_run mem, of_run mem⟩
 
+/-- The first row lookup of `take_general_looked`, for the lookup its caller made. -/
+def lookOf (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (sp dp : U16) :
+    Lookup → Result (Option Usize)
+  | .Found at_ => ok (some at_)
+  | .Missing => ok none
+  | .Unlooked => Tcp.find_for mem s1 network sp dp
+
+/-- What a run of `take_general_looked` with no device MTU, on the host `s1`
+at the clock `eff` with the lookup `looked`, answered: a segment that does not
+decode is dropped, a SYN the host ignores is ignored, and any other segment
+goes to `Found` after the lookup `looked` gives (`lookOf`). -/
+inductive LookedRun (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
+    (bytes : Slice U8) (syns : Syns) (ce : Bool) (eff : U64) (looked : Lookup) :
+    Arrived → Tcp M Bf Rn Rw Ow → Prop
+  | dropped {err : fictionet_proto_tcp.segment.DecodeError}
+      (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Err err)) :
+      LookedRun s1 network bytes syns ce eff looked .Dropped s1
+  | ignored {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg}
+      (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
+      (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+      (ignore : syn_ignored sg.flags syns network = ok true) :
+      LookedRun s1 network bytes syns ce eff looked .Ignored s1
+  | kept {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {r : Arrived}
+      {s' : Tcp M Bf Rn Rw Ow}
+      (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
+      (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
+      (keep : syn_ignored sg.flags syns network = ok false)
+      (found : Found mem s1 network bytes decoded sg ce eff
+        (lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port looked) r s') :
+      LookedRun s1 network bytes syns ce eff looked r s'
+
+set_option hygiene false in
+/-- A run of `take_general_looked` with no device MTU, read back into `LookedRun`. -/
+local macro "looked_run_mp" found:tactic : tactic => `(tactic| (
+  unfold Tcp.take_general_looked at h
+  simp only [↓reduceIte] at h
+  obtain ⟨dec, decode, h⟩ := Library.bind_ok_inv h
+  cases dec with
+  | Err err =>
+    try simp only [] at h
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+    exact .dropped decode
+  | Ok decoded =>
+    try simp only [] at h
+    obtain ⟨sg, seg, h⟩ := Library.bind_ok_inv h
+    obtain ⟨ignored, ignore, h⟩ := Library.bind_ok_inv h
+    cases ignored with
+    | true =>
+      simp only [↓reduceIte] at h
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj h
+      exact .ignored decode seg ignore
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte] at h
+      refine .kept decode seg ignore ?_
+      obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg
+      cases sst with
+      | none =>
+        simp only [bind_ok, uncurry_apply_pair] at h
+        $found
+      | some p =>
+        obtain ⟨v, e⟩ := p
+        simp only [bind_ok, uncurry_apply_pair] at h
+        $found))
+
+private theorem looked_to_run_found {s1 : Tcp M Bf Rn Rw Ow}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {eff : U64} {at0 : Usize} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff 0#u32 (.Found at0) = ok (r, s')) :
+    LookedRun mem s1 network bytes syns ce eff (.Found at0) r s' := by
+  looked_run_mp (
+    have find : lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port
+        (.Found at0) = ok (some at0) := rfl
+    found_some_mp at0)
+
+private theorem looked_to_run_missing {s1 : Tcp M Bf Rn Rw Ow}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {eff : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff 0#u32 .Missing = ok (r, s')) :
+    LookedRun mem s1 network bytes syns ce eff .Missing r s' := by
+  looked_run_mp (
+    have find : lookOf mem s1 network decoded.fields.source_port decoded.fields.destination_port
+        .Missing = ok none := rfl
+    found_none_mp)
+
+private theorem looked_to_run_unlooked {s1 : Tcp M Bf Rn Rw Ow}
+    {network : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
+    {eff : U64} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff 0#u32 .Unlooked = ok (r, s')) :
+    LookedRun mem s1 network bytes syns ce eff .Unlooked r s' := by
+  looked_run_mp found_mp
+
+/-- A run of `take_general_looked` with no device MTU is a `LookedRun`. -/
+theorem looked_to_run {s1 : Tcp M Bf Rn Rw Ow} {network : fictionet_proto_tcp.segment.Network}
+    {bytes : Slice U8} {syns : Syns} {ce : Bool} {eff : U64} {looked : Lookup} {r : Arrived}
+    {s' : Tcp M Bf Rn Rw Ow}
+    (h : Tcp.take_general_looked mem s1 network bytes syns ce eff 0#u32 looked = ok (r, s')) :
+    LookedRun mem s1 network bytes syns ce eff looked r s' := by
+  cases looked with
+  | Found at0 => exact looked_to_run_found mem h
+  | Missing => exact looked_to_run_missing mem h
+  | Unlooked => exact looked_to_run_unlooked mem h
+
 /-- Reassemble a live row's decision with the packet's earlier reads. -/
 theorem take_general_of_live_row {s clocked ticked final : Tcp M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns} {ce : Bool}
@@ -751,7 +857,7 @@ theorem take_general_step (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp
     Tcp.take_general mem s network bytes syns ce now =
       Tcp.take_general mem { s with clock := TcpLayerStepClock.effNow s now } network bytes syns ce (TcpLayerStepClock.effNow s now) := by
   rw [← TcpLayerStepClock.stepped_eq]
-  unfold Tcp.take_general Tcp.take_general_with_mtu
+  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
   rw [TcpLayerStepClock.step_clock_eq, TcpLayerStepClock.step_clock_stepped_eff]
 
@@ -780,7 +886,7 @@ theorem take_general_after_tick_no_match_eq
     (guard : rst = false ∨ ticked.owed_len ≠ Slice.len owed) :
     Tcp.take_general mem s net bytes syns ce now =
       Tcp.take_general mem ticked net bytes syns ce eff := by
-  unfold Tcp.take_general Tcp.take_general_with_mtu
+  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
   simp only [clock, clockTicked, bind_ok, uncurry_apply_pair, decode, segment, keep,
     Bool.false_eq_true, ↓reduceIte, selected, tick, noMatch, view, readRst]
@@ -876,7 +982,7 @@ theorem take_general_row_eq
         let h5 : Tcp M Bf Rn Rw Ow ← Tcp.owe_with_ts mem (written s2 back row')
           ends reply tos hop sg.stamps.isSome tsVal (stampEcr sg)
         ok (.Row at_, h5)) := by
-  unfold Tcp.take_general Tcp.take_general_with_mtu
+  unfold Tcp.take_general Tcp.take_general_with_mtu Tcp.take_general_looked
   simp only [↓reduceIte]
   simp only [clock, decode, seg, keep, bind_ok, Bool.false_eq_true, ↓reduceIte, uncurry_apply_pair]
   obtain ⟨sq, sa, sf, sw, su, sat, stx, sst⟩ := sg

@@ -66,10 +66,15 @@ theorem Tcp.take_eq
                 w3 w4 data_offset header_len flags window now1
             match o1 with
             | none =>
-              Tcp.take_general memoryMemoryInst self2 network bytes syns false now1
+              Tcp.take_general_looked memoryMemoryInst self2 network bytes syns
+                false now1 0#u32 (Lookup.Found «at»)
             | some taken => ok (taken, self2)
-        else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
-      else Tcp.take_general memoryMemoryInst self1 network bytes syns false now1
+        else
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now1 0#u32 Lookup.Unlooked
+      else
+        Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+          now1 0#u32 Lookup.Unlooked
     ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
     Clause0_Owed))) := rfl
 
