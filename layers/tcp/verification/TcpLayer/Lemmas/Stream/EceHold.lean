@@ -321,7 +321,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The new octets of a prepared row emit: the plan's text past SND.MAX
 (`RowMatchesInc.sent_before`, as in `row_ecn_after_emit_of_prepared`). -/
 theorem emit_new_count
-    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+{cookie : Bool}    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)
@@ -337,7 +337,7 @@ theorem emit_new_count
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (trace : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (TcpLayerTopTimersRowEmit.rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
     (sendOk : SendOk (TcpLayerTopTimersRowEmit.rowNet row.ends.network)
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto tx) :
     newOctets inc.agreed inc.proto tx.seg =
