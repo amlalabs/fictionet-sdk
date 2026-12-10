@@ -91,7 +91,8 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
     (hevok : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l →
-      EvOk cs (toHostLog l) he true)
+      EvOk cs (toHostLog l) he true
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes key).mmsR⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : ev.below = tookBelow tcpReading h xs)
     (habove : ev.above = tookAbove tcpReading h xs)
@@ -191,7 +192,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
       ActiveRowOwns mem laws s' (l ++ [ev]) nm inc := by
     rintro nm inc ⟨i, row, h1, h2, h3, h4⟩
     exact ⟨i, row, (hslot_iff i row).mpr h1, h2, h3, hrow_match_mp _ _ _ h4⟩
-  have assembled : RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
+  have assembled : RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧ DueInv mem laws s' cs (l ++ [ev]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
@@ -223,7 +224,7 @@ theorem step_host_reply_owe {mem : memory.Memory M Bf Rn Rw Ow}
           (fun _ h => List.mem_append_left _ h) hdue
           (fun i r inc ha => Or.inr (hact_mp i r inc ha))
           (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
-  have hRel' : TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ xs) := by
+  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := by
@@ -326,7 +327,8 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
     (hevok : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l →
-      EvOk cs (toHostLog l) he true)
+      EvOk cs (toHostLog l) he true
+        ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes key).mmsR⟩))
     (hnot_ref : ∀ t0 aw la, he ≠ .refused t0 aw la .portInUse)
     (hbelow : (CallsEv.host he).below = tookBelow tcpReading h xs)
     (habove : (CallsEv.host he).above = tookAbove tcpReading h xs)
@@ -404,7 +406,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
   have hown_mpr : ∀ nm inc, ActiveRowOwns mem laws s l nm inc →
       ActiveRowOwns mem laws s1 (l ++ [.host he]) nm inc := fun nm inc ⟨i, row, h1, h2, h3, h4⟩ =>
     ⟨i, row, h1, h2, h3, hrm_mp _ _ _ h4⟩
-  have assembled : RowsInv mem laws config key none s1 cs (l ++ [.host he]) ∧
+  have assembled : RowsInv mem laws config key cookieKey s1 cs (l ++ [.host he]) ∧
       NotBeforeInv mem laws s1 cs (l ++ [.host he]) ∧ DueInv mem laws s1 cs (l ++ [.host he]) := by
     refine ⟨?_, ?_, ?_⟩
     · exact
@@ -431,7 +433,7 @@ theorem step_host_non_conn_with_rec {mem : memory.Memory M Bf Rn Rw Ow}
           (fun _ h => List.mem_append_left _ h) hdue
           (fun i r inc ha => Or.inr (hact_mp i r inc ha))
           (fun _ _ hs => Or.inr hs)
-  have hRel1 : TcpTopRel mem laws config key none s1 (l ++ [.host he]) (h ++ xs) := by
+  have hRel1 : TcpTopRel mem laws config key cookieKey s1 (l ++ [.host he]) (h ++ xs) := by
     refine
       { kept := hKept'
         no_wire_close := by
