@@ -10,6 +10,7 @@ public import FictionetStackCounted.Stack_deliver_short_eth_loop
 public import FictionetStackCounted.Stack_drain_link_up_loop
 public import FictionetStackCounted.Stack_first_addresses
 public import FictionetStackCounted.Stack_sync_link_due
+public import FictionetStackCounted.address_count
 public import FictionetStackCounted.contains_addr6_loop
 public import FictionetStackCounted.deliver_link_up_notice
 public import FictionetStackCounted.link_notice_is_unreachable
