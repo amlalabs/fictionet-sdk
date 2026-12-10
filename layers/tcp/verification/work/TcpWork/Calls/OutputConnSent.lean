@@ -39,54 +39,70 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   intro r c h
   unfold output.Conn.sent at h
   obtain ⟨_, c0, c1, h0, h_1, e1⟩ := Counted.run_bind_inv_explicit h
+  clear h
   dsimp only at h_1
   have k0 := Counted.Bounded.tick.run_le h0
   obtain ⟨data_end, c2, c3, h2, h_3, e3⟩ := Counted.run_bind_inv_explicit h_1
+  clear h_1
   have k2 := (Counted.Bounded.lift _).run_le h2
   -- The retransmission or repair: the flight table `f` it leaves.
   obtain ⟨x, c4, c5, h4, h_5, e5⟩ := Counted.run_bind_inv_explicit h_3
-  have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h4
+  clear h_3
+  have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
   have f4 : x.2.2.2.1.len.val ≤ self.flight.len.val + 5 := by
+    clear h_5
     run_walk h4
     all_goals run_leaf h4
   obtain ⟨resend, agreed, congestion, f, repairs_fin⟩ := x
   dsimp only at h_5 f4
   obtain ⟨b, c6, c7, h6, h_7, e7⟩ := Counted.run_bind_inv_explicit h_5
-  have k6 : c6 ≤ 0 := Counted.Bounded.run_le (by bound_done) h6
+  clear h_5
+  have k6 : c6 ≤ 0 := Counted.Bounded.run_le (by clear h_7; bound_done) h6
   -- A resend checked and recorded.
   obtain ⟨self1, c8, c9, h8, h_9, e9⟩ := Counted.run_bind_inv_explicit h_7
-  have k8 : c8 ≤ 500 + 3 * self.sacked.len.val := Counted.Bounded.run_le (by bound_done) h8
+  clear h_7
+  have k8 : c8 ≤ 500 + 3 * self.sacked.len.val := Counted.Bounded.run_le (by clear h_9; bound_done) h8
   have f8 : self1.flight.len.val ≤ f.len.val := by
+    clear h_9
     run_walk h8
     all_goals run_leaf h8
   obtain ⟨i, c10, c11, h10, h_11, e11⟩ := Counted.run_bind_inv_explicit h_9
+  clear h_9
   have k10 := (Counted.Bounded.lift _).run_le h10
   obtain ⟨syn_fin, c12, c13, h12, h_13, e13⟩ := Counted.run_bind_inv_explicit h_11
+  clear h_11
   have k12 := (Counted.Bounded.lift _).run_le h12
   obtain ⟨idle, c14, c15, h14, h_15, e15⟩ := Counted.run_bind_inv_explicit h_13
-  have k14 : c14 ≤ 200 := Counted.Bounded.run_le (by bound_done) h14
+  clear h_13
+  have k14 : c14 ≤ 200 := Counted.Bounded.run_le (by clear h_15; bound_done) h14
   -- The idle state left.
   obtain ⟨self2, c16, c17, h16, h_17, e17⟩ := Counted.run_bind_inv_explicit h_15
-  have k16 : c16 ≤ 300 := Counted.Bounded.run_le (by bound_done) h16
+  clear h_15
+  have k16 : c16 ≤ 300 := Counted.Bounded.run_le (by clear h_17; bound_done) h16
   have f16 : self2.flight.len.val ≤ self1.flight.len.val := by
+    clear h_17
     run_walk h16
     all_goals run_leaf h16
   -- A FIN recorded.
   obtain ⟨y, c18, c19, h18, h_19, e19⟩ := Counted.run_bind_inv_explicit h_17
-  have k18 : c18 ≤ 600 := Counted.Bounded.run_le (by bound_done) h18
+  clear h_17
+  have k18 : c18 ≤ 600 := Counted.Bounded.run_le (by clear h_19; bound_done) h18
   have f18 : y.1.flight.len.val ≤ self2.flight.len.val := by
+    clear h_19
     run_walk h18
     all_goals run_leaf h18
   obtain ⟨self3, «end»⟩ := y
   dsimp only at h_19 f18
   -- Karn's rule.
   obtain ⟨self4, c20, c21, h20, h_21, e21⟩ := Counted.run_bind_inv_explicit h_19
-  have k20 : c20 ≤ 300 := Counted.Bounded.run_le (by bound_done) h20
+  clear h_19
+  have k20 : c20 ≤ 300 := Counted.Bounded.run_le (by clear h_21; bound_done) h20
   have f20 : self4.flight.len.val ≤ self3.flight.len.val := by
+    clear h_21
     run_walk h20
     all_goals run_leaf h20
   -- The new text recorded in the flight table, the timers and state.
-  have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := sorry
+  have k21 : c21 ≤ 4000 + 3 * self.flight.len.val := Counted.Bounded.run_le (by bound_done) h_21
   omega
 
 end fictionet_layer_tcp.Counted
