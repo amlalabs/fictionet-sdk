@@ -1,2 +1,6 @@
 import CoreWork.ChaCha
-import CoreWork.Siphash
+import CoreWork.SiphashSiphash24
+import CoreWork.EndpointsPutAddress
+import CoreWork.EndpointsEndpoint4tupleHash
+import CoreWork.EndpointsIsnHash
+import CoreWork.EndpointsTsOffsetHash

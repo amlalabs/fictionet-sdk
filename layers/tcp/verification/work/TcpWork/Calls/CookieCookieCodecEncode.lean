@@ -1,5 +1,5 @@
 import FictionetLayerTcpCounted.cookie_CookieCodec_encode
-import CoreWork.Siphash
+import CoreWork.SiphashSiphash24
 
 /-! # The work of `cookie.CookieCodec.encode`
 
