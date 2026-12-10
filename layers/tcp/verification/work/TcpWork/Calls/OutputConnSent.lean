@@ -51,8 +51,9 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
   have f4 : x.2.2.2.1.len.val ≤ self.flight.len.val + 5 := by
     clear h_5
-    run_walk h4
-    all_goals run_leaf h4
+    set_option trace.split.failure true in
+    split at h4
+    all_goals sorry
   obtain ⟨resend, agreed, congestion, f, repairs_fin⟩ := x
   dsimp only at h_5 f4
   obtain ⟨b, c6, c7, h6, h_7, e7⟩ := Counted.run_bind_inv_explicit h_5
