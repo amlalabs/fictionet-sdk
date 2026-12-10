@@ -14,7 +14,8 @@ the device's IP MTU, a too-big notice owed); `Call s s'` is one call of
 * `clock`: `advance_time` (`iface.rs:322`), `Stack::advance_clock`, then on
   Ethernet `Stack::advance_link_now`;
 * `deliver`, `deliverIp`, `deliverEth`: a received frame (`iface.rs:447`,
-  `:478`, `:1091`, `:1147-1149`);
+  `:478`, `:1091`, `:1147-1149`), `deliverIp` on a bare IP link and
+  `deliverEth` on Ethernet only, as `net` calls them;
 * `maintenance`: `poll_maintenance_now` (`:429`, `:512`);
 * `sync6Same`: `sync6` when the link's Neighbor Discovery has not moved
   (`:448` and the rest); a change of IPv6 configuration is Stage B;
@@ -113,14 +114,18 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
       Stack.deliver_frame (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took (isEthernet s.stack.link.medium) frame)
-  /-- A received frame on the IP medium. -/
+  /-- A received frame on the IP medium (`net` calls it only on a bare IP
+  link, `poll_medium::<true>`). -/
   | deliverIp {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack}
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
+      s.stack.link.medium = .Ip →
       Stack.deliver_frame_ip (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took false frame)
-  /-- A received frame on Ethernet. -/
+  /-- A received frame on Ethernet (`net` calls it only on an Ethernet link,
+  `poll_medium::<false>`). -/
   | deliverEth {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st' : Stack}
       {up' : upper.Transports M UX Bf Rn Rw Ow UM UP UR UAD} (frame : Slice U8) :
+      s.stack.link.medium = .Ethernet →
       Stack.deliver_frame_eth (transportsUpper tmem umem) s.stack s.up frame = ok (st', up') →
       Call tmem umem s ⟨st', up'⟩ (.took true frame)
   /-- The link's and IP's timers at the stack's time. -/
@@ -179,9 +184,11 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
-  /-- UDP's output on the IP medium planned and written. -/
+  /-- UDP's output on the IP medium planned and written (`net` writes it
+  only on a bare IP link). -/
   | udpIpEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.IpPlan} {out out' : Slice U8} :
+      s.stack.link.medium = .Ip →
       tx.Stack.prepare_udp_ip umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
       out.length = plan.total.val →
       tx.Stack.emit_udp_ip umem st₁ udp₁ plan out = ok (st', udp', out') →
@@ -191,9 +198,11 @@ inductive Call (tmem : fictionet_layer_tcp.memory.Memory M Bf Rn Rw Ow)
       {udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} :
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (step, st', udp') →
       Call tmem umem s ⟨st', { s.up with udp := udp' }⟩ .quiet
-  /-- UDP's output on Ethernet planned and written. -/
+  /-- UDP's output on Ethernet planned and written (`net` writes it only on
+  an Ethernet link). -/
   | udpEthEmit {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {st₁ st' : Stack}
       {udp₁ udp' : fictionet_layer_udp.Udp UX UM UP UR UAD} {plan : tx.EthPlan} {out out' : Slice U8} :
+      s.stack.link.medium = .Ethernet →
       tx.Stack.prepare_udp_eth umem s.stack s.up.udp = ok (.Emit plan, st₁, udp₁) →
       out.length = plan.frame_len.val →
       tx.Stack.emit_udp_eth umem st₁ udp₁ plan out = ok (st', udp', out') →
