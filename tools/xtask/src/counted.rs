@@ -63,6 +63,8 @@ struct Fun {
     explicit: Vec<String>,
     /// Explicit parameters that are trait instances (callbacks).
     instances: BTreeSet<String>,
+    /// The group file's `maxRecDepth`, which the twin of the same text keeps.
+    rec_depth: Option<String>,
 }
 
 impl Fun {
@@ -364,6 +366,10 @@ fn parse_group(text: &str, group: &str, funs: &mut Vec<Fun>) {
     let Some(ns) = lines.iter().find_map(|l| l.strip_prefix("namespace ")) else {
         return;
     };
+    let rec_depth = lines
+        .iter()
+        .find_map(|l| l.strip_prefix("set_option maxRecDepth "))
+        .map(|d| d.trim().to_string());
     let mut i = 0;
     while i < lines.len() {
         let line = lines[i];
@@ -377,7 +383,8 @@ fn parse_group(text: &str, group: &str, funs: &mut Vec<Fun>) {
         }
         let item = lines[i..j].join("\n");
         let loop_ = lines.get(j).is_some_and(|l| l.trim() == "partial_fixpoint");
-        if let Some(f) = parse_def(&item, ns, group, loop_) {
+        if let Some(mut f) = parse_def(&item, ns, group, loop_) {
+            f.rec_depth.clone_from(&rec_depth);
             funs.push(f);
         }
         i = j;
@@ -442,6 +449,7 @@ fn parse_def(item: &str, ns: &str, group: &str, loop_: bool) -> Option<Fun> {
         loop_,
         explicit,
         instances,
+        rec_depth: None,
     })
 }
 
@@ -622,7 +630,13 @@ fn group_file(
     text += "public import CoreProofs.Lemmas.CountedBound\n@[expose] public section\n\
              open Aeneas Aeneas.Std Result ControlFlow Error\nopen Counted\n\
              set_option linter.dupNamespace false\nset_option linter.unusedVariables false\n\
-             set_option linter.style.longLine false\nset_option linter.unusedTactic false\nset_option linter.unreachableTactic false\n\n";
+             set_option linter.style.longLine false\nset_option linter.unusedTactic false\nset_option linter.unreachableTactic false\n";
+    // The walk reads the same terms as the translation, so it keeps the
+    // translation's recursion depth.
+    if let Some(d) = members.iter().find_map(|&i| funs[i].rec_depth.as_ref()) {
+        writeln!(text, "set_option maxRecDepth {d}").expect("write to String");
+    }
+    text += "\n";
     writeln!(text, "namespace {ns}.Counted\n").expect("write to String");
     for &i in members {
         text += &twin(&funs[i], funs, index);
