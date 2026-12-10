@@ -30,7 +30,7 @@ explore_def arrive.Conn.arrive_open_general_with
 
 set_option profiler true in
 set_option profiler.threshold 200 in
-theorem arrive.Conn.arrive_open_general_with.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+theorem arrive.Conn.arrive_open_general_with.work_prof {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
   B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
   Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
