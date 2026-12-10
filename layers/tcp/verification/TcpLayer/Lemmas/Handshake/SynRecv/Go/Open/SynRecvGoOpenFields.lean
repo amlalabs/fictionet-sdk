@@ -307,14 +307,14 @@ old log's no-loss fact `noLoss_before_establishment` and the ACK stage's
 new `rto_sync`; a cut answers an ECN-Echo on a connection that may mark,
 `RowReads.ecn_may_mark`, our SYN,ACK having gone). -/
 theorem synRecv_go_open_fields
-    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
+{cookie : Bool}    {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {net : Network}
     {nm nm' : Nat} {l l' : List (CallsEv Msg)}
     {last : Option (TcpProtoSpec.HostForm.Inc Msg)}
     {c c2 c' : conn.Conn B E} {inc : Inc Msg} {rs : ReceiveState}
     {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (cookie := cookie))
     (state : c.incarnation.state = .SynReceived)
     (wf : TcpLayerTopHandshakeSynRecvEndNextDefs.SlotWf laws config last l nm c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm c inc)
