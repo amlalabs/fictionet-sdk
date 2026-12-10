@@ -407,23 +407,7 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
 def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
     TacticM (MVarId × KVec) := do
   let δ ← g.withContext (deltaOf n t.getAppArgs)
-  let ng ← g.withContext do return (← getLCtx).decls.toList.filterMap id |>.length
   let mut g ← localRules g h
-  if (toString n).endsWith "_loop" then
-    let ng' ← g.withContext do return (← getLCtx).decls.toList.filterMap id |>.length
-    let rs ← g.withContext do
-      let mut out : Array MessageData := #[]
-      for d in (← getLCtx).decls.toList.filterMap id do
-        if d.isImplementationDetail || d.fvarId == h then continue
-        let ty ← instantiateMVars d.type
-        unless ty.isForall do continue
-        let (ms, _, _) ← forallMetaTelescope ty
-        let some last := ms.back? | continue
-        let lt ← inferType last
-        let ht ← inferType (mkFVar h)
-        out := out.push m!"{d.userName}: {(← runEq? lt).isSome} {← withReducible (isDefEq lt ht)}"
-      return out
-    throwError "explore: DEBUG {ng} {ng'} {rs}"
   if (← getEnv).contains (n ++ `keeps) then
     g ← g.withContext do
       let c ← mkConstWithFreshMVarLevels (n ++ `keeps)
