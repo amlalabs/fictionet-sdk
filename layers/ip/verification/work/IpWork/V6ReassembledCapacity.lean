@@ -54,7 +54,6 @@ theorem v6.reassembled_capacity_work
       have hf := reasm.Reassembly.unit_mut_back_count memoryMemoryInst ip.reasm «at» _ _ _ (by assumption)
       simp only [hf]
     simp only [v6.reassembledBound, v6.reportBound, Nat.mul_add]
-    try cost_norm
     try simp only [Nat.max_zero] at *
     scalar_tac
 
