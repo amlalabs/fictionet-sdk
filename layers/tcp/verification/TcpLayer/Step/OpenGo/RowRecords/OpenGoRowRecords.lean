@@ -51,7 +51,7 @@ namespace TcpLayerTopOpenGoRowRecords
 variable {cookieKey : Option TcpCookieKey}
 
 /-- **`OpenGoRowRecords`**, composed from the lemmas above. -/
-theorem openGoRowRecords [noCookie : NoCookieKey cookieKey] : (OpenGoRowRecords cookieKey) := by
+theorem openGoRowRecords : (OpenGoRowRecords cookieKey) := by
   unfold OpenGoRowRecords
   intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     hrel hR hRows hNB hDue hslot hst hcs hm hrec hfar henv hack hrun hseg hflags hverd hact hbytes
