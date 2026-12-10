@@ -86,7 +86,7 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
     cases hidl : row.incarnation.idle <;>
     simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  all_goals try (exact ⟨none, Or.inl rfl, by rw [← hst, ← hidl]⟩)
+  all_goals try (refine ⟨none, Or.inl rfl, ?_⟩; rw [← hst, ← hidl]; done)
   all_goals rw [← hst, ← hidl]
   all_goals (
   split
