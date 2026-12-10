@@ -139,10 +139,10 @@ private theorem isReaction_ne_loss {e : Entry Message} (h : e.isReaction = true)
 
 /-- `PendingRttSamplesOk` after appending `[.received x m] ++ rs` (every entry
 in `rs` a reaction), given the RTT obligation of `x` itself (`hrtt_new`). -/
-private theorem pendingRtt_snoc_process_react
+private theorem pendingRtt_snoc_process_react {cookie : Bool}
     {a : Agreed} {tr : List (Entry Message)} {x : Rx} {m : RecvMore} {rs : List (Entry Message)}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (h10 : PendingRttSamplesOkWith false a tr)
+    (h10 : PendingRttSamplesOkWith cookie a tr)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
@@ -150,7 +150,7 @@ private theorem pendingRtt_snoc_process_react
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
-    PendingRttSamplesOkWith false a (tr ++ (.received x m :: rs)) := by
+    PendingRttSamplesOkWith cookie a (tr ++ (.received x m :: rs)) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   have hget_lt : ∀ {k}, k < tr.length → (tr ++ Entry.received x m :: rs)[k]? = tr[k]? :=
     fun hk => List.getElem?_append_left hk
