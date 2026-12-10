@@ -36,7 +36,8 @@ def linkFields (l : Link M A N O N6 R6 D6 Ow OU) :=
   (l.medium, l.receive_limit, l.device_mtu, l.address, l.addresses, l.addresses_len,
     l.ipv4_broadcasts, l.broadcasts_capacity, l.broadcasts_len, l.neighbours, l.neighbours_used,
     l.neighbour_hint, l.keep_ms, l.unreachable_ms, l.nd, l.owed, l.owed_start, l.owed_len,
-    l.owed_up, l.owed_up_start, l.owed_up_len, l.upward_notices, l.now, l.due, l.arp_due)
+    l.owed_up, l.owed_up_start, l.owed_up_len, l.upward_notices, l.now, l.due, l.arp_due,
+    l.deferred, l.last_deferral, l.prior_deferral)
 
 /-- The parts `request` may change. -/
 abbrev requestParts : List LinkRecord.Part :=
