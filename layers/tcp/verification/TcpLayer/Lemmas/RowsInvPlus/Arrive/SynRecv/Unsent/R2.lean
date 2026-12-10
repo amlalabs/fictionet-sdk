@@ -189,8 +189,8 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
         roomOrRst.resolve_right (fun reset => by rw [pure.1] at reset; cases reset)
       have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected
         state reads rows).1
-      exact TakenOver.plus H fun _ reads0 rows0 nb0 due0 =>
-        arrive_transport_listener_zero_mss_records now proto dg src dst net bytes sy ce input decoded
+      exact TakenOver.plus (cookieKey := none) H fun _ reads0 rows0 nb0 due0 =>
+        arrive_transport_listener_zero_mss_records (cookieKey := none) now proto dg src dst net bytes sy ce input decoded
           slot row rel network decode ignored find selected state port room usable syns inputBytes
           (broadcast.trans unicast) broadcast sourceValid
           (fun _ incoming r0 w0 => (selected_listener_dispatch_arrive src dst net _ _ slot row
@@ -212,8 +212,8 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
     have notFull : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)
-    exact TakenOver.plus H fun _ reads0 rows0 nb0 due0 =>
-      (arrive_transport_listen_non_syn_with now proto dg src dst net bytes sy ce input decoded seg
+    exact TakenOver.plus (cookieKey := none) H fun _ reads0 rows0 nb0 due0 =>
+      (arrive_transport_listen_non_syn_with (cookieKey := none) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
         finishUnicast reads0 rows0 nb0 due0).mono (fun _ _ _ hr => recordsStep_of_rowBump hr)
@@ -322,14 +322,14 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
   have records := rowsPlus.2
   obtain ⟨_, sameRowsS, sameClockS, clockTimeS, steppedRel, steppedReads, steppedRows,
     steppedNB, steppedDue, atClock, onTimeClock⟩ :=
-    TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows nb due
+    TcpLayerTopTimersReset.step_clock_rel_with_reads (cookieKey := none) now rel reads rows nb due
   have steppedRec : RecordsInv laws (stepped s now) cs :=
     recordsInv_of_rows_eq records sameRowsS
   have hsteppedEq : stepped s now = { s with clock := effNow s now } := by
     unfold stepped effNow; split <;> rfl
   have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
     rw [hsteppedEq]; exact heq0
-  have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
+  have s0Rel := tcpTopRel_of_rowsEquiv (cookieKey := none) heq0_stepped steppedRel
   have s0RowsPlus : RowsInvPlus mem laws config key none s0 cs (l ++ clockEvents) :=
     rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
   have s0Rows := s0RowsPlus.1
@@ -453,7 +453,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
       TcpLayerStepClock.stepped_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)
     have heff0 : effNow s0 (effNow s now) = effNow s now :=
       (TcpLayerStepClock.effNow_of_le s0 _ (by rw [hs0_clk_eq]; exact TcpLayerStepClock.callTime_le _)).trans hs0_clk_eq
-    refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
+    refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus (cookieKey := none)
       (start := s0) (startNow := effNow s now) (L0 := l ++ clockEvents)
       rel prepare hofferRead hfour_s hunicast_b ⟨hs0_owed, hs0_owed_len⟩ s0Rel
       (by rw [heff0]; exact heff_clk)
@@ -473,7 +473,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
     rw [hsg] at segOf'; obtain rfl := ok_inj segOf'
     exact hcontrol noRst
   | listen _ hlis _ _ hport hbound hpassive _ =>
-    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus prepare haddr hnet hbytes hdec hsg
+    exact TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_plus (cookieKey := none) prepare haddr hnet hbytes hdec hsg
       hsy hign hign_sg hunicast hcontrol hs0_clk_eq
       (hframe.owed_len.trans hs0_owed_len) hfind_s0 htick
       (TcpLayerTopHandshakeSynRecvDue.listenerTakes_after_return_listen steppedReads s0Rows hframe

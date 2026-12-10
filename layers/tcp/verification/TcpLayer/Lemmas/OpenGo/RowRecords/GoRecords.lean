@@ -516,7 +516,7 @@ before, so nothing is resent in it; three duplicate ACKs, or the loss detection 
 episode); or a partial ACK in fast recovery (the receipt is the ACK the partial-ACK case names,
 and the reactions send nothing); or the resend was owed before and the ACK kept the recovery
 state (the old rule, read through the receipt and its reactions). -/
-theorem ack_firstOwed (k : TailKeep c2 c')
+theorem ack_firstOwed [noCookie : NoCookieKey cookieKey] (k : TailKeep c2 c')
     (segment : SegRel sg arv.segment) (notSyn : arv.segment.header.flags.syn = false)
     (ackFlag : arv.segment.header.flags.ack = true) :
     TcpLayerTopRowSack.FirstOwed (runsLaw laws) c2 inc' := by
@@ -796,7 +796,7 @@ theorem ack_firstOwed (k : TailKeep c2 c')
 
 omit hrel hR hRows hNB hDue hslot hcs hrec hrun in
 /-- The receive retains a live orphan deadline or arms it at the FIN acknowledgment. -/
-private theorem go_orphan_deadline
+private theorem go_orphan_deadline [noCookie : NoCookieKey cookieKey]
     (tailFrame : c'.state = .FinWait2 → c2.state = .FinWait2 ∧ c'.orphaned = c2.orphaned ∧
       c'.settings = c2.settings ∧ c'.timers.time_wait = c2.timers.time_wait ∧
       c'.tw_at_far = c2.tw_at_far) (rttTail : c'.rtt = c2.rtt) :

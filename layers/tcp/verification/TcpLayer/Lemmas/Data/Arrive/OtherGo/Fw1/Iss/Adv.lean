@@ -132,7 +132,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoKeptStepOf cookieKey (OtherGoFw1IssAdvStep cookieKey) Fw1IssAdvSlice est_adv_procOut_gen tail_ack_keep_of_geometry)
+  (OtherGoKeptStepOf cookieKey OtherGoFw1IssAdvStep Fw1IssAdvSlice est_adv_procOut_gen tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept IssAdv takesText_recv_fin)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)

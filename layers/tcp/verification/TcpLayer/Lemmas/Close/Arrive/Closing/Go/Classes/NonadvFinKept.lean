@@ -148,7 +148,7 @@ structure Ctx (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize) (sack_len : U8) (ce : Bool)
     (ack : U64) (tv : U32) : Prop where
   rel : TcpTopRel mem laws config key cookieKey s l h
-  reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+  reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   rows : RowsInv mem laws config key cookieKey s cs l
   nb : NotBeforeInv mem laws s cs l
   due : DueInv mem laws s cs l

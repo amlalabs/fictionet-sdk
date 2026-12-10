@@ -134,7 +134,7 @@ open TcpLayerTopCloseArrivePeerFin
    take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopDataArriveQuiet
-  ((DataQuietGoStep cookieKey) (DataQuietGoInputs cookieKey) arrivalClock_eq_effNow effNow_route_eq
+  (DataQuietGoStep DataQuietGoInputs arrivalClock_eq_effNow effNow_route_eq
    una_ne_iss_of_not_finWait1 fin_bit_u8_false_of_nat flags_fin_false_of_u8
    arrive_open_with_open_data_reduce_and_total dataQuietEst_live dataQuietOther_live
    dataArrive_of_due_and_go)
@@ -846,8 +846,10 @@ theorem dataQuietOther_of_inputsResidual [noCookie : NoCookieKey cookieKey]
           r.At t es ∧ OnTime r (l ++ prelude) es t t :=
   match cookieKey, noCookie with
   | _, ⟨rfl⟩ =>
+    (match none, noCookie with
+  | _, ⟨rfl⟩ =>
     (dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
 
 /-- **Drop-in `DataArrive` producer over `TcpTopRel`**: discharges `unaIssCrossingOffers`
 unconditionally via `unaIssCrossingOffers_live` and reduces `DataQuietGoInputs` to
@@ -867,9 +869,11 @@ theorem dataArrive_of_due_and_inputsResidual [noCookie : NoCookieKey cookieKey]
     DataArrive mem laws config key cookieKey :=
   match cookieKey, noCookie with
   | _, ⟨rfl⟩ =>
+    (match none, noCookie with
+  | _, ⟨rfl⟩ =>
     (dataArrive_of_due_and_go dataDue challengeCountOk
     (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
 
 end Producers
 

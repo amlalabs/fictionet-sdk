@@ -75,12 +75,12 @@ open TcpLayerTopDataGeneralGoSameAckReact
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoKeptStepOf cookieKey (OtherGoFinWaitSameStep cookieKey) FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
+  (OtherGoKeptStepOf cookieKey OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
    est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
 open TcpLayerTopDataArriveQuietResidual
-  (FinWait1AdvSlice (OtherGoFinWait1AdvStep cookieKey) est_adv_procOut_no_cut tail_ack_keep_of_geometry)
+  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 

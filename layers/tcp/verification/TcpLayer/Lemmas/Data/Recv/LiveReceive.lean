@@ -39,7 +39,7 @@ structure LiveReceive (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (init : List (Inc Msg)) (last : Inc Msg)
     (ans : fictionet_interface_streams.tcp.TcpHostAnswer) (out' : List U8) : Prop where
   hrel : TcpTopRel mem laws config key cookieKey s l h
-  hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+  hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hrows : RowsInv mem laws config key cookieKey s cs l
   hnb : NotBeforeInv mem laws s cs l
   hdue : DueInv mem laws s cs l

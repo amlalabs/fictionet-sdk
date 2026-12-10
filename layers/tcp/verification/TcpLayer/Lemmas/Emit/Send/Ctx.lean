@@ -72,7 +72,7 @@ structure EmitSendCtx
     (init : List (Inc Msg)) (inc : Inc Msg)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (out out' : Slice U8) (seg : TcpProtoSpec.Segment) (end1 : U64) : Prop where
-  hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+  hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hRows : RowsInv mem laws config key cookieKey s' cs l
   hNB : NotBeforeInv mem laws s' cs l
   hDue : DueInv mem laws s' cs l

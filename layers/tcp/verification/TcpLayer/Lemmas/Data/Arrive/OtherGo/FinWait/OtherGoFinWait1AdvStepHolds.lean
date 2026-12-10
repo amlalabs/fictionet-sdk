@@ -68,7 +68,7 @@ open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf OtherGoFinWaitSameSte
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
 open TcpLayerTopDataArriveQuietResidual
-  (FinWait1AdvSlice (OtherGoFinWait1AdvStep cookieKey) est_adv_procOut_no_cut tail_ack_keep_of_geometry)
+  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 

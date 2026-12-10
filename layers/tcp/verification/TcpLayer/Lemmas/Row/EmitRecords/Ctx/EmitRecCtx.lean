@@ -82,7 +82,7 @@ structure EmitRecCtx
       loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
       isnChosenAt := TcpLayerTopTimersRowEmit.emitIsnChosenAt row seg }
   hmore : more = rowSendMore row inc.pair
-  hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs
+  hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey)
   hRowsP : RowsInvPlus mem laws config key cookieKey s' cs l
   hNB : NotBeforeInv mem laws s' cs l
   hDue : DueInv mem laws s' cs l
