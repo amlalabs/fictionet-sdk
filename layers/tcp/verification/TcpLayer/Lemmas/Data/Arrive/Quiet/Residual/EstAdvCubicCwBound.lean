@@ -294,6 +294,7 @@ theorem adv_honce_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
     ∀ i s0 n,
       let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
       i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧

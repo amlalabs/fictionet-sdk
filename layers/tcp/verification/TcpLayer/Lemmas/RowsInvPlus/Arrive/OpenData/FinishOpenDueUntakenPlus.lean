@@ -595,9 +595,10 @@ theorem rowRecords_nonProcess_open {row : conn.Conn Bf Rn}
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
-    (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val)) :
+    (hiw : (cm.val &&& conn.COLD_IW.val) = (row.cold_mask.val &&& conn.COLD_IW.val))
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) (owing row ak ow ch ece cm invAt) inc' :=
-  ⟨rowRecovery_nonProcess_open old.1 hne keep hag hlog hlim hiw,
+  ⟨rowRecovery_nonProcess_open (flag := flag) old.1 hne keep hag hlog hlim hiw,
    rowReads_nonProcess_open (mem := mem)
      old.2.1 hopen hpeer ordinary hne hnc hxt hece hack_mono hchal hag hlog,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog

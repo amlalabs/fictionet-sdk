@@ -187,9 +187,10 @@ private theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry 
 private theorem karnUnsampled_snoc_quiet {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {tx : Tx} {more : SendMore} (old : KarnUnsampled row inc)
     (hq : QuietRst tx) (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     KarnUnsampled row inc' :=
-  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty old id rfl rfl rfl rfl hag hlog
+  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty (flag := flag) old id rfl rfl rfl rfl hag hlog
     (TcpLayerTopHandshakeSynRecvRstObs.segLen_quiet tx hq)
 
 private theorem lastTextSendAt_snoc_quiet (tr : List (Entry Msg)) (tx : Tx) (more : SendMore)
