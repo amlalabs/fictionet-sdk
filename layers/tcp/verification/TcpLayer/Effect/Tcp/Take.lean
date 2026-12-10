@@ -1,12 +1,6 @@
-import TcpLayer.Effect.Tcp.TakeUnmarkedWithMtu
+import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
 
-/-! # `Tcp::take`, the one place proofs read it
-
-`take` is `take_unmarked_with_mtu` with no route MTU (`mtu = 0`), so every
-fallback goes to the general path with the existing lookup. `Tcp.take_eq_unmarked` states that and is
-the only proof that unfolds `fictionet_layer_tcp.Tcp.take`; `Tcp.take_eq`
-writes the call out, read from `Tcp.take_unmarked_with_mtu_eq`.
--/
+/-! # The translated take equation -/
 
 open Aeneas Aeneas.Std Result ControlFlow Error
 open fictionet_layer_tcp
@@ -15,28 +9,11 @@ set_option autoImplicit false
 
 namespace TcpEffect
 
-/-- `Tcp::take` is `take_unmarked_with_mtu` with route MTU 0. -/
-theorem Tcp.take_eq_unmarked
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
-    fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
-      fictionet_layer_tcp.Tcp.take_unmarked_with_mtu memoryMemoryInst self network bytes syns now 0#u32 := by
-  unfold fictionet_layer_tcp.Tcp.take; rfl
-
-/-- `Tcp::take` written out: `take_unmarked_with_mtu` with every `mtu = 0` test taken. -/
+/-- The definitional equation of the translated call. -/
 theorem Tcp.take_eq
-  {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows
-  : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M
-  Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
-  (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8)
-  (syns : Syns) (now : Std.U64) :
-  fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
-    ((do
+    {M : Type _} {Clause0_Buffer : Type _} {Clause0_Runs : Type _} {Clause0_Rows : Type _} {Clause0_Owed : Type _} (memoryMemoryInst : memory.Memory M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (self : Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice Std.U8) (syns : Syns) (now : Std.U64) :
+    fictionet_layer_tcp.Tcp.take memoryMemoryInst self network bytes syns now =
+      ((do
       let (now1, self1) ← Tcp.step_clock memoryMemoryInst self now
       let i := Slice.len bytes
       if i >= 20#usize
@@ -76,7 +53,7 @@ theorem Tcp.take_eq
           | none =>
             Tcp.take_scanned memoryMemoryInst self1 network bytes syns source_port
               destination_port seq_wire ack_wire w3 w4 data_offset header_len flags
-              window now1 0#u32
+              window now1
           | some «at» =>
             let (o1, self2) ←
               Tcp.take_fast memoryMemoryInst self1 «at» bytes seq_wire ack_wire
@@ -92,9 +69,6 @@ theorem Tcp.take_eq
       else
         Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
           now1 0#u32 Lookup.Unlooked
-    ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))) := by
-  rw [Tcp.take_eq_unmarked, Tcp.take_unmarked_with_mtu_eq]
-  rfl
+      ) : Result (Arrived × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed))) := rfl
 
 end TcpEffect

@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Prepared
+import FictionetLayerTcp.Groups.CookieSent
 import Library
 
 /-! # `Tcp::queue_owed`, the one place proofs read it

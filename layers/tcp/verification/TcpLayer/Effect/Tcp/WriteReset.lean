@@ -55,7 +55,13 @@ theorem Tcp.write_reset_eq
       if written
       then
         if owed.syn_mss != 0#u16
-        then ok ({ self2 with cookie_sent_at := (some self2.clock) }, out1)
+        then
+          ok
+            ({
+               self2
+                 with
+                 cookie_sent := CookieSent.Sent, cookie_sent_at := self2.clock
+             }, out1)
         else ok (self2, out1)
       else ok (self2, out1)
       ) : Result ((Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed) × (Slice Std.U8))) := rfl
