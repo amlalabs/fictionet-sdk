@@ -2,13 +2,17 @@ import Library
 import FictionetLayerTcp
 import StorageLaws
 import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.TakeFastAckStateDeclined
 
 /-! # A declined `Tcp::take_fast` writes its row back as it was
 
 `take_fast` takes the row at `at` out with `row_mut` and puts it back on every
 exit. When it declines the segment (`none`), the row it puts back is the row
 it took out: every field it rebuilt on the way (the state, the FIN, the idle
-mark, the agreed options) is the one it read.
+mark, the agreed options) is the one it read. On a row in SYN-RECEIVED,
+FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK whose guard it turns away, it
+then hands the host to `take_fast_ack_state`, which may take the row out and
+put it back a second time (`TcpLayerTakeFastAckStateDeclined`).
 -/
 
 open Aeneas Aeneas.Std Result
@@ -64,21 +68,26 @@ local macro "walk" : tactic => `(tactic| (
     | (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
     | (split at h))))
 
-/-- A declined `take_fast` puts back the row it took out. -/
+/-- A declined `take_fast` puts back the row it took out, or, on a row whose
+guard it turned away in SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING or
+LAST-ACK, puts it back and then puts back what a second `row_mut` read. -/
 theorem take_fast_declined (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (bytes : Slice U8)
     (seq_wire ack_wire w3 w4 : U32) (data_offset header_len : Usize) (flags : U8)
     (window : U16) (now : U64) (s2 : Tcp M Bf Rn Rw Ow)
     (h : Tcp.take_fast mem s at_ bytes seq_wire ack_wire w3 w4 data_offset header_len flags window
       now = ok (none, s2)) :
     ∃ o back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
-      ok (o, back) ∧ s2 = { s with rows := back o } := by
+      ok (o, back) ∧ (s2 = { s with rows := back o } ∨
+        ∃ row o' back', o = some row ∧
+          mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut (back (some row)) at_ =
+            ok (o', back') ∧ s2 = { s with rows := back' o' }) := by
   rw [TcpEffect.Tcp.take_fast_eq] at h
   obtain ⟨⟨o, back⟩, hmut, -⟩ := Library.bind_ok_inv h
   refine ⟨o, back, hmut, ?_⟩
   rw [hmut, bind_ok] at h
   cases o with
   | none =>
-    exact (Library.ok_pair_inj h).2.symm
+    exact Or.inl (Library.ok_pair_inj h).2.symm
   | some row =>
     obtain ⟨⟨st, b⟩, hst, h⟩ := Library.bind_ok_inv h
     have hs : st = row.incarnation.state := by
@@ -122,7 +131,13 @@ theorem take_fast_declined (s : Tcp M Bf Rn Rw Ow) (at_ : Usize) (bytes : Slice 
           exact (Library.ok_pair_inj hopts).1.symm
       subst ha
       walk
-    · exact (Library.ok_pair_inj h).2.symm
+    · obtain ⟨b4, -, h⟩ := Library.bind_ok_inv h
+      rcases ite_cases h with ⟨-, h⟩ | ⟨-, h⟩
+      · rcases TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_declined mem _ at_ bytes now s2 h
+          with e | ⟨o', back', hmut', e⟩
+        · exact Or.inl e
+        · exact Or.inr ⟨row, o', back', rfl, hmut', e⟩
+      · exact Or.inl (Library.ok_pair_inj h).2.symm
 
 /-- After a declined `take_fast`, over lawful rows, the host reads as it did:
 the same count and the same row in every place. -/
@@ -138,8 +153,28 @@ theorem take_fast_declined_rows
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
     ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
-  obtain ⟨o, back, hmut, rfl⟩ := take_fast_declined mem s at_ bytes seq_wire ack_wire w3 w4
-    data_offset header_len flags window now s2 h
+  obtain ⟨o, back, hmut, e | ⟨row, o', back', rfl, hmut', rfl⟩⟩ := take_fast_declined mem s at_ bytes
+    seq_wire ack_wire w3 w4 data_offset header_len flags window now s2 h
+  swap
+  · refine ⟨rfl, ?_⟩
+    obtain ⟨o0, back0, hrow0, hmut0⟩ := laws.1 s.rows at_
+    rw [hmut] at hmut0
+    obtain ⟨rfl, -⟩ := Library.ok_pair_inj hmut0
+    obtain ⟨hcnt, hread⟩ := laws.2.1 s.rows at_ row back hmut row
+    have hrow1 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back (some row)) at_ =
+        ok (some row) := by rw [hread at_]; simp
+    obtain ⟨o1, back1, hrow1', hmut1⟩ := laws.1 (back (some row)) at_
+    rw [hmut'] at hmut1
+    obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hmut1
+    rw [hrow1] at hrow1'
+    obtain rfl := Library.ok_inj hrow1'
+    obtain ⟨hcnt', hread'⟩ := laws.2.1 (back (some row)) at_ row back' hmut' row
+    refine ⟨hcnt'.trans hcnt, fun j => ?_⟩
+    rw [hread' j]
+    by_cases hj : j = at_
+    · subst hj; simp [hrow0]
+    · simp only [hj, ↓reduceIte]; rw [hread j]; simp [hj]
+  subst e
   refine ⟨rfl, ?_⟩
   cases o with
   | none =>

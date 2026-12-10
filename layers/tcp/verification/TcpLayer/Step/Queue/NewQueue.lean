@@ -17,6 +17,7 @@ import TcpLayer.Effect.Tcp.TakeWithCe
 import TcpLayer.Effect.Tcp.File
 import TcpLayer.Effect.Tcp.TakeScanned
 import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.TakeFastAckState
 import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
@@ -177,6 +178,25 @@ theorem take_general_looked_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_t
     | moved _ tick _ atRow =>
       exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
 
+set_option hygiene false in
+/-- Walk `h : <do block> = ok (o, s')` to its exits, each a host whose queue is
+the one `hq` reads. -/
+local macro "walkq" : tactic => `(tactic| (
+  repeat' (first
+    | (rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
+    | (obtain ⟨_, _, h⟩ := bind_ok_inv h; try simp only [uncurry] at h)
+    | (apply ite_ok h <;> intro h)
+    | (split at h))))
+
+/-- The header-predicted pure ACK on a row in SYN-RECEIVED, FIN-WAIT-1,
+CLOSE-WAIT, CLOSING or LAST-ACK keeps the queue: it writes the row table and
+`reports_owed` alone. -/
+theorem take_fast_ack_state_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
+    {now : U64} {o : Option Arrived} {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
+    (h : Tcp.take_fast_ack_state mem s0 at' bytes now = ok (o, s')) : HostOk lw s' := by
+  rw [TcpEffect.Tcp.take_fast_ack_state_eq] at h
+  walkq
+
 /-- The header-predicted branch of `take` on one row keeps the queue: it writes
 the row table alone. -/
 theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8}
@@ -251,16 +271,21 @@ theorem take_fast_queue {s0 : Tcp M Bf Rn Rw Ow} {at' : Usize} {bytes : Slice U8
               apply ite_ok h <;> (intro h; finp)
           · intro h; finp
       · intro h; finp
-    · intro h; finp
+    · intro h
+      obtain ⟨_, _, h⟩ := bind_ok_inv h
+      apply ite_ok h
+      · intro h
+        refine take_fast_ack_state_queue lw ?_ h
+        exact hq
+      · intro h; finp
 
 /-- The scan branch of `take` keeps the queue: `file` writes the flow table alone. -/
 theorem take_scanned_queue {s0 : Tcp M Bf Rn Rw Ow} {n : fictionet_proto_tcp.segment.Network}
-    {bytes : Slice U8} {syns : Syns} {sp dp : U16} {seq_wire ack_wire w3 w4 : U32}
-    {data_offset header_len : Usize} {flags : U8} {window : U16} {now : U64} {a : Arrived}
+    {bytes : Slice U8} {syns : Syns} {now : U64} {a : Arrived}
     {s' : Tcp M Bf Rn Rw Ow} (hq : HostOk lw s0)
-    (h : Tcp.take_scanned mem s0 n bytes syns sp dp seq_wire ack_wire w3 w4 data_offset header_len
-      flags window now = ok (a, s')) : HostOk lw s' := by
+    (h : Tcp.take_scanned mem s0 n bytes syns now = ok (a, s')) : HostOk lw s' := by
   rw [TcpEffect.Tcp.take_scanned_eq] at h
+  iterate 17 (obtain ⟨_, _, h⟩ := bind_ok_inv h)
   obtain ⟨o, _, h⟩ := bind_ok_inv h
   cases o with
   | none => exact take_general_looked_queue lw _ _ _ _ _ _ _ _ _ hq h
