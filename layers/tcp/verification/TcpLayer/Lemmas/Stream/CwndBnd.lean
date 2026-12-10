@@ -140,8 +140,6 @@ theorem octet_of_limited (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c :
 
 /-- The retransmission of the first unacknowledged segment in a loss episode (RFC 6582
 section 3.2 step 3): from SND.UNA, an octet sent before, within one SMSS. -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem octet_of_episode (a : Agreed) (tr : List (Entry Msg)) (s : Segment) (c : CongestionVars)
     (i : Nat)
     (hep : (lossEpisode a tr).1.isSome = true)

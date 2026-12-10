@@ -639,8 +639,6 @@ variable {Bf Rn : Type}
 data-phase estimator observed with the timestamp sample when `synAckSample`
 takes one (the TSval `tv` less the TSecr, RFC 7323 section 4.1, RFC 6298
 section 2), unchanged otherwise. -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem synAck_sample_on
     {mss : Option U16} {ws : Option U8} {sack : fictionet_proto_tcp.segment.Permitted}
     {seg : arrive.Seg} {shift : U8} {ack irs nxt ours smss : U64} {cg' : congestion.Congestion}

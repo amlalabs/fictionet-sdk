@@ -106,8 +106,6 @@ variable {B E : Type}
 
 /-- The delayed ACK on the slice's run (RFC 9293 section 3.8.6.3, RFC 5681
 section 4.2): for the row `c'` it leaves from `c`, an ACK `c` owed is owed
-
-variable {cookieKey : Option TcpCookieKey}
 and flagged in `owes`; the delayed-ACK timer is `c`'s or, when `c`'s was not
 running, newly armed at `now + ack_delay_ms`; a running timer still has an
 unacknowledged segment; and when RCV.NXT moved, an ACK is owed and flagged,

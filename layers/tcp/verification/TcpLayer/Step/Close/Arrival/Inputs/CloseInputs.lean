@@ -168,7 +168,7 @@ continuation of `time_wait_due`. Each other field has the type of the field of
 the same name. -/
 structure CloseArrivalLeaves
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
   time_wait_due_listener : ∀ i row hasFin,

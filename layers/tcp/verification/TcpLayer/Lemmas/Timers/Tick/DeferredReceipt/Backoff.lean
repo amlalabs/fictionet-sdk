@@ -125,7 +125,7 @@ open TcpLayerTopTimersTickRtoOk (TickRowRecordsAfter TickRowRecords TickDeferred
   DeferredDeadlineDue cookieKey backoffKept backoff_log_kept listen_sync_backoff ack_timer_unacked_backoff
   karn_sync_backoff)
 open TcpLayerTopTimersTickRelOut (TickRowOut tick_row_out_of_due
-  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff cookieKey)
+  tickFrame_of_slotUpdate slotSome_of_slotUpdate stateClosed_iff)
 open TcpLayerTopHandshakeSynRecvEndNextListen (listenRow)
 open TcpLayerScoreboard (ok_inj)
 open TcpLayerTopRowsInvPlus (RowRecords LastRecords RecordsInv)

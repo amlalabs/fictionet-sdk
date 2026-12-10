@@ -8,8 +8,6 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 Once R1 is reached, the SYN,ACK the retry sends again owes negative advice before it (RFC 9293
 section 3.8.3 (b), ruling R1 retry): the native retry raises the row's advice flag and answers
-
-variable {cookieKey : Option TcpCookieKey}
 `Advise`, which raises the host's (`synRecv_take_advise`). `synRecv_arm_retry_r1_step`: the arrival logs
 `.received x` (`synRecv_arm_retry_rewound`, the rewound row) and then
 `.negativeAdvice t` at the same time (`TcpLayerTopAdviceEntry.rel_snoc_advice`, the row's and

@@ -407,8 +407,6 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- **Every position of the segment `plan_lost` plans is lost on the SACK history** (RFC 6675
 section 4, `NextSeg` rule 1 and `IsLost`), and so is the position of our FIN when the segment
-
-variable {cookieKey : Option TcpCookieKey}
 carries the FIN. The segment has text and starts at or past SND.UNA and HighRxt. -/
 theorem lost_plan_lost {nm : Nat} {src : conn.Conn Bf Rn} {pl : output.Plan}
     (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)

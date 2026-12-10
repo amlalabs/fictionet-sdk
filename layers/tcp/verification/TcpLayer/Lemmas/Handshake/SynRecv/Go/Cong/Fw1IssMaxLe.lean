@@ -356,8 +356,6 @@ private theorem caSum_zero_of_first (a : Agreed) (tr : List (Entry Msg)) (i : Na
 
 /-- **`cong_sync` of the processed row whose ACK first acknowledges our SYN** (RFC 5681
 section 3.1, RFC 6675 section 5.1): a SYN-RECEIVED row, or a FIN-WAIT-1 row a CLOSE in
-
-variable {cookieKey : Option TcpCookieKey}
 SYN-RECEIVED left (SND.UNA = ISS, our FIN possibly still outstanding after the ACK). The old
 log is not established, so it holds no congestion record (`noCong`) and no loss (`noLoss`):
 no duplicate ACK is counted, no recovery latched, no loss episode or previous loss window, and

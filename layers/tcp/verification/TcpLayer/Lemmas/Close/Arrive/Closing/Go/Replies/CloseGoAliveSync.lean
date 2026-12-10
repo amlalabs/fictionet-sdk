@@ -471,8 +471,6 @@ SND.UNA = ISS after the arrival it was ISS before (the ACK stage keeps ISS
 and moves SND.UNA only up), and the old row's probes are unanswered; the ACK
 stage marks them answered only after a probe was seen (`zwp_acked`, RFC 9293
 section 3.8.6.1), which a row with SND.UNA = ISS has not (`hunseen`). -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem close_go_syn_probe_unanswered (lwB : PoolProofs.Lawful iR iM)
     (lwE : PoolProofs.Lawful eR eM)
     {l l' : List (CallsEv Msg)} {nm nm' : Nat} {c c2 c' : conn.Conn B E} {inc inc' : Inc Msg}

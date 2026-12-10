@@ -363,8 +363,6 @@ the tail takes the CE and `<CWR>` steps (`hecn'`, `tailEcnCe`). Outside a SACK e
 is the same-ACK quiet one (`same_ack_ecn_sync_open`; a cut records the congestion values and
 `cwndReduced`, RFC 3168 section 6.1.2, its signal read from `hmay`). In a SACK entry (RFC 6675
 section 5, `advEntered`; native `accept_ack` enters SACK recovery on `una <= ack`) the reaction is
-
-variable {cookieKey : Option TcpCookieKey}
 the entry's loss reaction `entryReaction` and `adv_entry_ecn_sync_row` reads the ECN state: with ECN
 on the entry owes CWR and sets `reduced_until` to SND.MAX (`EcnEntry`, `sackEntryEcn`), a
 `handle_ece` cut before it sets the data end; `pinEntryRed` records `cwndReduced` exactly then. A cut

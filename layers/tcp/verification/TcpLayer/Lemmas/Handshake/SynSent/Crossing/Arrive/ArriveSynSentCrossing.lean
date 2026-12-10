@@ -78,8 +78,6 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A quiet SYN-SENT row whose SYN was sent takes a crossing `<SYN>` (RFC 9293
 section 3.10.7.3, fourth check): the row moves to SYN-RECEIVED owing the
-
-variable {cookieKey : Option TcpCookieKey}
 SYN,ACK, and the record's log takes the processed arrival, read from then on
 under the `Agreed` the SYN fixes. `rowOk` names the row clauses of the new row. -/
 theorem arrive_synSent_crossing

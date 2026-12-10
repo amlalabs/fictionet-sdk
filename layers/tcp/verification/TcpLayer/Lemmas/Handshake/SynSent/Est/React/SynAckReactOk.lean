@@ -66,8 +66,6 @@ Timestamps (`stampedBy c seg = true`, RFC 7323 section 3.2): with a sample
 (`synAckSample`), the native estimator observes the TSval less the TSecr and
 the log's RTT entry is the decision's own sample, the age below 2^31 (RFC 7323
 section 4.1); with none, the native estimator stays as `begin_data` leaves it,
-
-variable {cookieKey : Option TcpCookieKey}
 and the TSecr echoes no TSval this end sent less than 2^31 ms before
 (`hecho`, read through `ack_timestamp_elapsed`), so no sample is owed. -/
 theorem synAck_rtt_on

@@ -392,8 +392,6 @@ theorem same_ack_retrans_sync_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
 
 /-- `same_ack_retrans_sync_any` on the row a CLOSE in SYN-RECEIVED left (SND.UNA = ISS, RFC 9293
 section 3.10.4): the log stays unestablished (`una_iss_not_established`,
-
-variable {cookieKey : Option TcpCookieKey}
 `established_snoc_rx_noadv`), so the stall clock reads the same-ACK walk's pre-SYN clause
 (`same_ack_retrans_walk`) through `same_ack_retrans_sync_row`. -/
 theorem same_ack_retrans_sync_iss {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}

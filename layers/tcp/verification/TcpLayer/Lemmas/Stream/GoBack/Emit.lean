@@ -279,8 +279,6 @@ theorem row_seq_origin
 
 /-- **`EmitStreamOblResidual.timResend_new` at the emit** (RFC 2018 section 5.1, RFC 6675
 section 5.1): after a timeout with data outstanding and no SACK since, a data segment that
-
-variable {cookieKey : Option TcpCookieKey}
 sends its first octet again starts at SND.NXT, with every position from SND.UNA to it taken by
 a stream send after the timeout (`GoBackCover`), or at SND.UNA with nothing below it. -/
 theorem row_timResend_new {nm : Nat} {x : Tx}

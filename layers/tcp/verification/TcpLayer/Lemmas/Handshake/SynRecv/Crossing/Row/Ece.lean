@@ -46,8 +46,6 @@ segment that is processed. The run of `arrive_open_general_with` marks the
 crossing SYN,ACK `Arrived` only where it answers it with an ACK and returns:
 outside the window (the acceptability check) or at the SYN check (RFC 9293
 section 3.10.7.4, RFC 5961 sections 4.2 and 7). Both return before the CE
-
-variable {cookieKey : Option TcpCookieKey}
 mark, so the row's ECN state is the one it had (`crossing_run_ecn`).
 
 `synRecvCrossing_procRowOk_of_run`: `synRecvCrossing_procRowOk` with that

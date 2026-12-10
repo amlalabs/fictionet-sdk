@@ -719,7 +719,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The native transport selection and the history of its active slot. -/
 structure SelectedCloseArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
     (b : Bl) (i : Usize) (row : conn.Conn Bf Rn) (hasFin : Bool) : Prop where
   target : TargetsRow mem s b i row hasFin

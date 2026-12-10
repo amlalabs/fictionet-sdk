@@ -46,8 +46,6 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 `RetransmitTimingOk` at a row emit (RFC 9293 section 3.8.1, RFC 6298 section 5, RFC 5681
 section 3.2, RFC 6582 section 3.2, RFC 6675 section 5, RFC 1191 section 6.4). A planned segment
-
-variable {cookieKey : Option TcpCookieKey}
 that occupies sequence space starts at SND.NXT, or is the first unacknowledged segment owed again
 (`plan_first`), or a lost segment of the scoreboard (`plan_lost`), or a path repair
 (`plan_path_retry`): `plan_owed_origin`.

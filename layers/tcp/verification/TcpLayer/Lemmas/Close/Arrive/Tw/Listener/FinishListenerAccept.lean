@@ -207,7 +207,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption))
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds true roomNe
@@ -530,7 +530,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption))
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false roomNe
@@ -884,7 +884,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption))
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false false

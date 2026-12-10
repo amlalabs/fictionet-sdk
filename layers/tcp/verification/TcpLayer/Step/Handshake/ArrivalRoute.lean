@@ -488,7 +488,7 @@ theorem arrive_transport_of_decoded
 translated equation selecting its slot before any timer work. -/
 def ConnectedHandshakeArrival
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (host : Tcp M Bf Rn Rw Ow) (log : List (CallsEv Msg)) (events : List LayerEv)
     (now : U64) (state : conn.State) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))

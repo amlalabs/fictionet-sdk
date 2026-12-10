@@ -135,7 +135,7 @@ theorem arrive_synSent_full_reset_with
   obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ :=
     equivFields
   change start.clock = eff at startClock
-  have startNoKey : start.cookies = none := equiv.cookies.trans rel.clock_inv.cookies_none
+  have startNoKey : start.cookies = none := equiv.cookies.trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv (by first | rfl | assumption))
   have startRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows slot = ok (some row) :=
     (startRows slot).trans rowRun
   have startSelected : SlotSome mem start slot row :=
@@ -353,7 +353,7 @@ private theorem quiet_synSent_partition
 
 /-- SYN-SENT arrivals with an unsent SYN, due work, or a peer SYN to process. -/
 def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv) (now : U64) : Prop :=
   ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)

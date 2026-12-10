@@ -305,7 +305,7 @@ theorem arrive_synSent_zeroMss_full_with
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
   have taken := TcpLayerTier1.take_general_reset_queue_full
-    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
+    (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv (by first | rfl | assumption)))
     mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
@@ -514,7 +514,7 @@ once `SynSentDueInputs` carries it (the ticked row's records step):
 `TcpLayerTopHandshakeSynSentCompose.takenEmpty_of_process`. -/
 structure SynSentAfterTickOk
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (h : List LayerEv) (now : U64) : Prop where
   /-- Open `SynSentProcessGuard` arm on a ticked quiet `SYN-SENT` row when `0 < after.owed_len.val`. -/
   processOwedPos : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}

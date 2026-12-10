@@ -76,7 +76,7 @@ theorem timeWaitUserTimeout
 selected row. Live TIME-WAIT uses its observer facts. -/
 structure CloseArrivalInputs
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Array U8 32#usize)
+    (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop where
   time_wait_due : ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →

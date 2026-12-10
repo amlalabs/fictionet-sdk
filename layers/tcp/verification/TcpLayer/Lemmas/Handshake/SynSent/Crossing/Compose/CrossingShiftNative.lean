@@ -90,8 +90,6 @@ without ACK, on a SYN-SENT connection whose SYN was sent, sets RCV.NXT =
 SEG.SEQ + 1 and IRS = SEG.SEQ and enters SYN-RECEIVED (simultaneous open,
 section 3.5 figure 7).
 
-variable {cookieKey : Option TcpCookieKey}
-
 `crossingRowOk_of`: `CrossingRowOk` (`TcpLayerTopHandshakeSynSentCrossingArrive`)
 from two named inputs:
 
@@ -193,8 +191,6 @@ theorem crossing_sack_repair {B E : Type}
 /-- **The crossing row's send shift**: scaling is on only with the crossing `<SYN>`'s Window
 Scale option, and the send shift is that option clamped to 14 (`agree`, RFC 7323
 sections 2.2, 2.3). -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem crossing_shift_native {B E : Type}
     (bR : core.convert.AsRef B (Slice U8)) (bM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))

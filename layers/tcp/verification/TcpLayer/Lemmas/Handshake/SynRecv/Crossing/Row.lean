@@ -41,8 +41,6 @@ arrival at its slot and that row's match. The row owes its ACK, which
 discharges the `DueInv` clauses; the send side, the timers and the idle
 state stay; the receive window shift turns on with window scaling (RFC 7323
 section 2.2: Rcv.Wind.Shift is the one our SYN offered).
-
-variable {cookieKey : Option TcpCookieKey}
 -/
 
 open Aeneas Aeneas.Std Result

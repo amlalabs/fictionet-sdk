@@ -177,7 +177,7 @@ def SynSentQuietOutcome {mem : memory.Memory M Bf Rn Rw Ow}
 `agreed.stamps` off; only the SYN,ACK that agrees them takes the row out of SYN-SENT), so its
 reset carries TSval 0 (RFC 7323 section 3.2: no Timestamps before both SYNs carry them). -/
 def SynSentStampsOff (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn},
     TcpTopRel mem laws config key cookieKey base l h →

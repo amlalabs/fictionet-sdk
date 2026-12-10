@@ -136,8 +136,6 @@ fast recovery (`same_ack_congestion`'s entry disjunct, `SackEntryCong`); a `<FIN
 duplicate the duplicate stage counts, so that stage keeps the recovery state. A row already in
 fast recovery has SND.UNA at most `recover` (`FastUnaLe`: a full ACK ends fast recovery, RFC 6582
 section 3.2 step 3), so the ACK cannot pass `recover`. Hence `advEntered` holds exactly when the
-
-variable {cookieKey : Option TcpCookieKey}
 ACK check changed the recovery state, and then SEG.ACK = SND.UNA. -/
 theorem peerFin_nonAdv_entered {c c2 : conn.Conn Bf Rn} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}

@@ -439,8 +439,6 @@ theorem classF_cong (H : CTX) (hF : ClassF c c2 sg ack) :
 open TcpLayerTopDataGeneralGoReact (lossSuffix) in
 /-- **The loss reaction of the third duplicate ACK meets the endpoint rules** (RFC 5681
 section 3.2, on a CLOSING or LAST-ACK row): after the receive, the log with
-
-variable {cookieKey : Option TcpCookieKey}
 `lossSuffix c c2 now (ecnOn c)` appended still meets the endpoint rules and owes nothing
 pending. The duplicate stage of the ACK check (`close_go_stage`: the row `before` after the SACK
 and ECE steps, its `AckDuplicateOutcome`) gives the trigger and the record

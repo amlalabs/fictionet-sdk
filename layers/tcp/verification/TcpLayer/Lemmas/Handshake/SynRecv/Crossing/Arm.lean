@@ -121,8 +121,6 @@ theorem refresh_frame (x c' : conn.Conn B E)
 
 /-- The ECN choice `crossing_syn_ack` makes on a row marked `Arrived` (RFC 3168
 section 6.1.1: a host that received a non-ECN-setup SYN,ACK does not set ECT):
-
-variable {cookieKey : Option TcpCookieKey}
 when its test holds ECN goes off and no ECN-Echo is owed, otherwise both stay.
 Either way the Agreed changes only in its ECN field and the ECN state only in
 its owed ECN-Echo. -/
@@ -203,8 +201,6 @@ an ACK, no CE mark honoured, no RTT sample, not throttled, with the TSval of
 its first Timestamps option. The SYN,ACK is the peer's handshake SYN,ACK, so
 its TSval is read whether or not Timestamps were on before it (RFC 7323
 sections 3.2 and 4.3: TS.Recent is initialized from it). -/
-
-variable {cookieKey : Option TcpCookieKey}
 def crossingDecision {B E : Type} (c : conn.Conn B E) (t : Nat) (bytes : Bytes) (arv : Arrival)
     (queued : List UInt32) : Rx :=
   let rx := openRx c t bytes arv .replyAck false queued none

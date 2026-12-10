@@ -280,7 +280,7 @@ theorem finish_after_closing_tick_listener_plus
       rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
       have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec
         (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-          (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
+          (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption)))
         mem laws
         starting net bytes sy ce startNow clock decoded seg initial index clocked after
         listener back ends present echo advance decode segment admitted stamps find tick next

@@ -192,8 +192,6 @@ theorem sentNew_snoc_user_kept {M : Type} (a : Agreed) (tr : List (Entry M)) (t 
 
 /-- The last two clauses of `RowMatchesInc.ecn_sync` across a send (RFC 3168
 section 6.1.2): SND.UNA, `reduced_until`, the last reduction and the data
-
-variable {cookieKey : Option TcpCookieKey}
 acknowledged are kept, SND.MAX and the data end (`TcpLayerTier1.eceDataEnd`)
 do not shrink, the new data sent is at most the octets the data end passes
 the old SND.MAX by (none once a FIN is out), and new data goes out only while

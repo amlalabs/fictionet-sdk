@@ -271,7 +271,7 @@ theorem finish_open_due_closed_plus
   have htake : Tcp.take_general mem after net bytes sy ce clock = ok (.Closed, s2) := by
     have hign_sg : syn_ignored seg.flags sy net = ok false := by rw [gfl]; exact keepsSyn
     exact TcpLayerTakeGeneral.of_run mem (.kept hstepAfter decode segment hign_sg
-      (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem prior.clock_inv.cookies_none hstepAfter)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
+      (.closed unmatched (TcpLayerCookie.cookie_overflow_no_key mem _ _ _ _ _ (TcpLayerCookie.key_after_clock mem (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption)) hstepAfter)) ((owedLaw laws).as_ref _) howed_len_ne hends hrep howe))
   obtain ⟨sf, arrived, obs⟩ := resume .Closed s2 htake
   obtain ⟨hs2_len, hs2_old, item, hs2_new, hitem_ends, hitem_tos, hitem_hop, -, -, -, hitem_mss, hitem_rep⟩ :=
     hs2_some hrep_ne
@@ -558,7 +558,7 @@ theorem finish_open_due_listener_ignored_plus
   obtain ⟨ends, readEnds, _, _, _⟩ := TcpLayerTopHandshakeRowSpecs.ends_of_spec net decoded.fields.source_port decoded.fields.destination_port
   obtain ⟨back, mutate, raw⟩ := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_ignore
     (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv (by first | rfl | assumption)))
     mem laws starting clocked after net bytes sy ce startNow clock decoded seg initial index row ends
     advance decode segment admitted find tick next readEnds slot listens wakeFar localTime ignore
   let final : Tcp M Bf Rn Rw Ow :=

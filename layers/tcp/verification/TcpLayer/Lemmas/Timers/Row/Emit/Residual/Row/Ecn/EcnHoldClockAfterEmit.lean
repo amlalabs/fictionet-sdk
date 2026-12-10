@@ -678,8 +678,6 @@ theorem planFin_bit0 {f : U8}
 /-- A sent segment moves the data end, counted from ISS + 1 at least, by at most the new data
 octets it carries (the marker clause of `RowMatchesInc.ecn_sync` across a send, RFC 3168
 section 6.1.2). Natively `Conn::sent` (src/output.rs) moves SND.MAX to cover the segment's end
-
-variable {cookieKey : Option TcpCookieKey}
 (`SentCursor.max_val`) and records a FIN at its sequence number (`SentPost.fin_eq`). The plan
 starts at or before SND.MAX (`hseq`, `PlanFacts.seq_le_max`); a SYN plan is at ISS with no text
 (`hsyn`, `PlanFlagFacts.syn_at_iss`); once our FIN is sent a segment ends at or before SND.MAX, or

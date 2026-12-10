@@ -134,8 +134,6 @@ theorem synAcked_snoc_rx_acksNew (a : Agreed) (p : List Event) (x : Rx)
 /-- **An entry that is no RTT sample, clearing or timeout keeps the RTO state** when it leaves
 `established` as it was: the only other change of `rtoStep` is the re-initialisation of RFC 6298
 section 5 rule (5.7), at the entry that establishes the connection. -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem rtoAfter_snoc_est_eq {Message : Type} (p : RtoProfile) (a : Agreed)
     (tr : List (Entry Message)) (e : Entry Message)
     (hkind : (match e with | .rtt _ _ | .rttCleared _ | .timerExpired _ => False | _ => True))

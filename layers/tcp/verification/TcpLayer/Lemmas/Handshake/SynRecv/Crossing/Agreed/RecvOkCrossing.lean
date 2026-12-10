@@ -408,8 +408,6 @@ theorem agreedOk_of_prefixes {v : IpVersion} {r : Nat} {p : List Event} {a : Agr
 /-- `a` and `a'` read the log before the crossing SYN,ACK the same: the
 crossed SYN,ACK leaves Snd.TS.OK as the peer's SYN decided it (RFC 7323
 section 3.2); the shifts change only when no SYN of the peer carried a Window
-
-variable {cookieKey : Option TcpCookieKey}
 Scale option. -/
 theorem same_crossing {p : List Event} {a a' : Agreed}
     (hmss : a'.sendMss = a.sendMss) (hpaws : a'.pawsEnabled = a.pawsEnabled)
@@ -565,8 +563,6 @@ theorem rxEffect_fst_tsVal (a : Agreed) (st : Option TsConn) (p : List Event) (x
 
 /-- `ActionOk` of the crossing decision (RFC 9293 section 3.10.7.4, RFC 5961
 sections 4.2 and 7): outside the window, an ACK; in the window, the SYN
-
-variable {cookieKey : Option TcpCookieKey}
 check's challenge ACK on an actively opened row. -/
 theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
@@ -608,8 +604,6 @@ theorem actionOk_crossing (rb : Usize) (key : Std.Array U8 32#usize)
 /-- `RecvOk` of the crossing decision under the record's `Agreed`: the
 SYN,ACK is the peer's handshake SYN,ACK, so its TSval is read (RFC 7323
 sections 3.2 and 4.3); the rest is the open row's decision. -/
-
-variable {cookieKey : Option TcpCookieKey}
 theorem recvOk_crossing (net : Network) (rb : Usize) (key : Std.Array U8 32#usize)
     {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.Lawful eR eM}
     {c : conn.Conn B E} {a : Agreed} {p : List Event} {rs : ReceiveState}

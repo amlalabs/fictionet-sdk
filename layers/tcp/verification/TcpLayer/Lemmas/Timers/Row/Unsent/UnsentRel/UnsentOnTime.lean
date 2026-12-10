@@ -72,7 +72,7 @@ a prepared row dropped at `Layer.unsent` (including `congRec_new_tim` /
 `cwndRed_new_tim` inside `SentEndpointObl` and the general `plan_row` -> `SendOk` /
 `ChangedRows` / `ChangedNotBefore` / `ChangedDue` bridge). -/
 structure UnsentSentCond (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s' s'' : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (init : List (Inc Msg))
     (l es : List (CallsEv Msg)) (now : U64) (at_ : Usize) (row row' : conn.Conn Bf Rn)
     (inc : Inc Msg) (out' : Slice U8) (seg : TcpProtoSpec.Segment) (tos : U8) (hop : Option U8)

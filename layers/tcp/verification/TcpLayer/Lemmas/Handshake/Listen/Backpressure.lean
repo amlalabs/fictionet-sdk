@@ -173,7 +173,7 @@ theorem arrive_listen_reset_full_of_guard_with
   obtain ⟨owed, _, owedLen, _, _, _, _, reports, advice, _, _, startClock, startCount, startRows, _⟩ := equivFields
   change start.clock = eff at startClock
   have startNoKey : start.cookies = none :=
-    equiv.cookies.trans rel.clock_inv.cookies_none
+    equiv.cookies.trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv (by first | rfl | assumption))
   have startRead : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows slot = ok (some row) :=
     (startRows slot).trans rowRun
   have startSelected : SlotSome mem start slot row :=

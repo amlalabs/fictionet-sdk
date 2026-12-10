@@ -119,8 +119,6 @@ theorem classE3_third_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : Third c sg
 open TcpLayerTopDataGeneralGoReact (lossSuffix lossSuffix_reaction lossSuffix_nortt) in
 /-- **Class E3 at a SACK entry** on an ACK of nothing new that is no third duplicate ACK (RFC 6675
 section 5): as `classE3_third_out`, with the entry's loss reaction (`classE3_sack_step`,
-
-variable {cookieKey : Option TcpCookieKey}
 `classE3_sack_cong`, `classE3_sack_ecn`) and the SACK arguments of the run (`hsack`). -/
 theorem classE3_sack_out (H : CTX) (hE3 : ClassE3 c c2 sg ack) (hT : ¬ Third c sg ack)
     (hsack : SackArg c decoded sack sack_len) (hretx : RetxArmed c' s'.clock) :

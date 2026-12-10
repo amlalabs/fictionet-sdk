@@ -199,7 +199,7 @@ theorem public_handoff_of_selected_decoded
 /-- The original receive reached its live TIME-WAIT donor and the native
 decision retained that slot. The receive still has the clock and row frames. -/
 structure RetainedTimeWait {M B E R O : Type} (mem : memory.Memory M B E R O)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M B E R O) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (input : Bl) (i : Usize) (row : conn.Conn B E) (inc : Inc Msg) where
   start : Tcp M B E R O

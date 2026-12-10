@@ -150,8 +150,6 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The SACK entry's budget on an advancing ACK** (RFC 6675 section 5, RFC 5681
 section 4.3): when the ACK to `ack` above SND.UNA takes the SACK entry (`advEntered`),
-
-variable {cookieKey : Option TcpCookieKey}
 the new episode's segment budget the processed row `c'` carries (the ACK check's cold
 send state, `hcold`) is at most half the outstanding segments of the record's log after
 the arrival and any entries `rest` that leave the send stream alone (`hrest`), and at

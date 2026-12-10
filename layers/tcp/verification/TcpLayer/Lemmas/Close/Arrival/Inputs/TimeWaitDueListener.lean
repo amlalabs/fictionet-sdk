@@ -61,7 +61,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- `Layer.prepare` returns on every related host: the run half of
 `Phase4Timers.prepare_step`. -/
 def PrepareTotal (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) : Prop :=
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s l h} (now : U64), TcpTopRel mem laws config key cookieKey s l h →
     ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s')
 
@@ -79,7 +79,7 @@ theorem prepare_owed
 /-- After the TIME-WAIT timeout of slot `i`, the second lookup selects a
 listener at another slot. -/
 def TimeWaitDueListener (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (i : Usize) : Prop :=
   ∃ rows after events index listener net sourcePort destinationPort,

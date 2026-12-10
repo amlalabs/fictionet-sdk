@@ -100,8 +100,6 @@ ACK check on an ACK of nothing new (SEG.ACK ≤ SND.UNA). In fast recovery there
 The reaction after the receive is the same-ACK quiet reaction (`quietReaction c c' t false`): the
 ACK check's congestion record when it moved cwnd or ssthresh (the window inflation of RFC 5681
 section 3.2 step 4, or the SACK recovery window of RFC 6675), its step from
-
-variable {cookieKey : Option TcpCookieKey}
 `TcpLayerTopDataGeneralGoReactCong.same_ack_record_step`.
 -/
 

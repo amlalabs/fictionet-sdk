@@ -33,8 +33,6 @@ import TcpLayer.Lemmas.Cookie.Tag
 
 `nonSyn_of_ctx`: a non-SYN, non-RST segment the row emits goes out synchronized (RFC 9293
 section 3.10.7.4), with ACK set, at or below SND.NXT, at SND.NXT unless it occupies sequence
-
-variable {cookieKey : Option TcpCookieKey}
 space or is the keep-alive (section 3.8.4), and acknowledges RCV.NXT (section 3.1).
 
 The plan has no SYN, so the row is past SYN-SENT (`PlanFlagFacts.synSent_only`) and the

@@ -643,8 +643,6 @@ theorem close_go_slot_rows {mem : memory.Memory M Bf Rn Rw Ow}
 row**: the ACK stage takes SND.WND from the segment (at most 65535 scaled by at
 most 14), keeps it, or shrinks it by the octets the ACK covers (RFC 9293
 section 3.10.7.4, fifth check: "If SND.UNA =< SEG.ACK =< SND.NXT, the send
-
-variable {cookieKey : Option TcpCookieKey}
 window should be updated"). -/
 theorem close_go_window {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
