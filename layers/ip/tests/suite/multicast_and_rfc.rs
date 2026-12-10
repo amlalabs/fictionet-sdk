@@ -78,7 +78,8 @@ fn build_dual_stack() -> Ip<Heap> {
 fn build_validates_dual_stack_v4_only_v6_only_and_rejects_bad() {
     let l1500 = Limits::new(1500, 1504);
     let ip = build_dual_stack();
-    assert_eq!(ip.max_sizes4(0, (ME4, PEER4, 0)), (1480, 1480));
+    // MMS_R is the 1504 data octets a slot reassembles (RFC 1122 3.3.2).
+    assert_eq!(ip.max_sizes4(0, (ME4, PEER4, 0)), (1504, 1480));
     assert!(ip.host.has_group4(0xe000_00fb));
     assert!(
         ip.host
