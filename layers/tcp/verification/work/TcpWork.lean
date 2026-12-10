@@ -57,3 +57,26 @@ import TcpWork.Runs.FlightOversizedAdvances
 import TcpWork.Runs.NextPathRetryHole
 
 /-! TCP's work bounds over its counted twins (docs/proofs.md 9.6). -/
+import TcpWork.Calls.Isn
+import TcpWork.Calls.MemoryBuffersFit
+import TcpWork.Calls.MemoryResetRows
+import TcpWork.Calls.OutputShiftFor
+import TcpWork.Calls.RingRingWrite
+import TcpWork.Calls.SeatSynIss
+import TcpWork.Calls.StreamCopyPrefix
+import TcpWork.Calls.StreamTcpReadRecvAt
+import TcpWork.Calls.StreamTcpWriteSendAt
+import TcpWork.Calls.TcpConnectConflicts
+import TcpWork.Calls.TcpHostCall
+import TcpWork.Calls.TcpHostCallWithMtu
+import TcpWork.Calls.TcpHostOpenActive
+import TcpWork.Calls.TcpHostSet
+import TcpWork.Calls.TcpNew
+import TcpWork.Calls.TcpOwedMatchesEnds
+import TcpWork.Calls.TcpSeat
+import TcpWork.Calls.TsOffset
+import TcpWork.Calls.UserConnOpenActive
+import TcpWork.Calls.UserConnOpenActiveOnDevice
+import TcpWork.Calls.UserConnOpenActiveWithMtu
+import TcpWork.Calls.UserConnSeatIss
+import TcpWork.Calls.UserConnStartSending
