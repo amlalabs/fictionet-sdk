@@ -49,7 +49,8 @@ theorem owedItemMatches_of_closed_reply (o : Owed) (arr : Arriving)
       | .V6 l _ => AddressesRoutes.Address.v6 l.bv)
     (hsrc : arr.source = match o.ends.network with
       | .V4 _ r => AddressesRoutes.Address.v4 r.bv
-      | .V6 _ r => AddressesRoutes.Address.v6 r.bv) :
+      | .V6 _ r => AddressesRoutes.Address.v6 r.bv)
+    (hitem_mss : o.syn_mss = 0#u16 := by first | rfl | assumption) :
     OwedItemMatches o (.reply arr (owedSentSeg o) (owedBytes o)) := by
   unfold OwedItemMatches
   dsimp only

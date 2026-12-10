@@ -375,12 +375,14 @@ theorem synRecv_unsent_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   exact absurd ⟨by omega, by omega⟩ calm
 
 /-- Route 7 (unsent, wake not due): no tick (`synRecv_unsent_quiet_selected_plus`). -/
-theorem synRecv_unsent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_unsent_quiet_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey) :
     SynRecvRoutePlus mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state quiet
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
@@ -440,8 +442,10 @@ theorem synRecv_due_r2_abort_carried [noCookie : NoCookieKey cookieKey] {s : Tcp
 /-- The classifier's outcome on a sent row the run did not mark, over the carried relation:
 the arms of `TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.synRecv_of_outcome_plus`, the processed
 ACK through `SynRecvGoRowRecords`. -/
-theorem outcomeTakenPlus (goRecords : (SynRecvGoRowRecords cookieKey)) :
+theorem outcomeTakenPlus [noCookie : NoCookieKey cookieKey] (goRecords : (SynRecvGoRowRecords cookieKey)) :
     (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   unfold TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
@@ -508,7 +512,7 @@ theorem synRecv_due_calm_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
 
 /-- Route 14 (sent, quiet): no crossing SYN,ACK awaited; the classifier's outcome
 (`synRecv_of_outcome`), the processed ACK through `SynRecvGoRowRecords`. -/
-theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_sent_quiet_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
     (goRecords : (SynRecvGoRowRecords cookieKey)) :
@@ -521,7 +525,7 @@ theorem synRecv_sent_quiet_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
 
 /-- Route 15 (sent, crossing): a crossing SYN,ACK awaited (`crossing_syn_ack`: marked,
 `crossingTakenPlus`; not marked, `outcomeTakenPlus`). -/
-theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem synRecv_sent_crossing_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
     (goRecords : (SynRecvGoRowRecords cookieKey)) :
