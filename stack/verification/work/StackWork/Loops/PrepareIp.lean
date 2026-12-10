@@ -75,7 +75,7 @@ theorem tx.Stack.prepare_ip_loop_work
           · apply Bounded.bind_dep (K₂ := rank ip * R) (unsentCost ip1 why)
             intro ip2 d unsentRun
             have dec := decreases ip unit ip1 ip2 why c d run unsentRun
-            apply (ih _ dec link ip2 result false rfl).mono
+            apply (ih _ dec link ip2 result done rfl).mono
             exact Nat.mul_le_mul_right _ (by omega)
           · omega
 
