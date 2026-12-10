@@ -2016,9 +2016,14 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         }
         // Decode through `fictionet_proto_link::ethernet::decode_up_to`
         // (IEEE 802.3 clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6),
-        // up to the device MTU.
-        let Ok(frame) = fictionet_proto_link::ethernet::decode_up_to(octets, self.longest_frame())
-        else {
+        // up to `longest_frame`. A frame within the envelope is within it,
+        // so only a longer one reads the device MTU.
+        let longest = if octets.len() > ENVELOPE {
+            self.longest_frame()
+        } else {
+            ENVELOPE
+        };
+        let Ok(frame) = fictionet_proto_link::ethernet::decode_up_to(octets, longest) else {
             return Arrival::Done;
         };
         // The station is one untagged interface: an IP frame's type field is

@@ -1274,10 +1274,12 @@ impl Stack {
     }
 
     /// Delivers one received frame on an Ethernet medium, taking a fast path
-    /// for unicast IPv4 frames of at least the 60-octet minimum addressed to
-    /// this interface and falling back to [`Self::deliver_frame`] for ARP,
-    /// IPv6, broadcast, multicast, or short frames (IEEE 802.3 4.2.4.2.2:
-    /// a frame under the minimum is the link's to pad or drop, never IP's).
+    /// for unicast IPv4 frames of at least the 60-octet minimum and at most
+    /// the 1996-octet envelope addressed to this interface and falling back
+    /// to [`Self::deliver_frame`] for ARP, IPv6, broadcast, multicast, short
+    /// frames (IEEE 802.3 4.2.4.2.2: a frame under the minimum is the link's
+    /// to pad or drop, never IP's), or jumbo frames, which the link takes up
+    /// to its device MTU.
     #[allow(
         clippy::inline_always,
         reason = "inlining into poll_medium<false> keeps Ethernet unicast IPv4 RX fused"
@@ -1287,7 +1289,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::MIN_FRAME)
-            && (frame.len() <= self.link.longest_frame())
+            && (frame.len() <= 1996)
             && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
