@@ -41,30 +41,24 @@ theorem v6.send.work
     · exact Bounded.pure_le _ _
     · apply Bounded.bind_lift
       intro s1 hs1
-      dsimp only
       apply Bounded.bind_lift
       intro i3 hi3
       split
       · exact Bounded.pure_le _ _
       · apply Bounded.bind_lift
         intro s2 hs2
-        dsimp only
         apply Bounded.bind_lift
         intro i6 hi6
-        dsimp only
         apply Bounded.bind_lift
         intro i8 hi8
         split
         · exact Bounded.pure_le _ _
         · apply Bounded.bind_lift
           intro i9 hi9
-          dsimp only
           apply Bounded.bind_lift
           intro i11 hi11
-          dsimp only
           apply Bounded.bind_lift
           intro i13 hi13
-          dsimp only
           apply Bounded.bind_lift
           intro length hlength
           apply Bounded.bind_sub (Host.next_hop6.work memoryMemoryInst host _)
