@@ -5,6 +5,7 @@ import StackWork.Loops.RouteWork
 import StackProofs.Effect.AddressCount
 import StackProofs.Top.Driven.Call
 import IpWork.Configured
+import IpWork.AddrsValid
 
 /-! # Work composition of stack address and route configuration -/
 
@@ -31,11 +32,39 @@ private theorem address_count_le (input output : Usize) (cost : Nat)
   rw [StackEffect.address_count_val native]
   omega
 
+private theorem prefix_le {α : Type} (array : Array α 8#usize)
+    (limit : Usize) (rows : Slice α) (held : limit.val ≤ 8)
+    (run : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice α)) array { «end» := limit } = ok rows) :
+    (Slice.len rows).val ≤ 8 := by
+  change core.slice.index.SliceIndexRangeToUsizeSlice.index
+    { «end» := limit } array.to_slice = ok rows at run
+  have spec := core.slice.index.SliceIndexRangeToUsizeSlice.index.step_spec
+    { «end» := limit } array.to_slice (by
+      simp only [Slice.length, Array.val_to_slice, array.property]
+      scalar_tac)
+  obtain ⟨out, read, _, len⟩ := Library.ok_of_spec spec
+  rw [read] at run
+  have eq := Library.ok_inj run
+  subst rows
+  simpa only [Slice.len_val, len] using held
+
+theorem configured_address_validation_work
+    (a : Slice fictionet_layer_ip.Cidr4) (b : Slice fictionet_layer_ip.Cidr6)
+    (ha : (Slice.len a).val ≤ 8) (hb : (Slice.len b).val ≤ 8) :
+    Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) 153 := by
+  apply (fictionet_layer_ip.Counted.Ip.addrs_valid.work ipMem a b).mono
+  have four : ((Slice.len a).val - (0#usize).val) * (2 + (Slice.len a).val * 2) ≤
+      8 * (2 + 8 * 2) := by
+    apply Nat.mul_le_mul <;> omega
+  omega
+
 theorem Stack.configure_work (self : Stack)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
     (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
     (V B R Q I C D : Nat)
-    (validCost : ∀ a b, Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) V)
+    (validCost : ∀ a b, (Slice.len a).val ≤ 8 → (Slice.len b).val ≤ 8 →
+      Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) V)
     (broadcastCost : ∀ link rows, Bounded
       (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
     (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
@@ -74,10 +103,11 @@ theorem Stack.configure_work (self : Stack)
     apply (Stack.configure_loop2_work addrs6 self.last_now count6 link 0#usize R requestCost).mono
     exact Nat.mul_le_mul_right _ (by omega)
   apply Bounded.bind_lift
-  intro rows4 _
+  intro rows4 readRows4
   apply Bounded.bind_lift
-  intro rows6 _
-  apply Bounded.bind (validCost rows4 rows6)
+  intro rows6 readRows6
+  apply Bounded.bind (validCost rows4 rows6
+    (prefix_le addrs4 count4 rows4 h4 readRows4) (prefix_le addrs6 count6 rows6 h6 readRows6))
   intro accepted
   bound_ite
   · apply Bounded.bind first
@@ -128,8 +158,7 @@ theorem configured_ip_work (ip : StackDriven.IpState) :
 theorem Stack.configure_fixed_work (self : Stack)
     (addrs4 : Array fictionet_layer_ip.Cidr4 8#usize) (len4 : Usize)
     (addrs6 : Array fictionet_layer_ip.Cidr6 8#usize) (len6 : Usize) (routing : Routing)
-    (V B R Q X D : Nat)
-    (validCost : ∀ a b, Bounded (fictionet_layer_ip.Counted.Ip.addrs_valid ipMem a b) V)
+    (B R Q X D : Nat)
     (broadcastCost : ∀ link rows, Bounded
       (fictionet_layer_link.Counted.Link.set_ipv4_broadcasts Mem link rows) B)
     (requestCost : ∀ (link : ArrayLink) (address : U128), Bounded
@@ -142,11 +171,11 @@ theorem Stack.configure_fixed_work (self : Stack)
     (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
       (1 + (address_count.cost + (address_count.cost +
-        (V + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
+        (153 + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
         (8 * ipv4RoundWork + (B + (8 * (1 + R) + (Q + (51 + (configuredIpWork +
         ((40 + 8 * 15 + 38 + X) + (D + Stack.sync_link_due.cost))))))))))))) := by
-  apply Stack.configure_work self addrs4 len4 addrs6 len6 routing V B R Q
-    configuredIpWork (40 + 8 * 15 + 38 + X) D validCost broadcastCost requestCost withdrawCost
+  apply Stack.configure_work self addrs4 len4 addrs6 len6 routing 153 B R Q
+    configuredIpWork (40 + 8 * 15 + 38 + X) D configured_address_validation_work broadcastCost requestCost withdrawCost
     configured_ip_work ?_ drainCost
   intro s held
   apply (Stack.configure6_configured_router_work s X (fun host => revalidateCost host s.last_now)).mono
