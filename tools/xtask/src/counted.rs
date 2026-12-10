@@ -1111,10 +1111,7 @@ fn loop_lemmas(f: &Fun, haves: &str, orig: &str, tw: &str) -> io::Result<String>
     let curry_inline = if varying.len() == 1 {
         String::new()
     } else {
-        format!(
-            " (iterate {} apply Aeneas.DspecInduction.curry_admissible);",
-            varying.len() - 1
-        )
+        format!(" (iterate {} count_curry_admissible);", varying.len() - 1)
     };
     let mut text = String::new();
     write!(

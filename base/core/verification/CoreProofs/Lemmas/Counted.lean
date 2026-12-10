@@ -365,6 +365,45 @@ theorem Down.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : 
       subst hq'
       rfl
 
+open Lean Meta in
+/-- Build a function-space order from its result order, one binder at a time.
+This avoids asking typeclass search to rediscover a long curried instance. -/
+private meta partial def curriedCCPO (ty : Expr) : MetaM Expr := do
+  let ty ← whnf ty
+  match ty with
+  | .forallE n dom body _ =>
+    withLocalDeclD n dom fun x => do
+      let tail := body.instantiate1 x
+      let orderInst ← curriedCCPO tail
+      let family ← mkLambdaFVars #[x] tail
+      let instances ← mkLambdaFVars #[x] orderInst
+      mkAppOptM ``Lean.Order.instCCPOPi #[some dom, some family, some instances]
+  | _ => synthInstance (← mkAppM ``Lean.Order.CCPO #[ty])
+
+open Lean Meta Elab Tactic in
+/-- Curry one pair of arguments of an admissibility goal, supplying the
+remaining function-space order structurally. -/
+elab "count_curry_admissible" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt := (← instantiateMVars (← g.getType)).cleanupAnnotations
+  let_expr Lean.Order.admissible ty _ P := tgt
+    | throwError "count_curry_admissible: not an admissibility goal"
+  let .forallE _ a1 rest _ := ty
+    | throwError "count_curry_admissible: not a curried function"
+  let .forallE _ a2 a3 _ := rest
+    | throwError "count_curry_admissible: fewer than two arguments"
+  if a2.hasLooseBVars || a3.hasLooseBVars then
+    throwError "count_curry_admissible: dependent argument type"
+  let inst ← curriedCCPO a3
+  let thm ← mkConstWithFreshMVarLevels ``Aeneas.DspecInduction.curry_admissible
+  replaceMainGoal (← g.apply (mkAppN thm #[a1, a2, a3, P, inst]))
+
+example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → Result Nat) => True) := by
+  iterate 3 count_curry_admissible
+  unfold Lean.Order.admissible
+  intros
+  exact True.intro
+
 open Lean Meta Elab Tactic in
 /-- A plain `Result` action lifted with count 0. Refuses a translated
 function (a name under a `fictionet_` namespace): that call must go through
