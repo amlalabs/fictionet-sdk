@@ -3,7 +3,7 @@ module
 public import Aeneas
 public import FictionetInterfaceStreams.Groups.tcp_TcpState
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.tcp_state_of
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

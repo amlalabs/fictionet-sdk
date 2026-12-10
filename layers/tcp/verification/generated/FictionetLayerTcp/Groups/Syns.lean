@@ -6,13 +6,11 @@ public import FictionetProtoTcp.Groups.segment_Network
 public import FictionetProtoTcp.Groups.segment_Permitted
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.arrive_SYN
-public import FictionetLayerTcp.Groups.arrive_RST
-public import FictionetLayerTcp.Groups.arrive_ACK
 public import FictionetLayerTcp.Groups.arrive_Seg
 public import FictionetLayerTcp.Groups.ring_Ring_room
 public import FictionetLayerTcp.Groups.conn_MSS_V6
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.ends_of
 public import FictionetLayerTcp.Groups.cookie_Tcp_cookie_of
 public import FictionetLayerTcp.Groups.user_Conn_seat_iss
@@ -73,145 +71,135 @@ def cookie.Tcp.open_cookie_listener
   (syns : Syns) (now : Std.U64) (mtu : Std.U32) :
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
-  let b := core.option.Option.is_none self.cookies
-  if b
-  then ok self
-  else
-    let i ← lift (arrive.SYN ||| arrive.ACK)
-    let i1 ← lift (i ||| arrive.RST)
-    let i2 ← lift (seg.flags &&& i1)
-    if i2 != arrive.ACK
-    then ok self
-    else
-      let o ←
-        memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
-          self.rows «at»
-      match o with
+  let o ←
+    memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row
+      self.rows «at»
+  match o with
+  | none => ok self
+  | some row =>
+    let b ←
+      match row.incarnation.state with
+      | conn.State.Closed => ok false
+      | conn.State.Listen => ok true
+      | conn.State.SynSent => ok false
+      | conn.State.SynReceived => ok false
+      | conn.State.Established => ok false
+      | conn.State.FinWait1 => ok false
+      | conn.State.FinWait2 => ok false
+      | conn.State.CloseWait => ok false
+      | conn.State.Closing => ok false
+      | conn.State.LastAck => ok false
+      | conn.State.TimeWait => ok false
+    if b
+    then
+      let ends ←
+        ends_of network decoded.fields.source_port
+          decoded.fields.destination_port
+      let o1 ← cookie.Tcp.cookie_of memoryMemoryInst self ends seg now
+      match o1 with
       | none => ok self
-      | some row =>
-        let b1 ←
-          match row.incarnation.state with
-          | conn.State.Closed => ok false
-          | conn.State.Listen => ok true
-          | conn.State.SynSent => ok false
-          | conn.State.SynReceived => ok false
-          | conn.State.Established => ok false
-          | conn.State.FinWait1 => ok false
-          | conn.State.FinWait2 => ok false
-          | conn.State.CloseWait => ok false
-          | conn.State.Closing => ok false
-          | conn.State.LastAck => ok false
-          | conn.State.TimeWait => ok false
-        if b1
-        then
-          let ends ←
-            ends_of network decoded.fields.source_port
-              decoded.fields.destination_port
-          let o1 ← cookie.Tcp.cookie_of memoryMemoryInst self ends seg now
-          match o1 with
-          | none => ok self
-          | some _ =>
-            let i3 ← conn.device_mss ends.network mtu
-            if i3 = 0#u64
-            then ok self
-            else
-              let b2 ← syn_ignored_at syns network
-              if b2
-              then ok self
-              else
-                let (o2, row_mut_back) ←
-                  memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
-                    self.rows «at»
-                match o2 with
-                | none => let t := row_mut_back none
-                          ok { self with rows := t }
-                | some row1 =>
-                  let i4 ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
-                  let row2 ←
-                    user.Conn.accept_syn_with_mtu
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      row1 o1 none fictionet_proto_tcp.segment.Permitted.No
-                      {
-                        seg
-                          with
-                          seq := i4,
-                          ack := 0#u32,
-                          flags := arrive.SYN,
-                          urgent := 0#u16,
-                          «at» := 0#usize,
-                          text := 0#usize,
-                          stamps := none
-                      } ends now mtu
-                  let i5 ←
-                    conn.Conn.room
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      {
-                        row2
-                          with
-                          incarnation :=
-                            {
-                              row2.incarnation
-                                with
-                                recv :=
-                                  {
-                                    row2.incarnation.recv
-                                      with
-                                      edge := row2.incarnation.recv.next
-                                  }
-                            }
-                      }
-                  let b3 ←
-                    if i5 != 0#u64
-                    then ok true
-                    else ok row2.incarnation.ack_owed
-                  let i6 ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
-                  let row3 ←
-                    user.Conn.seat_iss
-                      memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
-                      memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
-                      memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
-                      {
-                        row2
-                          with
-                          incarnation :=
-                            {
-                              row2.incarnation
-                                with
-                                ack_owed := b3,
-                                recv :=
-                                  {
-                                    row2.incarnation.recv
-                                      with
-                                      edge := row2.incarnation.recv.next
-                                  }
-                            }
-                      } i6
-                  let sent ← row3.incarnation.send.iss + 1#u64
-                  let t :=
-                    row_mut_back (some
-                      {
-                        row3
-                          with
-                          incarnation :=
-                            {
-                              row3.incarnation
-                                with
-                                send :=
-                                  {
-                                    row3.incarnation.send
-                                      with
-                                      next := sent, max := sent
-                                  }
-                            }
-                      })
-                  ok { self with rows := t }
-        else ok self
+      | some _ =>
+        let i ← conn.device_mss ends.network mtu
+        if i = 0#u64
+        then ok self
+        else
+          let b1 ← syn_ignored_at syns network
+          if b1
+          then ok self
+          else
+            let (o2, row_mut_back) ←
+              memoryMemoryInst.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut
+                self.rows «at»
+            match o2 with
+            | none => let t := row_mut_back none
+                      ok { self with rows := t }
+            | some row1 =>
+              let i1 ← lift (core.num.U32.wrapping_sub seg.seq 1#u32)
+              let row2 ←
+                user.Conn.accept_syn_with_mtu
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst row1
+                  o1 none fictionet_proto_tcp.segment.Permitted.No
+                  {
+                    seg
+                      with
+                      seq := i1,
+                      ack := 0#u32,
+                      flags := arrive.SYN,
+                      urgent := 0#u16,
+                      «at» := 0#usize,
+                      text := 0#usize,
+                      stamps := none
+                  } ends now mtu
+              let i2 ←
+                conn.Conn.room
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row2
+                      with
+                      incarnation :=
+                        {
+                          row2.incarnation
+                            with
+                            recv :=
+                              {
+                                row2.incarnation.recv
+                                  with
+                                  edge := row2.incarnation.recv.next
+                              }
+                        }
+                  }
+              let b2 ←
+                if i2 != 0#u64
+                then ok true
+                else ok row2.incarnation.ack_owed
+              let i3 ← lift (core.num.U32.wrapping_sub seg.ack 1#u32)
+              let row3 ←
+                user.Conn.seat_iss
+                  memoryMemoryInst.coreconvertAsRefSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsMutSelf_BufferSliceU8Inst
+                  memoryMemoryInst.coreconvertAsRefSelf_RunsSliceRunInst
+                  memoryMemoryInst.coreconvertAsMutSelf_RunsSliceRunInst
+                  {
+                    row2
+                      with
+                      incarnation :=
+                        {
+                          row2.incarnation
+                            with
+                            ack_owed := b2,
+                            recv :=
+                              {
+                                row2.incarnation.recv
+                                  with
+                                  edge := row2.incarnation.recv.next
+                              }
+                        }
+                  } i3
+              let sent ← row3.incarnation.send.iss + 1#u64
+              let t :=
+                row_mut_back (some
+                  {
+                    row3
+                      with
+                      incarnation :=
+                        {
+                          row3.incarnation
+                            with
+                            send :=
+                              {
+                                row3.incarnation.send
+                                  with
+                                  next := sent, max := sent
+                              }
+                        }
+                  })
+              ok { self with rows := t }
+    else ok self
 
 end fictionet_layer_tcp

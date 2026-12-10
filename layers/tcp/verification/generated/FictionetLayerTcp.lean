@@ -402,6 +402,7 @@ public import FictionetLayerTcp.Groups.cookie_CookieCodec_encode
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.output_Built
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.bound_to_peer
 public import FictionetLayerTcp.Groups.NO_RESET
 public import FictionetLayerTcp.Groups.ends_of
@@ -446,6 +447,9 @@ public import FictionetLayerTcp.Groups.Arrived_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreCmpPartialEqArrived_eq
 public import FictionetLayerTcp.Groups.Arrived_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerTcp.Groups.CookieSent_Insts_CoreCloneClone_clone
+public import FictionetLayerTcp.Groups.CookieSent_Insts_CoreMarkerStructuralPartialEq
+public import FictionetLayerTcp.Groups.CookieSent_Insts_CoreCmpPartialEqCookieSent_eq
 public import FictionetLayerTcp.Groups.Prepared_Insts_CoreCloneClone_clone
 public import FictionetLayerTcp.Groups.Prepared_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerTcp.Groups.Prepared_Insts_CoreCmpPartialEqPrepared_eq

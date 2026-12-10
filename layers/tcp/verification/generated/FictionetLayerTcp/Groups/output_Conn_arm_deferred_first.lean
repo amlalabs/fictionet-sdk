@@ -14,6 +14,7 @@ public import FictionetLayerTcp.Groups.conn_COLD_DEFERRED
 public import FictionetLayerTcp.Groups.conn_Conn_set_retransmit
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
 public import FictionetLayerTcp.Groups.DEFERRED_OWED
 public import FictionetLayerTcp.Groups.seq_clock_at

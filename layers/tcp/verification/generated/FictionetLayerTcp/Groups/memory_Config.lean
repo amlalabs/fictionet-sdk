@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetLayerTcp.Groups.seq_FAR
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.FLOW_NONE
 public import FictionetLayerTcp.Groups.output_Built_NONE
 public import FictionetLayerTcp.Groups.memory_reset_rows_loop
@@ -118,7 +119,9 @@ def Tcp.new
               owed_len := 0#usize,
               key,
               cookies := none,
-              cookie_sent_at := none,
+              cookie_sent := CookieSent.Never,
+              cookie_sent_at := 0#u64,
+              cookie_ack_mtu := 0#u32,
               generation := 0#u64,
               turn := 0#usize,
               prepared := Prepared.Nothing,

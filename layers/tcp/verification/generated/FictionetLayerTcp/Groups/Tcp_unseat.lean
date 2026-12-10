@@ -6,6 +6,7 @@ public import FictionetLayerTcp.Groups.conn_Reset
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.Tcp_flush_row_reset
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error

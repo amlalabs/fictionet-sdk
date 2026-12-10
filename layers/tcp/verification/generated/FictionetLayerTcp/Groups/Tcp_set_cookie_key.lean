@@ -4,7 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.entropy_CookieKey
 public import FictionetLayerTcp.Groups.cookie_CookieCodec
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -34,6 +34,6 @@ def Tcp.set_cookie_key
   Result (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows Clause0_Owed)
   := do
   let cc ← cookie.CookieCodec.new key
-  ok { self with cookies := (some cc), cookie_sent_at := none }
+  ok { self with cookies := (some cc), cookie_sent := CookieSent.Never }
 
 end fictionet_layer_tcp

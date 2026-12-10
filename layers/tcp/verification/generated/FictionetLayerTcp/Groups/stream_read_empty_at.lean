@@ -5,7 +5,7 @@ public import FictionetInterfaceStreams.Groups.tcp_TcpError
 public import FictionetLayerTcp.Groups.conn_State
 public import FictionetLayerTcp.Groups.assemble_Runs
 public import FictionetLayerTcp.Groups.Owed
-public import FictionetLayerTcp.Groups.Prepared
+public import FictionetLayerTcp.Groups.CookieSent
 public import FictionetLayerTcp.Groups.user_Conn_readable
 public import FictionetLayerTcp.Groups.user_Conn_consume_window_update
 public import FictionetLayerTcp.Groups.stream_copy_prefix
