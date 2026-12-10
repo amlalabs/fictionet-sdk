@@ -30,7 +30,7 @@ mod v4;
 mod v6;
 
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
-pub use memory::{Arenas, Layout, Limits, Memory, layout};
+pub use memory::{Arenas, Layout, Limits, Memory, emtu_r, layout, reassembles, reassembly_data};
 pub use multicast::{
     GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
     is_link_local6, is_reportable_group4, is_reportable_group6, join_group4, join_group6,
@@ -1692,11 +1692,8 @@ impl<M: Memory> Ip<M> {
             return None;
         }
         // RFC 1122 section 3.3.2: "The IP layer MUST implement reassembly
-        // of IP datagrams", up to EMTU_R, at least 576 and the link MTU: at
-        // least one slot, and data room for a datagram of EMTU_R octets
-        // with the shortest header.
-        let emtu_r = if config.mtu > 576 { config.mtu } else { 576 };
-        if (limits.slots == 0) | (layout(limits).data_max + v4::HEADER < emtu_r) {
+        // of IP datagrams", up to EMTU_R, at least 576 and the link MTU.
+        if !reassembles(limits, config.mtu) {
             return None;
         }
         if config.any_ip || !Self::addrs_valid(addrs4, addrs6) {
@@ -1747,17 +1744,18 @@ impl<M: Memory> Ip<M> {
     #[inline(never)]
     #[must_use]
     pub fn max_sizes4(&self, _now: u64, query: (u32, u32, u8)) -> (u32, u32) {
-        let emtu_r = if self.host.config.mtu > 576 {
-            self.host.config.mtu
-        } else {
-            576
-        };
-        let mms_r = if emtu_r > LENGTH_MAX {
+        // MMS_R is EMTU_R less the shortest header (RFC 1122 section 3.3.2):
+        // the data a slot reassembles, or what the link carries whole when
+        // that is more.
+        let link = self.host.payload_max.0;
+        let reassembly = length(self.reasm.data_max);
+        let receive = if reassembly > link { reassembly } else { link };
+        let receive = if receive > (LENGTH_MAX - v4::HEADER) as u32 {
             (LENGTH_MAX - v4::HEADER) as u32
         } else {
-            (emtu_r - v4::HEADER) as u32
+            receive
         };
-        (mms_r, self.host.payload_max4(query.1))
+        (receive, self.host.payload_max4(query.1))
     }
 
     /// Answers the corresponding transport limits for an IPv6 destination.

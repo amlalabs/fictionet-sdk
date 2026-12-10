@@ -42,6 +42,10 @@ pub const HEADER: usize = 14;
 /// the Ethernet minimum frame size"; 64 octets with the four of the FCS
 /// (IEEE 802.3 clause 4.4.2).
 pub const MIN_FRAME: usize = 60;
+/// The longest Ethernet frame without its frame check sequence at the
+/// envelope capacity: 2000 octets with the four of the FCS (IEEE 802.3
+/// clause 3.2.7).
+pub const ENVELOPE: usize = 1996;
 /// The default Ethernet IP MTU (RFC 894: "the
 /// maximum length of an IP datagram sent over an Ethernet is 1500
 /// octets").
@@ -516,6 +520,19 @@ impl<M: Memory> Link<M> {
     /// Sets the longest frame the link takes, apart from the transmit MTU.
     pub const fn set_receive_limit(&mut self, limit: usize) {
         self.receive_limit = limit;
+    }
+
+    /// The longest Ethernet frame the link decodes, the FCS left out: the
+    /// 1996-octet envelope (IEEE 802.3 clause 3.2.7), or on a jumbo link the
+    /// header and a datagram of the device MTU (`rfc/link/DEVIATIONS.md`,
+    /// jumbo Ethernet frames), so the link takes what its MTU lets IP
+    /// advertise (RFC 9293 section 3.7.1, RFC 1122 section 3.3.2). Frames
+    /// longer are refused. [`Link::set_receive_limit`] sets a lower bound.
+    #[must_use]
+    #[inline]
+    pub const fn longest_frame(&self) -> usize {
+        let jumbo = HEADER + self.device_mtu as usize;
+        if jumbo > ENVELOPE { jumbo } else { ENVELOPE }
     }
 
     /// The link MTU for the address family of the next hop.
@@ -1997,9 +2014,11 @@ impl<'a, M: Memory> Takes<'a> for Link<M> {
         if over {
             return Arrival::Done;
         }
-        // Decode through `fictionet_proto_link::ethernet::decode` (IEEE 802.3
-        // clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6).
-        let Ok(frame) = fictionet_proto_link::ethernet::decode(octets) else {
+        // Decode through `fictionet_proto_link::ethernet::decode_up_to`
+        // (IEEE 802.3 clauses 3.2 and 4.2.4, IEEE 802.1Q clauses 9.3 to 9.6),
+        // up to the device MTU.
+        let Ok(frame) = fictionet_proto_link::ethernet::decode_up_to(octets, self.longest_frame())
+        else {
             return Arrival::Done;
         };
         // The station is one untagged interface: an IP frame's type field is

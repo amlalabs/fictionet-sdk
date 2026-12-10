@@ -23,7 +23,7 @@ use fictionet_layer_ip::{
     Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, reassembly_bytes,
+    SLOTS, Slot, reassembles, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -40,12 +40,19 @@ pub use upper::Transports;
 /// sockets in a single comparison.
 pub const AUX_GEN_BIT: u64 = 1 << 63;
 
+/// The device MTU the stack's reassembly arena is sized for: a 9000-octet
+/// jumbo Ethernet link. [`Stack::new`] refuses a device MTU its IP cannot
+/// reassemble, since it would advertise sizes it cannot receive.
+pub const MTU_MAX: usize = 9000;
+
 /// The most data octets of a datagram the stack reassembles.
 ///
-/// That is `EMTU_R` less the header: a full 1500-octet Ethernet frame's
-/// datagram, and the 1500-octet IPv6 packet a node must reassemble (RFC
-/// 8200 section 5); RFC 1122 section 3.3.2 asks at least 576 octets.
-pub const REASSEMBLY_DATA: usize = 1504;
+/// That is `EMTU_R` less the header on a link of [`MTU_MAX`]: RFC 1122
+/// section 3.3.2 asks reassembly of datagrams of at least 576 octets and
+/// of the link MTU, and RFC 9293 section 3.7.1 bounds the MSS TCP offers by
+/// what IP receives and reassembles (MMS_R). It holds the 1500-octet IPv6
+/// packet a node must reassemble (RFC 8200 section 5).
+pub const REASSEMBLY_DATA: usize = reassembly_data(MTU_MAX);
 
 /// Fixed byte capacity of the IP layer's reassembly arena.
 pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
@@ -243,9 +250,14 @@ fn link_layer(
     )
 }
 
-/// Builds the stack's IP layer on fixed-size arrays with zero heap allocation.
+/// Builds the stack's IP layer on fixed-size arrays with zero heap
+/// allocation; `None` when its arena cannot reassemble a datagram of the
+/// link's MTU (RFC 1122 section 3.3.2, the check `Ip::build` makes).
 fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
     let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+    if !reassembles(&limits, mtu) {
+        return None;
+    }
     let arenas = IpArenas {
         addresses4: [NO_CIDR4; IP_ADDRESSES],
         addresses6: [NO_CIDR6; IP_ADDRESSES],
@@ -331,7 +343,8 @@ impl Stack {
     /// `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
-    /// parameters. The device IP MTU must be between 68 and 65535 octets.
+    /// parameters. The device IP MTU must be between 68 octets and what IP
+    /// reassembles, [`REASSEMBLY_DATA`] plus the 20-octet header (9004).
     #[must_use]
     pub fn new(
         medium: LinkMedium,
@@ -1270,7 +1283,7 @@ impl Stack {
         let now = self.last_now;
         let addr = self.link.address;
         if (frame.len() >= fictionet_layer_link::MIN_FRAME)
-            && (frame.len() <= 1996)
+            && (frame.len() <= self.link.longest_frame())
             && (frame.len() <= self.link.receive_limit())
             && ((frame[12] == 0x08)
                 & (frame[13] == 0x00)
@@ -1314,6 +1327,36 @@ mod tests {
     extern crate std;
 
     use super::*;
+
+    /// The stack takes a device MTU its IP reassembles and refuses a
+    /// larger one (RFC 1122 section 3.3.2; RFC 9293 section 3.7.1, MUST-67:
+    /// the MSS TCP offers from the MTU must be received and reassembled).
+    #[test]
+    fn a_device_mtu_past_what_ip_reassembles_is_refused() {
+        let made = |medium, mtu| {
+            Stack::new(
+                medium,
+                [2, 0, 0, 0, 0, 1],
+                mtu,
+                fictionet_layer_link::Sources {
+                    nd: fictionet_core::NdSource::new([1; 32]),
+                    dad: fictionet_core::DadSource::new([2; 32]),
+                },
+                0,
+            )
+        };
+        assert_eq!(REASSEMBLY_DATA, 8984);
+        for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
+            for mtu in [68, 576, 1500, 9000] {
+                let stack = made(medium, mtu).expect("a device MTU IP reassembles");
+                assert_eq!(stack.ip.reasm.data_max, REASSEMBLY_DATA);
+                assert!(stack.ip.max_sizes4(0, (0, 0, 0)).0 as usize + 20 >= mtu);
+            }
+            for mtu in [9005, 9008, 65535] {
+                assert!(made(medium, mtu).is_none(), "{mtu}");
+            }
+        }
+    }
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {

@@ -371,6 +371,42 @@ fn fragmentation_needed_notice(protocol: u8, destination: u32) -> Vec<u8> {
     notice
 }
 
+/// MMS_R is what IP reassembles: EMTU_R less the shortest header, with
+/// EMTU_R at least 576 and the link MTU (RFC 1122 section 3.3.2). A slot of
+/// `reassembly_data(mtu)` octets reassembles a datagram of the link's MTU,
+/// and the layer reports the data a slot holds as MMS_R, for IPv4 as for
+/// IPv6.
+#[test]
+fn mms_r_is_what_a_slot_reassembles() {
+    use fictionet_layer_ip::{emtu_r, reassembles, reassembly_data};
+    assert_eq!([100, 576, 1500, 9000].map(emtu_r), [576, 576, 1500, 9000]);
+    assert_eq!(
+        [100, 576, 1500, 9000].map(reassembly_data),
+        [560, 560, 1480, 8984]
+    );
+    for mtu in [576, 1280, 1500, 9000] {
+        let fits = Limits::new(1500, reassembly_data(mtu));
+        assert!(reassembles(&fits, mtu), "{mtu}");
+        assert!(
+            !reassembles(&Limits::new(1500, reassembly_data(mtu) - 8), mtu),
+            "{mtu}"
+        );
+        assert!(!reassembles(&Limits { slots: 0, ..fits }, mtu), "{mtu}");
+    }
+    // 1504 data octets on a 1500-octet link: 1504 is received.
+    assert_eq!(layer().max_sizes4(0, (ME, YOU, 0)).0, 1504);
+    assert_eq!(layer().max_sizes6(YOU6).0, 1504);
+    // 8984 on a 9000-octet link.
+    let limits = Limits::new(9000, reassembly_data(9000));
+    let l = Ip::new(Config::new(9000), &limits, heap(&limits)).expect("the arenas fit");
+    assert_eq!(l.max_sizes4(0, (ME, YOU, 0)).0, 8984);
+    assert_eq!(l.max_sizes6(YOU6).0, 8984);
+    // A slot smaller than the link: what the link carries whole.
+    let limits = Limits::new(9000, 1504);
+    let l = Ip::new(Config::new(9000), &limits, heap(&limits)).expect("the arenas fit");
+    assert_eq!(l.max_sizes4(0, (ME, YOU, 0)).0, 8980);
+}
+
 #[test]
 fn ipv4_path_mtu_cache_replaces_a_colliding_destination() {
     let mut limits = Limits::new(1500, 1504);

@@ -1,7 +1,8 @@
 //! Whole Ethernet frames, after IEEE 802.3 clause 3 and IEEE 802.1Q
 //! clause 9, without their FCS or with it (IEEE 802.3 clause 3.2.9).
-//! Receive uses the envelope capacity. Addresses, tags and client data are
-//! preserved; length frames exclude padding.
+//! Receive uses the envelope capacity, or a configured longest frame.
+//! Addresses, tags and client data are preserved; length frames exclude
+//! padding.
 
 use fictionet_codec::checksum::Crc32;
 use fictionet_codec::emit::{Emit, PutArray, PutBytes, room};
@@ -103,11 +104,22 @@ fn payload(length_type: u16, tagged: bool, available: usize) -> Result<Payload, 
 
 /// Decode at the envelope capacity, 1996 octets without FCS. Inner tags
 /// remain opaque client data.
+#[inline]
 pub fn decode(bytes: &[u8]) -> Result<Frame, Error> {
+    decode_up_to(bytes, 1996)
+}
+
+/// Decode a frame of at most `longest` octets without FCS, refusing a
+/// longer one as too long; within the bound, fields and lengths are read as
+/// [`decode`] reads them within the envelope. A station on a link with a
+/// jumbo MTU takes typed frames past the 1996-octet envelope up to its
+/// configured MTU (`rfc/link/DEVIATIONS.md`, jumbo Ethernet frames; IEEE
+/// 802.3 clause 4.2.4.2.1 leaves the longest frame taken to the receiver).
+pub fn decode_up_to(bytes: &[u8], longest: usize) -> Result<Frame, Error> {
     if bytes.len() < 60 {
         return Err(Error::TooShort);
     }
-    if bytes.len() > 1996 {
+    if bytes.len() > longest {
         return Err(Error::TooLong);
     }
     let fixed = header(bytes)?;

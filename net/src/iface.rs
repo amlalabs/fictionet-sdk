@@ -12,6 +12,8 @@
 //!   router when no IPv6 route is set.
 //! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
 //!   894).
+//! - The device IP MTU is used up to [`MTU_MAX`] (9000) octets, and
+//!   received frames are taken up to the MTU in use, jumbo frames included.
 //! - IPv4 and IPv6 fragment reassembly is supported up to
 //!   [`REASSEMBLY_DATA`] octets per datagram, with configurable timeout
 //!   ([`Interface::reassembly_timeout`],
@@ -105,6 +107,10 @@ pub use types::{
 /// The most data octets of a datagram the interface reassembles.
 pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
 
+/// The largest device IP MTU the interface uses; a device with a larger one
+/// is used at this MTU.
+pub const MTU_MAX: usize = fictionet_stack::MTU_MAX;
+
 /// Converts an `Instant` to whole non-negative milliseconds via
 /// [`fictionet_stack::facade::micros_to_ms`].
 #[inline]
@@ -142,7 +148,9 @@ impl Interface {
     /// Panics if the device IP MTU is below 68 octets or the default static
     /// stack arenas fail validation. On [`Medium::Ethernet`], the device IP MTU
     /// excludes the Ethernet header, and an all-zero or multicast Ethernet
-    /// address also causes a panic.
+    /// address also causes a panic. A device IP MTU above [`MTU_MAX`] is
+    /// taken as [`MTU_MAX`]: the interface sends no larger datagram than it
+    /// reassembles.
     #[allow(clippy::expect_used)]
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
@@ -155,7 +163,7 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let mtu = mtu.min(fictionet_layer_link::MAX_DEVICE_MTU as usize);
+        let mtu = mtu.min(fictionet_stack::MTU_MAX);
         let mut stack = Stack::new(
             medium,
             address,

@@ -306,6 +306,45 @@ fn an_ip_link_passes_packets_as_they_are() {
     assert!(matches!(l.header(&hop(YOU)), Sending::Now(h) if h.len == 0));
 }
 
+/// The longest frame the link takes is the 1996-octet envelope on a link
+/// of up to 1982 octets, and the header and a datagram of the device MTU on
+/// a jumbo link: a 9000-octet link takes a 9014-octet frame and refuses one
+/// octet more (RFC 9293 section 3.7.1, RFC 1122 section 3.3.2: what the MTU
+/// lets TCP advertise is received).
+#[test]
+fn a_jumbo_link_takes_frames_up_to_its_mtu() {
+    for (mtu, longest) in [
+        (576, 1996),
+        (1500, 1996),
+        (1982, 1996),
+        (1983, 1997),
+        (9000, 9014),
+    ] {
+        let mut l = Link::new(
+            &Config::DEFAULT,
+            Arenas::arrays(),
+            Medium::Ethernet,
+            OURS,
+            super::link_sources(1),
+            mtu,
+        )
+        .expect("the default layout");
+        l.addresses[0] = ME;
+        l.addresses_len = 1;
+        assert_eq!(l.longest_frame(), longest, "{mtu}");
+        let fits = padded(OURS, PEER, 0x0800, &vec![0x45; longest - HEADER]);
+        assert!(
+            matches!(l.arrive(1, Wire { bytes: &fits }), Arrival::Up(_)),
+            "{mtu}: a {longest}-octet frame is taken"
+        );
+        let over = padded(OURS, PEER, 0x0800, &vec![0x45; longest + 1 - HEADER]);
+        assert!(
+            matches!(l.arrive(1, Wire { bytes: &over }), Arrival::Done),
+            "{mtu}: a frame of one octet more is refused"
+        );
+    }
+}
+
 #[test]
 fn frames_longer_than_the_receive_limit_are_dropped() {
     let mut l = link();
