@@ -227,5 +227,24 @@ fn configured_address_and_route_installation_at_two_sizes() {
         assert_eq!(counted(|| ip.host.addresses6() == [addr6]), (true, 1));
         assert_eq!(counted(|| ip.host.routes4() == [route4]), (true, 1));
         assert_eq!(counted(|| ip.host.routes6() == [route6]), (true, 1));
+        assert_eq!(counted(|| ip.host.holds4(addr4.address)), (true, 1));
+        assert_eq!(counted(|| ip.host.holds6(addr6.address)), (true, 1));
+    }
+}
+
+#[test]
+fn configured_group_membership_at_two_sizes() {
+    let group4 = 0xef01_0203;
+    let group6 = 0xff02_0000_0000_0000_0000_0000_0000_1234;
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.join_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.join_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.leave_group4(group4)), (true, 0));
+        assert_eq!(counted(|| ip.host.leave_group6(group6)), (true, 0));
+        assert_eq!(counted(|| ip.host.has_group4(group4)), (false, 0));
+        assert_eq!(counted(|| ip.host.has_group6(group6)), (false, 0));
     }
 }
