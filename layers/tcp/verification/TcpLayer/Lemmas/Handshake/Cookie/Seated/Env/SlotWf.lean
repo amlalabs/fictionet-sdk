@@ -1,0 +1,69 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Seated.Env.Base
+
+/-!
+# The seated row's slot well-formedness
+
+`seated_slotWf`: the row a cookie confirmation seats (RFC 4987 §3.6,
+`open_cookie_listener`) meets `RowSlotWf` for a record whose last log
+`inc'` it matches. As for the ordinary LISTEN <SYN> receipt
+(`accepted_syn_row_frame`), the accepted row's facts give the buffers, run
+tables, settings bounds and the cleared flight table; the four-tuple bounds
+are `Accepted.seatConnected` (ISS = SND.UNA = SEG.ACK-1 lifted, SND.NXT =
+SND.MAX = ISS + 1, window edge at RCV.NXT); the generation is the
+listener's, positive by its slot well-formedness.
+-/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
+open TcpLayerTopInv
+
+set_option autoImplicit false
+
+namespace TcpLayerCookieSeatedPremises
+
+variable {M Bf Rn Rw Ow : Type}
+  {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem} {config : memory.Config}
+  {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey} {host : Tcp M Bf Rn Rw Ow}
+  {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+  {at_ : Usize} {row : conn.Conn Bf Rn} {eff : U64} {sg : arrive.Seg} {ends : conn.Ends}
+  {peerMss : U16} {accepted : conn.Conn Bf Rn} {ackOwed : Bool} {seatedRow : conn.Conn Bf Rn}
+  {sent : U64}
+
+/-- The seated row's slot well-formedness, for a record whose last log `inc'`
+it matches against the call log `l'`. -/
+theorem seated_slotWf
+    (run : Run mem laws config key cookieKey host cs l at_ row eff sg ends peerMss accepted ackOwed
+      seatedRow sent)
+    {l' : List (CallsEv Msg)} {nm : Nat} {inc' : Inc Msg}
+    (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l' nm
+      (TcpEffect.cookieSynAckSent seatedRow sent) inc') :
+    RowSlotWf laws config (some inc') l' nm (TcpEffect.cookieSynAckSent seatedRow sent) := by
+  obtain ⟨start, hstart, hsent, heq⟩ := run.closed
+  rw [heq] at hm ⊢
+  have acc := run.acceptedFacts
+  have hcyc : seq.CYCLE.val = 4294967296 := seq.CYCLE_val
+  have hwf := run.rows.slot_wf at_ row run.slot
+  obtain ⟨_, _, _, _, genPos⟩ := hwf.listener run.listening
+  have st : (seatRow accepted ackOwed start sent).state = .SynReceived := acc.facts.state
+  have hset : (seatRow accepted ackOwed start sent).settings = row.settings := acc.settings
+  have gen : (seatRow accepted ackOwed start sent).generation = row.generation :=
+    acc.facts.generation
+  refine ⟨acc.facts.recvRing, acc.facts.sendRing, acc.facts.receiveCapacity,
+    acc.facts.sendCapacity, acc.facts.earlyCapacity, acc.facts.sackedCapacity,
+    TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.sackedLen,
+    TcpLayerTopHandshakeArriveListenSyn.runsInv_zero (runsLaw laws) _ _ _ acc.earlyLen,
+    acc.facts.ackDelay, acc.facts.challengeBound, acc.facts.keepAliveBound,
+    acc.facts.userTimeoutBound, ?_, ?_, acc.facts.idlePolicy, ?_, ?_, ?_, ?_⟩
+  · rw [hset]; exact hwf.keep_alive_intvl_ms_ok
+  · rw [hset]; exact hwf.keep_alive_probes_ok
+  · intro h; rw [st] at h; cases h
+  · intro h; rw [st] at h; cases h
+  · intro _
+    exact acc.seatConnected (by omega) (by omega) hsent
+      ⟨inc', rfl, hm, by rw [gen]; exact genPos⟩
+  · exact (FlightSlotWf.of_cleared (runsLaw laws) _ _ _ _ _).of_eq acc.flight
+
+#print axioms seated_slotWf
+
+end TcpLayerCookieSeatedPremises
