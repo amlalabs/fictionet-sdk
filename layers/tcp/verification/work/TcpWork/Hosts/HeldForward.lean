@@ -180,8 +180,7 @@ elab "walk_one_run" : tactic => withMainContext do
   setGoals [g]
   let hw := mkIdent `hwalk
   evalTactic (← `(tactic| (run_walk $hw:ident; all_goals (first
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; cases hy)
-    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; clear $hw:ident)
+    | (obtain ⟨hy, -⟩ := Counted.run_pure_ok $hw:ident; clear $hw:ident; (try cases hy))
     | clear $hw:ident))))
 
 end TcpWork
