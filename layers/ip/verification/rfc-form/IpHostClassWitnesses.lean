@@ -145,12 +145,14 @@ theorem r4_1_positive_fragment_taken :
     ∃ q', Step testCfg testCh initState (.frag4 0 frag4a .unicast) q' ∧ q'.reasm ≠ [] :=
   ⟨q4aInit, r3_c3_positive_2frag_udp4_complete.1, by simp [q4aInit]⟩
 
-/-- R4-1, positive: with every slot in use by another datagram, a fragment that
-would need a new slot is dropped. -/
-theorem r4_1_positive_drop_when_every_slot_in_use :
-    Step testCfg testCh { qIcmp4a with slots := 1 } (.recv4 frag4a .unicast .none)
-      { qIcmp4a with slots := 1 } := by
-  refine ⟨Or.inl ⟨trivial, ?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_⟩)⟩, rfl⟩
+/-- R4-1, positive: with every slot in use and no unfinished reassembly to give
+up for it (here the host has no slot at all), a fragment that would need a new
+slot is dropped. (With an unfinished reassembly in the way, `evictReasm4` gives it
+up instead: `EvictWitnesses.full_table_fragment_not_dropped`.) -/
+theorem r4_1_positive_drop_when_no_slot_can_be_freed :
+    Step testCfg testCh { initState with slots := 0 } (.recv4 frag4a .unicast .none)
+      { initState with slots := 0 } := by
+  refine ⟨Or.inl ⟨trivial, ?_, ?_, fun _ => Or.inr (Or.inr ⟨?_, ?_, ?_⟩)⟩, rfl⟩
   · apply (recv4WithAcquiring_disabled testCfg frag4a .unicast .none testCh.timestampOption).mpr
     unfold Recv4
     rintro ⟨⟨_, hw, _⟩, _⟩
@@ -158,9 +160,10 @@ theorem r4_1_positive_drop_when_every_slot_in_use :
   · rintro ⟨_, ⟨_, hw, _⟩⟩
     exact frag4a_input.2.2.2 hw
   · intro r hr
-    simp only [qIcmp4a, List.mem_singleton, Prod.mk.injEq] at hr
-    exact key4_frag4a_ne_icmp hr.1
-  · simp [qIcmp4a]
+    simp [initState] at hr
+  · simp [initState]
+  · intro e he
+    simp [initState] at he
 
 /-! ## R4-2: a completed slot is held, and never expires -/
 
@@ -947,7 +950,7 @@ theorem rerouted_negative_owed_moved_to_non_first_hop :
 #print axioms r4_1_negative_valid_first_fragment_not_dropped
 #print axioms r4_1_negative_joining_fragment_not_dropped
 #print axioms r4_1_positive_fragment_taken
-#print axioms r4_1_positive_drop_when_every_slot_in_use
+#print axioms r4_1_positive_drop_when_no_slot_can_be_freed
 #print axioms r4_2_negative_completed_slot_not_held
 #print axioms r4_2_positive_completed_slot_held
 #print axioms r4_2_negative_completed_slot_never_expires
