@@ -33,11 +33,11 @@ variable {Message : Type}
 unclosed `.timerExpired` at `tr.length - 1`!) preserves all 44 conjuncts of
 `EndpointTraceUntimed`, discharging `R2Ok.2` and `UserTimeoutOk.1.1` at
 `i = tr.length - 1` via `inResponse_next`. -/
-theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
+theorem endpointTraceUntimed_snoc_closed_timeout {cookie : Bool} {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {tolPpm : Nat} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {t : Nat}
-    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened)
+    (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (htime : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .timeout)])))
@@ -105,7 +105,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {Secret : Type}
         2 ≤ keepAlivesUnanswered a p ∧
         ∀ tk, lastKeepAliveTime a p = some tk →
           (tk : Rat) + (rtoAfter cfg.rto a tr).rto ≤ (t : Rat))) :
-    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .timeout)]) reopened := by
+    EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .timeout)]) reopened (cookie := cookie) := by
   let e : Entry Message := .wire (.closed t .timeout)
   have hnr : e.isReaction = false := rfl
   have htxs_eq : txs (proj (tr ++ [e])) = txs (proj tr) := by
