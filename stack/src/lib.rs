@@ -506,10 +506,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     #[must_use]
     pub const fn link_mtu(&self) -> (u32, u32) {
         let (v4, v6) = self.ip.host.payload_max;
-        (
-            v4 + fictionet_layer_ip::HEADER4 as u32,
-            v6 + fictionet_layer_ip::HEADER6 as u32,
-        )
+        (v4 + HEADER4 as u32, v6 + fictionet_layer_ip::HEADER6 as u32)
     }
 
     /// IP's path MTU to `destination`: the most IP sends there, its header
@@ -523,8 +520,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
     pub fn path_mtu(&self, destination: &fictionet_core::Address) -> u32 {
         match destination {
             fictionet_core::Address::V4(d) => {
-                self.ip.host.payload_max4(u32::from_be_bytes(*d))
-                    + fictionet_layer_ip::HEADER4 as u32
+                self.ip.host.payload_max4(u32::from_be_bytes(*d)) + HEADER4 as u32
             }
             fictionet_core::Address::V6(d) => {
                 self.ip.host.payload_max6(u128::from_be_bytes(*d))
@@ -730,7 +726,7 @@ impl<const R: usize, const MB: usize> Stack<R, MB> {
         self.addresses = self.all_addresses();
         let mtu = self.ip.host.config.mtu;
         self.sizes = (
-            mtu.saturating_sub(fictionet_layer_ip::HEADER4),
+            mtu.saturating_sub(HEADER4),
             if link.ipv6_disabled() {
                 0
             } else {
