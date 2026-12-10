@@ -125,14 +125,23 @@ impl Seen {
     }
 }
 
+fn note(seen: &mut Seen, checked: bool, what: String) {
+    if checked {
+        seen.note(what);
+    }
+}
+
 /// The moves at `now` until the link rests, the layer below answering at
 /// random.
 fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
+    // `NoHangs` counts the calls before `u64::MAX / 2`; later ones only
+    // move the history on.
+    let checked = now < u64::MAX / 2;
     let mut due = l.wake() <= now;
     let mut rank0 = rank(l);
     let mut quiet = true;
     let mut silent = 0u64;
-    seen.at_end += u64::from(l.now >= u64::MAX - 1);
+    seen.at_end += u64::from(checked && l.now >= u64::MAX - 1);
     loop {
         seen.moves += 1;
         if seen.moves % 10_000_000 == 0 {
@@ -165,16 +174,16 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
         if m == Move::Rested {
             let w = l.wake();
             if w <= now {
-                seen.note(format!("a poll that found nothing left wake {w} at {now}"));
+                note(seen, checked, format!("a poll that found nothing left wake {w} at {now}"));
                 break;
             }
             if due_here && rank(l) > rank_before {
-                seen.note(String::from("a due rest raised the rank"));
+                note(seen, checked, String::from("a due rest raised the rank"));
             }
             if due && quiet && w != u64::MAX {
-                seen.quiet_rests += 1;
+                seen.quiet_rests += u64::from(checked);
                 if rank(l) >= rank0 {
-                    seen.note(format!(
+                    note(seen, checked, format!(
                         "due, quiet, rested at {w} with rank {} from {rank0}",
                         rank(l)
                     ));
@@ -183,7 +192,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
             break;
         }
         if work(l, now) >= before {
-            seen.note(format!(
+            note(seen, checked, format!(
                 "a move kept work ({}) at {}",
                 match m {
                     Move::Sent => "sent",
@@ -205,10 +214,12 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen) {
                 quiet = false;
             }
             if due_here && rank(l) > rank_before {
-                seen.note(String::from("a due silent move raised the rank"));
+                note(seen, checked, String::from("a due silent move raised the rank"));
             }
         }
-        seen.worst_silent = seen.worst_silent.max(silent);
+        if checked {
+            seen.worst_silent = seen.worst_silent.max(silent);
+        }
         if silent > 10_000 {
             seen.note(String::from("no end of silent moves"));
             break;
@@ -268,9 +279,11 @@ fn every_move_at_one_time_lowers_the_link_measures() {
                 if rng.below(6) == 0 {
                     l.unblocked();
                 }
-                // A call time: the link's own, before it, or later.
+                // A call time: the link's own, before it, or a small one (a
+                // link at the clock's end called before `u64::MAX / 2`).
                 let at = match rng.below(5) {
                     0 => now.saturating_sub(rng.below(2000)),
+                    1 => rng.below(1 << 20),
                     _ => now,
                 };
                 settle(&mut l, at, &mut rng, &mut seen);
