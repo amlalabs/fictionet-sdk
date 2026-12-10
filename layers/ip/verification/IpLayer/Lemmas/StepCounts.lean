@@ -16,7 +16,7 @@ namespace IpLayerRuns
 /-- **A step keeps `slots` and `ring`.** -/
 theorem step_counts {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {e : Whole.Ev}
     (h : Whole.Step cfg ch q e q') : q'.slots = q.slots ∧ q'.ring = q.ring := by
-  cases e <;> unfold Whole.Step at h <;> simp only [Whole.State.owe] at h <;> aesop
+  cases e <;> unfold Whole.Step at h <;> simp only [Whole.State.owe, Whole.Aged] at h <;> aesop
 
 /-- **A run keeps `slots` and `ring`** from its start. -/
 theorem runs_counts {cfg : HostConfig} {ch : Whole.Choices} {P : Whole.State → Prop}
