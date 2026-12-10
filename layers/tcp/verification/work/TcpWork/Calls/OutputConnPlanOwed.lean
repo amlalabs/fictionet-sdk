@@ -1,0 +1,21 @@
+import TcpWork.Calls.OutputConnPlanResend
+
+/-! # Work of `output.Conn.plan_owed`
+
+One step, `plan_resend`, and a fixed number of steps after it. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_tcp.Counted
+
+theorem output.Conn.plan_owed.work {B : Type _} {E : Type _}
+    (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
+    (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
+    (self : conn.Conn B E) :
+    Bounded (output.Conn.plan_owed i1 i2 i3 i4 self) (90 + 3 * self.sacked.len.val) := by
+  unfold output.Conn.plan_owed
+  bound_done
+
+end fictionet_layer_tcp.Counted
