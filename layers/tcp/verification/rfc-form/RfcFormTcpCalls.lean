@@ -1165,6 +1165,18 @@ theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t :
     · rw [ht]; exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih hmem) (Nat.le_max_right _ _)
 
+/-- The latest time of a log does not depend on the cookie tag: the form
+reads each event's own time. -/
+theorem latest_any_tag {cookies : Option Cookie.Tag} (l : List (CallsEv Message)) :
+    (form Message cfgOf secret tolPpm cfg cookies).latest l =
+      (form Message cfgOf secret tolPpm cfg).latest l := by
+  induction l with
+  | nil => rfl
+  | cons x xs ih =>
+    simp only [Rfc.latest] at ih ⊢
+    rw [ih]
+    rfl
+
 theorem nonDecreasing_append_const {l extra : List (CallsEv Message)} {t : Nat}
     (hnd : NonDecreasing l)
     (ht : (form Message cfgOf secret tolPpm cfg).latest l ≤ t)
@@ -1245,7 +1257,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
         drainReports_pendingReports]
     · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
         (cfg := cfg) (t := t') hnd
-        (show _ ≤ max t _ from Nat.le_max_right _ _) (drainAll_time t' st prs)
+        (show _ ≤ max t _ by rw [latest_any_tag (cookies := cookies)]; exact Nat.le_max_right _ _)
+        (drainAll_time t' st prs)
     · refine unmatchedIcmpOk_append hicmp fun x hx t e hxe => ?_
       have hown := drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
         (cfg := cfg) t' st prs x hx
