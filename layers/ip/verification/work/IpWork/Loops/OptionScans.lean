@@ -99,7 +99,13 @@ theorem ip.check_v4_option_contents_loop_rounds_le (header : Array U8 60#usize)
             ((length.val - nxt.val) * 20) :=
         fun nxt v hn => ih _ (by scalar_tac) nxt v rfl
       clear ih
-      bound_done_split
+      bound_walk_split
+      bound_prep
+      all_goals
+        first
+        | scalar_tac
+        | have hnxt := hBranch _ _ _ (by assumption) (by assumption)
+          scalar_tac
     · bound_done
 
 end fictionet_proto_ip.Counted
