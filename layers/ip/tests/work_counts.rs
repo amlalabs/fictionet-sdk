@@ -172,3 +172,25 @@ fn acquiring_configuration_does_not_access_storage() {
         assert_eq!(counted(|| ip.set_acquiring4(false)), ((), 0));
     }
 }
+
+#[test]
+fn configured_route_and_clock_updates_do_not_access_storage() {
+    use fictionet_interface_packets::LinkParameters;
+
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.host.clear_routes4()), ((), 0));
+        assert_eq!(counted(|| ip.host.clear_routes6()), ((), 0));
+        assert_eq!(counted(|| ip.host.set_now(10)), ((), 0));
+        assert_eq!(counted(|| ip.host.tick(20)), (20, 0));
+        assert_eq!(counted(|| ip.host.path_mtu_clock(30)), ((), 0));
+        assert_eq!(
+            counted(|| ip.host.link_parameters(LinkParameters {
+                link_mtu: 1400,
+                cur_hop_limit: 64,
+            })),
+            ((), 0)
+        );
+        assert_eq!(counted(|| ip.host.mtu6()), (1400, 0));
+    }
+}
