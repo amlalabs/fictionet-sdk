@@ -45,6 +45,24 @@ def select_source4_loop
   else _root_.Counted.C.pure (has_first, first, has_match, matched)
 partial_fixpoint
 
+def select_source4
+  (addrs : Slice fictionet_layer_ip.Cidr4) (len : Std.Usize)
+  (destination : Std.U32) :
+  C (Option Std.U32)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let i := Slice.len addrs
+  let limit ← if len < i
+                then _root_.Counted.C.pure len
+                else _root_.Counted.C.pure (Slice.len addrs)
+  let (has_first, first, has_match, matched) ←
+    select_source4_loop addrs destination limit false 0#u32 false 0#u32 0#usize
+  if has_match
+  then _root_.Counted.C.pure (some matched)
+  else if has_first
+       then _root_.Counted.C.pure (some first)
+       else _root_.Counted.C.pure none
+
 theorem select_source4_loop.up
   (addrs : Slice fictionet_layer_ip.Cidr4) (destination : Std.U32)
   (limit : Std.Usize) (has_first : Bool) (first : Std.U32) (has_match : Bool)
@@ -91,5 +109,27 @@ theorem select_source4_loop.erase
   (matched : Std.U32) («at» : Std.Usize)  :
     Erases (fictionet_stack.select_source4_loop addrs destination limit has_first first has_match matched «at») (select_source4_loop addrs destination limit has_first first has_match matched «at») :=
   Erases.of (select_source4_loop.up addrs destination limit has_first first has_match matched «at») (select_source4_loop.down addrs destination limit has_first first has_match matched «at»)
+
+theorem select_source4.up
+  (addrs : Slice fictionet_layer_ip.Cidr4) (len : Std.Usize)
+  (destination : Std.U32)  :
+    Up (fictionet_stack.select_source4 addrs len destination) (select_source4 addrs len destination) := by
+  have := @fictionet_stack.Counted.select_source4_loop.up
+  unfold fictionet_stack.select_source4 select_source4
+  count_walk
+
+theorem select_source4.down
+  (addrs : Slice fictionet_layer_ip.Cidr4) (len : Std.Usize)
+  (destination : Std.U32)  :
+    Down (fictionet_stack.select_source4 addrs len destination) (select_source4 addrs len destination) := by
+  have := @fictionet_stack.Counted.select_source4_loop.down
+  unfold fictionet_stack.select_source4 select_source4
+  count_walk
+
+theorem select_source4.erase
+  (addrs : Slice fictionet_layer_ip.Cidr4) (len : Std.Usize)
+  (destination : Std.U32)  :
+    Erases (fictionet_stack.select_source4 addrs len destination) (select_source4 addrs len destination) :=
+  Erases.of (select_source4.up addrs len destination) (select_source4.down addrs len destination)
 
 end fictionet_stack.Counted

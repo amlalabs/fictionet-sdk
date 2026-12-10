@@ -47,6 +47,16 @@ def addresses_hash_loop
   else _root_.Counted.C.pure h
 partial_fixpoint
 
+def addresses_hash
+  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+  (Array Std.U128 4#usize)) :
+  C Std.U64
+  := counted_do
+  _root_.Counted.tick.{0}
+  let h ← addresses_hash_loop addresses.v4 addresses.v6 0#u64 0#usize
+  let i ← _root_.Counted.lift (lift (UScalar.cast_fromBool .U64 addresses.any_ip))
+  _root_.Counted.C.pure (h ^^^ i)
+
 theorem rotl64.up (x : Std.U64) (bits : Std.U32)  :
     Up (fictionet_stack.rotl64 x bits) (rotl64 x bits) := by
   unfold fictionet_stack.rotl64 rotl64
@@ -104,6 +114,28 @@ theorem addresses_hash_loop.erase
   («at» : Std.Usize)  :
     Erases (fictionet_stack.addresses_hash_loop v4 v6 h «at») (addresses_hash_loop v4 v6 h «at») :=
   Erases.of (addresses_hash_loop.up v4 v6 h «at») (addresses_hash_loop.down v4 v6 h «at»)
+
+theorem addresses_hash.up
+  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+  (Array Std.U128 4#usize))  :
+    Up (fictionet_stack.addresses_hash addresses) (addresses_hash addresses) := by
+  have := @fictionet_stack.Counted.addresses_hash_loop.up
+  unfold fictionet_stack.addresses_hash addresses_hash
+  count_walk
+
+theorem addresses_hash.down
+  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+  (Array Std.U128 4#usize))  :
+    Down (fictionet_stack.addresses_hash addresses) (addresses_hash addresses) := by
+  have := @fictionet_stack.Counted.addresses_hash_loop.down
+  unfold fictionet_stack.addresses_hash addresses_hash
+  count_walk
+
+theorem addresses_hash.erase
+  (addresses : fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize)
+  (Array Std.U128 4#usize))  :
+    Erases (fictionet_stack.addresses_hash addresses) (addresses_hash addresses) :=
+  Erases.of (addresses_hash.up addresses) (addresses_hash.down addresses)
 
 end fictionet_stack.Counted
 

@@ -54,6 +54,18 @@ def Stack.all_addresses_loop
   else _root_.Counted.C.pure (host, v4, v6)
 partial_fixpoint
 
+def Stack.all_addresses
+  (self : Stack) :
+  C (fictionet_layer_udp.memory.Addresses (Array Std.U32 4#usize) (Array
+    Std.U128 4#usize))
+  := counted_do
+  _root_.Counted.tick.{0}
+  let countedLength4 : Std.Usize := 4#usize
+  let v4 := Array.repeat countedLength4 0#u32
+  let v6 := Array.repeat countedLength4 0#u128
+  let (host, v41, v61) ← Stack.all_addresses_loop self.ip.host v4 v6 0#usize
+  _root_.Counted.C.pure { v4 := v41, v6 := v61, any_ip := host.config.any_ip }
+
 theorem Stack.all_addresses_loop.up
   (host : fictionet_layer_ip.Host IpArena (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
@@ -116,5 +128,24 @@ theorem Stack.all_addresses_loop.erase
   («at» : Std.Usize)  :
     Erases (fictionet_stack.Stack.all_addresses_loop host v4 v6 «at») (Stack.all_addresses_loop host v4 v6 «at») :=
   Erases.of (Stack.all_addresses_loop.up host v4 v6 «at») (Stack.all_addresses_loop.down host v4 v6 «at»)
+
+theorem Stack.all_addresses.up
+  (self : Stack)  :
+    Up (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
+  have := @fictionet_stack.Counted.Stack.all_addresses_loop.up
+  unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
+  count_walk
+
+theorem Stack.all_addresses.down
+  (self : Stack)  :
+    Down (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) := by
+  have := @fictionet_stack.Counted.Stack.all_addresses_loop.down
+  unfold fictionet_stack.Stack.all_addresses Stack.all_addresses
+  count_walk
+
+theorem Stack.all_addresses.erase
+  (self : Stack)  :
+    Erases (fictionet_stack.Stack.all_addresses self) (Stack.all_addresses self) :=
+  Erases.of (Stack.all_addresses.up self) (Stack.all_addresses.down self)
 
 end fictionet_stack.Counted
