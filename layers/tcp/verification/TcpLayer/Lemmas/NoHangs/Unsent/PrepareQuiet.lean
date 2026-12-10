@@ -139,7 +139,7 @@ theorem choose_rows_cold_loop_quiet
       s.clock.val < seq.FAR.val →
       UnvisitedQuietWf mem (runsLaw laws) s count at_ seen →
       Tcp.choose_rows_cold_loop mem s (TcpLayerStepClock.clockAt now) count at_ seen = ok (o, s1) →
-      ∀ ridx len, o = some (ridx, len) → s1.prepared = .Row ridx → RowQuietAt mem s1 ridx := by
+      ∀ ridx len, o = some (ridx, len) → RowQuietAt mem s1 ridx := by
   let lwE := runsLaw laws
   intro fuel
   induction fuel with
@@ -198,7 +198,7 @@ theorem choose_rows_cold_loop_quiet
           | Row ridx =>
             simp only [hp] at hloop
             obtain ⟨ho, hs⟩ := Prod.mk.inj (ok_inj hloop)
-            intro ridx' len' hc _
+            intro ridx' len' hc
             rw [← hs]
             have hr : ridx = at_ := offer_row_at mem laws.rows hoff hp
             have e : ridx' = at_ := by
