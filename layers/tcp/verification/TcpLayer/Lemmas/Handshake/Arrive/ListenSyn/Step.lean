@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Flags
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -126,7 +127,7 @@ theorem listen_initial_syn_of_accept {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_listen_syn_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_listen_syn_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -191,8 +192,6 @@ theorem arrive_listen_syn_step [noCookie : NoCookieKey cookieKey] {mem : memory.
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s2.generation = s.generation ∧ s2.cookies = s.cookies := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hnot_est : ∀ j rj,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some j) →
       SlotSome mem s j rj → rj.state ≠ .Established := by
@@ -399,6 +398,7 @@ theorem arrive_listen_syn_step [noCookie : NoCookieKey cookieKey] {mem : memory.
       (by rwa [sameClock]) hdec hsg (by rwa [gfl]) stamps
       (by rwa [sameClock]) (by rwa [sameClock]) hmut2 (by rw [show row1.incarnation.state = .Listen from hlis]; nofun)
       hends (fun _ => hrwor_false) (fun _ => guardOpening)
+      (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_syn (hsyn_iff.mpr hsyn))))
     have reportsKeep : (row_ts.reports.pending || s0.reports_owed) = s0.reports_owed := by
       cases pending : row_ts.reports.pending with
       | false => rfl

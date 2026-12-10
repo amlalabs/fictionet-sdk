@@ -589,9 +589,9 @@ private theorem activeOpen_calls_member {M : Type} (l : List (CallsEv M))
 /-- The accepted active OPEN in the RFC call log names a local address when
 the log reads the concrete layer calls. -/
 theorem kept_activeOpen_local
-    {receiveBytes : Usize} {key : Std.Array U8 32#usize}
+    {receiveBytes : Usize} {key : Std.Array U8 32#usize} {cookies : Option Cookie.Tag}
     {l : List (CallsEv fictionet_interface_datagrams.IcmpMessage)} {h : List _}
-    (kept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (kept : Kept (tcpHostForm receiveBytes key cookies) tcpReading l h)
     {nm t : Nat} {tag : Tagged fictionet_interface_datagrams.IcmpMessage}
     {op : Opens} {la : Option HostForm.Address} {b : Bool} {r : Option (List Nat)}
     (logged : .conn nm tag ∈ toHostLog l)

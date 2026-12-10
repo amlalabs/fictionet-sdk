@@ -706,7 +706,7 @@ def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize),
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     TcpTopInvPlus mem laws config key cookieKey s l h →
     m.LayerInst.prepare s now = ok (some hd, s') →
     s'.prepared = .Row at_ →

@@ -114,7 +114,7 @@ theorem offer_tail_single_pass_plus
     (mutable : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (some row, back))
     (owes : row.owes = true) (noReset : row.reset = .None)
     (inputs : OfferRowPlusInputs row (effNow s now)) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

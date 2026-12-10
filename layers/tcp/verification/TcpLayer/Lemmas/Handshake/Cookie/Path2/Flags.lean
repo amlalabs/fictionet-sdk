@@ -37,4 +37,13 @@ theorem confirmBits_ne_of_rst {flags : U8} (rst : (flags &&& arrive.RST) ≠ 0#u
   rw [TcpLayerHas.has_eq, bne_iff_ne.mpr rst, noRst] at test
   cases Result.ok_injective test
 
+/-- A segment with SYN is not a confirmation. -/
+theorem confirmBits_ne_of_syn {flags : U8} (syn : ((flags &&& arrive.SYN) != 0#u8) = true) :
+    TcpEffect.confirmBits flags ≠ arrive.ACK := by
+  intro bits
+  have noSyn := (TcpLayerCookieTag.ack_only_flags flags bits).2.1
+  have test := TcpLayerArrive.has_syn flags
+  rw [TcpLayerHas.has_eq, syn, noSyn] at test
+  cases Result.ok_injective test
+
 end TcpLayerCookieListenSplit

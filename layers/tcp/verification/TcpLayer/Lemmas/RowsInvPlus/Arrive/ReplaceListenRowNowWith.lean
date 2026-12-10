@@ -230,7 +230,8 @@ theorem witness_of_non_conn_ev {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
-    (hevok : EvOk cs (toHostLog l) he true) :
+    (hevok : EvOk cs (toHostLog l) he (tcpLocalConfigOf config.receive_bytes key).dropListenSynFin
+      ((tcpCookieTags cookieKey).map fun tag => ⟨tag, (tcpLocalConfigOf config.receive_bytes key).mmsR⟩)) :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧

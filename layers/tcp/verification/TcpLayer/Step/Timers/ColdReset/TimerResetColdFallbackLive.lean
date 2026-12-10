@@ -48,7 +48,7 @@ theorem timerResetColdFallback_live
     (now : U64)
     (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     TcpTopRel mem laws config key cookieKey s l h →
     (s.owed_len = 0#usize ∨
       ((s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧

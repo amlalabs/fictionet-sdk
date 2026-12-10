@@ -606,7 +606,7 @@ theorem progress_clause4_quiet [noCookie : NoCookieKey cookieKey] {mem : memory.
     (hclk_lt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row → ∃ p, planOf mem row = ok p) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by

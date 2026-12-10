@@ -199,7 +199,9 @@ macro "take_row_proof" hst2:ident : tactic => `(tactic| (
       (by rw [$hst2:ident]; exact conn.State.noConfusion)
   take_row_proof_with notTimeWait opening))
 
-/-- `Tcp.take_general` for a segment `find_for` sends to a LISTEN row. -/
+/-- `Tcp.take_general` for a segment `find_for` sends to a LISTEN row, when the
+confirm hook cannot seat (`ConfirmQuiet`: no key, or the segment is no
+confirmation); a seated confirmation is `TcpLayerCookieTake.take_general_seated_spec`. -/
 theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem)
     (s : Tcp M Bf Rn Rw Ow) (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
@@ -222,7 +224,8 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
 

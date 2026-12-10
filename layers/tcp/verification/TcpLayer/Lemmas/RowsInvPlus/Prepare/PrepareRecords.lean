@@ -260,10 +260,10 @@ theorem prepare_none_continuations_plus [noCookie : NoCookieKey cookieKey]
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
     (kept : TcpTopInvPlus mem laws config key cookieKey after (l ++ es) h)
-    (timed : let r := tcpHostForm config.receive_bytes key
+    (timed : let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
       OnTime r l es (r.clock l now) (r.clock l now)) :
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ((∃ next, m.pull after now = ok (.Nothing, next)) →
         (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →

@@ -122,7 +122,8 @@ theorem untaken_while_owed (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segm
     (hdec : fictionet_proto_tcp.segment.decode_received n bytes = ok (.Ok decoded))
     (hsg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (hign : syn_ignored sg.flags syns n = ok false)
-    (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none) :
+    (hfind : Tcp.find_for mem s n decoded.fields.source_port decoded.fields.destination_port = ok none)
+    (noKey : s.cookies = none := by cookie_none) :
     Tcp.take_general mem s n bytes syns ce now =
       ok (.Untaken, if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
       Machines.Calls.OwesPrepare (tcpTakes mem) s now := by
