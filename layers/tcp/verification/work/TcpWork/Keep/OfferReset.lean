@@ -38,9 +38,9 @@ theorem Tcp.owe_with_ts.keep {self : Tcp M Bf Rn Rw Ow} {ends : conn.Ends} {repl
     TableKeeps mem self.rows out.rows := by
   unfold Tcp.owe_with_ts at h
   run_walk h
-  all_goals obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok h
+  all_goals keep_pure h
   all_goals keep_saturate
-  all_goals first | exact TableKeeps.refl _ | assumption
+  all_goals table_chain hRows
 
 variable (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
 
@@ -51,13 +51,12 @@ theorem Tcp.offer_reset.keep {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {no
     TableKeeps mem self.rows p.2.rows := by
   unfold Tcp.offer_reset at h
   run_walk h
-  all_goals obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok h
+  all_goals keep_pure h
   all_goals keep_saturate
   all_goals keep_states
-  all_goals (try simp only [Prod.mk.injEq] at *)
   all_goals (try subst_vars)
   all_goals table_chain hRows
-  all_goals (try simp only [Shrinks, openSpan] at *)
+  all_goals keep_unfold
   all_goals omega
 
 end fictionet_layer_tcp.Counted

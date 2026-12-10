@@ -72,14 +72,8 @@ syntax "keep_close " ident : tactic
 
 macro_rules
   | `(tactic| keep_close $h:ident) => `(tactic| (
-    all_goals (first
-      | obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok $h:ident
-      | obtain ⟨rfl, -⟩ := Counted.run_pure_ok $h:ident
-      | skip)
+    all_goals keep_pure $h:ident
     keep_saturate
     all_goals keep_states
-    all_goals (try simp only [Prod.mk.injEq] at *)
-    all_goals (try subst_vars)
-    all_goals (try simp only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
-          fictionet_layer_tcp.Counted.RowWork] at *)
+    all_goals keep_unfold
     all_goals first | omega | scalar_tac))

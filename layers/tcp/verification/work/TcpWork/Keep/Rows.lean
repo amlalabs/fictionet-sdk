@@ -142,6 +142,39 @@ theorem TableKeeps.back_none {t : Rw} {i : Usize} {back : Option (conn.Conn Bf R
   rw [hRows.2.2.2 t i back hm]
   exact TableKeeps.refl _
 
+include hRows in
+/-- `TableKeeps.back` for a read kept as a pair `p`. -/
+theorem TableKeeps.back_pair {t : Rw} {i : Usize}
+    {p : Option (conn.Conn Bf Rn) × (Option (conn.Conn Bf Rn) → Rw)} {row row' : conn.Conn Bf Rn}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok p)
+    (ho : p.1 = some row) (hs : Shrinks row row') : TableKeeps mem t (p.2 (some row')) := by
+  obtain ⟨o, back⟩ := p
+  simp only at ho
+  subst ho
+  exact TableKeeps.back hRows hm hs
+
+include hRows in
+/-- `TableKeeps.back_none` for a read kept as a pair `p`. -/
+theorem TableKeeps.back_pair_none {t : Rw} {i : Usize}
+    {p : Option (conn.Conn Bf Rn) × (Option (conn.Conn Bf Rn) → Rw)}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok p)
+    (ho : p.1 = none) : TableKeeps mem t (p.2 none) := by
+  obtain ⟨o, back⟩ := p
+  simp only at ho
+  subst ho
+  exact TableKeeps.back_none hRows hm
+
+include hRows in
+/-- Writing back the row read keeps the table. -/
+theorem TableKeeps.back_pair_self {t : Rw} {i : Usize}
+    {p : Option (conn.Conn Bf Rn) × (Option (conn.Conn Bf Rn) → Rw)}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok p) :
+    TableKeeps mem t (p.2 p.1) := by
+  obtain ⟨o, back⟩ := p
+  cases o with
+  | none => exact TableKeeps.back_none hRows hm
+  | some row => exact TableKeeps.back hRows hm (Shrinks.refl row)
+
 /-- A table of rows with `RowWork` keeps it in a table that keeps it. -/
 theorem RowsWork.table {s s' : Tcp M Bf Rn Rw Ow} (hW : RowsWork mem R E F S s)
     (hk : TableKeeps mem s.rows s'.rows) : RowsWork mem R E F S s' := by
@@ -201,6 +234,27 @@ elab "table_chain " hr:ident : tactic => do
           else
             evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
               (fictionet_layer_tcp.Counted.TableKeeps.back $hr $hstx ?_)))
+          return false
+      -- `b` a row written back by the back function of a read kept as a pair.
+      if b.getAppFn.isConstOf ``Prod.snd && b.getAppNumArgs == 4 then
+        let p := b.getArg! 2
+        let x := b.getArg! 3
+        for d in (← getLCtx) do
+          if d.isImplementationDetail then continue
+          let ty := (← instantiateMVars d.type).cleanupAnnotations
+          let some (_, _, rhs) := ty.eq? | continue
+          unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do continue
+          unless rhs.getArg! 1 == p do continue
+          let hstx ← Term.exprToSyntax (mkFVar d.fvarId)
+          if x.isAppOfArity ``Option.none 1 then
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+              (fictionet_layer_tcp.Counted.TableKeeps.back_pair_none $hr $hstx (by assumption))))
+          else if x.isAppOfArity ``Prod.fst 3 then
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+              (fictionet_layer_tcp.Counted.TableKeeps.back_pair_self $hr $hstx)))
+          else
+            evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
+              (fictionet_layer_tcp.Counted.TableKeeps.back_pair $hr $hstx (by assumption) ?_)))
           return false
       throwError "table_chain: no step from {b}"
     if done then break

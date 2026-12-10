@@ -195,8 +195,11 @@ elab "keep_states" : tactic => do
       withMainContext do
         let goalTy ← mkEq (← mkAppM ``Prod.fst #[a]) discr
         let mv ← mkFreshExprSyntheticOpaqueMVar goalTy
+        let hv := (← getLCtx).findFromUserName? hn
+        let toKeep := match hv with | some x => #[x.fvarId] | none => #[]
+        let mv' ← mv.mvarId!.cleanup (toPreserve := toKeep)
         let h := mkIdent hn
-        let rest ← Term.withoutErrToSorry <| Tactic.run mv.mvarId! do
+        let rest ← Term.withoutErrToSorry <| Tactic.run mv' do
           evalTactic (← `(tactic| split at $h:ident <;>
             (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident
              simp_all)))
@@ -206,5 +209,50 @@ elab "keep_states" : tactic => do
         let (_, g'') ← g'.intro1P
         replaceMainGoal [g'']
     catch _ => s.restore
+
+/-- When `h` is the run of a `pure`, put its answer in place of what the run
+answers. -/
+elab "keep_pure " h:ident : tactic => withMainContext do
+  let some d := (← getLCtx).findFromUserName? h.getId | return
+  let some t ← keepRunOf? d.type | return
+  if t.isAppOfArity ``Counted.C.pure 2 then
+    evalTactic (← `(tactic| obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok $h:ident))
+  else if t.isAppOfArity ``Pure.pure 4 then
+    evalTactic (← `(tactic| obtain ⟨rfl, -⟩ := Counted.run_pure_ok $h:ident))
+
+/-- The facts the closing reads, unfolded: each `Shrinks`, `RowWork` or
+`TableKeeps` hypothesis by its definition, each equation of pairs by its
+parts; then the goal. -/
+elab "keep_unfold" : tactic => do
+  let ds ← withMainContext do return (← getLCtx).decls.toList.filterMap id
+  let mut n := 0
+  for d in ds do
+    if d.isImplementationDetail then continue
+    let ty := (← withMainContext (instantiateMVars d.type)).cleanupAnnotations
+    let isFact := ty.isAppOf `fictionet_layer_tcp.Counted.Shrinks ||
+      ty.isAppOf `fictionet_layer_tcp.Counted.RowWork
+    let isPairEq := match ty.eq? with
+      | some (_, l, r) => l.isAppOf ``Prod.fst || l.isAppOf ``Prod.mk || r.isAppOf ``Prod.mk
+      | none => false
+    unless isFact || isPairEq do continue
+    n := n + 1
+    let hn := Name.mkSimple s!"keep_u{n}"
+    let g ← getMainGoal
+    let some g' ← (do
+        try pure (some (← g.rename d.fvarId hn)) catch _ => pure none) | continue
+    replaceMainGoal [g']
+    let h := mkIdent hn
+    let s ← saveState
+    try
+      if isFact then
+        evalTactic (← `(tactic| simp only [fictionet_layer_tcp.Counted.Shrinks,
+          fictionet_layer_tcp.Counted.RowWork, fictionet_layer_tcp.Counted.openSpan] at $h:ident))
+      else
+        evalTactic (← `(tactic| simp only [Prod.mk.injEq] at $h:ident))
+    catch _ => s.restore
+  try evalTactic (← `(tactic| subst_vars)) catch _ => pure ()
+  try evalTactic (← `(tactic| simp only [fictionet_layer_tcp.Counted.Shrinks,
+    fictionet_layer_tcp.Counted.RowWork, fictionet_layer_tcp.Counted.openSpan]))
+  catch _ => pure ()
 
 end Counted
