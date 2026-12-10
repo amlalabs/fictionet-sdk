@@ -1,3 +1,6 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
+import TcpLayer.Step.Handshake.Arrive.Cookie.AfterTickSeated
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -224,10 +227,17 @@ theorem finish_open_after_closing_tick [noCookie : NoCookieKey cookieKey]
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
-          start net bytes sy ce now (effNow start now) decoded seg i index (stepped start now) after
-          listener back ends present echo step decode segment keepSeg stamps findStepped tick found
-          mutate (fun tw => by cases listening.symm.trans tw) readEnds
+        -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the
+        -- host as it was.
+        rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded)
+            (sg := seg) (syns := sy) (eff := effNow start now) readRow with quiet | seated
+        rotate_left
+        · exact TcpLayerCookieListenSplit.arriveObl_of_seated_after_tick addresses network data syns
+            decode segment keepSeg broadcastFree step (.moved findStepped tick found) slot listening
+            (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listening found)
+            clockAfter kept clockBefore atTime onTime publicRun seated
+        have take := (TcpLayerCookieListenSplit.takeOut_gates_of_lookup mem laws (ce := ce)
+          step decode segment keepSeg (.moved findStepped tick found) quiet stamps mutate (fun tw => by cases listening.symm.trans tw) readEnds
           ((seg.flags &&& arrive.ACK) != 0#u8) open_
           (fun _ => wouldReset) (fun _ => opening)).1 offered
         have control := controlOf proto dg src dst decoded seg inputEq addresses network data decode
