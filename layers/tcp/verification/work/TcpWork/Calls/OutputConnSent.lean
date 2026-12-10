@@ -34,7 +34,6 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   unfold output.Conn.sent at h
   obtain ⟨_, c0, c1, h0, h_1, e1⟩ := Counted.run_bind_inv_explicit h
   clear h
-  dsimp only at h_1
   have k0 := Counted.Bounded.tick.run_le h0
   obtain ⟨data_end, c2, c3, h2, h_3, e3⟩ := Counted.run_bind_inv_explicit h_1
   clear h_1
@@ -55,7 +54,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     run_tree h4
     all_goals run_leaf h4
   obtain ⟨resend, agreed, congestion, f, repairs_fin⟩ := x
-  dsimp only at h_5 f4
+  dsimp only at f4
   obtain ⟨b, c6, c7, h6, h_7, e7⟩ := Counted.run_bind_inv_explicit h_5
   clear h_5
   have k6 : c6 ≤ 0 := Counted.Bounded.run_le (by clear h_7; bound_done) h6
@@ -102,7 +101,7 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     run_tree h18
     all_goals run_leaf h18
   obtain ⟨self3, «end»⟩ := y
-  dsimp only at h_19 f18
+  dsimp only at f18
   -- Karn's rule.
   obtain ⟨self4, c20, c21, h20, h_21, e21⟩ := Counted.run_bind_inv_explicit h_19
   clear h_19
