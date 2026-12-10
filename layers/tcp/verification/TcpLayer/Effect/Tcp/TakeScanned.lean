@@ -90,7 +90,8 @@ theorem Tcp.take_scanned_eq
             data_offset header_len flags window now
         match o1 with
         | none =>
-          Tcp.take_general memoryMemoryInst self1 network bytes syns false now
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now 0#u32 (Lookup.Found «at»)
         | some taken =>
           let b ←
             match taken with

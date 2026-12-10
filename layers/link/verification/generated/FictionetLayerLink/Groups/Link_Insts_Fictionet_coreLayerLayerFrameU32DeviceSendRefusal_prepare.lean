@@ -10,6 +10,7 @@ public import FictionetLayerLink.Groups.Link_owe_up
 public import FictionetLayerLink.Groups.discovery_Link_prune_owed
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_advance
+public import FictionetLayerLink.Groups.Link_deferred_now
 public import FictionetLayerLink.Groups.Link_owed_len_of
 public import FictionetLayerLink.Groups.Link_request_header
 @[expose] public section
@@ -62,21 +63,38 @@ def Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
     then
       let len ← discovery.Link.nd_ready_len memoryMemoryInst self3 self1.now
       if len > 0#usize
-      then ok (some { len, requested := (), least := 0#usize }, self3)
+      then
+        let b ← Link.deferred_now memoryMemoryInst self3
+        if b
+        then ok (none, self3)
+        else ok (some { len, requested := (), least := 0#usize }, self3)
       else
         let i ← discovery.Link.next_due memoryMemoryInst self3
         if self1.now < self3.arp_due
         then ok (none, { self3 with due := i })
-        else Link.request_header memoryMemoryInst { self3 with due := i }
+        else
+          let b ← Link.deferred_now memoryMemoryInst { self3 with due := i }
+          if b
+          then ok (none, { self3 with due := i })
+          else Link.request_header memoryMemoryInst { self3 with due := i }
     else
       if self1.now < self3.arp_due
       then ok (none, self3)
-      else Link.request_header memoryMemoryInst self3
+      else
+        let b ← Link.deferred_now memoryMemoryInst self3
+        if b
+        then ok (none, self3)
+        else Link.request_header memoryMemoryInst self3
   else
-    let s ←
-      memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self3.owed
-    let o ← Slice.index_usize s self3.owed_start
-    let i ← Link.owed_len_of memoryMemoryInst o
-    ok (some { len := i, requested := (), least := 0#usize }, self3)
+    let b ← Link.deferred_now memoryMemoryInst self3
+    if b
+    then ok (none, self3)
+    else
+      let s ←
+        memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+          self3.owed
+      let o ← Slice.index_usize s self3.owed_start
+      let i ← Link.owed_len_of memoryMemoryInst o
+      ok (some { len := i, requested := (), least := 0#usize }, self3)
 
 end fictionet_layer_link

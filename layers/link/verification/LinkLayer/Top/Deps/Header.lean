@@ -226,7 +226,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now)) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   have h14 : HEADER.val = 14 := by simp [HEADER]
   have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
   have hnow_devref : ∀ (hd : fictionet_core.layer.Header fictionet_interface_frames.Device)
@@ -250,9 +250,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
       rw [clock_eq_max hrun inv now]
-      exact onTime_of_cleanAt hrun hrun_es inv inv (le_max_left _ _)
+      exact onTime_of_cleanAt hrun hrun_es inv inv hquiet (le_max_left _ _)
         (by rw [inv.clock_eq]; exact le_max_left _ _) id
-    exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hcap, hfresh⟩,
+    exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩,
       at_of_time_eq (by simp [ev, hte]), hon⟩
   cases hhop : rq.next_hop with
   | V4 a =>
@@ -295,7 +295,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv inv' (le_max_left _ _)
+        exact onTime_of_cleanAt hrun hrun_es inv inv' hquiet (le_max_left _ _)
           (by rw [inv.clock_eq]; exact le_max_left _ _)
           (fun hcl => cleanAt_of_nd_eq hcl (le_refl _) (nd_with_missed_false hcl.1) hcl.1
             (by rw [hs'_f]) (by rw [hs'_f]))
@@ -307,7 +307,10 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have h3 : s'.owed_up_len = s.owed_up_len := by rw [hs'_f]
         exact hcap.frame h1 (congrArg nd.Nd.cache h2) (by rw [h3])
       exact ⟨s', out', [ev], hwr, hlen', by rw [h14]; exact hdrop, hpad_len,
-        ⟨q, runs_append hrun hrun_es, hkept', inv', hsol', hcap', hfresh⟩,
+        ⟨q, runs_append hrun hrun_es, hkept', inv', hsol', ⟨hcap', hfresh⟩,
+          (by unfold Quiet; rw [show s'.now = s.now by rw [hs'_f]]; exact hquiet),
+          (by unfold NsLate; rw [show s'.now = s.now by rw [hs'_f]]; exact hlate),
+          (by unfold QuietNext; rw [show s'.now = s.now by rw [hs'_f]]; exact hqn)⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
     · intro hlat now s' hwant hguard
       subst hlat
@@ -361,8 +364,8 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have hwake_of_arp : ∀ (st : ArrayLink), st.owed_start.val < 8 → st.owed_len.val ≤ 8 →
             (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
           intro st _ _ hlt
-          have hw := LinkLayerProgress.wake_eval st
-          refine ⟨_, hw, ?_⟩
+          apply LinkEffect.wake_ne_max_of_plain Mem st
+          unfold LinkEffect.plainWake
           split
           · have := u64_max_nat; intro h0; change (0 : Nat) = _ at h0; omega
           · rename_i noOutput
@@ -419,6 +422,13 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           · exact ⟨s2, q2, .empty hpos_o, inv2, ⟨now2, addresses2, neighbours2, keep2, arpDue2⟩, h2_up⟩
         have settle : LinkEffect.PrepareSettle Mem s' s'.now s' s2 s3 :=
           { advance := hadv', timers := htm, prune := hpr }
+        by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+        · obtain ⟨-, held⟩ := run.held_of settle hheld
+          rcases held.eq_or_due with rfl | ⟨_, _, _, _, _, _, _, rfl⟩ <;>
+          · apply hwake_of_arp _ (by exact inv3.owed_start_lt) (by exact inv3.owed_len_le)
+            exact progress.elim (fun upper => Or.inr (upper.trans_le h3_up))
+              (fun ⟨scheduledAt, _⟩ => Or.inl (by (try dsimp only); rw [h3_arp.2.2.2.2]; exact scheduledAt))
+        have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
         obtain ⟨s3d, inv3d, ⟨now3d, addresses3d, neighbours3d, -, arpDue3d⟩, h3d_up, hreq_or_lt⟩ : ∃ s3d, StateInv c s3d q3 ∧
             (s3d.now = s'.now ∧ s3d.addresses_len = s'.addresses_len ∧
               s3d.neighbours = s'.neighbours ∧ s3d.keep_ms = s'.keep_ms ∧ s3d.arp_due = s'.arp_due) ∧
@@ -430,18 +440,18 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 LinkLayerNdWire.nd_ready_len_spec s3 s'.now inv3.own_len_le
               have hrl := nd_ready_len_post.len_run
               by_cases hlpos : len > 0#usize
-              · cases (run.nd_of settle hreq_eq hgd hrl hlpos).1
+              · cases (run.nd_of settle hdef hreq_eq hgd hrl hlpos).1
               · obtain ⟨d, hd_ok, hd_bound, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
                 exact ⟨{ s3 with due := d }, inv3.with_due hd_bound, h3_arp, h3_up,
-                  run.due_of settle hreq_eq hgd hrl hlpos hd_ok⟩
-            · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hreq_eq hgd⟩
+                  run.due_of settle hdef hreq_eq hgd hrl hlpos hd_ok⟩
+            · exact ⟨s3, inv3, h3_arp, h3_up, run.idle_of settle hdef hreq_eq hgd⟩
           · exfalso
             obtain ⟨item, hitem, -⟩ := LinkStationSend.ok_of_spec
               (Slice.index_usize_spec s3.owed.to_slice s3.owed_start
                 (by simp [Slice.length, Array.val_to_slice, s3.owed.property]; exact inv3.owed_start_lt))
             obtain ⟨n, owed_len_of_post⟩ := LinkLayerNdWire.owed_len_of_spec item
             have hn := owed_len_of_post.run
-            cases (run.owed_of settle hreq_eq (mem_owed_ref s3.owed) hitem hn).1
+            cases (run.owed_of settle hdef hreq_eq (mem_owed_ref s3.owed) hitem hn).1
         by_cases hlt_a : s'.now < s3d.arp_due
         · obtain ⟨-, rfl⟩ := hreq_or_lt.quiet_of hlt_a
           apply hwake_of_arp s3d inv3d.owed_start_lt inv3d.owed_len_le
@@ -587,11 +597,28 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l (esF ++ [ev])
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv invF (le_max_left _ _)
+        exact onTime_of_cleanAt hrun hrun_es inv invF hquiet (le_max_left _ _)
           (by rw [hclkF, inv.clock_eq]; exact le_max_left _ _)
           (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
             (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl)
-      refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, hcap, hfreshF⟩,
+      have hnodefF : ∀ e ∈ esF ++ [ev], ∀ t, e ≠ .deferred t := fun e he t heq => by
+        subst heq
+        rcases List.mem_append.mp he with h | h
+        · have hb := (hsilF _ h).below_nil
+          simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
+        · simp [ev] at h
+      refine ⟨esF ++ [ev], ⟨qF, runs_append hrun hrun_es, hkept', invF, hsol, ⟨hcap, hfreshF⟩,
+        Quiet.of_clean hrun_es inv hquiet (le_refl _)
+          (fun e he t heq => by
+            subst heq
+            rcases List.mem_append.mp he with h | h
+            · have hb := (hsilF _ h).below_nil
+              simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
+            · simp [ev] at h)
+          (fun hcl => cleanAt_of_nd_eq hcl (le_of_eq hclkF.symm)
+            (by rw [hndF]; exact nd_with_missed_false hcl.1) (by rw [hndF]; exact hcl.1) rfl rfl),
+        NsLate.of_runs hrun_es inv hlate (le_refl _) hnodefF,
+        QuietNext.of_runs hrun hrun_es inv invF hqn (le_refl _) hnodefF⟩,
         at_of_time_eq (fun e he => ?_), hon⟩
       rcases List.mem_append.mp he with h | h
       · exact Or.inl (hsilF e h).time_eq
@@ -670,7 +697,7 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         have := inv.mtu_bounds.2
         rw [hlen']; rw [h14] at hout_ge hout_eq; omega
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
-        finish_topRel hrun hkept inv hrun_es (now := now)
+        finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
           (xs := [.above (.unit rq (out.val.drop HEADER.val)),
                   .down (.unit () (Machines.Calls.pad MIN_FRAME.val out'.val))])
           (by simpa [Machines.Calls.tookBelow] using hb_es)
@@ -773,9 +800,9 @@ theorem link_header_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hon : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l [ev]
           ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
         rw [clock_eq_max hrun inv now]
-        exact onTime_of_cleanAt hrun hrun_es inv inv (le_max_left _ _)
+        exact onTime_of_cleanAt hrun hrun_es inv inv hquiet (le_max_left _ _)
           (by rw [inv.clock_eq]; exact le_max_left _ _) id
-      exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, hcap, hfresh⟩,
+      exact ⟨[ev], ⟨q, runs_append hrun hrun_es, hkept', inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩,
         at_of_time_eq (by simp [ev, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps]), hon⟩
 
 end LinkLayerTop

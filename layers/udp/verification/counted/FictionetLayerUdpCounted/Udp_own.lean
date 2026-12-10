@@ -21,8 +21,8 @@ def Udp.own
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (a : fictionet_core.addresses.Address) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   holds memoryMemoryInst.AddressListInst self.source4 self.source6
     self.addresses a
 

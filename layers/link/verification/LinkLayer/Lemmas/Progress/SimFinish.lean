@@ -149,8 +149,10 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
               s.received + maxAnycastDelayTime < cur_t
           · by_cases hcr : isUnspecified s.ip.src = true ∨
                 (q.nd.cache s.ip.src).any (·.reach != .incomplete) = true
-            · exact absurd ⟨si.ipv6_enabled,
-                Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hs, hexp.1, hcr, hexp.2⟩)))⟩ si.not_overdue
+            · by_cases hmv : q.nd.Moved cur_t (s.received + maxAnycastDelayTime) (fun _ => True)
+              · exact sim_step_na si hs (fun _ => Or.inr hmv) hready
+              · exact absurd ⟨si.ipv6_enabled,
+                  Or.inr (Or.inr (Or.inr (Or.inl ⟨s, hs, hexp.1, hcr, hexp.2, hmv⟩)))⟩ si.not_overdue
             · push Not at hcr
               have hspec : isUnspecified s.ip.src = false := Bool.eq_false_iff.mpr hcr.1
               have hunres : (q.nd.cache s.ip.src).all (·.reach == .incomplete) = true := by
@@ -162,7 +164,7 @@ theorem sim_finish {c : _root_.Link.Calls.Config} {dom rdom : List Ip6}
                   simp only [Option.any_some, bne_iff_ne, ne_eq, not_not] at hne
                   simp [Option.all_some, hne]
               exact sim_step_expire_anycast si hs hexp.1 hexp.2 hspec hunres
-          · refine sim_step_na si hs (fun hany => ?_) hready
+          · refine sim_step_na si hs (fun hany => Or.inl ?_) hready
             by_contra hlt
             exact hexp ⟨hany, by omega⟩
         have hruns := sim_step_na_post.runs

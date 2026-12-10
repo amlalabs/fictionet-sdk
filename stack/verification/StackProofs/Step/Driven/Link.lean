@@ -42,12 +42,12 @@ variable {Rel₁ : LinkState → List E₁ → List LinkH → Prop}
 theorem link_returns
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (ends : PullsEnd Rel₁) (notices : PullsNotices Rel₁) (taken : TakesNotices Rel₂)
+    (ends : PullsEnd Rel₁)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H) :
     ∃ r, tx.Stack.prepare_link s.stack = ok r := by
   obtain ⟨h₁, h₂, hp, h₃, h₄, e₁, e₂, -, -, -, -⟩ := hrel
-  exact prepare_link_returns hl hi ends notices taken e₁ e₂
+  exact prepare_link_returns hl hi ends e₁ e₂
 
 /-- **The step `link`.** From a related state, `prepare_link`, whatever it
 answers, keeps the relation: each part's log grows by events at the clock
@@ -55,8 +55,7 @@ it reads at the stack's time, and nothing crosses the outer sides. -/
 theorem link_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn Rel₁) (io : IpOwn Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
-    (pads : PreparePadsNothing Rel₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan Rel₁)
     {s : State M Bf Rn Rw Ow UX UM UP UR UAD} {g : List (Part E₁ E₂ E₃ E₄)}
     {H : List (DrivenEv Q₃ X₃ Q₄ X₄)} (hrel : Rel Rel₁ Rel₂ Rel₃ Rel₄ s g H)
     {plan : Option tx.LinkPlan} {st' : Stack} (run : tx.Stack.prepare_link s.stack = ok (plan, st')) :
@@ -65,7 +64,7 @@ theorem link_keeps
   obtain ⟨h₁, h₂, hp, h₃, h₄, o₁, o₂, o₃, o₄, j, own⟩ := rel_holds (r₁ := r₁) (r₂ := r₂)
     (r₃ := r₃) (r₄ := r₄) hrel s.stack.last_now
   obtain ⟨l₁', l₂', h₁', h₂', q₁, q₂, j', lk, ik, last, due, -⟩ :=
-    prepare_link_keeps hl hi lo io keep pads run o₁ o₂ j
+    prepare_link_keeps hl hi lo io keep run o₁ o₂ j
   exact ⟨H, within_of_holds q₁ q₂ o₃ o₄ j'
     (own_of_keeps (s' := { s with stack := st' }) own lk ik last rfl due), rfl, rfl⟩
 

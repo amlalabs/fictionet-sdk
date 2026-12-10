@@ -1,6 +1,7 @@
 mod far_clock;
 mod link;
 mod nd;
+mod no_hangs;
 
 /// The link's entropy sources for the test number `seed`, each seeded
 /// independently.

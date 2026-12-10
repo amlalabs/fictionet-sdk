@@ -85,7 +85,7 @@ theorem reassembled_eq
                 else ok s.host
             else ok s.host
         let r1 ← reasm.Reassembly.free mem r_mut idx
-        ok (.Done, { host := h, reasm := r1 })) := by
+        ok (.Done, { s with host := h, reasm := r1 })) := by
   subst r_mut
   unfold v4.reassembled
   rw [hslot, bind_ok, hmut, Library.bind_ok_pair,

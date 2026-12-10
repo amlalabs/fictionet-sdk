@@ -22,7 +22,7 @@ pub const USAGE: &str = "cargo xtask clause-traces [--out DIR] [--corpus DIR]\n\
         Records a trace of every TCP host of ours in the native TCP tests, the difftest's\n\
         in-process runs (--sim-only, every seed), the difftest's tests and the packetdrill\n\
         corpus (DIR holds the pinned packetdrill/ and linux-v6.18/ checkouts; default\n\
-        tcp-corpora in ../.fictionet-comp-work beside the SDK), replays each through the native\n\
+        $CARGO_TARGET_DIR/tcp-corpora), replays each through the native\n\
         host, and writes the prefixes it gives back the same to OUT/traces (default\n\
         $CARGO_TARGET_DIR/clause-traces), with SUMMARY.tsv. The format: layers/tcp/src/trace.rs.\n";
 
@@ -95,14 +95,7 @@ fn parse(
     mut arguments: impl Iterator<Item = OsString>,
 ) -> io::Result<(PathBuf, PathBuf)> {
     let mut out = target_dir(root).join("clause-traces");
-    // Beside the SDK checkout, or beside a worktree made in that folder.
-    let mut corpus = [
-        root.join("../.fictionet-comp-work/tcp-corpora"),
-        root.join("../tcp-corpora"),
-    ]
-    .into_iter()
-    .find(|d| d.is_dir())
-    .unwrap_or_else(|| root.join("../.fictionet-comp-work/tcp-corpora"));
+    let mut corpus = target_dir(root).join("tcp-corpora");
     while let Some(a) = arguments.next() {
         match a.to_str() {
             Some("--out") => {

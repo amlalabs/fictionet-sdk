@@ -17,24 +17,24 @@ namespace fictionet_layer_udp.Counted
 def any_group6_loop
   (addresses : Slice Std.U128) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len addresses
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let b ← group6 i1
     if b
-    then pure true
+    then _root_.Counted.C.pure true
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          any_group6_loop addresses at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def any_group6 (addresses : Slice Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   any_group6_loop addresses 0#usize
 
 theorem any_group6_loop.up

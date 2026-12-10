@@ -182,14 +182,15 @@ input_file codecAcceptancePins where
   roots := #[`Table, `AddressOctets, `Endpoints, `QueueFacts, `Queue, `Deque, `Machine, `Wakes,
     `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts, `Timers, `Serial, `SerialFacts,
     `RttProofs, `RttFacts, `RttAdapter, `CreditProofs, `ReceiveBufferFacts, `ReceiveBufferProofs,
-    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime,
-    `LayerNoHangs, `StackForm, `StreamOver, `Feed, `PartFrame]
+    `OctetsProofs, `Pool, `StorageLaws, `RfcRefines, `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin,
+    `JoinDeferred, `LayerOnTime, `LayerNoHangs, `StackForm, `DeferralRuns, `StreamOver, `Feed,
+    `PartFrame]
   globs := #[.submodules `CoreProofs] ++ (#[`Table, `AddressOctets, `Endpoints, `QueueFacts,
     `Queue, `Deque, `Machine, `Wakes, `Kept, `Liveness, `Entropy, `EntropyFacts, `TimersFacts,
     `Timers, `Serial, `SerialFacts, `RttProofs, `RttFacts, `RttAdapter, `CreditProofs,
     `ReceiveBufferFacts, `ReceiveBufferProofs, `OctetsProofs, `Pool, `StorageLaws, `RfcRefines,
-    `CallTime, `LayerRfc, `LayerJoin, `LayerOnTime, `LayerNoHangs,
-    `StackForm, `StreamOver, `Feed, `PartFrame] : Array Lean.Name).map Glob.one
+    `CallTime, `LayerRfc, `LayerDeferred, `LayerJoin, `JoinDeferred, `LayerOnTime, `LayerNoHangs,
+    `StackForm, `DeferralRuns, `StreamOver, `Feed, `PartFrame] : Array Lean.Name).map Glob.one
   plugins := #[`@fictionet/FragileLint:shared]
 
 input_file coreAcceptancePins where
@@ -383,6 +384,17 @@ input_file engineHttp1AcceptancePins where
 @[default_target] lean_lib FictionetLayerIp where
   srcDir := "layers/ip/verification/generated"
 
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetLayerIpCounted where
+  srcDir := "layers/ip/verification/counted"
+
+-- The IP work bounds over its counted twins.
+@[default_target] lean_lib layerIpWork where
+  srcDir := "layers/ip/verification/work"
+  roots := #[`IpWork]
+  globs := #[.andSubmodules `IpWork]
+  plugins := #[`@fictionet/FragileLint:shared]
+
 @[default_target] lean_lib layerIp where
   srcDir := "layers/ip/verification"
   roots := #[`IpLayer]
@@ -429,7 +441,11 @@ input_file layerLinkAcceptancePins where
 @[default_target] lean_lib layerLinkRfcForm where
   srcDir := "layers/link/verification/rfc-form"
   roots := #[`RfcFormLink, `RfcFormLinkStation, `RfcFormLinkCalls, `RfcFormLinkReading,
-    `RfcFormLinkClassWitnesses]
+    `RfcFormLinkClassWitnesses, `RfcFormLinkWorth.Inert,
+    `RfcFormLinkWorth.Defers, `RfcFormLinkWorth.Premise,
+    `RfcFormLinkWorth.Runs, `RfcFormLinkWorth.Admissible, `RfcFormLinkWorth.TestWitness,
+    `RfcFormLinkWorth.TestFinish, `RfcFormLinkWorth.TestLog, `RfcFormLinkWorth.MtuBoundLog,
+    `RfcFormLinkWorth.AnycastWitness, `RfcFormLinkWorth.AnycastLog]
   leanOptions := #[⟨`autoImplicit, false⟩]
   plugins := #[`@fictionet/FragileLint:shared]
 
@@ -799,6 +815,10 @@ input_file protoHuffmanAcceptancePins where
 
 @[default_target] lean_lib FictionetProtoIp where
   srcDir := "protocols/ip/verification/generated"
+
+-- Its counted twins (`cargo xtask counted`).
+@[default_target] lean_lib FictionetProtoIpCounted where
+  srcDir := "protocols/ip/verification/counted"
 
 @[default_target] lean_lib FictionetProtoIpPz where
   srcDir := "protocols/ip/verification"

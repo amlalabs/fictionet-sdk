@@ -26,9 +26,16 @@ them.
     wake after `now`.
   * `ends`: every move at one time lowers a measure of that time, so the
     moves at one time end.
-  * `wakes`: a layer that was due, sent nothing and rests with a later wake
-    has no wake left or a lower rank, and no silent move of a due layer
-    raises the rank. So only finitely many wakes in a row do nothing.
+  * `wakes`: a layer that was due, sent nothing while the layer below
+    decided nothing (`Quiet`: no `unsent`, no `deferred`), and rests with
+    a later wake has no wake left or a lower rank, and no silent move of a
+    due layer raises the rank. So only finitely many wakes in a row do
+    nothing, unless the layer below keeps answering "later" or "never":
+    IP and the link offer a deferred output again at the next time, and
+    the link tries a refused DAD solicitation again `RetransTimer` later
+    (RFC 4862 section 5.4.2), so a layer below that does so for ever keeps
+    them waking (`layers/ip/tests/suite/no_hangs.rs`,
+    `layers/link/tests/suite/no_hangs.rs`).
 
 The measure of `ends` depends on the time, and the rank of `wakes` is kept
 only by the moves of a due layer: a layer may hold an output back until
@@ -83,9 +90,30 @@ inductive Silent (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) : S → N
       Rest m now s s₁ → m.LayerInst.wake s₁ = ok w → w.val ≤ now.val → w.val ≠ U64.max →
       Silent m now s₁ n s' → Silent m now s (n + 1) s'
 
+/-- `n` moves at `now` in a row that sent nothing and in which the layer
+below decided nothing: pulls that took a record, and polls that found
+nothing and left a wake that has already come. A `Silent` run with no
+`unsent` and no `deferred`. -/
+inductive Quiet (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (now : U64) : S → Nat → S → Prop
+  | nil (s : S) : Quiet m now s 0 s
+  | taken {s s₁ s' : S} {n : Nat} :
+      m.pull s now = ok (.Taken, s₁) → Quiet m now s₁ n s' → Quiet m now s (n + 1) s'
+  | rest {s s₁ s' : S} {n : Nat} {w : U64} :
+      Rest m now s s₁ → m.LayerInst.wake s₁ = ok w → w.val ≤ now.val → w.val ≠ U64.max →
+      Quiet m now s₁ n s' → Quiet m now s (n + 1) s'
+
+/-- A quiet run is a silent run. -/
+theorem Quiet.silent {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {now : U64} {s s' : S} {n : Nat}
+    (run : Quiet m now s n s') : Silent m now s n s' := by
+  induction run with
+  | nil s => exact .nil s
+  | taken e _ ih => exact .step (.taken e) ih
+  | rest re ew le ne _ ih => exact .rest re ew le ne ih
+
 /-- **No hangs.** On the states `P` holds of, the layer `m`, polled with no
 input at a time before `U64.max / 2`, sends or is quiet within `ticks`
-moves, ends its work at each time, and does not wake for nothing for ever. -/
+moves, ends its work at each time, and does not wake for nothing for ever
+unless the layer below keeps refusing or deferring what it offers. -/
 structure NoHangs (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (ticks : Nat) :
     Prop where
   /-- The moves keep `P`. -/
@@ -100,9 +128,9 @@ structure NoHangs (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (ti
       Step m now s sent s' → work now s' < work now s) ∧
     ∀ {now : U64} {s s' : S} {w : U64}, now.val < U64.max / 2 → P s → Rest m now s s' →
       m.LayerInst.wake s' = ok w → w.val ≤ now.val → w.val ≠ U64.max → work now s' < work now s
-  /-- A layer that was due at `now`, sent nothing and rests with a later
-  wake has no wake left or a lower rank; no silent move of a due layer
-  raises the rank. -/
+  /-- A layer that was due at `now`, sent nothing while the layer below
+  decided nothing, and rests with a later wake has no wake left or a lower
+  rank; no silent move of a due layer raises the rank. -/
   wakes : ∃ rank : S → Nat,
     (∀ {now : U64} {s s' : S} {w : U64}, now.val < U64.max / 2 → P s →
       m.LayerInst.wake s = ok w → w.val ≤ now.val → Step m now s false s' → rank s' ≤ rank s) ∧
@@ -110,7 +138,7 @@ structure NoHangs (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (P : S → Prop) (ti
       m.LayerInst.wake s = ok w → w.val ≤ now.val → Rest m now s s' → rank s' ≤ rank s) ∧
     ∀ {now : U64} {s s₁ s' : S} {n : Nat} {w w' : U64}, now.val < U64.max / 2 → P s →
       m.LayerInst.wake s = ok w → w.val ≤ now.val →
-      Silent m now s n s₁ → Rest m now s₁ s' →
+      Quiet m now s n s₁ → Rest m now s₁ s' →
       m.LayerInst.wake s' = ok w' → now.val < w'.val →
       w'.val = U64.max ∨ rank s' < rank s
 

@@ -18,8 +18,8 @@ namespace fictionet_proto_udp.Counted
 def datagram.read
   (bytes : Slice Std.U8) :
   C (core.result.Result datagram.Datagram datagram.Refusal)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let r ← udp.Header.parse bytes
   match r with
   | core.result.Result.Ok p =>
@@ -28,7 +28,7 @@ def datagram.read
     let length ← _root_.Counted.lift (lift (core.convert.num.FromUsizeU16.from i))
     let i1 := Slice.len bytes
     if i1 < length
-    then pure (core.result.Result.Err datagram.Refusal.Exceeds)
+    then _root_.Counted.C.pure (core.result.Result.Err datagram.Refusal.Exceeds)
     else
       let s ←
         _root_.Counted.lift (core.slice.index.Slice.index
@@ -38,11 +38,11 @@ def datagram.read
         _root_.Counted.lift (core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeUsizeSlice Std.U8) bytes
           { start := udp.HEADER_LEN, «end» := length })
-      pure (core.result.Result.Ok { header, octets := s, data := s1 })
+      _root_.Counted.C.pure (core.result.Result.Ok { header, octets := s, data := s1 })
   | core.result.Result.Err e =>
     match e with
-    | udp.Error.Short => pure (core.result.Result.Err datagram.Refusal.Short)
-    | udp.Error.Length => pure (core.result.Result.Err datagram.Refusal.Length)
+    | udp.Error.Short => _root_.Counted.C.pure (core.result.Result.Err datagram.Refusal.Short)
+    | udp.Error.Length => _root_.Counted.C.pure (core.result.Result.Err datagram.Refusal.Length)
 
 theorem datagram.read.up
   (bytes : Slice Std.U8)  :

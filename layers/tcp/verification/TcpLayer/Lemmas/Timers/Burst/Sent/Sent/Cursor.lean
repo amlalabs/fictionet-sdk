@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.Sent.Sent.Tup.SentTupleKept
 import TcpLayer.Lemmas.Timers.Emit.Sent.ResentSpec
 import TcpLayer.Lemmas.Timers.Emit.Sent.SentColdTimerEnd
 import TcpLayer.Effect.Conn.Constants
+import TcpLayer.Effect.Output.Sent
 
 /-! # TcpLayerTopTimersBurstSent: SentCursor, the cold end of sent and the state sent finishes in -/
 
@@ -409,57 +410,6 @@ def sentAfterTuple {B E : Type}
         (((unsent >= settled.incarnation.agreed.send_mss) || b8) ||
         (settled.incarnation.send.next = settled.incarnation.send.una)) || b9)
     else ok (settled, false)
-  let (f1, b8) ←
-    match afterText.incarnation.send.fin with
-    | conn.Fin.None => ok (conn.Fin.None, true)
-    | conn.Fin.Queued => ok (conn.Fin.Queued, false)
-    | conn.Fin.Sent _ => ok (afterText.incarnation.send.fin, false)
-  let (r9, b9) ←
-    match afterText.incarnation.resend with
-    | conn.Resend.No => ok (conn.Resend.No, true)
-    | conn.Resend.First => ok (conn.Resend.First, false)
-    | conn.Resend.Lost => ok (conn.Resend.Lost, false)
-  let (ka1, b10) ←
-    match afterText.incarnation.keep_alive_owed with
-    | conn.KeepAlive.No => ok (conn.KeepAlive.No, false)
-    | conn.KeepAlive.Owed => ok (conn.KeepAlive.Owed, true)
-  let (r10, b11) ←
-    match afterText.reset with
-    | conn.Reset.None => ok (conn.Reset.None, true)
-    | conn.Reset.Owed _ _ _ _ _ _ _ => ok (afterText.reset, false)
-  if (((((((¬ afterText.incarnation.ack_owed) && !(afterText.flight.retry_end != 0#u64)) && (¬ more_text)) && b8) && b9) &&
-    (¬ b10)) && b11) && (afterText.incarnation.send.next !=
-    afterText.incarnation.send.iss)
-  then
-    ok
-      {
-        afterText
-          with
-          incarnation :=
-            {
-              afterText.incarnation
-                with
-                resend := r9,
-                keep_alive_owed := ka1,
-                send := { afterText.incarnation.send with fin := f1 }
-            },
-          owes := false,
-          reset := r10
-      }
-  else
-    ok
-      {
-        afterText
-          with
-          incarnation :=
-            {
-              afterText.incarnation
-                with
-                resend := r9,
-                keep_alive_owed := ka1,
-                send := { afterText.incarnation.send with fin := f1 }
-            },
-          reset := r10
-      }
+  ok (TcpEffect.sentFinalRow afterText more_text)
 
 end TcpLayerTopTimersBurstSent

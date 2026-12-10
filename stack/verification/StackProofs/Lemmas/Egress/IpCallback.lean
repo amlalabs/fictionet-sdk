@@ -225,6 +225,8 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
             tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
         max (states count).last_now.val (states count).link.now.val <
             min (states count).link.due.val (states count).link.arp_due.val →
+        LinkLayerDeferred.Undeferred (states count).link
+          (max (states count).link.now.val (min (states count).last_now.val (U64.max - 1))) →
         tx.Stack.prepare_link (states count) = ok (none, quietState) →
         Stack.sync6 quietState = ok (false, synchronized) →
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
@@ -263,7 +265,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix linkConfig
   refine ⟨burst, ?_⟩
   intro count states quietState synchronized settled c e4 e6 g4 g6 q ipHeader linkHeader l h
-    initial empty owed inv inv6 unfinished visits terminalEarly quiet synced ipPrepared resolved sumFits
+    initial empty owed inv inv6 unfinished visits terminalEarly undeferred quiet synced ipPrepared resolved sumFits
   obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
     prefixFacts count states initial empty visits
   obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
@@ -287,7 +289,7 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
   have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
   obtain ⟨_, _, noLink, needed, _⟩ := quiet_link_sync6_ip_reentry_guards
     (states count) quietState synchronized linkState false inv.memLaws linkInv terminalEarly noUp
-      stillOwed quiet synced (fun h => Bool.noConfusion h)
+      stillOwed quiet synced (fun h => Bool.noConfusion h) undeferred
   have quietTick : (_root_.Link.Calls.rfc linkConfig).clock (l ++ events) (states count).last_now =
       (_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now := by
     rw [sameClock]
@@ -315,6 +317,160 @@ theorem native_link_prefix_ip_emit_unchanged_sync (linkConfig : _root_.Link.Call
     rw [← same.2, readyClock', synchronizedClock]
   refine ⟨events, quietEvents, controls, plan, ready, head, rest, qReady, length, budget,
     synchronizedIp, noLink, needed, planned, readyOwed, ?_⟩
+  intro out room
+  obtain ⟨next, written, packet, qAfter, emitEvents, emitted, _, _, writtenLen, writtenBytes,
+    afterInv, afterOwed, ipStep, packetLen, packetBytes, postRel, emittedAt, emittedOn⟩ := callback out room
+  have emitTick : (_root_.Link.Calls.rfc linkConfig).clock (l ++ (events ++ quietEvents)) ready.last_now =
+      (_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now := by
+    rw [readyClock]
+    exact Machines.Calls.clock_append_at initialAt
+  rw [emitTick] at emittedAt emittedOn
+  refine ⟨next, written, packet, qAfter, emitEvents, emitted, afterInv, afterOwed, ipStep,
+    packetLen, packetBytes, writtenLen, writtenBytes, ?_, ?_, ?_⟩
+  · simpa only [List.append_assoc] using postRel
+  · intro e member
+    rcases List.mem_append.mp member with old | added
+    · exact initialAt e old
+    · exact emittedAt e added
+  · intro recoverable
+    simpa only [List.append_assoc] using emittedOn (initialOn recoverable)
+
+/-- `native_link_prefix_ip_emit_unchanged_sync` while the layer below deferred
+a frame at the terminal quiet call's time: the callback prefix retains its
+initial IP context through quiet reentry and the real settled IP emit, and the
+link the quiet exit left keeps its owed frames, changing the owed ring only to
+expire anycast advertisements past their reply window, and while a frame is
+owed asks to be woken at the next time. -/
+theorem native_link_prefix_ip_emit_unchanged_sync_deferred (linkConfig : _root_.Link.Calls.Config) :
+    ∃ burst : LinkLayerState.ArrayLink → Nat,
+      ∀ (count : Nat) (states : Nat → Stack) (quietState synchronized settled : Stack)
+        (c : fictionet_layer_ip.Config) (e4 : List fictionet_layer_ip.Cidr4)
+        (e6 : List fictionet_layer_ip.Cidr6) (g4 : List U32) (g6 : List U128)
+        (q : FictionetSpec.Ip.Host.Whole.State)
+        (ipHeader : fictionet_core.layer.Header (fictionet_interface_packets.Frame U32))
+        (linkHeader : fictionet_core.layer.Header fictionet_interface_frames.Device) {l h},
+        LinkLayerTop.TopRel linkConfig (states 0).link l h →
+        (states 0).link.owed_up_len = 0#usize → 0 < (states 0).ip.host.icmp.len.val →
+        IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 (states 0).ip q →
+        IpLayerV6.ReasmV6Inv (IpLayerHost.hostOf c e4 e6 g4 g6) q.reasm →
+        (∀ e ∈ q.reasm, ¬ ∃ n z, FictionetSpec.Ip.Host.Finished e.2 n z) →
+        (∀ k, k < count →
+          max (states k).last_now.val (states k).link.now.val <
+            min (states k).link.due.val (states k).link.arp_due.val ∧
+          ∃ (selected : Stack) (plan : tx.LinkPlan) (out written : Slice U8),
+            tx.Stack.prepare_link (states k) = ok (some plan, selected) ∧
+            out.length = plan.frame_len.val ∧
+            tx.Stack.emit_link selected plan out = ok (states (k + 1), written)) →
+        max (states count).last_now.val (states count).link.now.val <
+            min (states count).link.due.val (states count).link.arp_due.val →
+        (∃ x : U64, (states count).link.deferred = .At x ∧
+          x.val = max (states count).link.now.val (min (states count).last_now.val (U64.max - 1))) →
+        tx.Stack.prepare_link (states count) = ok (none, quietState) →
+        Stack.sync6 quietState = ok (false, synchronized) →
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 synchronized.ip synchronized.last_now = ok (some ipHeader, settled.ip) →
+        fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.header
+          LinkLayerState.Mem synchronized.link ipHeader.requested = ok (.Now linkHeader) →
+        linkHeader.len.val + ipHeader.len.val ≤ Usize.max →
+        ∃ (events quietEvents : List _root_.Link.Calls.Ev), ∃ controls, ∃
+          (plan : tx.IpOnlyPlan) (ready : Stack) (head : StackBoundary.Frame)
+          (rest : List StackBoundary.Frame) (qReady : FictionetSpec.Ip.Host.Whole.State),
+          controls.length = count ∧ count + burst (states count).link ≤ burst (states 0).link ∧
+          synchronized.ip = (states 0).ip ∧
+          synchronized.link = { (states count).link with now := synchronized.link.now,
+                                                         owed := synchronized.link.owed, owed_start := synchronized.link.owed_start,
+                                                         owed_len := synchronized.link.owed_len } ∧
+          synchronized.link.now.val =
+            max (states count).link.now.val (min (states count).last_now.val (U64.max - 1)) ∧
+          ((∀ out ∈ LinkLayerState.owedNds (LinkLayerState.ringElems (states count).link.owed.val
+              (states count).link.owed_start.val (states count).link.owed_len.val 8),
+              ∀ t0 : U64, out.anycast_at = .At t0 →
+                max (states count).link.now.val (min (states count).last_now.val (U64.max - 1)) <
+                  t0.val + 1001) →
+            synchronized.link = { (states count).link with now := synchronized.link.now }) ∧
+          (tx.Stack.has_link_owed synchronized = ok true →
+            ∃ w, fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.wake
+              LinkLayerState.Mem synchronized.link = ok w ∧
+              w.val = min (synchronized.link.now.val + 1) (U64.max - 1)) ∧
+          tx.Stack.needs_ip_drain synchronized = ok true ∧
+          tx.Stack.prepare_ip synchronized = ok (some (.Emit plan), ready) ∧
+          qReady.owed = head :: rest ∧
+          ∀ out : Slice U8, out.length = plan.frame_len.val →
+            ∃ (next : Stack) (written packet : Slice U8)
+              (qAfter : FictionetSpec.Ip.Host.Whole.State) (emitEvents : List _root_.Link.Calls.Ev),
+              tx.Stack.emit_ip ready plan out = ok (next, written) ∧
+              IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 next.ip qAfter ∧ qAfter.owed = rest ∧
+              FictionetSpec.Ip.Host.Whole.Step (IpLayerHost.hostOf c e4 e6 g4 g6) IpLayerHost.ipChoices
+                qReady (.out (max (min ready.last_now.val (U64.max - 1)) ready.ip.host.now.val) head) qAfter ∧
+              packet.length = head.bytes.length ∧ IpLayerWire.wire packet.val = head.bytes ∧
+              written.length = plan.frame_len.val ∧
+              IpLayerWire.wire ((written.val.drop plan.link_len.val).take head.bytes.length) = head.bytes ∧
+              LinkLayerTop.TopRel linkConfig next.link (l ++ (events ++ quietEvents ++ emitEvents))
+                (h ++ (controls ++ [.above (.unit plan.request packet.val),
+                  .down (.unit linkHeader.requested written.val)])) ∧
+              (_root_.Link.Calls.rfc linkConfig).At
+                ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now)
+                (events ++ quietEvents ++ emitEvents) ∧
+              Machines.Calls.OnTime (_root_.Link.Calls.rfc linkConfig) l
+                (events ++ quietEvents ++ emitEvents)
+                ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now)
+                ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now) := by
+  obtain ⟨burst, prefixFacts⟩ := native_link_callback_prefix linkConfig
+  refine ⟨burst, ?_⟩
+  intro count states quietState synchronized settled c e4 e6 g4 g6 q ipHeader linkHeader l h
+    initial empty owed inv inv6 unfinished visits terminalEarly deferred quiet synced ipPrepared resolved sumFits
+  obtain ⟨events, controls, related, length, budget, sameIp, sameClock, noUp, stamped, onTime⟩ :=
+    prefixFacts count states initial empty visits
+  obtain ⟨quietEvents, quietRelated, quietAt, quietOn⟩ :=
+    native_link_quiet_rel related terminalEarly noUp quiet
+  have keptRelated := related
+  obtain ⟨linkState, _, _, linkInv, _, _⟩ := keptRelated
+  obtain ⟨_, quietIp, quietClock⟩ :=
+    native_link_quiet_source (states count) quietState linkState linkInv terminalEarly noUp quiet
+  have syncState : synchronized = quietState :=
+    (sync6_queue_clock quietState synchronized false inv.memLaws synced).2.1 rfl
+  have synchronizedIp : synchronized.ip = (states 0).ip := by rw [syncState, quietIp, sameIp]
+  have synchronizedClock : synchronized.last_now = (states 0).last_now := by
+    rw [syncState, quietClock, sameClock]
+  have synchronizedInv : IpLayerSend.IpInv IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661 c e4 e6 g4 g6 synchronized.ip q := by
+    rw [synchronizedIp]
+    exact inv
+  have synchronizedRel : LinkLayerTop.TopRel linkConfig synchronized.link
+      (l ++ (events ++ quietEvents)) (h ++ controls) := by
+    rw [syncState]
+    simpa only [List.append_assoc] using quietRelated
+  have stillOwed : 0 < (states count).ip.host.icmp.len.val := by rw [sameIp]; exact owed
+  obtain ⟨_, _, needed, _, linkFrame, linkNow, linkKept, linkWake⟩ :=
+    quiet_link_sync6_ip_reentry_guards_deferred
+    (states count) quietState synchronized linkState false inv.memLaws linkInv terminalEarly noUp
+      stillOwed quiet synced (fun h => Bool.noConfusion h) deferred
+  have quietTick : (_root_.Link.Calls.rfc linkConfig).clock (l ++ events) (states count).last_now =
+      (_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now := by
+    rw [sameClock]
+    exact Machines.Calls.clock_append_at stamped
+  rw [quietTick] at quietAt quietOn
+  have initialAt : (_root_.Link.Calls.rfc linkConfig).At
+      ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now) (events ++ quietEvents) := by
+    intro e member
+    rcases List.mem_append.mp member with old | added
+    · exact stamped e old
+    · exact quietAt e added
+  have initialOn : Machines.Calls.OnTime (_root_.Link.Calls.rfc linkConfig) l (events ++ quietEvents)
+      ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now)
+      ((_root_.Link.Calls.rfc linkConfig).clock l (states 0).last_now) := by
+    intro recoverable
+    simpa only [List.append_assoc] using quietOn (onTime recoverable)
+  obtain ⟨plan, ready, head, rest, qReady, planned, _, readyOwed, _, _, _, callback⟩ :=
+    prepare_ip_emit_owned_rel synchronized settled c e4 e6 g4 g6 q ipHeader linkHeader
+      synchronizedRel synchronizedInv inv6 unfinished ipPrepared resolved sumFits
+  obtain ⟨plan', ready', planned', _, _, _, _, _, _, readyClock'⟩ :=
+    prepare_ip_ready_from_current_header synchronized settled.ip ipHeader linkHeader ipPrepared resolved sumFits
+  have same : some (tx.IpStep.Emit plan') = some (tx.IpStep.Emit plan) ∧ ready' = ready :=
+    Prod.mk.inj (Result.ok_injective (planned'.symm.trans planned))
+  have readyClock : ready.last_now = (states 0).last_now := by
+    rw [← same.2, readyClock', synchronizedClock]
+  refine ⟨events, quietEvents, controls, plan, ready, head, rest, qReady, length, budget,
+    synchronizedIp, linkFrame, linkNow, linkKept, linkWake, needed, planned, readyOwed, ?_⟩
   intro out room
   obtain ⟨next, written, packet, qAfter, emitEvents, emitted, _, _, writtenLen, writtenBytes,
     afterInv, afterOwed, ipStep, packetLen, packetBytes, postRel, emittedAt, emittedOn⟩ := callback out room

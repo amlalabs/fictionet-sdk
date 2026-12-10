@@ -28,18 +28,18 @@ def Udp.new_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (count : Std.Usize) (rows : Clause0_Rows) («at» : Std.Usize) :
   C Clause0_Rows
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut rows
         «at»)
     let rows1 ←
       match o with
-      | none => pure (row_mut_back none)
+      | none => _root_.Counted.C.pure (row_mut_back none)
       | some row =>
-        do
+        counted_do
         let row1 ←
           Socket.close memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
             memoryMemoryInst.coreconvertAsMutSelf_MetaSliceMetaInst
@@ -51,10 +51,10 @@ def Udp.new_loop
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst 
             row1.tx
-        pure (row_mut_back (some { row1 with deferred := false, tx := q }))
+        _root_.Counted.C.pure (row_mut_back (some { row1 with deferred := false, tx := q }))
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Udp.new_loop memoryMemoryInst count rows1 at1
-  else pure rows
+  else _root_.Counted.C.pure rows
 partial_fixpoint
 
 def Udp.new
@@ -66,30 +66,30 @@ def Udp.new
   Clause0_Addresses) :
   C (Option (Udp M Clause0_Meta Clause0_Payload Clause0_Rows
     Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if (config.entries = 0#usize) || (config.payload_bytes < MIN_RECEIVE_BUFFER)
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let b ← group4 host.source4
     if (host.source4 != 0#u32) && b
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let b1 ← group6 host.source6
       if (host.source6 != 0#u128) && b1
-      then pure none
+      then _root_.Counted.C.pure none
       else
         let b2 ← any_group memoryMemoryInst.AddressListInst arenas.addresses
         let b3 ← _root_.Counted.storage (memoryMemoryInst.AddressListInst.any_ip arenas.addresses)
         if b2 || b3
-        then pure none
+        then _root_.Counted.C.pure none
         else
           let need ← memory.layout config
           let count ←
             _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count
               arenas.rows)
           if count < need.rows
-          then pure none
+          then _root_.Counted.C.pure none
           else
             let b4 ←
               memory.queues_fit
@@ -107,7 +107,7 @@ def Udp.new
                 source4_of memoryMemoryInst.AddressListInst host.source4
                   arenas.addresses
               let bm ← BootstrapMode.configured memoryMemoryInst
-              pure (some
+              _root_.Counted.C.pure (some
                 {
                   rows,
                   turn := 0#usize,
@@ -124,7 +124,7 @@ def Udp.new
                   deferred_at := core.num.U64.MAX,
                   bootstrap := bm
                 })
-            else pure none
+            else _root_.Counted.C.pure none
 
 theorem Udp.new_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -138,7 +138,7 @@ theorem Udp.new_loop.up
   revert rows «at»
   apply fictionet_layer_udp.Udp.new_loop.fixpoint_induct (motive := fun countedF => ∀ rows «at»,
     OkThen (countedF rows «at») (fun countedR => ∃ countedC, (Udp.new_loop memoryMemoryInst count rows «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun rows «at» => (up_iff_okThen (recF rows «at») _).mpr (recIh rows «at»)
@@ -160,7 +160,7 @@ theorem Udp.new_loop.down
   revert rows «at»
   apply Udp.new_loop.fixpoint_induct (motive := fun countedG => ∀ rows «at»,
     OkThen (countedG rows «at»).run (fun countedP => fictionet_layer_udp.Udp.new_loop memoryMemoryInst count rows «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun rows «at» => (down_iff_okThen _ (recG rows «at»)).mpr (recIh rows «at»)

@@ -15,12 +15,12 @@ namespace fictionet_interface_datagrams.Counted
 
 def octet (p : Slice Std.U8) («at» : Std.Usize) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len p
   if «at» < i
   then Slice.index_usize p «at»
-  else pure 0#u8
+  else _root_.Counted.C.pure 0#u8
 
 theorem octet.up (p : Slice Std.U8) («at» : Std.Usize)  :
     Up (fictionet_interface_datagrams.octet p «at») (octet p «at») := by

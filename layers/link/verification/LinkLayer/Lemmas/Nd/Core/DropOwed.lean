@@ -15,6 +15,7 @@ import LinkLayer.Lemmas.Nd.Core.WithDest
 import LinkLayer.Lemmas.StationSend
 import Library
 import LinkLayer.Lemmas.U64
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # Neighbor Discovery core proofs for `Link<Arrays>`
 
@@ -82,7 +83,7 @@ theorem drop_owed_na_loop_spec (addr : U128) :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -212,7 +213,7 @@ theorem drop_owed_na_to_loop_spec (dst : U128) :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) ∧
+            s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with owed := s'.owed, owed_start := s'.owed_start, owed_len := s'.owed_len } ∧
         s'.owed_start.val < 8 ∧ s'.owed_len.val ≤ s.owed_len.val ∧
         ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8 =
@@ -643,6 +644,10 @@ theorem apply6_unreach_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : 
           exact Nat.le_trans hol' inv.owed_len_le
         case owedArpRel =>
           dsimp only; rw [harps']; exact inv.owed_arp_rel
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh rfl rfl rfl (fun o ho => by
+            have ho' : o ∈ owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8) := ho
+            rw [hnds'] at ho'; exact List.mem_of_mem_filter ho')
         case owedNdRel =>
           refine ⟨dropped0.filter p_sol, live0.filter p_sol, hperm',
             fun x hx => Or.inl (hdrop0_m x (List.mem_of_mem_filter hx)), ?_⟩
@@ -853,7 +858,8 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val)) ∧
+          x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q_w.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q_w s.address)
         (owedNds (ringElems s1.owed.val s1.owed_start.val s1.owed_len.val 8)) live := by
     obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
@@ -868,7 +874,8 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
         ((q_w.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q_w.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s.now.val) := by
+          x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q_w.nd.deferrals t = none) := by
       intro x hx
       obtain ⟨hx_dr, hx_p⟩ := List.mem_filter.mp hx
       rcases hd x hx_dr with hmd | ⟨hany, hsrc, hexp⟩
@@ -995,6 +1002,11 @@ theorem withdraw_core {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_
           rw [hs'_keep1.owed_start]; exact hs1_ost
         case owedLenLe =>
           rw [hs'_keep1.owed_len]; exact hs1_olen
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh hs'_keep.now hs'_keep.last_deferral
+            hs'_keep.prior_deferral (fun o ho => by
+              rw [hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs1_nds] at ho
+              exact List.mem_of_mem_filter ho)
         case owedArpRel =>
           rw [hs'_keep.address, hs'_keep1.owed, hs'_keep1.owed_start, hs'_keep1.owed_len, hs1_arps]; exact inv.owed_arp_rel
         case owedNdRel =>
@@ -1286,7 +1298,7 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
       · dsimp only [s2, s2_pre]; cases s1; simp at hs1_med; subst hs1_med; rfl
     | Yes =>
       have hs1_self : { s1 with medium := Medium.Ethernet, nd := { s1.nd with enabled := nd.Enabled.Yes } } = s1 := by
-        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad⟩
+        rcases s1 with ⟨med, rl, dmtu, a, addrs, al, bc, bcc, bcl, nb, nbu, nbh, km, um, nds, ow, os, ol, ou, ous, oul, unot, nw, du, ad, dfr⟩
         simp only at hs1_med hen; subst hs1_med
         cases nds; simp only at hen; subst hen; rfl
       refine ⟨s1, fun K => ?_, ?_, ⟨rfl, rfl, rfl, rfl, rfl⟩, le_refl _, hs1_due_b.1, (fun h => by cases h), hs1_rand⟩
@@ -1635,7 +1647,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val)) ∧
+          x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none)) ∧
       List.Forall₂ (NdNaRel c q' s'.address)
         (owedNds (ringElems s'.owed.val s'.owed_start.val s'.owed_len.val 8)) live := by
     obtain ⟨dr, lv, hp, hd, hl⟩ := inv.owed_nd_rel
@@ -1656,7 +1669,8 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
         ((q'.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
           (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
             (q'.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-          x.received + 1000 < s'.now.val) := by
+          x.received + 1000 < s'.now.val ∧
+          ∀ t, s'.now.val ≤ t + 1 → q'.nd.deferrals t = none) := by
       intro x hx
       obtain ⟨hx_dr, hx_pc⟩ := List.mem_filter.mp hx
       have hx_p : p_new x = true := (Bool.and_eq_true _ _).mp hx_pc |>.2
@@ -1868,6 +1882,19 @@ theorem install_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.
           rw [hs'_nd]; exact inv.dad_one
         case clockEq =>
           rw [hs'_keep.now]; exact inv.clock_eq
+        case deferredLe =>
+          rw [hs'_keep.deferred, hs'_keep.now]; exact inv.deferred_le
+        case lastDeferralLe =>
+          rw [hs'_keep.last_deferral, hs'_keep.now]; exact inv.last_deferral_le
+        case deferralsRel =>
+          rw [hs'_keep.last_deferral, hs'_keep.prior_deferral, hs'_keep.now]; exact inv.deferrals_rel
+        case deferredNowFresh =>
+          exact deferredNowFresh_of_sublist inv.deferred_now_fresh hs'_keep.now hs'_keep.last_deferral
+            hs'_keep.prior_deferral (fun o ho => by
+              rw [hs'_keep_a.owed, hs'_keep_a.owed_start, hs'_keep_a.owed_len, hs1a_nds] at ho
+              split at ho
+              · exact ho
+              · exact List.mem_of_mem_filter ho)
         case addrs4Len =>
           rw [hs'_keep.addresses_len]; exact inv.addrs4_len
         case addrs4Nodup =>

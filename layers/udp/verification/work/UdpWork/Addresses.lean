@@ -39,7 +39,7 @@ theorem any_group6.work (addresses : Slice U128) {A : Nat}
   unfold any_group6
   bound_done
 
-theorem source4_of.work {T0 : Type} (inst : memory.AddressList T0) (source4 : U32)
+theorem source4_of.work {T0 : Type _} (inst : memory.AddressList T0) (source4 : U32)
     (addresses : T0) {A : Nat} (hA : ∀ s, inst.ipv4 addresses = ok s → (Slice.len s).val ≤ A) :
     Bounded (source4_of inst source4 addresses) (2 + 2 * A) := by
   unfold source4_of

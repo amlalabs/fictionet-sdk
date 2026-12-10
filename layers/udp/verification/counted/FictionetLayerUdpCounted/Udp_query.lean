@@ -23,36 +23,36 @@ def Udp.query
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (q : fictionet_interface_datagrams.Query fictionet_core.addresses.Address) :
   C (fictionet_interface_datagrams.Reply fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match q with
   | fictionet_interface_datagrams.Query.SrcAddr remote _ =>
     match remote with
     | fictionet_core.addresses.Address.V4 _ =>
       let b ← group4 self.source4
       if (self.source4 = 0#u32) || b
-      then pure (fictionet_interface_datagrams.Reply.SrcAddr none)
+      then _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.SrcAddr none)
       else
         let a ← fictionet_core.Counted.addresses.Address.v4 self.source4
-        pure (fictionet_interface_datagrams.Reply.SrcAddr (some a))
+        _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.SrcAddr (some a))
     | fictionet_core.addresses.Address.V6 _ =>
       let b ← group6 self.source6
       if (self.source6 = 0#u128) || b
-      then pure (fictionet_interface_datagrams.Reply.SrcAddr none)
+      then _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.SrcAddr none)
       else
         let a ← fictionet_core.Counted.addresses.Address.v6 self.source6
-        pure (fictionet_interface_datagrams.Reply.SrcAddr (some a))
+        _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.SrcAddr (some a))
   | fictionet_interface_datagrams.Query.MaxSizes _ remote _ =>
     match remote with
     | fictionet_core.addresses.Address.V4 _ =>
-      pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH4_MAX
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH4_MAX
         self.size4_max)
     | fictionet_core.addresses.Address.V6 _ =>
-      pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH6_MAX
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.MaxSizes LENGTH6_MAX
         self.size6_max)
   | fictionet_interface_datagrams.Query.Advise positive local_address remote
     tos =>
-    pure (fictionet_interface_datagrams.Reply.Advise positive local_address
+    _root_.Counted.C.pure (fictionet_interface_datagrams.Reply.Advise positive local_address
       remote tos)
 
 theorem Udp.query.up

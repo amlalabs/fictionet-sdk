@@ -20,11 +20,11 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.deferred_at != core.num.U64.MAX
   then Udp.clear_deferred memoryMemoryInst self
-  else pure self
+  else _root_.Counted.C.pure self
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unblocked.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

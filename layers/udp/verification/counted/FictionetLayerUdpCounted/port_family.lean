@@ -19,56 +19,56 @@ def port_family
   (address : Option fictionet_core.addresses.Address)
   (remote : Option (fictionet_core.addresses.Address × Std.U16)) :
   C (Option Bool)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match address with
   | none =>
     match remote with
-    | none => pure none
+    | none => _root_.Counted.C.pure none
     | some p =>
       let (a, _) := p
       match a with
-      | fictionet_core.addresses.Address.V4 _ => pure (some true)
-      | fictionet_core.addresses.Address.V6 _ => pure (some false)
+      | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (some true)
+      | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (some false)
   | some a =>
     match a with
-    | fictionet_core.addresses.Address.V4 _ => pure (some true)
-    | fictionet_core.addresses.Address.V6 _ => pure (some false)
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure (some true)
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (some false)
 
 def overlaps
   (port : fictionet_interface_datagrams_with_ports.ReceivePort)
   (req : fictionet_interface_datagrams_with_ports.BindRequest) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let address ←
     match port.address with
-    | none => pure true
+    | none => _root_.Counted.C.pure true
     | some _ =>
       match req.address with
-      | none => pure true
+      | none => _root_.Counted.C.pure true
       | some asked => bound_to port.address asked
   let remote ←
     match port.remote with
-    | none => pure true
+    | none => _root_.Counted.C.pure true
     | some p =>
       match req.remote with
-      | none => pure true
+      | none => _root_.Counted.C.pure true
       | some p1 =>
-        do
+        counted_do
         let (mine, mine_port) := p
         let (asked, asked_port) := p1
         let b ← bound_to (some mine) asked
-        pure ((mine_port = asked_port) && b)
+        _root_.Counted.C.pure ((mine_port = asked_port) && b)
   let o ← port_family port.address port.remote
   let o1 ← port_family req.address req.remote
   let family ←
     match o with
-    | none => pure true
+    | none => _root_.Counted.C.pure true
     | some a => match o1 with
-                | none => pure true
-                | some b => pure (a = b)
-  pure ((((port.port = req.port) && address) && remote) && family)
+                | none => _root_.Counted.C.pure true
+                | some b => _root_.Counted.C.pure (a = b)
+  _root_.Counted.C.pure ((((port.port = req.port) && address) && remote) && family)
 
 def Udp.port_overlaps_loop
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -78,10 +78,10 @@ def Udp.port_overlaps_loop
   (req : fictionet_interface_datagrams_with_ports.BindRequest)
   (count : Std.Usize) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -99,14 +99,14 @@ def Udp.port_overlaps_loop
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
         let b ← overlaps rp req
         if b
-        then pure true
+        then _root_.Counted.C.pure true
         else
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           Udp.port_overlaps_loop memoryMemoryInst t req count at1
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.port_overlaps_loop memoryMemoryInst t req count at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def Udp.port_overlaps
@@ -116,8 +116,8 @@ def Udp.port_overlaps
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (req : fictionet_interface_datagrams_with_ports.BindRequest) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   Udp.port_overlaps_loop memoryMemoryInst self.rows req count 0#usize
@@ -131,22 +131,22 @@ def Udp.select_ephemeral_loop
   (remote : Option (fictionet_core.addresses.Address × Std.U16))
   (port : Std.U16) (remaining : Std.U32) :
   C (Option Std.U16)
-  := do
+  := counted_do
   if remaining > 0#u32
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let b ← Udp.port_overlaps memoryMemoryInst self { address, port, remote }
     if b
     then
       let port1 ←
         if port = EPHEMERAL_MAX
-        then pure EPHEMERAL_MIN
+        then _root_.Counted.C.pure EPHEMERAL_MIN
         else port + 1#u16
       let remaining1 ← _root_.Counted.lift (remaining - 1#u32)
       Udp.select_ephemeral_loop memoryMemoryInst self address remote port1
         remaining1
-    else pure (some port)
-  else pure none
+    else _root_.Counted.C.pure (some port)
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.select_ephemeral
@@ -158,8 +158,8 @@ def Udp.select_ephemeral
   (remote : Option (fictionet_core.addresses.Address × Std.U16))
   (rand : Std.U32) :
   C (Option Std.U16)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (rand % EPHEMERAL_COUNT)
   let start ← _root_.Counted.lift (lift (UScalar.cast .U16 i))
   let port ← _root_.Counted.lift (EPHEMERAL_MIN + start)
@@ -313,7 +313,7 @@ theorem Udp.select_ephemeral_loop.up
   revert port remaining
   apply fictionet_layer_udp.Udp.select_ephemeral_loop.fixpoint_induct (motive := fun countedF => ∀ port remaining,
     OkThen (countedF port remaining) (fun countedR => ∃ countedC, (Udp.select_ephemeral_loop memoryMemoryInst self address remote port remaining).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun port remaining => (up_iff_okThen (recF port remaining) _).mpr (recIh port remaining)
@@ -337,7 +337,7 @@ theorem Udp.select_ephemeral_loop.down
   revert port remaining
   apply Udp.select_ephemeral_loop.fixpoint_induct (motive := fun countedG => ∀ port remaining,
     OkThen (countedG port remaining).run (fun countedP => fictionet_layer_udp.Udp.select_ephemeral_loop memoryMemoryInst self address remote port remaining = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun port remaining => (down_iff_okThen _ (recG port remaining)).mpr (recIh port remaining)

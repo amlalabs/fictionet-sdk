@@ -37,7 +37,8 @@ theorem ip_new_eq
             path_mtu_entries := need.path_mtu_entries
             address_limits := (need.addresses4, need.addresses6)
             route_limits := (need.routes4, need.routes6) }
-          reasm })
+          reasm
+          deferred_at := core.num.U64.MAX })
       else ok none) := by
   unfold Ip.new
   rfl
@@ -70,7 +71,8 @@ inductive IpNewRun
         path_mtu_entries := layout.path_mtu_entries
         address_limits := (layout.addresses4, layout.addresses6)
         route_limits := (layout.routes4, layout.routes6) })
-      (reasmEq : ip.reasm = reasmState) :
+      (reasmEq : ip.reasm = reasmState)
+      (deferredEq : ip.deferred_at = core.num.U64.MAX) :
       IpNewRun mem config limits arenas (some ip)
 
 theorem ip_new_to_run
@@ -95,7 +97,7 @@ theorem ip_new_to_run
     obtain ⟨hostState, hhost, h⟩ := CodecMeaning.bind_eq_ok h
     obtain ⟨reasmState, hreasm, h⟩ := CodecMeaning.bind_eq_ok h
     obtain rfl := Result.ok_injective h
-    exact .created hlay hfit howed hhost hreasm rfl rfl
+    exact .created hlay hfit howed hhost hreasm rfl rfl rfl
 
 theorem ip_new_of_run
     {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
@@ -109,12 +111,12 @@ theorem ip_new_of_run
   cases r with
   | unfit hlay hfit =>
     simp [hlay, hfit]
-  | @created layout owed hostState reasmState ip hlay hfit howed hhost hreasm hh hr =>
+  | @created layout owed hostState reasmState ip hlay hfit howed hhost hreasm hh hr hd =>
     simp only [hlay, hfit, ↓reduceIte, howed, hhost, hreasm, Std.bind_ok,
       ok.injEq, Option.some.injEq]
     cases ip
-    dsimp only at hh hr
-    subst hh hr
+    dsimp only at hh hr hd
+    subst hh hr hd
     rfl
 
 /-- Characterization of `Ip::new` in terms of `IpNewRun`. -/

@@ -110,6 +110,66 @@ fn check_set_invariants(set: &SocketSet<'_>) {
     }
 }
 
+/// Any value of the ISN function `F()` (core's `isn_hash`, RFC 6528):
+/// the socket-set laws must hold whatever the keyed hash gives, so the
+/// harnesses below take a symbolic value in place of SipHash.
+fn any_isn_hash(
+    _key: &[u8; 32],
+    _local: &fictionet_core::Address,
+    _local_port: u16,
+    _remote: &fictionet_core::Address,
+    _remote_port: u16,
+) -> u32 {
+    kani::any()
+}
+
+/// Any value of the timestamp offset hash (core's `ts_offset_hash`).
+fn any_ts_offset_hash(
+    _key: &[u8; 32],
+    _local: &fictionet_core::Address,
+    _local_port: u16,
+    _remote: &fictionet_core::Address,
+    _remote_port: u16,
+) -> u32 {
+    kani::any()
+}
+
+/// Any value of the ephemeral port hash (core's `port_hash`, RFC 6056).
+fn any_port_hash(
+    _key: &[u8; 32],
+    _local: &fictionet_core::Address,
+    _remote: &fictionet_core::Address,
+    _remote_port: u16,
+) -> u32 {
+    kani::any()
+}
+
+/// Places in the early-run table of the socket-set harnesses' TCP sockets.
+/// `tcp::Socket::new` gives `EARLY_RUNS` (256) and fills them one by one, a
+/// loop past the harnesses' unwind bound; the harnesses hold no early text,
+/// so the table's size changes nothing they check.
+#[cfg(feature = "alloc")]
+const SET_EARLY_RUNS: usize = 2;
+
+/// A closed TCP socket on `rx` and `tx`, as `tcp::Socket::new` makes it but
+/// with an early-run table of `SET_EARLY_RUNS` places.
+#[cfg(feature = "alloc")]
+fn small_tcp_socket<'a>(rx: &'a mut [u8], tx: &'a mut [u8]) -> tcp::Socket<'a> {
+    tcp::Socket::with_early(
+        tcp::SocketBuffer::new(rx),
+        tcp::SocketBuffer::new(tx),
+        alloc::vec![Run::EMPTY; SET_EARLY_RUNS],
+    )
+}
+
+/// A closed TCP socket on `rx` and `tx`: without the `alloc` feature
+/// `tcp::Socket::new`'s early-run table is already the few places kept in
+/// the socket.
+#[cfg(not(feature = "alloc"))]
+fn small_tcp_socket<'a>(rx: &'a mut [u8], tx: &'a mut [u8]) -> tcp::Socket<'a> {
+    tcp::Socket::new(tcp::SocketBuffer::new(rx), tcp::SocketBuffer::new(tx))
+}
+
 fn verify_socket_set_order(first_udp: bool) {
     let mut storage = [SocketStorage::EMPTY, SocketStorage::EMPTY];
     let mut set = SocketSet::new(&mut storage[..]);
@@ -122,10 +182,7 @@ fn verify_socket_set_order(first_udp: bool) {
     let mut um1 = [udp::PacketMetadata::EMPTY; 1];
     let mut up1 = [0u8; 4];
 
-    let s0 = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx0[..]),
-        tcp::SocketBuffer::new(&mut tx0[..]),
-    );
+    let s0 = small_tcp_socket(&mut rx0[..], &mut tx0[..]);
     let u0 = udp::Socket::new(
         udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
         udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),
@@ -200,12 +257,18 @@ fn verify_socket_set_order(first_udp: bool) {
 
 #[kani::proof]
 #[kani::unwind(4)]
+#[kani::stub(fictionet_core::endpoints::isn_hash, any_isn_hash)]
+#[kani::stub(fictionet_core::endpoints::ts_offset_hash, any_ts_offset_hash)]
+#[kani::stub(fictionet_core::endpoints::port_hash, any_port_hash)]
 fn kani_socket_set_tcp_then_udp_lawful() {
     verify_socket_set_order(false);
 }
 
 #[kani::proof]
 #[kani::unwind(4)]
+#[kani::stub(fictionet_core::endpoints::isn_hash, any_isn_hash)]
+#[kani::stub(fictionet_core::endpoints::ts_offset_hash, any_ts_offset_hash)]
+#[kani::stub(fictionet_core::endpoints::port_hash, any_port_hash)]
 fn kani_socket_set_udp_then_tcp_lawful() {
     verify_socket_set_order(true);
 }
@@ -215,6 +278,9 @@ fn kani_socket_set_udp_then_tcp_lawful() {
 /// pending across removals and insertions.
 #[kani::proof]
 #[kani::unwind(5)]
+#[kani::stub(fictionet_core::endpoints::isn_hash, any_isn_hash)]
+#[kani::stub(fictionet_core::endpoints::ts_offset_hash, any_ts_offset_hash)]
+#[kani::stub(fictionet_core::endpoints::port_hash, any_port_hash)]
 fn kani_socket_set_n3_send_error_and_readd_lawful() {
     let mut storage = [
         SocketStorage::EMPTY,
@@ -235,10 +301,7 @@ fn kani_socket_set_n3_send_error_and_readd_lawful() {
     let mut um3 = [udp::PacketMetadata::EMPTY; 1];
     let mut up3 = [0u8; 4];
 
-    let s0 = tcp::Socket::new(
-        tcp::SocketBuffer::new(&mut rx0[..]),
-        tcp::SocketBuffer::new(&mut tx0[..]),
-    );
+    let s0 = small_tcp_socket(&mut rx0[..], &mut tx0[..]);
     let mut u0 = udp::Socket::new(
         udp::PacketBuffer::new(&mut um0[..], &mut up0[..]),
         udp::PacketBuffer::new(&mut um1[..], &mut up1[..]),

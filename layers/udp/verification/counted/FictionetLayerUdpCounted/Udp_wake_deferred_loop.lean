@@ -20,10 +20,10 @@ def Udp.wake_deferred_loop
   (t : Clause0_Rows) (count : Std.Usize) (any_deferred : Bool)
   («at» : Std.Usize) :
   C Std.U64
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -37,13 +37,13 @@ def Udp.wake_deferred_loop
         then
           let at1 ← _root_.Counted.lift («at» + 1#usize)
           Udp.wake_deferred_loop memoryMemoryInst t count true at1
-        else pure 0#u64
+        else _root_.Counted.C.pure 0#u64
       else
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.wake_deferred_loop memoryMemoryInst t count any_deferred at1
   else if any_deferred
        then core.num.U64.MAX - 1#u64
-       else pure core.num.U64.MAX
+       else _root_.Counted.C.pure core.num.U64.MAX
 partial_fixpoint
 
 def Udp.wake_deferred
@@ -52,8 +52,8 @@ def Udp.wake_deferred
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   Udp.wake_deferred_loop memoryMemoryInst self.rows count false 0#usize
@@ -69,7 +69,7 @@ theorem Udp.wake_deferred_loop.up
   revert any_deferred «at»
   apply fictionet_layer_udp.Udp.wake_deferred_loop.fixpoint_induct (motive := fun countedF => ∀ any_deferred «at»,
     OkThen (countedF any_deferred «at») (fun countedR => ∃ countedC, (Udp.wake_deferred_loop memoryMemoryInst t count any_deferred «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun any_deferred «at» => (up_iff_okThen (recF any_deferred «at») _).mpr (recIh any_deferred «at»)
@@ -90,7 +90,7 @@ theorem Udp.wake_deferred_loop.down
   revert any_deferred «at»
   apply Udp.wake_deferred_loop.fixpoint_induct (motive := fun countedG => ∀ any_deferred «at»,
     OkThen (countedG any_deferred «at»).run (fun countedP => fictionet_layer_udp.Udp.wake_deferred_loop memoryMemoryInst t count any_deferred «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun any_deferred «at» => (down_iff_okThen _ (recG any_deferred «at»)).mpr (recIh any_deferred «at»)

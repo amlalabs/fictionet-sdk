@@ -111,6 +111,15 @@ theorem Keeps.due (h : Keeps cs s s') (hp : Part.due ∉ cs := by decide) :
 theorem Keeps.arp_due (h : Keeps cs s s') (hp : Part.arpDue ∉ cs := by decide) :
     s'.arp_due = s.arp_due := h _ hp
 
+theorem Keeps.deferred (h : Keeps cs s s') (hp : Part.deferred ∉ cs := by decide) :
+    s'.deferred = s.deferred := h _ hp
+
+theorem Keeps.last_deferral (h : Keeps cs s s') (hp : Part.lastDeferral ∉ cs := by decide) :
+    s'.last_deferral = s.last_deferral := h _ hp
+
+theorem Keeps.prior_deferral (h : Keeps cs s s') (hp : Part.priorDeferral ∉ cs := by decide) :
+    s'.prior_deferral = s.prior_deferral := h _ hp
+
 theorem Keeps.nd_own (h : Keeps cs s s') (hp : Part.ndOwn ∉ cs := by decide) :
     s'.nd.own = s.nd.own := h _ hp
 

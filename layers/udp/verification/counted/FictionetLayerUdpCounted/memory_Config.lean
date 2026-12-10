@@ -15,12 +15,12 @@ namespace fictionet_layer_udp.Counted
 
 def memory.layout (config : memory.Config) :
   C memory.Layout
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← 2#usize * config.sockets
   let i1 ← _root_.Counted.lift (i * config.entries)
   let i2 ← _root_.Counted.lift (i * config.payload_bytes)
-  pure
+  _root_.Counted.C.pure
     {
       rows := config.sockets,
       entries := config.entries,

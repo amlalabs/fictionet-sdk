@@ -1,5 +1,8 @@
 import LinkLayer.Effect.New
+import LinkLayer.Lemmas.Nd.NowRs
 import LinkLayer.Inv.State.Invariant
+import LinkLayer.Inv.State.Quiet
+import LinkLayer.Inv.State.NsLate
 import LinkLayer.Inv.State.Memory
 import LinkLayer.Inv.State.NewTick
 import LinkLayer.Inv.State.Ring
@@ -154,7 +157,8 @@ local macro "linkReading!" : term =>
         | .unit _ body => o = _root_.Link.Calls.Down.frame (body.map _root_.Link.ofWire)
         | .request _ => o = _root_.Link.Calls.Down.deviceRequest
         | .refusal _ => False)
-      none)
+      none
+      (fun _ => some _root_.Link.Calls.Below.later))
 
 local macro "linkApi!" : term =>
   `(Machines.Calls.Api.mk
@@ -355,6 +359,7 @@ theorem step_clock {c : _root_.Link.Calls.Config}
     | none => q'.arp.clock = q.arp.clock
     | some t => q.arp.clock ≤ t ∧ q'.arp.clock = t := by
   cases e with
+  | deferred t => obtain ⟨hle, _, -, _, -, rfl⟩ := hs; exact ⟨hle, rfl⟩
   | station se =>
     replace hs := LinkStep.station_iff.mp hs
     obtain ⟨arp', m, hs⟩ := hs
@@ -411,8 +416,8 @@ theorem step_clock {c : _root_.Link.Calls.Config}
       refine ⟨hle, ?_⟩
       dsimp only [_root_.Link.Calls.State.at]
       split <;> rfl
-  | retargetNa t _ _ =>
-    replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, _, hs⟩ := hs; have hle := hs.clock_le; obtain rfl := hs.next; exact ⟨hle, rfl⟩
+  | retargetNa _ _ =>
+    replace hs := LinkStep.retargetNa_iff.mp hs; obtain ⟨_, _, hs⟩ := hs; obtain rfl := hs.next; rfl
   | evict t claim _ =>
     replace hs := LinkStep.evict_iff.mp hs; obtain ⟨_, hs⟩ := hs; have hle := hs.clock_le; have hb := hs.body
     cases claim with
@@ -544,10 +549,6 @@ theorem kept_extend {c : _root_.Link.Calls.Config}
         simp only [Machines.Calls.downs, Machines.Rfc.madeDown, List.filterMap_append, List.flatMap_append]
         exact forall₂_append hkept.down hd }
 
-/-- The 5 Router Solicitation scheduling fields of `ArrayNd`. -/
-def rsFields (n : ArrayNd) : U8 × U64 × U64 × U64 × When :=
-  (n.solicitations, n.solicit_at, n.enabled_at, n.rs_delay, n.last_rs)
-
 /-- Exact `solicit_at` invariant matching `discovery.rs`: whenever Router Solicitation is
 scheduled (`solicit_at ≠ U64.MAX`), `solicit_at` equals `activeAt (enabled_at + rs_delay)`
 before the first RS, or `activeAt (last_rs + 4000)` after the 1st/2nd RS. -/
@@ -598,6 +599,15 @@ structure TopRelBody (c : _root_.Link.Calls.Config) (s : ArrayLink) (l : List _r
   inv : StateInv c s q
   solicit_at : SolicitAtInv s
   cap_fresh : ResolutionCapacity s ∧ ∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout
+  /-- With a "later" at the link's time and no deadline missed, nothing is
+  overdue then (`Quiet`). -/
+  quiet : Quiet c s q
+  /-- With a "later" recorded at the link's time while no address was
+  assigned, no owed solicitation was due before then (`NsLate`). -/
+  ns_late : NsLate s q
+  /-- With a "later" recorded at the link's time, nothing is overdue the time
+  after (`QuietNext`). -/
+  quiet_next : QuietNext c s q
 
 /-- The concrete `Rel` predicate used to prove `MeetsRfc` for `ArrayLink`.
 Includes `SolicitAtInv s` and `∀ ea ∈ q.arp.table, q.arp.clock < ea.2 + c.station.timeout`
@@ -627,11 +637,11 @@ theorem onTime_of_cleanAt {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     (hrun : Machines.Rfc.Runs (fun x => x = _root_.Link.Calls.State.initial c)
       (_root_.Link.Calls.Step c) l q)
     (hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) es q')
-    (inv : StateInv c s q) (inv' : StateInv c s' q')
+    (inv : StateInv c s q) (inv' : StateInv c s' q') (quiet : Quiet c s q)
     (hclk_pre : s.now.val ≤ t') (hclk_post : q'.arp.clock ≤ t)
     (hclean : CleanAt c s q t' → CleanAt c s' q' t) :
     Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es t t' :=
-  LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' hclk_pre hclk_post
+  LinkLayerProgress.onTime_of_stateInv hrun hrun_es inv inv' quiet hclk_pre hclk_post
     (fun hnm hnod live hperm hlive => hclean ⟨hnm, hnod, live, hperm, hlive⟩)
 
 /-- Any `StateInv` state at `s'.now ≤ t` with `missedDeadline = false` and `¬ Overdue c t`
@@ -648,13 +658,16 @@ theorem cleanAt_of_not_overdue {c : _root_.Link.Calls.Config} {s' : ArrayLink}
     | cons x rest =>
       exfalso
       have hx : x ∈ dropped := by rw [hd]; exact List.mem_cons_self
-      rcases hdrop x hx with hmd | ⟨hany, hready, hlt⟩
+      rcases hdrop x hx with hmd | ⟨hany, hready, hlt, hnd⟩
       · rw [hnm'] at hmd; cases hmd
       · apply hnod'
-        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_⟩)))⟩
+        refine ⟨inv'.ipv6_enabled, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, hany, hready, ?_, ?_⟩)))⟩
         · exact hperm.mem_iff.mpr (List.mem_append_left _ hx)
         · have h1000 : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
           rw [h1000]; omega
+        · rintro ⟨b, hb, -⟩
+          rw [hnd _ (by omega)] at hb
+          cases hb
   rw [hdnil, List.nil_append] at hperm
   exact ⟨hnm', hnod', live, hperm, hlive⟩
 
@@ -748,6 +761,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
       · exact hcl.2.1 h2
   have hclean_nd : q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t := by
     cases ev with
+    | deferred _ => simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hb
     | station se =>
       cases se with
       | request t0 _ _ _ _ =>
@@ -829,7 +843,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
             List.getLast?_append_of_ne_nil _ (List.cons_ne_nil _ _),
             List.getLast?_singleton, Option.getD_some] at hcas
           have hmax_le := Nat.le_max_left (t0 + q.nd.vars.retransTimer) q.nd.retransChangedAt
-          rcases hcas with ⟨_, hlt⟩ | ⟨_, hlt⟩
+          rcases hcas with ⟨_, hlt, -⟩ | ⟨_, hlt⟩
           · exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt
               ((Nat.le_add_right _ _).trans (Nat.le_add_right _ _)) (max3_add_lt hlt).1)
           · exact Nat.lt_irrefl _ (Nat.lt_of_le_of_lt
@@ -868,7 +882,7 @@ theorem emit_frame_step_preserves_cleanAt {c : _root_.Link.Calls.Config}
     | send6 _ _ _ _ _ | bareIpOut _ =>
       simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ha
     | arpResolutionFailed _ | ipv6DisabledDrop _ _ | tick _ | nd _ _ _ _ _ _ _ _ | dropUnresolvedNa _ _
-    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
+    | expireUnresolvedAnycastNa _ _ | retargetNa _ _ | evict _ _ _ | nsUnsendable _ _ _ | dadEnd _ _ | nud _ _ _
     | resolve _ _ | collect _ _ | collectDest _ | collectRouter _ _
     | routerExpires _ _ | age _ _ _ | address4 _ | request _ _ _ _ | confirm _ _
     | queryReport _ _ | queryParameters _ | sendRefused _ _ _ | deviceRefusedSend _ _ _

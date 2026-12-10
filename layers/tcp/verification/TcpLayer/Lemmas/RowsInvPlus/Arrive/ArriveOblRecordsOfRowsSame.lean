@@ -1,4 +1,5 @@
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
 import StorageLaws
@@ -285,6 +286,8 @@ theorem take_falls_to_general_of_syn (s : Tcp M Bf Rn Rw Ow)
   refine ⟨eff, hclk, ?_⟩
   simp only [TcpEffect.Tcp.take_eq]
   rw [hclk, bind_ok]; simp only [uncurry_apply_pair]
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem { s with clock := eff } eff net bytes syns
+    false rfl]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hblen : 20 ≤ bytes.val.length := by

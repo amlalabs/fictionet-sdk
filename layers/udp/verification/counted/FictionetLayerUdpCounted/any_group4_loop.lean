@@ -18,37 +18,37 @@ namespace fictionet_layer_udp.Counted
 def any_group4_loop
   (addresses : Slice Std.U32) («at» : Std.Usize) :
   C Bool
-  := do
+  := counted_do
   let i := Slice.len addresses
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← _root_.Counted.lift (Slice.index_usize addresses «at»)
     let b ← group4 i1
     if b
-    then pure true
+    then _root_.Counted.C.pure true
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          any_group4_loop addresses at1
-  else pure false
+  else _root_.Counted.C.pure false
 partial_fixpoint
 
 def any_group4 (addresses : Slice Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   any_group4_loop addresses 0#usize
 
 def any_group
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (addresses : T0) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.storage (memoryAddressListInst.ipv4 addresses)
   let b ← any_group4 s
   let s1 ← _root_.Counted.storage (memoryAddressListInst.ipv6 addresses)
   let b1 ← any_group6 s1
-  pure (b || b1)
+  _root_.Counted.C.pure (b || b1)
 
 theorem any_group4_loop.up
   (addresses : Slice Std.U32) («at» : Std.Usize)  :

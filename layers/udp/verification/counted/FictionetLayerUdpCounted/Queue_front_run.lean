@@ -20,10 +20,10 @@ def Queue.front_run
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.len = 0#usize
-  then pure (Array.to_slice (Std.Array.empty Std.U8))
+  then _root_.Counted.C.pure (Array.to_slice (Std.Array.empty Std.U8))
   else
     let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
     let m ← _root_.Counted.lift (Slice.index_usize s self.start)

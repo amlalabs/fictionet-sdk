@@ -19,44 +19,44 @@ namespace fictionet_interface_datagrams.Counted
 def ErroredSharedASliceU8.header_at
   (self : Errored (Slice Std.U8)) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.start = 0#u32
-  then pure 8#usize
-  else pure 0#usize
+  then _root_.Counted.C.pure 8#usize
+  else _root_.Counted.C.pure 0#usize
 
 def ErroredSharedASliceU8.ipv6
   (self : Errored (Slice Std.U8)) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← ErroredSharedASliceU8.header_at self
   let i1 ← octet self.packet i
   let i2 ← _root_.Counted.lift (i1 >>> 4#i32)
-  pure (i2 = 6#u8)
+  _root_.Counted.C.pure (i2 = 6#u8)
 
 def ErroredSharedASliceU8.source
   (self : Errored (Slice Std.U8)) :
   C fictionet_core.addresses.Address
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← ErroredSharedASliceU8.header_at self
   let b ← ErroredSharedASliceU8.ipv6 self
   if b
   then
     let i ← _root_.Counted.lift («at» + 8#usize)
     let a ← sixteen self.packet i
-    pure (fictionet_core.addresses.Address.V6 a)
+    _root_.Counted.C.pure (fictionet_core.addresses.Address.V6 a)
   else
     let i ← _root_.Counted.lift («at» + 12#usize)
     let a ← four self.packet i
-    pure (fictionet_core.addresses.Address.V4 a)
+    _root_.Counted.C.pure (fictionet_core.addresses.Address.V4 a)
 
 def ErroredSharedASliceU8.destination
   (self : Errored (Slice Std.U8)) :
   C fictionet_core.addresses.Address
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if self.start = 0#u32
   then ErroredSharedASliceU8.source self
   else
@@ -64,23 +64,23 @@ def ErroredSharedASliceU8.destination
     if b
     then
       let a ← sixteen self.packet 24#usize
-      pure (fictionet_core.addresses.Address.V6 a)
+      _root_.Counted.C.pure (fictionet_core.addresses.Address.V6 a)
     else
       let a ← four self.packet 16#usize
-      pure (fictionet_core.addresses.Address.V4 a)
+      _root_.Counted.C.pure (fictionet_core.addresses.Address.V4 a)
 
 def ErroredSharedASliceU8.specific_destination
   (self : Errored (Slice Std.U8)) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match self.specific with
   | Specific.Destination =>
     let a ← ErroredSharedASliceU8.destination self
-    pure (some a)
-  | Specific.Own4 a => pure (some (fictionet_core.addresses.Address.V4 a))
-  | Specific.Unknown => pure none
-  | Specific.Acquiring => pure none
+    _root_.Counted.C.pure (some a)
+  | Specific.Own4 a => _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V4 a))
+  | Specific.Unknown => _root_.Counted.C.pure none
+  | Specific.Acquiring => _root_.Counted.C.pure none
 
 theorem ErroredSharedASliceU8.header_at.up
   (self : Errored (Slice Std.U8))  :

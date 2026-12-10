@@ -55,6 +55,7 @@ import TcpLayer.Effect.Tcp.ClearDeferred
 import TcpLayer.Effect.Tcp.Earliest
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Top.CallForm.CookieClosedRows
+import LayerDeferred
 
 open Aeneas Aeneas.Std Result fictionet_layer_tcp
 open Machines Machines.Calls
@@ -672,7 +673,8 @@ theorem tcp_meets_rfc {Secret : Type}
             obtain ⟨a, s', ha, hh, hdisj⟩ := hf now b hrel
             rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
             · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
-            · exact ⟨a, s', ha, hh, Or.inr h2⟩)
+            · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
+              exact ⟨a, s', ha, hh, Or.inr ⟨hdone, Or.inl howes, hctl, hrest⟩⟩)
           (?_ : ∀ {s l h} (now : U64)
             (b : fictionet_interface_datagrams.Up (fictionet_interface_datagrams.Datagram (Slice U8))
               (fictionet_interface_datagrams.Errored (Slice U8))), Rel s l h →
@@ -1192,7 +1194,11 @@ theorem tcp_meets_rfc {Secret : Type}
         List.append_nil]
       exact ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
     · -- prepare
-      intro s l h now ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩
+      intro s l h now hrel0
+      refine Machines.Calls.prepare_of_plain (sizedDown := fun _ _ => True) (fun _ h => h)
+        (fun _ _ _ _ ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, hk⟩ =>
+          ⟨q, a1, a2, a3, a4, a5, a6, a7, a8, hk.deferred (fun _ => rfl)⟩) ?_
+      obtain ⟨q, hcl, hrep_s, hdef_s, hqm, hoq, hprs, hnd, hnc, hk⟩ := hrel0
       cases q with
       | nil =>
         have hlen0 : s.owed_len = 0#usize := UScalar.eq_of_val_eq (by have := hqm.q_len; simp at this ⊢; omega)

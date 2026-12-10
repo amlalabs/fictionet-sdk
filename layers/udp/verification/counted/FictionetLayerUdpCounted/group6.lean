@@ -15,10 +15,10 @@ namespace fictionet_layer_udp.Counted
 
 def group6 (a : Std.U128) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (a >>> 120#i32)
-  pure (i = 255#u128)
+  _root_.Counted.C.pure (i = 255#u128)
 
 theorem group6.up (a : Std.U128)  :
     Up (fictionet_layer_udp.group6 a) (group6 a) := by

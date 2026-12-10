@@ -1,0 +1,104 @@
+import IpWork.V4TimeoutCapacity
+import IpWork.V6ReportCallers
+import IpWork.ExpiryCapacity
+import IpWork.ExpiryTableFrame
+import IpWork.ExpiryQueueFrame
+import IpWork.ExpiryInvariantLoop
+
+/-! # Maintenance work from actual storage capacities and table dimensions -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+namespace fictionet_layer_ip.Counted
+
+def maintenanceHostBound (n size v4 r4 g4 v6 r6 : Nat) : Nat :=
+  (100000 + 2000 * n + 1000 * size + 100 * v4 + 100 * r4 + v4 * (20 + 4 * v4 + 4 * r4) + v4 * (40 + 4 * r4 + 2 * g4 + 2 * v4) + (40 + 4 * r4 + 2 * g4 + 2 * v4)) +
+  (20000 + 20 * n + fictionet_layer_ip.Counted.v6.reportBound size v6 r6)
+
+theorem Ip.end_slot_actual_work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) («at» : Std.Usize)
+  (now : Std.U64) (N : Nat)
+    (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N)
+    (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
+      ok (bytes, back) → bytes.length ≤ N) :
+    Bounded (Ip.end_slot memoryMemoryInst self «at» now)
+      (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val) := by
+  have h4 : ∀ host r j t,
+      Bounded (v4.timed_out memoryMemoryInst host r j t)
+        (maintenanceHostBound N host.icmp.size.val host.v4_len.val host.routes4_len.val host.groups4_len.val host.v6_len.val host.routes6_len.val) := by
+    intro host r j t
+    apply Bounded.mono (v4.timed_out_capacity_work memoryMemoryInst host r j t N (hRead r.memory))
+    unfold maintenanceHostBound
+    omega
+  have h6 : ∀ host r j t,
+      Bounded (v6.timed_out memoryMemoryInst host r j t)
+        (maintenanceHostBound N host.icmp.size.val host.v4_len.val host.routes4_len.val host.groups4_len.val host.v6_len.val host.routes6_len.val) := by
+    intro host r j t
+    apply Bounded.mono (v6.timed_out_capacity_work memoryMemoryInst host r j t N (hRead r.memory))
+    unfold maintenanceHostBound
+    omega
+  unfold Ip.end_slot
+  bound_done_split
+
+theorem Ip.expire_actual_work
+  {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
+  {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
+  Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
+  {Clause0_MessageBytes : Type _} {Clause0_PathMtu4 : Type _} {Clause0_PathMtu6
+  : Type _} (memoryMemoryInst : memory.Memory M Clause0_Addresses4
+  Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6 Clause0_Slots
+  Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4
+  Clause0_PathMtu6)
+  (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
+  Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
+  Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) (now : Std.U64) (N : Nat)
+    (hRead : ∀ a bytes, memoryMemoryInst.coreconvertAsRefSelf_ReassemblySliceU8Inst.as_ref a =
+      ok bytes → bytes.length ≤ N)
+    (hMut : ∀ a bytes back, memoryMemoryInst.coreconvertAsMutSelf_ReassemblySliceU8Inst.as_mut a =
+      ok (bytes, back) → bytes.length ≤ N) :
+    Bounded (Ip.expire memoryMemoryInst self now)
+      (1 + fictionet_core.Counted.layer.call_time.cost +
+        self.reasm.count.val * (1 + reasm.Reassembly.expired.cost +
+          (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val))) := by
+  let P := fun st : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4 Clause0_Routes6
+      Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6 =>
+    maintenanceHostBound N st.host.icmp.size.val st.host.v4_len.val st.host.routes4_len.val st.host.groups4_len.val st.host.v6_len.val st.host.routes6_len.val = maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val
+  unfold Ip.expire
+  apply Bounded.bind_tick_sub
+  · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
+    · intro t c h
+      apply Bounded.bind_sub (Ip.expire_loop_invariant_work memoryMemoryInst self t 0#usize
+        self.reasm.count.val (40 + N + self.reasm.count.val + maintenanceHostBound N self.host.icmp.size.val self.host.v4_len.val self.host.routes4_len.val self.host.groups4_len.val self.host.v6_len.val self.host.routes6_len.val) P rfl rfl
+        (fun st i hc hp => by
+          have hw := Ip.end_slot_actual_work memoryMemoryInst st i t N hRead hMut
+          change maintenanceHostBound N st.host.icmp.size.val st.host.v4_len.val st.host.routes4_len.val st.host.groups4_len.val st.host.v6_len.val st.host.routes6_len.val = _ at hp
+          rw [hc, hp] at hw
+          exact hw)
+        (fun st i _ _ hr => Ip.end_slot_count memoryMemoryInst st i t hr)
+        (fun st i st' cost hp hr => by
+          obtain ⟨h4, h6, hr4, hr6, hg4, _⟩ := Ip.end_slot_table_sizes memoryMemoryInst st i t hr
+          have hs := Ip.end_slot_queue_size memoryMemoryInst st i t hr
+          change maintenanceHostBound N st'.host.icmp.size.val st'.host.v4_len.val st'.host.routes4_len.val st'.host.groups4_len.val st'.host.v6_len.val st'.host.routes6_len.val = _
+          rw [h4,h6,hr4,hr6,hg4,hs]
+          exact hp))
+      · intro x c hx
+        bound_done
+      · simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero]
+        omega
+    · omega
+  · omega
+
+end fictionet_layer_ip.Counted

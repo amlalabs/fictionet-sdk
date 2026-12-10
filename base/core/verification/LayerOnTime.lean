@@ -27,7 +27,8 @@ joins of `LayerJoin.lean`.
 * `Waits`, `MeetsRfc.waits`, `chain_wait`, `pair_wait`: a fact that moves
   from `T` to every `T'` up to the wake moves through a chain and a pair,
   since a join's wake is the least of its parts'.
-* `DrivenReach`: the calls of a driven run, each at a time no earlier than
+* `DrivenReach`: the calls of a driven run, and the deferrals they made,
+  each at a time no earlier than
   the one before and no later than the wake the state asked for (or at the
   time of the call before). -/
 
@@ -262,11 +263,11 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
     cases o with
     | none =>
       obtain ⟨on, -⟩ := kn rfl
-      exact ⟨none, s', e, ⟨_, r', hl.grow_quiet at' on⟩, fun hd ho => by cases ho⟩
+      exact ⟨none, s', h, e, .refl h, ⟨_, r', hl.grow_quiet at' on⟩, fun hd ho => by cases ho⟩
     | some hd₀ =>
       obtain ⟨bd, sd, on, ke, ku, kd⟩ := ks hd₀ rfl
       have hl' := hl.grow at' on
-      refine ⟨some hd₀, s', e, ⟨_, r', hl'⟩, fun hd ho => ?_⟩
+      refine ⟨some hd₀, s', h, e, .refl h, ⟨_, r', hl'⟩, fun hd ho => ?_⟩
       obtain rfl := Option.some.inj ho
       refine ⟨bd, sd, fun out hlen => ?_, fun f => ?_, ?_⟩
       · obtain ⟨s'', out', es', ee, l', r'', at'', on'⟩ := ke out hlen
@@ -274,7 +275,7 @@ theorem MeetsRfc.lawfulWithin (hm : MeetsRfc m api r rd bound back backUp Rel si
       · obtain ⟨s'', es', eu, r'', at'', on'⟩ := ku f
         exact ⟨s'', eu, Within.grow hl' r'' at'' on'⟩
       · obtain ⟨s'', es', ed, r'', at'', on'⟩ := kd
-        exact ⟨s'', ed, Within.grow hl' r'' at'' on'⟩
+        exact ⟨s'', ed, Within.grow hl' r''.1 at'' on'⟩
   unblocked := by
     rintro s h ⟨l, rel, hl⟩
     obtain ⟨s', e, r'⟩ := hm.unblocked rel
@@ -423,22 +424,28 @@ section Driven
 variable {S Bl Ab Rq Rd Rf Ur Q A N K : Type}
 
 /-- The states a driven run of calls brings a layer to from `s₀`, with the
-time of the last call: each call is at a time no earlier than the one before
-(clock readings never go back) and no later than the wake the state before
-it asked for, or than the time of the call before when that wake has
-passed. -/
+time of the last call and the times of the deferrals the run made (`D`):
+each call is at a time no earlier than the one before (clock readings never
+go back) and no later than the wake the state before it asked for, or than
+the time of the call before when that wake has passed. A deferral enters
+`D` only by a call that made one (`CallKind.made`): the `deferred` call, or
+a `prepare` inside which a join deferred one of its parts' outputs
+(`inside`, the layer's `Lawful.inside`). -/
 inductive DrivenReach (m : layer.Takes S Bl Ab Rf Ur Rq Rd N K) (api : Api S Q A)
-    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (s₀ : S) : Nat → S → Prop
-  | start : DrivenReach m api backUp sized s₀ 0 s₀
-  | step {T : Nat} {s s' : S} {now : U64} :
-      DrivenReach m api backUp sized s₀ T s → T ≤ callTime now →
+    (backUp : Ur → Ab → Prop) (sized : Rq → Nat → Prop) (inside : S → U64 → Prop) (s₀ : S) :
+    Nat → S → List Nat → Prop
+  | start : DrivenReach m api backUp sized inside s₀ 0 s₀ []
+  | step {T : Nat} {s s' : S} {now : U64} {D : List Nat} {k : CallKind} :
+      DrivenReach m api backUp sized inside s₀ T s D → T ≤ callTime now →
       (∀ w : U64, m.LayerInst.wake s = ok w → callTime now ≤ max w.val T) →
-      OneCall m api backUp sized now s s' → DrivenReach m api backUp sized s₀ (callTime now) s'
+      OneCall m api backUp sized now s s' k →
+      DrivenReach m api backUp sized inside s₀ (callTime now) s' (D ++ k.made inside s now)
 
 /-- A driven run is a run. -/
 theorem DrivenReach.reach {m : layer.Takes S Bl Ab Rf Ur Rq Rd N K} {api : Api S Q A}
-    {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {s₀ s : S} {T : Nat}
-    (run : DrivenReach m api backUp sized s₀ T s) : Reach m api backUp s₀ sized s := by
+    {backUp : Ur → Ab → Prop} {sized : Rq → Nat → Prop} {inside : S → U64 → Prop} {s₀ s : S}
+    {T : Nat} {D : List Nat}
+    (run : DrivenReach m api backUp sized inside s₀ T s D) : Reach m api backUp s₀ sized s := by
   induction run with
   | start => exact .start
   | step _ _ _ c ih =>

@@ -416,7 +416,8 @@ theorem tcp_mss_fits_ip_payload_max_rfc (mtu : Usize)
         path_mtu_entries := need.path_mtu_entries
         address_limits := (need.addresses4, need.addresses6)
         route_limits := (need.routes4, need.routes6) }
-      reasm := r0 }
+      reasm := r0
+      deferred_at := core.num.U64.MAX }
   refine ⟨ip0, ?_, ?_, ?_, ?_⟩
   · unfold fictionet_stack.ip_layer fictionet_layer_ip.Config.new
     simp only [hlim, Std.bind_ok]

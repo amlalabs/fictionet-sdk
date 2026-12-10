@@ -19,8 +19,8 @@ def checksum_ok
   (source : fictionet_core.addresses.Address)
   (destination : fictionet_core.addresses.Address) (octets : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (Slice.index_usize octets 6#usize)
   let i1 ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from i))
   let i2 ← _root_.Counted.lift (i1 <<< 8#i32)
@@ -30,12 +30,12 @@ def checksum_ok
   if field = 0#u16
   then
     match destination with
-    | fictionet_core.addresses.Address.V4 _ => pure true
-    | fictionet_core.addresses.Address.V6 _ => pure false
+    | fictionet_core.addresses.Address.V4 _ => _root_.Counted.C.pure true
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure false
   else
     let o ← udp_addresses source destination
     match o with
-    | none => pure false
+    | none => _root_.Counted.C.pure false
     | some a => fictionet_proto_udp.Counted.datagram.verify a octets
 
 theorem checksum_ok.up

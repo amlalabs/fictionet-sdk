@@ -15,6 +15,11 @@ homepage.workspace = true
 # The Lean translation and proofs live in the repository, not in the package.
 exclude = ["verification/"]
 
+# Kani's socket-set harnesses replace the endpoint hashes with any
+# value (`kani::stub`, iface/kani_proofs.rs).
+[package.metadata.kani]
+unstable = { stubbing = true }
+
 [lints]
 workspace = true
 

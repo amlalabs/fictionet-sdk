@@ -20,8 +20,8 @@ def Udp.deferred_chosen
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (now : Std.U64) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   if (self.chosen < count) && (now < core.num.U64.MAX)
@@ -31,12 +31,12 @@ def Udp.deferred_chosen
         self.rows self.chosen)
     let t ←
       match o with
-      | none => pure (row_mut_back none)
-      | some s => pure (row_mut_back (some { s with deferred := true }))
+      | none => _root_.Counted.C.pure (row_mut_back none)
+      | some s => _root_.Counted.C.pure (row_mut_back (some { s with deferred := true }))
     let next ← _root_.Counted.lift (self.chosen + 1#usize)
     if next < count
     then
-      pure
+      _root_.Counted.C.pure
         {
           self
             with
@@ -46,7 +46,7 @@ def Udp.deferred_chosen
             deferred_at := now
         }
     else
-      pure
+      _root_.Counted.C.pure
         {
           self
             with
@@ -55,7 +55,7 @@ def Udp.deferred_chosen
             chosen := core.num.Usize.MAX,
             deferred_at := now
         }
-  else pure { self with chosen := core.num.Usize.MAX }
+  else _root_.Counted.C.pure { self with chosen := core.num.Usize.MAX }
 
 theorem Udp.deferred_chosen.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

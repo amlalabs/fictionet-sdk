@@ -16,25 +16,25 @@ namespace fictionet_codec.Counted
 
 def checksum.le_word (word : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let r ←
     _root_.Counted.lift (core.array.TryFromArrayCopySlice.try_from countedLength8 core.marker.CopyU8 word)
   match r with
-  | core.result.Result.Ok bytes => pure (core.num.U64.from_le_bytes bytes)
-  | core.result.Result.Err _ => pure 0#u64
+  | core.result.Result.Ok bytes => _root_.Counted.C.pure (core.num.U64.from_le_bytes bytes)
+  | core.result.Result.Err _ => _root_.Counted.C.pure 0#u64
 
 def checksum.sum_le_halves_loop0
   (words : core.slice.iter.ChunksExact Std.U8) (full : Std.U64)
   (high : Std.U64) :
   C ((core.slice.iter.ChunksExact Std.U8) × Std.U64 × Std.U64)
-  := do
+  := counted_do
   let (o, words1) ← _root_.Counted.lift (core.slice.iter.IteratorChunksExact.next words)
   match o with
-  | none => pure (words1, full, high)
+  | none => _root_.Counted.C.pure (words1, full, high)
   | some word =>
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let value ← checksum.le_word word
     let full1 ← _root_.Counted.lift (lift (core.num.U64.wrapping_add full value))
     let i ← _root_.Counted.lift (value >>> 32#i32)
@@ -45,12 +45,12 @@ partial_fixpoint
 def checksum.sum_le_halves_loop1
   (pairs : core.slice.iter.ChunksExact Std.U8) (sum : Std.U64) :
   C Std.U64
-  := do
+  := counted_do
   let (o, pairs1) ← _root_.Counted.lift (core.slice.iter.IteratorChunksExact.next pairs)
   match o with
-  | none => pure sum
+  | none => _root_.Counted.C.pure sum
   | some pair =>
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← checksum.byte_in pair 0#usize
     let i1 ← checksum.byte_in pair 1#usize
     let i2 ← _root_.Counted.lift (lift (core.num.U16.from_le_bytes (Array.make 2#usize [ i, i1 ])))
@@ -61,8 +61,8 @@ partial_fixpoint
 
 def checksum.sum_le_halves (bytes : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let words ← _root_.Counted.lift (core.slice.Slice.chunks_exact bytes 8#usize)
   let (words1, full, high) ← checksum.sum_le_halves_loop0 words 0#u64 0#u64
   let i ← _root_.Counted.lift (high <<< 32#i32)
@@ -95,7 +95,7 @@ theorem checksum.sum_le_halves_loop0.up
   revert words full high
   apply fictionet_codec.checksum.sum_le_halves_loop0.fixpoint_induct (motive := fun countedF => ∀ words full high,
     OkThen (countedF words full high) (fun countedR => ∃ countedC, (checksum.sum_le_halves_loop0 words full high).run = ok (countedR, countedC)))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun words full high => (up_iff_okThen (recF words full high) _).mpr (recIh words full high)
@@ -114,7 +114,7 @@ theorem checksum.sum_le_halves_loop0.down
   revert words full high
   apply checksum.sum_le_halves_loop0.fixpoint_induct (motive := fun countedG => ∀ words full high,
     OkThen (countedG words full high).run (fun countedP => fictionet_codec.checksum.sum_le_halves_loop0 words full high = ok countedP.1))
-  · (iterate 2 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 2 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun words full high => (down_iff_okThen _ (recG words full high)).mpr (recIh words full high)
@@ -138,7 +138,7 @@ theorem checksum.sum_le_halves_loop1.up
   revert pairs sum
   apply fictionet_codec.checksum.sum_le_halves_loop1.fixpoint_induct (motive := fun countedF => ∀ pairs sum,
     OkThen (countedF pairs sum) (fun countedR => ∃ countedC, (checksum.sum_le_halves_loop1 pairs sum).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun pairs sum => (up_iff_okThen (recF pairs sum) _).mpr (recIh pairs sum)
@@ -156,7 +156,7 @@ theorem checksum.sum_le_halves_loop1.down
   revert pairs sum
   apply checksum.sum_le_halves_loop1.fixpoint_induct (motive := fun countedG => ∀ pairs sum,
     OkThen (countedG pairs sum).run (fun countedP => fictionet_codec.checksum.sum_le_halves_loop1 pairs sum = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun pairs sum => (down_iff_okThen _ (recG pairs sum)).mpr (recIh pairs sum)

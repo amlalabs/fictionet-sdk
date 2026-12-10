@@ -22,14 +22,14 @@ def checksum.copy_tail
   («from» : Slice Std.U8) («to» : Slice Std.U8) (sum : Std.U64)
   («at» : Std.Usize) :
   C (Std.U64 × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← checksum.span_at «from» «at» 4#usize
   let (to1, tail, at1) ←
     match o with
-    | none => pure («to», 0#u64, «at»)
+    | none => _root_.Counted.C.pure («to», 0#u64, «at»)
     | some quad =>
-      do
+      counted_do
       let i ← _root_.Counted.lift («at» + 4#usize)
       let (s, index_mut_back) ←
         _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -38,13 +38,13 @@ def checksum.copy_tail
       let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s quad
       let tail1 ← checksum.le_quad quad
       let to2 := index_mut_back s1
-      pure (to2, tail1, i)
+      _root_.Counted.C.pure (to2, tail1, i)
   let o1 ← checksum.span_at «from» at1 2#usize
   let (to2, tail1, at2) ←
     match o1 with
-    | none => pure (to1, tail, at1)
+    | none => _root_.Counted.C.pure (to1, tail, at1)
     | some pair =>
-      do
+      counted_do
       let i ← _root_.Counted.lift (at1 + 2#usize)
       let (s, index_mut_back) ←
         _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -54,36 +54,36 @@ def checksum.copy_tail
       let i1 ← checksum.le_pair pair
       let tail2 ← _root_.Counted.lift (tail + i1)
       let to3 := index_mut_back s1
-      pure (to3, tail2, i)
+      _root_.Counted.C.pure (to3, tail2, i)
   let o2 ←
     _root_.Counted.lift (core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
       «from» at2)
   let to3 ←
     match o2 with
-    | none => pure to2
+    | none => _root_.Counted.C.pure to2
     | some byte => Slice.update to2 at2 byte
   let i ← checksum.add_wide sum tail1
-  pure (i, to3)
+  _root_.Counted.C.pure (i, to3)
 
 def checksum.copy_rest
   («from» : Slice Std.U8) («to» : Slice Std.U8) (sum : Std.U64)
   («at» : Std.Usize) :
   C (Std.U64 × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength8 : Std.Usize := 8#usize
   let i ← _root_.Counted.lift («at» + 8#usize)
   let i1 := Slice.len «from»
   let (to1, sum1, at1) ←
     if i <= i1
     then
-      do
+      counted_do
       let o ← checksum.span_at «from» «at» 32#usize
       let (to2, sum2, at2) ←
         match o with
-        | none => pure («to», sum, «at»)
+        | none => _root_.Counted.C.pure («to», sum, «at»)
         | some span =>
-          do
+          counted_do
           let i2 ← _root_.Counted.lift («at» + 32#usize)
           let (s, index_mut_back) ←
             _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -92,13 +92,13 @@ def checksum.copy_rest
           let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s span
           let sum3 ← checksum.add_words sum span 4#usize
           let to3 := index_mut_back s1
-          pure (to3, sum3, i2)
+          _root_.Counted.C.pure (to3, sum3, i2)
       let o1 ← checksum.span_at «from» at2 16#usize
       let (to3, sum3, at3) ←
         match o1 with
-        | none => pure (to2, sum2, at2)
+        | none => _root_.Counted.C.pure (to2, sum2, at2)
         | some span =>
-          do
+          counted_do
           let i2 ← _root_.Counted.lift (at2 + 16#usize)
           let (s, index_mut_back) ←
             _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -107,10 +107,10 @@ def checksum.copy_rest
           let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s span
           let sum4 ← checksum.add_words sum2 span 2#usize
           let to4 := index_mut_back s1
-          pure (to4, sum4, i2)
+          _root_.Counted.C.pure (to4, sum4, i2)
       let o2 ← checksum.span_at «from» at3 countedLength8
       match o2 with
-      | none => pure (to3, sum3, at3)
+      | none => _root_.Counted.C.pure (to3, sum3, at3)
       | some span =>
         let i2 ← _root_.Counted.lift (at3 + 8#usize)
         let (s, index_mut_back) ←
@@ -120,8 +120,8 @@ def checksum.copy_rest
         let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s span
         let sum4 ← checksum.add_words sum3 span 1#usize
         let to4 := index_mut_back s1
-        pure (to4, sum4, i2)
-    else pure («to», sum, «at»)
+        _root_.Counted.C.pure (to4, sum4, i2)
+    else _root_.Counted.C.pure («to», sum, «at»)
   checksum.copy_tail «from» to1 sum1 at1
 
 theorem checksum.copy_tail.up

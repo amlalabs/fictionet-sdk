@@ -1,6 +1,7 @@
 module
 public import FictionetCore
 public import LayerOnTime
+public import JoinDeferred
 @[expose] public section
 
 /-! # The stack meets its RFC specs: `StackMeetsRfc`
@@ -160,6 +161,19 @@ abbrev stackApi (a₃ : Api A₀ Q₃ X₃) (a₄ : Api B₀ Q₄ X₄) :
   chainApi (L := L) (Bl := Bl) (Rf := Rf) (Rd := Rd)
     (chainApi (L := L₂) (Bl := Ab) (Rf := Ur) (Rd := Rq) (pairApi a₃ a₄))
 
+/-- The stack's `prepare` defers inside: the bottom layer answers `Later`
+for an output of the inner chain, or the middle layer for one of the pair
+(`ChainInside`); the four layers defer nothing inside on their own. -/
+abbrev stackInside (num : layer.Routed Ab') (l₁ : layer.Takes L Bl Ab Rf Ur Rq Rd N KL)
+    (l₂ : layer.Takes L₂ Ab Ab' Ur (layer.PairRefusal Ab' Rf') Rq₀ Rq N KL₂)
+    (u₁ : layer.Takes A₀ Ab' Ab₁ Rf' Ur₁ Rq₁ Rq₀ N KA)
+    (u₂ : layer.Takes B₀ Ab' Ab₂ Rf' Ur₂ Rq₂ Rq₀ N KB) :
+    StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB →
+      U64 → Prop :=
+  ChainInside l₁ (chainT (pairT num u₂ u₁) l₂) (fun _ _ => False)
+    (ChainInside l₂ (pairT num u₂ u₁) (fun _ _ => False)
+      (PairInside u₁ u₂ (fun _ _ => False) (fun _ _ => False)))
+
 /-- The stack's state from the invariants of its four parts: the outer
 chain's `ChainInv` over the bottom layer's and the inner chain's, the inner
 chain's over the middle layer's and the pair's `PairInv`. -/
@@ -250,6 +264,7 @@ structure StackMeetsRfc {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ 
   step : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
     Lawful (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
       (pairBackUp u₃ u₄) (StackWithin r₁ r₂ r₃ r₄ Rel g T) (pairSized sz₃ sz₄) sz₀ (fun now => now = T)
+      (stackInside num l₁ l₂ u₁ u₂)
   /-- A refusal from above of a record the stack handed up, at `T`, is
   taken, keeping the same. -/
   answers : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
@@ -401,13 +416,14 @@ theorem stack_meets_rfc
         bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄ := by
   refine ⟨fun s g H => StackRel num l₁ l₂ u₁ u₂ Rel₁ Rel₂ Rel₃ Rel₄ g s H, ?_, ?_⟩
   · exact ⟨[], [], start₁, ⟨[], [], start₂, ⟨[], [], start₃, start₄, .nil⟩, ⟨rfl, rfl⟩, rfl, rfl,
-      rfl, rfl, rfl, Or.inl rfl⟩, ⟨rfl, rfl⟩, rfl, rfl, rfl, rfl, rfl, Or.inl rfl⟩
+      rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩, ⟨rfl, rfl⟩, rfl, rfl,
+      rfl, rfl, rfl, Or.inl rfl, ⟨List.Subset.refl _, List.Subset.refl _⟩⟩
   have lawful : ∀ (g : List (Part E₁ E₂ E₃ E₄)) (T : U64),
       Lawful (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (b₁ + (b₂ + max b₃ b₄)) back
         (pairBackUp u₃ u₄)
         (StackInv num l₁ l₂ u₁ u₂ (Within Rel₁ r₁ (bottoms g) T) (Within Rel₂ r₂ (middles g) T)
           (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))
-        (pairSized sz₃ sz₄) sz₀ (fun now => now = T) ∧
+        (pairSized sz₃ sz₄) sz₀ (fun now => now = T) (stackInside num l₁ l₂ u₁ u₂) ∧
       Answers (stackT num l₁ l₂ u₁ u₂) (pairBackUp u₃ u₄)
         (StackInv num l₁ l₂ u₁ u₂ (Within Rel₁ r₁ (bottoms g) T) (Within Rel₂ r₂ (middles g) T)
           (Within Rel₃ r₃ (firsts g) T) (Within Rel₄ r₄ (seconds g) T))
@@ -467,16 +483,20 @@ variable {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ 
   {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop}
 
 /-- One call of the stack at `T`, from a related state, brings it to a
-related state, each part's log grown by events timed at the clock it reads
-at `T`, finishable from it if it was. -/
+related state, what crossed the stack grown (its new deferrals the ones the
+call made), each part's log grown by events timed at the clock it reads at
+`T`, finishable from it if it was. -/
 theorem StackMeetsRfc.call
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
       bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
     {s s' : StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB}
     {g : List (Part E₁ E₂ E₃ E₄)} {H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N)}
     {T : U64} (rel : Rel s g H)
-    (c : OneCall (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) (pairSized sz₃ sz₄) T s s') :
-    ∃ H', StackWithin r₁ r₂ r₃ r₄ Rel g T s' H' :=
+    {k : CallKind}
+    (c : OneCall (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) (pairSized sz₃ sz₄) T s s'
+      k) :
+    ∃ H', H <+: H' ∧ deferreds H' ⊆ deferreds H ++ k.made (stackInside num l₁ l₂ u₁ u₂) s T ∧
+      StackWithin r₁ r₂ r₃ r₄ Rel g T s' H' :=
   (hm.step g T).oneCall (hm.answers g T) rfl c
     ⟨g, rel, Stamped.refl _ T, Stamped.refl _ T, Stamped.refl _ T, Stamped.refl _ T⟩
 
@@ -488,8 +508,8 @@ theorem StackMeetsRfc.reach
     (start : Rel s₀ [] [])
     (run : Reach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄) s₀ (pairSized sz₃ sz₄) s) :
     ∃ g H, Rel s g H :=
-  run.oneCall (P := fun s => ∃ g H, Rel s g H) ⟨[], [], start⟩ fun _ ⟨g, H, rel⟩ c => by
-    obtain ⟨H', g', rel', -⟩ := hm.call rel c
+  run.oneCall (P := fun s => ∃ g H, Rel s g H) ⟨[], [], start⟩ fun _ _ ⟨g, H, rel⟩ c => by
+    obtain ⟨H', -, -, g', rel', -⟩ := hm.call rel c
     exact ⟨g', H', rel'⟩
 
 /-- **A related state, read in RFC terms.** Each part's log is allowed by
@@ -522,22 +542,28 @@ theorem StackMeetsRfc.joined
          (∃ t now b y t', (chainT (pairT num u₂ u₁) l₂).arrive t now b = ok (.Up y, t')))) ∧
       (losts hI = [] ∨
         ((∃ t now b t', l₂.arrive t now b = ok (.Held, t')) ∧
-         (∃ t now b y t', (pairT num u₂ u₁).arrive t now b = ok (.Up y, t')))) := by
+         (∃ t now b y t', (pairT num u₂ u₁).arrive t now b = ok (.Up y, t')))) ∧
+      deferreds h₁ ⊆ deferreds H ∧ deferreds h₂ ⊆ deferreds H ∧ deferreds h₃ ⊆ deferreds H ∧
+      deferreds h₄ ⊆ deferreds H := by
   obtain ⟨Rel₁, Rel₂, Rel₃, Rel₄, m₁, m₂, m₃, m₄, parts⟩ := hm.parts
-  obtain ⟨h₁, hI, rel₁, ⟨h₂, Hp, rel₂, ⟨h₃, h₄, rel₃, rel₄, mg⟩, lk₂, eb₂, ev₂, ed₂, eu₂, ea₂, eh₂⟩,
-    lk₁, eb₁, ev₁, ed₁, eu₁, ea₁, eh₁⟩ := parts rel
+  obtain ⟨h₁, hI, rel₁, ⟨h₂, Hp, rel₂, ⟨h₃, h₄, rel₃, rel₄, mg⟩, lk₂, eb₂, ev₂, ed₂, eu₂, ea₂, eh₂,
+    kd₂⟩, lk₁, eb₁, ev₁, ed₁, eu₁, ea₁, eh₁, kd₁⟩ := parts rel
   refine ⟨h₁, h₂, h₃, h₄, hI, Hp,
     ⟨m₁.kept rel₁, m₂.kept rel₂, ⟨lk₁.up.trans (by rw [ev₂]), lk₁.down.trans (by rw [ed₂])⟩⟩,
     ⟨m₂.kept rel₂, m₃.kept rel₃, m₄.kept rel₄, lk₂, mg⟩, eb₁, ev₁, ed₁, ea₁.trans ea₂, eu₁, eu₂,
-    eh₁, eh₂⟩
+    eh₁, eh₂, kd₁.lower, List.Subset.trans kd₂.lower kd₁.upper,
+    List.Subset.trans mg.deferreds_first (List.Subset.trans kd₂.upper kd₁.upper),
+    List.Subset.trans mg.deferreds_second (List.Subset.trans kd₂.upper kd₁.upper)⟩
 
 /-- **No deadline missed when polled.** On a driven run of the stack's
 calls from a related start (each call no earlier than the one before and no
 later than the wake the stack asked for), with RFC specs that ask nothing
 by time 0 of a side that did nothing, the state reached at the time `T` of
-the last call is related to a log no part of which missed a deadline its
-RFC spec set before `T`: every event of each part's log is at `T` or
-before, and each part's log can still be finished from `T`. -/
+the last call is related to a log and to what crossed the stack `H`, whose
+deferrals are all ones the run made (`D`), and each part of the log missed
+no deadline its RFC spec set before `T`: every event of the part is at `T`
+or before, and the part can still be finished from `T`. The deadlines are
+the ones the part's own RFC spec sets, deferrals in its log included. -/
 theorem StackMeetsRfc.on_time
     (hm : StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄ r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back
       bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
@@ -545,17 +571,19 @@ theorem StackMeetsRfc.on_time
     {T : Nat} (start : Rel s₀ [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
     (fin₄ : r₄.Recoverable [] 0)
+    {D : List Nat}
     (run : DrivenReach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄)
-      (pairSized sz₃ sz₄) s₀ T s) :
-    ∃ g H, Rel s g H ∧ OnTimeAt r₁ (bottoms g) T ∧ OnTimeAt r₂ (middles g) T ∧
-      OnTimeAt r₃ (firsts g) T ∧ OnTimeAt r₄ (seconds g) T := by
+      (pairSized sz₃ sz₄) (stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
+    ∃ g H, Rel s g H ∧ deferreds H ⊆ D ∧ OnTimeAt r₁ (bottoms g) T ∧
+      OnTimeAt r₂ (middles g) T ∧ OnTimeAt r₃ (firsts g) T ∧ OnTimeAt r₄ (seconds g) T := by
   obtain ⟨Rel₁, Rel₂, Rel₃, Rel₄, m₁, m₂, m₃, m₄, parts⟩ := hm.parts
   induction run with
   | start =>
-    exact ⟨[], [], start, by simpa using OnTimeAt.start fin₁, by simpa using OnTimeAt.start fin₂,
-      by simpa using OnTimeAt.start fin₃, by simpa using OnTimeAt.start fin₄⟩
-  | @step T s s' now _ le wk c ih =>
-    obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := ih
+    exact ⟨[], [], start, by simp, by simpa using OnTimeAt.start fin₁,
+      by simpa using OnTimeAt.start fin₂, by simpa using OnTimeAt.start fin₃,
+      by simpa using OnTimeAt.start fin₄⟩
+  | @step T s s' now D k _ le wk c ih =>
+    obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := ih
     -- Time passes from `T` to the call's time, no later than the wake.
     have k₁ : ∀ {T s h}, AtTime Rel₁ r₁ (bottoms g) T s h → ∃ w, l₁.LayerInst.wake s = ok w :=
       fun ⟨r, _⟩ => let ⟨w, e, _⟩ := m₁.wake r; ⟨w, e⟩
@@ -608,13 +636,17 @@ theorem StackMeetsRfc.on_time
         rw [e]; exact atT
     obtain ⟨⟨-, -, n₁⟩, ⟨-, -, n₂⟩, ⟨-, -, n₃⟩, ⟨-, -, n₄⟩⟩ := atNow.leaves
     -- The call at that time keeps every part on time.
-    obtain ⟨H', g', rel', st₁, st₂, st₃, st₄⟩ := hm.call rel c
+    obtain ⟨H', -, dH', g', rel', st₁, st₂, st₃, st₄⟩ := hm.call rel c
     have grow : ∀ {E B U W D : Type} {r : Rfc E B U W D} {l l' : List E},
         OnTimeAt r l (callTime now) → Stamped r l now l' → OnTimeAt r l' (callTime now) := by
       intro E B U W D r l l' o ⟨es, e, at', on⟩
       rw [o.clock] at at' on
       rw [e]; exact o.step at' on
-    exact ⟨g', H', rel', grow n₁ st₁, grow n₂ st₂, grow n₃ st₃, grow n₄ st₄⟩
+    -- Every deferral recorded in what crossed is one the run made.
+    have dD : deferreds H' ⊆ D ++ k.made (stackInside num l₁ l₂ u₁ u₂) s now :=
+      List.Subset.trans dH' (List.append_subset.mpr ⟨List.Subset.trans dH
+        (List.subset_append_left _ _), List.subset_append_right _ _⟩)
+    exact ⟨g', H', rel', dD, grow n₁ st₁, grow n₂ st₂, grow n₃ st₃, grow n₄ st₄⟩
 
 end Gives
 
@@ -651,8 +683,11 @@ own RFC spec, under the joins' side conditions, from layers just built:
 every state a driven run of the stack's calls reaches at the time `T` of
 its last call has every part's log allowed by its own RFC spec, taking
 exactly what crossed its sides and making exactly what it handed over,
-adjacent parts joined, and no part's log missed a deadline its RFC spec set
-before `T`. -/
+adjacent parts joined, and each part's log missed no deadline its RFC spec
+set before `T`. Each part's deferral events each take a deferral
+recorded in what crossed its sides (`Kept.below`, in `Joined` and
+`JoinedPair`), and every one of those is one the run made (`D`): no part's
+log holds a deferral the layer below did not answer. -/
 theorem stack_on_time
     (m₁ : MeetsRfc l₁ api₁ r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (m₂ : MeetsRfc l₂ api₂ r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
@@ -666,19 +701,23 @@ theorem stack_on_time
     (start₁ : Rel₁ s₀.lower [] []) (start₂ : Rel₂ s₀.upper.lower [] [])
     (start₃ : Rel₃ s₀.upper.upper.first [] []) (start₄ : Rel₄ s₀.upper.upper.second [] [])
     (fin₁ : r₁.Recoverable [] 0) (fin₂ : r₂.Recoverable [] 0) (fin₃ : r₃.Recoverable [] 0)
-    (fin₄ : r₄.Recoverable [] 0) {T : Nat}
+    (fin₄ : r₄.Recoverable [] 0) {T : Nat} {D : List Nat}
     (run : DrivenReach (stackT num l₁ l₂ u₁ u₂) (stackApi a₃ a₄) (pairBackUp u₃ u₄)
-      (pairSized sz₃ sz₄) s₀ T s) :
-    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ Hp,
+      (pairSized sz₃ sz₄) (stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
+    ∃ g₁ h₁ g₂ h₂ g₃ h₃ g₄ h₄ Hp, ∃ H : List (StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N),
       Joined r₁ rd₁ r₂ rd₂ g₁ h₁ g₂ h₂ ∧
       JoinedPair r₂ rd₂ r₃ rd₃ r₄ rd₄ num s.upper.upper.first_number s.upper.upper.second_number
         g₂ h₂ g₃ h₃ g₄ h₄ Hp ∧
+      belows H = belows h₁ ∧ came H = came h₁ ∧ downs H = downs h₁ ∧ aboves H = aboves Hp ∧
+      deferreds H ⊆ D ∧ deferreds h₁ ⊆ D ∧ deferreds h₂ ⊆ D ∧ deferreds h₃ ⊆ D ∧
+      deferreds h₄ ⊆ D ∧
       OnTimeAt r₁ g₁ T ∧ OnTimeAt r₂ g₂ T ∧ OnTimeAt r₃ g₃ T ∧ OnTimeAt r₄ g₄ T := by
   obtain ⟨Rel, st, hm⟩ := stack_meets_rfc (u₃ := u₃) (u₄ := u₄) (sz₀ := sz₀) (sz₁ := sz₁)
     (sz₂ := sz₂) (sz₃ := sz₃) (sz₄ := sz₄) m₁ m₂ m₃ m₄ p₂ p₃ p₄ total hb start₁ start₂ start₃ start₄
-  obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
-  obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, -⟩ := hm.joined rel
-  exact ⟨_, h₁, _, h₂, _, h₃, _, h₄, Hp, j, jp, o₁, o₂, o₃, o₄⟩
+  obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time st fin₁ fin₂ fin₃ fin₄ run
+  obtain ⟨h₁, h₂, h₃, h₄, -, Hp, j, jp, eb, ec, ed, ea, -, -, -, -, d₁, d₂, d₃, d₄⟩ := hm.joined rel
+  exact ⟨_, h₁, _, h₂, _, h₃, _, h₄, Hp, H, j, jp, eb, ec, ed, ea, dH, List.Subset.trans d₁ dH, List.Subset.trans d₂ dH,
+    List.Subset.trans d₃ dH, List.Subset.trans d₄ dH, o₁, o₂, o₃, o₄⟩
 
 end Driven
 

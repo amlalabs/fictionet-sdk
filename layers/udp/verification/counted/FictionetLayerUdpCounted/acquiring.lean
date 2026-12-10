@@ -16,13 +16,13 @@ namespace fictionet_layer_udp.Counted
 def acquiring
   (specific1 : fictionet_interface_datagrams.Specific) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match specific1 with
-  | fictionet_interface_datagrams.Specific.Destination => pure false
-  | fictionet_interface_datagrams.Specific.Own4 _ => pure false
-  | fictionet_interface_datagrams.Specific.Unknown => pure false
-  | fictionet_interface_datagrams.Specific.Acquiring => pure true
+  | fictionet_interface_datagrams.Specific.Destination => _root_.Counted.C.pure false
+  | fictionet_interface_datagrams.Specific.Own4 _ => _root_.Counted.C.pure false
+  | fictionet_interface_datagrams.Specific.Unknown => _root_.Counted.C.pure false
+  | fictionet_interface_datagrams.Specific.Acquiring => _root_.Counted.C.pure true
 
 theorem acquiring.up
   (specific1 : fictionet_interface_datagrams.Specific)  :

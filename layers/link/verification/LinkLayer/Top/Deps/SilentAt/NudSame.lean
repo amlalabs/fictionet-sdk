@@ -95,7 +95,7 @@ theorem silentAt_step_preserves_not_overdue_nud_same
         rcases hready with hu0 | hres
         · exact Or.inl hu0
         · exact Or.inr (by rwa [hc_eq] at hres)
-      exact ⟨sol, hsol, (by cases ev <;> exact hany), hready0, hlt⟩
+      exact ⟨sol, hsol, (by cases ev <;> exact hany), hready0, (by cases ev <;> exact hlt)⟩
     · obtain ⟨a5, d5, h5a, h5b⟩ := h5
       refine Or.inr (Or.inr (Or.inr (Or.inr ⟨a5, d5, ?_, h5b⟩)))
       cases ev <;> simpa [n2, n1, hs, _root_.Link.Calls.NdState.act, _root_.Link.Calls.NdState.setEntry, List.contains_nil] using h5a

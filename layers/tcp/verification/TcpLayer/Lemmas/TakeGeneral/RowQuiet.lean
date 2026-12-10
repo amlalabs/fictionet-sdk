@@ -23,17 +23,19 @@ namespace TcpLayerTakeGeneralRowQuiet
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
-/-- Every row has reset marks: none for a row `CLOSED` or `LISTEN`, else its
-TOS, hop limit and TSval. -/
-theorem resetFields_exists (row : conn.Conn Bf Rn) :
-    ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem row tos hop tsVal := by
-  by_cases quiet : row.incarnation.state = .Closed ∨ row.incarnation.state = .Listen
+/-- Every row has reset marks after an arrival that gave `reply`: none for no
+reply or a row `CLOSED` or `LISTEN`, else its TOS, hop limit and TSval. -/
+theorem resetFields_exists (row : conn.Conn Bf Rn) (reply : arrive.Reply) :
+    ∃ tos hop tsVal, TcpLayerTakeGeneral.ResetFields mem row reply tos hop tsVal := by
+  by_cases quiet : reply = .None ∨ row.incarnation.state = .Closed ∨
+      row.incarnation.state = .Listen
   · exact ⟨_, _, _, .quiet quiet⟩
   · obtain ⟨tos, readTos⟩ := TcpLayerTopDataTake.conn_tx_tos_spec
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
       row 0#u64 0#u64 arrive.RST
-    exact ⟨_, _, _, .live (fun h => quiet (.inl h)) (fun h => quiet (.inr h)) readTos
+    exact ⟨_, _, _, .live (fun h => quiet (.inl h)) (fun h => quiet (.inr (.inl h)))
+      (fun h => quiet (.inr (.inr h))) readTos
       (TcpLayerTopCloseSpec.reset_tsval_spec _ _ _ _ row)⟩
 
 /-- A run that finds the row at `at_`, whose tick leaves it there, and whose

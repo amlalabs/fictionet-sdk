@@ -22,7 +22,7 @@ inductive Part where
   | medium | receiveLimit | deviceMtu | address | addresses | addressesLen | ipv4Broadcasts
   | broadcastsCapacity | broadcastsLen | neighbours | neighboursUsed | neighbourHint
   | keepMs | unreachableMs | owed | owedStart | owedLen | owedUp | owedUpStart | owedUpLen | upwardNotices
-  | now | due | arpDue
+  | now | due | arpDue | deferred | lastDeferral | priorDeferral
   | ndOwn | ndOwnLen | ndCache | ndRouters | ndBaseReachableMs | ndReachableMs
   | ndRetransMs | ndCurHopLimit | ndLinkMtu | ndDadTransmits
   | ndSolicitations | ndSolicitAt | ndRandom | ndNonces | ndGeneration | ndDests | ndEnabled
@@ -59,6 +59,9 @@ def Part.Same : Part → Link M A N O N6 R6 D6 W OU → Link M A N O N6 R6 D6 W 
   | .now, s, s' => s'.now = s.now
   | .due, s, s' => s'.due = s.due
   | .arpDue, s, s' => s'.arp_due = s.arp_due
+  | .deferred, s, s' => s'.deferred = s.deferred
+  | .lastDeferral, s, s' => s'.last_deferral = s.last_deferral
+  | .priorDeferral, s, s' => s'.prior_deferral = s.prior_deferral
   | .ndOwn, s, s' => s'.nd.own = s.nd.own
   | .ndOwnLen, s, s' => s'.nd.own_len = s.nd.own_len
   | .ndCache, s, s' => s'.nd.cache = s.nd.cache

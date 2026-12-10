@@ -31,6 +31,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     · cases h
     · exact Option.some.inj h.symm
   cases e with
+  | deferred t' => have ht' := hte t' rfl; obtain ⟨-, _, _, _, _, rfl⟩ := hstep; exact ht'
   | station se =>
     replace hstep := LinkStep.station_iff.mp hstep
     obtain ⟨arp', _, hstep⟩ := hstep
@@ -91,7 +92,7 @@ private theorem step_clock_const {c : _root_.Link.Calls.Config}
     | peer => obtain ⟨_, _, _, _, _, rfl⟩ := hb; exact ht'
     | send => rcases hb with ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, _, rfl⟩ <;> exact ht'
     | router => rcases hb with ⟨_, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ | ⟨_, _, rfl⟩ <;> exact ht'
-  | retargetNa t' _ _ => have ht' := hte t' rfl; replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨_, _, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
+  | retargetNa _ _ => replace hstep := LinkStep.retargetNa_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact hclk
   | collectDest _ => subst hstep; exact hclk
   | collectRouter t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.collectRouter_iff.mp hstep; obtain ⟨_, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
   | routerExpires t' _ => have ht' := hte t' rfl; replace hstep := LinkStep.routerExpires_iff.mp hstep; obtain ⟨_, _, hstep⟩ := hstep; obtain rfl := hstep.next; exact ht'
