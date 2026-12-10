@@ -570,7 +570,7 @@ host equals `take_general`'s only up to `TcpObsEq`. `dueAck_of_none` and
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The five states `take_fast_ack_state` takes a pure ACK in. -/
-abbrev AckFive (st : conn.State) : Prop :=
+@[simp] def AckFive (st : conn.State) : Prop :=
   st = .SynReceived ∨ st = .FinWait1 ∨ st = .CloseWait ∨ st = .Closing ∨ st = .LastAck
 
 theorem dueAck_of_none {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
@@ -808,7 +808,7 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
             cases hst : row.state with
             | Established => exact absurd hst hne_est
             | SynReceived | FinWait1 | CloseWait | Closing | LastAck =>
-              obtain ⟨back2, heq2, htf⟩ := hfive_take (by rw [hst]; simp)
+              obtain ⟨back2, heq2, htf⟩ := hfive_take (by simp [hst])
               refine ⟨{ s1 with rows := back2 (some row) }, heq2, ?_⟩
               simp only [hst, bind_ok, uncurry_apply_pair, hwire]
               cases hfin : row.send.fin <;> (

@@ -219,8 +219,7 @@ theorem take_fast_ack_state_some (mem : memory.Memory M Bf Rn Rw Ow)
     repeat' (first
       | exact (Option.some.inj (Library.ok_pair_inj h).1).symm
       | (have hi := ite_cases' h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
-      | ((have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs'')
-      | (split at h))
+      | ((have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs''))
   · refine Or.inl ⟨hv0, ?_⟩
     have hne : (v != 0#u16) = true := by simpa using hv0
     simp only [hne, ↓reduceIte] at h
