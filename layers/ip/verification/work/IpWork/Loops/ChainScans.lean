@@ -12,6 +12,18 @@ open Aeneas Aeneas.Std Result Counted
 
 set_option autoImplicit false
 
+namespace Counted
+
+theorem slice_index_lt {T : Type _} (p : Slice T) (i : Usize) (x : T)
+    (h : p.index_usize i = ok x) : i.val < (Slice.len p).val := by
+  have hget : p.val[i.val]? = some x := by
+    simp only [Slice.index_usize] at h
+    split at h <;> simp_all
+  rw [Slice.len_val]
+  exact (List.getElem?_eq_some_iff.mp hget).1
+
+end Counted
+
 namespace fictionet_proto_ip.Counted
 
 private theorem extension_advance (n l : U8) (size : Usize) (c : Nat)
@@ -45,6 +57,7 @@ theorem ipv6.upper_loop_rounds_le (p : Slice U8) (next : U8) (j : Usize) :
   | _ k ih =>
     subst hk
     rw [ipv6.upper_loop]
+    have hindex := slice_index_lt p
     have hsize := extension_advance
     have IH : ∀ n nxt, j.val < (Slice.len p).val → j.val < nxt.val →
         Bounded (ipv6.upper_loop p n nxt) (((Slice.len p).val - nxt.val) * 20 + 20) :=
