@@ -192,7 +192,7 @@ theorem witness_of_rows_clock_rep {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
         (fun i r hs => Or.inr ((hslot_iff i r).mp hs))
 
 /-- `tcpTopRel_of_owed_view_eq` at a named witness `cs`. -/
-theorem tcpTopRel_of_owed_view_eq_with [noCookie : NoCookieKey cookieKey] {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tcpTopRel_of_owed_view_eq_with {s0 s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (hview : (owedLaw laws).view s0.owed = (owedLaw laws).view s.owed)
     (hstart : s0.owed_start = s.owed_start) (hlen : s0.owed_len = s.owed_len)
