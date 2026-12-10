@@ -142,7 +142,7 @@ def SynRecvProcArmTakenPlus : Prop :=
       (step = .Go → reply = .None)) →
     -- the segment as the row reads it
     SegRel sg seg →
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 /-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
 (`TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process`) forbids `.process`

@@ -359,7 +359,7 @@ theorem arrive_synSent_zeroMss_bare_taken
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now b := by
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast_taken rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected

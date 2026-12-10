@@ -529,7 +529,7 @@ theorem arriveObl_of_open_tick_taken
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (htaken : TakenArriveObl mem laws config key after (l ++ events) h eff (.Upward (.Transport proto dg))) :
+    (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=
@@ -1298,7 +1298,7 @@ theorem takenArrive_selected_of_general_step_unicast
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    TakenArriveObl mem laws config key s l h now b := by
+    TakenArriveObl mem laws config key cookieKey s l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -1348,7 +1348,7 @@ theorem takenArrive_selected_of_general_step_unicast
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
-      TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+      TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s after now proto dg addr network datagram syns hce ht unicast
@@ -1437,7 +1437,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
-    TakenArriveObl mem laws config key s l h now b := by
+    TakenArriveObl mem laws config key cookieKey s l h now b := by
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -1868,7 +1868,7 @@ theorem arrive_synSent_quiet_taken
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey) :
-    TakenArriveObl mem laws config key s l h now b :=
+    TakenArriveObl mem laws config key cookieKey s l h now b :=
   let ⟨_, hR, hRows, _, _⟩ := rel.witness
   let ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := target
   arrive_synSent_quiet_taken_of_stampsOff rel target state sent quiet controls
@@ -2002,7 +2002,7 @@ structure SynSentDueInputs
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
     SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
-    TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- A sent `SYN-SENT` row has no Timestamps in use. -/
   stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey
 
@@ -2170,7 +2170,7 @@ theorem arrive_synSent_due_sent
         ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec,
           hsy, hign, hfind_after, hslot_after, rfl⟩
       obtain ⟨action, outcomeQuiet⟩ := quiet.2.2
-      have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
+      have htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         refine arrive_synSent_quiet_taken (outcome := action) hRel_after htarg_after hss1 hsent1
           (by rw [hclkAfter]; exact hnotWake) ?_ inputs.stampsOff

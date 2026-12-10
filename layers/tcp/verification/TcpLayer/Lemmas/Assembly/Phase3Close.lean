@@ -217,7 +217,7 @@ theorem TakenArriveObl.toArriveObl
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (taken : TakenArriveObl mem laws config key s l h now b) :
+    (taken : TakenArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨after, es, arrive, rel, atTime, onTime⟩ := taken
   exact ⟨.Done, after, arrive, trivial,

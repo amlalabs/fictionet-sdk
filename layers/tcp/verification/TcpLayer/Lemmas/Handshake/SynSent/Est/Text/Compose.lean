@@ -111,7 +111,7 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes
         (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b
 
 /-- `SynAckTextArriveOk` with the arrival taken over the carried relation
 (`TakenArriveOblPlus`): the textual `<SYN,ACK>` is taken, never offered. -/
@@ -133,7 +133,7 @@ def SynAckTextTakenOk : Prop :=
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) →
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b
 
 /-- The plain arrival of a taken textual `<SYN,ACK>`. -/
 theorem synAckTextArriveOk_of_taken (taken : SynAckTextTakenOk) :

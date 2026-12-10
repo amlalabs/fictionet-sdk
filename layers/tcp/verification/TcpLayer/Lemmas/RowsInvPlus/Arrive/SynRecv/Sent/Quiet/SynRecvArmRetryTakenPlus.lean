@@ -90,7 +90,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival .replyAck false rs.queued none) = false) :
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyAck false rs.queued none
   let nm := slotRecordId at_ row

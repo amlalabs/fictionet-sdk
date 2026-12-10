@@ -168,7 +168,7 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have hRel := H.toRel
   have hchallenge := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_challenge_of_rowsInvPlus hRowsPlus
     hslot hsr (by rw [hcs_nm]; simp) hm

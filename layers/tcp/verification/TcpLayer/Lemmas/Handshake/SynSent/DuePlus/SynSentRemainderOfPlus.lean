@@ -1230,7 +1230,7 @@ structure SynSentDuePlusInputs
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
     SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
-    TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg))
 
 /-- **Main theorem (sent `<SYN>`, carried `TcpTopInvPlus`):** a decoded unicast
 transport segment arriving for a `SYN-SENT` row whose `<SYN>` has already been
@@ -1410,7 +1410,7 @@ theorem arrive_synSent_due_sent_plus
         ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec,
           hsy, hign, hfind_after, hslot_after, rfl⟩
       obtain ⟨action, outcomeQuiet⟩ := quiet.2.2
-      have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
+      have htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         have hstampsOff : current.agreed.stamps = .Off := by
           obtain ⟨cs_a, _, hRowsPlus_a, _, _⟩ := hPlus_after.witness

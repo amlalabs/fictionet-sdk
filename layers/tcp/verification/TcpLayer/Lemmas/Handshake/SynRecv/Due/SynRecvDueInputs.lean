@@ -77,7 +77,7 @@ structure SynRecvDueInputs
         ok (some slot) →
       SlotSome mem after slot current → current.state = .SynReceived →
       current.incarnation.send_cold.crossing = .Awaited →
-      TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+      TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg))
   /-- `synRecv_dispatch`'s `CrossingOffers` premise on a ticked `SYN-RECEIVED` row. -/
   hco : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg},

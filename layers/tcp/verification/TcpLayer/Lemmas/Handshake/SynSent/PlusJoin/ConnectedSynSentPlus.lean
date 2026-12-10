@@ -663,7 +663,7 @@ private theorem arrive_synSent_unsent_due_plus
           by_cases below : ack.val ≤ current.send.iss.val
           · exact Or.inl (decide_eq_true below)
           · exact Or.inr (decide_eq_true (show current.send.max.val < ack.val by omega))
-        have htaken : TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key
+        have htaken : TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey
             after (l ++ events) h (effNow s now) (.Upward (.Transport proto dg)) := by
           refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus hPlus_after
             htarg_after hss1 (Or.inr (Or.inr rfl)) hnotWakeAfter ?_

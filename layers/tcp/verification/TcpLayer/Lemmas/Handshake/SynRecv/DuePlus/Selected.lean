@@ -382,7 +382,7 @@ theorem arrive_synRecv_due_selected_plus
         rw [F.disc, Bool.false_or]
         have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
         rw [localUnicast, Bool.and_false]
-      have htaken : TakenArriveObl mem laws config key after (l ++ events) h (effNow s now)
+      have htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
         · obtain ⟨sack, sackLen, ce', run, hce', hceOn⟩ :=

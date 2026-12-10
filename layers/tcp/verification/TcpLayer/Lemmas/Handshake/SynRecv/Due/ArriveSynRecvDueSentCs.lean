@@ -566,7 +566,7 @@ theorem arriveObl_of_open_tick_taken
     (hOT_tick : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events eff.val eff.val)
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
-    (htaken : TakenArriveObl mem laws config key after (l ++ events) h eff (.Upward (.Transport proto dg))) :
+    (htaken : TakenArriveObl mem laws config key cookieKey after (l ++ events) h eff (.Upward (.Transport proto dg))) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨final_after, suffix, harr_after, hRel_final, hAt_suf, hOT_suf⟩ := htaken
   obtain ⟨_, res, after0, hobs0, htg_after0⟩ :=

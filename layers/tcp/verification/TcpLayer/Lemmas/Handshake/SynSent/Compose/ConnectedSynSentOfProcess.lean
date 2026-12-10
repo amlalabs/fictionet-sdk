@@ -609,7 +609,7 @@ theorem arrive_synSent_zeroMss_bare_taken
     (hpath : 12 < row.send_cold.path_mss.val)
     (guard : SynSentZeroBareGuard laws s row decoded)
     (stampsOff : row.agreed.stamps = .Off) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
@@ -651,7 +651,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
       row.timers.wake < seq.FAR))
     (hpath : 12 < row.send_cold.path_mss.val)
     (guard : SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
@@ -695,7 +695,7 @@ theorem arrive_synSent_crossing_taken
       row.timers.wake < seq.FAR))
     (guard : SynSentCrossingGuard mem row decoded)
     (rowOk : CrossingRowOk) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -1047,7 +1047,7 @@ theorem arrive_synSent_synAck_bare_taken
     (guard : SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
     (react : SynAckReactOk) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -1100,7 +1100,7 @@ theorem arrive_synSent_synAck_text_taken
     (guard : SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
     (text : SynAckTextArriveOk) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -1160,7 +1160,7 @@ theorem arrive_synSent_synAck_taken
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok v)
     (pos : v ≠ 0#u64) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨synSet, noRst, acceptable⟩ := proc
   by_cases bare : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = false
   · exact arrive_synSent_synAck_bare_taken H addresses network datagram decode unicast syns
@@ -1220,7 +1220,7 @@ structure SynSentComposeInputs
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64 →
     s.owed_len.val < ((owedLaw laws).view s.owed).length →
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
   /-- Nonzero-MSS `<SYN,ACK>` (`SynSent → Established` / `CloseWait`). -/
   synAckEst : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -1251,7 +1251,7 @@ structure SynSentComposeInputs
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok v →
     v ≠ 0#u64 →
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
   /-- A sent `SYN-SENT` row of a host of the carried relation has no Timestamps in use. -/
   stampsOff : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn},
@@ -1313,7 +1313,7 @@ theorem arrive_synSent_process_taken_of_arms
       row.timers.wake < seq.FAR))
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have rel := H.toRel
   obtain ⟨v, hv⟩ := send_mss_for_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1368,7 +1368,7 @@ theorem arrive_synSent_process_taken
       row.timers.wake < seq.FAR))
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
   arrive_synSent_process_taken_of_arms H hroom
     (synSentComposeInputs_of_process pathRoom crossingOk facts react text)
     addresses network datagram decode unicast syns admitted find selected state sent quiet proc
@@ -1410,7 +1410,7 @@ theorem takenEmpty_of_process
     (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
     (process : SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
+    TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
   have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l' (effNow s now) =
       (effNow s now).val := by
     change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') = _

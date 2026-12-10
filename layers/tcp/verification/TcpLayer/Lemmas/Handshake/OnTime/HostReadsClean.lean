@@ -25,15 +25,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOnTime
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-! ## Cleaning a `HostReads` witness outside `names log` -/
 
 theorem hostReads_clean {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies) :
-    HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) cookies := by
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs) :
+    HostReads cfgOf secret tolPpm cfg log (fun n => if n ∈ names log then cs n else []) := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n ∈ names log then cs n else []
   have hrec_mem : ∀ k n, n ∈ names log → recordAt cs' (log.take k) n = recordAt cs (log.take k) n := by

@@ -1150,8 +1150,8 @@ theorem drainReports_pendingReports (t : Nat) (prs : List (Nat × Report)) :
     exact ih
 
 theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t : Nat}
-    (he : e ∈ l) (ht : e.time = some t) :
-    t ≤ (form Message cfgOf secret tolPpm cfg).latest l := by
+    {cookies : Option Cookie.Tag} (he : e ∈ l) (ht : e.time = some t) :
+    t ≤ (form Message cfgOf secret tolPpm cfg cookies).latest l := by
   induction l with
   | nil => cases he
   | cons x xs ih =>

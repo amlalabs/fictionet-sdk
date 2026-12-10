@@ -204,7 +204,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
     (hack : seg.header.flags.ack = true) :
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have hRows := hRowsPlus.1
   rw [← hack0] at hopen
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -426,7 +426,7 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false) :
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) ∨
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
@@ -550,7 +550,7 @@ theorem synRecv_unsent_quiet_selected_plus
     SlotSome mem s slot row → row.state = .SynReceived →
     (row.send.max.val ≤ row.send.iss.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) →
-    (TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) ∨
+    (TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧

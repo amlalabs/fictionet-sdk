@@ -10,8 +10,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeHostLog
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-- A cleared RTT estimate in a connection log must come from an actual event of the
 record. Reopen only synthesizes a received segment. -/
 theorem rtt_cleared_origin {Secret M : Type} {cfgOf : Secret → LocalConfig}
@@ -132,7 +130,7 @@ theorem evOk_congr {M : Type} {cs1 cs2 : Nat → List (Inc M)} {pre : List (Host
 theorem hostReads_snoc_fresh_conn {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
     (nm : Nat) (x : Tagged M) (inc : Inc M)
     (hfresh : nm ∉ names log)
     (hstart : inc.start = .fresh) (hcar : inc.carried = []) (hown : inc.own = [x.ev])
@@ -152,7 +150,7 @@ theorem hostReads_snoc_fresh_conn {Secret M : Type}
     (hnorb : ∀ en, x.ev ≠ .rebuilt en := by
       intro _ h; first | cases h | simp (config := { zetaDelta := true }) at h) :
     HostReads cfgOf secret tolPpm cfg (log ++ [.conn nm x])
-      (fun n => if n = nm then [inc] else cs n) cookies := by
+      (fun n => if n = nm then [inc] else cs n) := by
   obtain ⟨hrecs, hev_all, hopen_ok, huniq_all, hact_all, htoL, hpw, handoffs, cookieOpens⟩ := hreads
   set cs' : Nat → List (Inc M) := fun n => if n = nm then [inc] else cs n
   have hrec_ne : ∀ pre n, n ≠ nm → recordAt cs' pre n = recordAt cs pre n := by

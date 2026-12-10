@@ -364,7 +364,7 @@ theorem arrive_transport_group_with {mem : memory.Memory M Bf Rn Rw Ow}
     TcpLayerTopArriveOver.ArriveOblOver mem config key cookieKey
       (TcpLayerTopArriveOver.RowsKeptAt mem laws config key cookieKey s cs) s l h now
       (.Upward (.Transport proto dg)) ∧
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
   let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now

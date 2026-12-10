@@ -95,7 +95,7 @@ theorem arrive_selected_of_general_step_unicast_taken
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
     (step : SelectedGeneralTake (mem := mem) (laws := laws) (config := config) (key := key)
       (at_ := at_) (row := row) (hasFin := hasFin) s l h now b) :
-    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now b := by
+    TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now b := by
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -131,7 +131,7 @@ theorem arrive_selected_of_general_step_unicast_taken
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
-      TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key s l h now
+      TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
         (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce

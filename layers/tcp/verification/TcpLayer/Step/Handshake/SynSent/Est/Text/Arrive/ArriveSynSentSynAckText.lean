@@ -77,7 +77,7 @@ theorem arrive_synSent_synAck_text
         decoded bytes)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
     (procRow : SynAckTextProcRowOk) :
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b :=
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b :=
   arrive_synSent_synAck_textOut H target state sent quiet
     (fun hb addresses netRead datagram decode => by
       obtain ⟨g1, g2, g3, g4, g5, g6⟩ := controls hb addresses netRead datagram decode

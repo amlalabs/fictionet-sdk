@@ -662,7 +662,7 @@ def TakenArriveOblPlus
 theorem TakenArriveOblPlus.toArriveOblPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (htaken : TakenArriveOblPlus mem laws config key s l h now b) :
+    (htaken : TakenArriveOblPlus mem laws config key cookieKey s l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   obtain ⟨s', events, harr, hPlus, hAt, hOT⟩ := htaken
   exact ⟨.Done, s', harr, trivial, Or.inl ⟨events, hPlus, hAt, hOT, nofun, nofun⟩⟩

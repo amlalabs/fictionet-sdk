@@ -67,7 +67,7 @@ theorem tcp_new_inv_with_planning_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none s₀ [] [] ∧
       RowsPlanningFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   let lwB := bufLaw laws
@@ -304,7 +304,7 @@ theorem tcp_new_inv_with_flight
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] ∧
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none s₀ [] [] ∧
       RowsFlightWf ⟨hBuf, hRuns, hRows, hOwed⟩ s₀ := by
   obtain ⟨host, flight⟩ :=
     tcp_new_inv_with_planning_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
@@ -330,7 +330,7 @@ theorem tcp_new_inv
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] := by
+    TcpTopRel mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none s₀ [] [] := by
   obtain ⟨host, _⟩ := tcp_new_inv_with_flight mem hBuf hRuns hRows hOwed config arenas key s₀ start
   exact host
 

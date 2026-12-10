@@ -248,7 +248,7 @@ def SynRecvProcArmTaken : Prop :=
       (step ≠ .Go → reply = TcpLayerTopDataGeneralOpenBranch.stepReply step ∧
         c' = { c2 with owes := c2.ack_owed || c2.owes }) ∧
       (step = .Go → reply = .None)) →
-    TakenArriveObl mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 #print axioms synRecv_controlOnly_of_sent_or_ack
 #print axioms synRecv_sent_controlOnly

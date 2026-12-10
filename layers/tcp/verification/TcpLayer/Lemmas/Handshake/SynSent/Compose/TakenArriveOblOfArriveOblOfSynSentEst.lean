@@ -226,7 +226,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_peerSyn
       afterRow.state = .CloseWait)
     (sameGen : afterRow.generation = row.generation)
     (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key s l h now b := by
+    TakenArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨out, s', harr', -, hbranch⟩ := hobl
   rw [harr] at harr'
   obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj harr')
@@ -437,7 +437,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_crossing
     (afterState : afterRow.state = .SynReceived)
     (sameGen : afterRow.generation = row.generation)
     (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key s l h now b :=
+    TakenArriveObl mem laws config key cookieKey s l h now b :=
   takenArriveObl_of_arriveObl_of_synSent_peerSyn rel selected state sent harr afterSelected
     (.inl afterState) sameGen hobl
 
@@ -459,7 +459,7 @@ theorem takenArriveObl_of_arriveObl_of_synSent_est
     (afterState : afterRow.state = .Established ∨ afterRow.state = .CloseWait)
     (sameGen : afterRow.generation = row.generation)
     (hobl : ArriveObl mem laws config key cookieKey s l h now b) :
-    TakenArriveObl mem laws config key s l h now b :=
+    TakenArriveObl mem laws config key cookieKey s l h now b :=
   takenArriveObl_of_arriveObl_of_synSent_peerSyn rel selected state sent harr afterSelected
     (.inr afterState) sameGen hobl
 

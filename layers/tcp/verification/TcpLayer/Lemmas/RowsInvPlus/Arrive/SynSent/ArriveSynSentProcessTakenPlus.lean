@@ -166,7 +166,7 @@ theorem arrive_synSent_synAck_bare_taken_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) :
-    TakenArriveOblPlus mem laws config key s l h now b := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -731,7 +731,7 @@ theorem arrive_synSent_process_taken_plus
       row.timers.wake < seq.FAR))
     (process : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row
       ((decoded.fields.flags.val &&& arrive.FIN.val) != 0) :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,

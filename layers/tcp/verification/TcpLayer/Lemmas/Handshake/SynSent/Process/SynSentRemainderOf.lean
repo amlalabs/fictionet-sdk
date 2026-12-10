@@ -562,7 +562,7 @@ structure SynSentAfterTickOk
     ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) →
     SynSentProcessGuard current (effNow s now).val
       decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) →
-    TakenArriveObl mem laws config key after l' h (effNow s now) (.Upward (.Transport proto dg))
+    TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg))
 
 /-- `SynSentRemainder` (TcpLayerTopHandshakeSynSentFolded): the unsent arm
 (named), case e through `arrive_synSent_due` with its tick inputs and the two

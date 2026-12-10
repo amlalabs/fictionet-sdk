@@ -86,7 +86,7 @@ theorem arriveObl_of_takenArriveObl
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl}
-    (ht : TakenArriveObl mem laws config key s l h now b) :
+    (ht : TakenArriveObl mem laws config key cookieKey s l h now b) :
     ArriveObl mem laws config key cookieKey s l h now b :=
   ht.toArriveObl
 

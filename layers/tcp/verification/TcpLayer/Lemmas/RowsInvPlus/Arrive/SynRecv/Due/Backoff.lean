@@ -222,7 +222,7 @@ def OutcomeTakenPlus : Prop :=
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
           (netSwap (netOf net)).localGroup)) = false),
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 /-- `TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken` over the carried relation: a run
 that marked the awaited crossing SYN,ACK, then `crossing_syn_ack`, meets `TakenArriveOblPlus`. -/
@@ -296,7 +296,7 @@ def CrossingTakenPlus : Prop :=
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val) →
-    TakenArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg))
+    TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow}
     {i : Usize} {a b : conn.Conn Bf Rn}
@@ -631,7 +631,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         rw [F.disc, Bool.false_or]
         have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
         rw [localUnicast, Bool.and_false]
-      have htaken : TakenArriveOblPlus mem laws config key after (l ++ events) h (effNow s now)
+      have htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
         · obtain ⟨sack, sackLen, ce', run, hce', hceOn⟩ :=

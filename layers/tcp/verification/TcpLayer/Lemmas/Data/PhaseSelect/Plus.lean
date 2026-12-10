@@ -339,7 +339,7 @@ open TcpLayerTopHandshakeArriveBase (netOf received_swap)
 
 /-- A taken arrival (`Or.inl` of `ArriveOblPlus`) carrying `TcpTopInvPlus`. -/
 def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Aeneas.Std.Array U8 32#usize)
+    (config : memory.Config) (key : Aeneas.Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
@@ -350,7 +350,7 @@ def TakenArriveOblPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 /-- Any `TakenArriveOblPlus` yields `ArriveOblPlus` via its taken branch. -/
 theorem arriveOblPlus_of_takenArriveOblPlus {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
-    (ht : TakenArriveOblPlus mem laws config key s l h now b) :
+    (ht : TakenArriveOblPlus mem laws config key cookieKey s l h now b) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   obtain ⟨s', es, harr, H', hat, hot⟩ := ht
   exact ⟨.Done, s', harr, trivial,
@@ -390,7 +390,7 @@ theorem arrive_selected_of_general_step_unicast_taken_plus
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
         RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es)) :
-    TakenArriveOblPlus mem laws config key s l h now b := by
+    TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   have rel := H.toRel
   have selected := target

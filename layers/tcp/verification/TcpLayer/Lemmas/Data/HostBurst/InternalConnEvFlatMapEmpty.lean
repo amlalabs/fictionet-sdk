@@ -178,7 +178,7 @@ theorem internalConnEv_flatMap_empty {receiveBytes : Usize} {key : Std.Array U8 
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons a rest ih =>
-    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key)
+    have ha := internalConnEv_iface_empty (receiveBytes := receiveBytes) (key := key) (cookieKey := cookieKey)
       (hes a List.mem_cons_self)
     have hr := ih (fun e he => hes e (List.mem_cons_of_mem _ he))
     exact ⟨by simp [ha.1, hr.1], by simp [ha.2.1, hr.2.1],
