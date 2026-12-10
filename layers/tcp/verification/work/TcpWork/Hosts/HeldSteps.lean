@@ -6,6 +6,7 @@ import FictionetLayerTcpCounted.Syns
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Tcp.TakeFastDeclined
 import TcpLayer.Effect.Cookie.OpenCookieListener
+import TcpWork.Hosts.HeldForward
 
 /-! # The host steps of an arrival keep `RowsHeld`
 
@@ -178,13 +179,122 @@ theorem Tcp.take_fast_held
   | none => exact held_vacant laws hmut hh
   | some row => exact held_write laws hmut hh (held_row laws hmut hh)
 
-/-- The search the host bounds close their premises with. -/
-macro "held_search" laws:term:max rw:term:max : tactic => `(tactic|
-  solve_by_elim (maxDepth := 16) only [held_row $laws, held_write $laws,
-    held_vacant $laws, RowsHeld.count, ArriveRowWork.parts' $rw, ArriveRowWork.end_run $rw,
-    ArriveRowWork.accept_run $rw, ArriveRowWork.seat_run $rw,
-    Tcp.step_clock_held, Tcp.tick_row_for_take_held $laws $rw,
-    cookie.Tcp.open_cookie_listener_held $laws $rw, Tcp.take_fast_held $laws,
-    held_flight $laws $rw, rfl, *])
+/-! ## Rules for `held_forward` and `held_close`
+
+Each rule names the memory, `P`, `n` and the laws first, so a proof states it
+with `@rule_… _ _ _ _ _ mem P n …`; its first premise is a run or a read. -/
+
+theorem rule_row (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop) (n : Std.Usize)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
+    ∀ {t : Rw} {i : Std.Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw},
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (some row, back) →
+      RowsHeld mem P n t → P row :=
+  fun hr h => held_row laws hr h
+
+theorem rule_clock (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize) :
+    ∀ {self : Tcp M Bf Rn Rw Ow} {now r : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
+      (Tcp.step_clock mem self now).run = ok ((r, s1), c) →
+      RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
+  fun h hh => Tcp.step_clock_held h hh
+
+theorem rule_tick (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize) (F K : Nat)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {now : Std.U64} {b : Bool}
+      {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
+      (Tcp.tick_row_for_take mem self «at» now).run = ok ((b, s1), c) →
+      RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
+  fun h hh => Tcp.tick_row_for_take_held laws rw h hh
+
+theorem rule_open (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize) (F K : Nat)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {network : fictionet_proto_tcp.segment.Network}
+      {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg} {syns : Syns}
+      {now : Std.U64} {mtu : Std.U32} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
+      (cookie.Tcp.open_cookie_listener mem self «at» network decoded seg syns now mtu).run =
+        ok (s1, c) →
+      RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
+  fun h hh => cookie.Tcp.open_cookie_listener_held laws rw h hh
+
+theorem rule_fast (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
+    ∀ {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize} {bytes : Slice Std.U8}
+      {seq_wire ack_wire w3 w4 : Std.U32} {data_offset header_len : Std.Usize} {flags : Std.U8}
+      {window : Std.U16} {now : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat},
+      (Tcp.take_fast mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
+        window now).run = ok ((none, s1), c) →
+      RowsHeld mem P n self.rows → RowsHeld mem P n s1.rows :=
+  fun h hh => Tcp.take_fast_held laws h hh
+
+theorem rule_end (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop) (F K : Nat)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {row row' : conn.Conn Bf Rn} {c : Nat},
+      (conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row).run = ok (row', c) → P row → P row' :=
+  fun h hp => rw.end_run h hp
+
+theorem rule_accept (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop) (F K : Nat)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {row row' : conn.Conn Bf Rn} {mss : Option Std.U16} {window_scale : Option Std.U8}
+      {sack_permitted : fictionet_proto_tcp.segment.Permitted} {seg : arrive.Seg}
+      {ends : conn.Ends} {now : Std.U64} {mtu : Std.U32} {c : Nat},
+      (user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row mss window_scale sack_permitted seg ends now
+        mtu).run = ok (row', c) → P row → P row' :=
+  fun h hp => rw.accept_run h hp
+
+theorem rule_seat (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop) (F K : Nat)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {row row' : conn.Conn Bf Rn} {iss : Std.U32} {c : Nat},
+      (user.Conn.seat_iss mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row iss).run = ok (row', c) → P row → P row' :=
+  fun h hp => rw.seat_run h hp
+
+/-- A row read at `i`, ended in TIME-WAIT and written back there. -/
+theorem rule_write_end (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn → Prop)
+    (n : Std.Usize) (F K : Nat)
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (rw : ArriveRowWork mem P F K) :
+    ∀ {t : Rw} {i : Std.Usize} {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+      {c : Nat},
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok (some row, back) →
+      (conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+        mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+        mem.coreconvertAsMutSelf_RunsSliceRunInst row).run = ok (row', c) →
+      RowsHeld mem P n t → RowsHeld mem P n (back (some row')) :=
+  fun hr h hh => held_write laws hr hh (rw.end_run h (held_row laws hr hh))
+
+/-- A row with its incarnation replaced keeps `P`. -/
+theorem ArriveRowWork.parts_inc (rw : ArriveRowWork mem P F K) {row : conn.Conn Bf Rn}
+    {x : conn.Incarnation} (hp : P row) : P { row with incarnation := x } :=
+  rw.parts' hp rfl rfl rfl rfl rfl
+
+/-- A row with its clock replaced keeps `P`. -/
+theorem ArriveRowWork.parts_now (rw : ArriveRowWork mem P F K) {row : conn.Conn Bf Rn}
+    {y : Std.U64} (hp : P row) : P { row with now := y } :=
+  rw.parts' hp rfl rfl rfl rfl rfl
+
+/-- A row with its incarnation and clock replaced keeps `P`. -/
+theorem ArriveRowWork.parts_inc_now (rw : ArriveRowWork mem P F K) {row : conn.Conn Bf Rn}
+    {x : conn.Incarnation} {y : Std.U64} (hp : P row) :
+    P { row with incarnation := x, now := y } :=
+  rw.parts' hp rfl rfl rfl rfl rfl
+
+/-- A premise a host bound leaves, after `held_forward`: a hypothesis, the
+count of a held table, or `P` of a row rebuilt from one that has it. -/
+macro "held_close" rw:term:max : tactic => `(tactic| first
+  | assumption
+  | (apply RowsHeld.count; assumption)
+  | (apply ArriveRowWork.parts_inc $rw; assumption)
+  | (apply ArriveRowWork.parts_now $rw; assumption)
+  | (apply ArriveRowWork.parts_inc_now $rw; assumption))
 
 end fictionet_layer_tcp.Counted

@@ -28,8 +28,11 @@ theorem cookie.Tcp.open_cookie_listener.work {M Bf Rn Rw Ow : Type}
   have hcookie := cookie.Tcp.cookie_of.work memoryMemoryInst self
   have accept := rw.accept
   have seat := rw.seat
+  have r_row := @rule_row _ _ _ _ _ memoryMemoryInst P n laws
+  have r_accept := @rule_accept _ _ _ _ _ memoryMemoryInst P F K rw
   unfold cookie.Tcp.open_cookie_listener
   bound_walk
-  all_goals first | (bound_prep; scalar_tac) | held_search laws rw
+  all_goals (try held_forward [r_row, r_accept])
+  all_goals first | (bound_prep; scalar_tac) | held_close rw
 
 end fictionet_layer_tcp.Counted
