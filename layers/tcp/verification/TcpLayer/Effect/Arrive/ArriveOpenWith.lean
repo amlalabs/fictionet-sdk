@@ -1,6 +1,7 @@
 import FictionetLayerTcp
 import Library
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Effect.Arrive.ArriveOpenNotEstablished
 
 /-! # `Conn::arrive_open_with`, the one place proofs read it
 
@@ -138,13 +139,40 @@ theorem arrive_open_with_eq (row : conn.Conn B E)
   rw [bind_ok]
   simp only [uncurry_apply_pair, agreed_eta]
   unfold withOptions
-  split <;>
-    exact swap_bind _ (fun row1 reply =>
+  split
+  · exact swap_bind _ (fun row1 reply =>
       if crossed then
         (do
           let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
           ok (reply, row2))
       else ok (reply, row1))
+  · -- The plain path: `arrive_open` on an ESTABLISHED row, `arrive_open_general`
+    -- otherwise, which on such a row is `arrive_open`.
+    have kept (state : conn.State) (same : row.incarnation.state = state) :
+        ({ row with incarnation := { row.incarnation with
+            state := state
+            agreed := { row.incarnation.agreed with
+              sack := row.incarnation.agreed.sack
+              ecn := row.incarnation.agreed.ecn } } } : conn.Conn B E) = row := by
+      rw [← same]
+    cases hst : row.incarnation.state <;>
+      simp only [bind_ok, uncurry_apply_pair, ↓reduceIte, Bool.false_eq_true, kept _ hst]
+    case Established =>
+      exact swap_bind _ (fun row1 reply =>
+        if crossed then
+          (do
+            let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
+            ok (reply, row2))
+        else ok (reply, row1))
+    all_goals
+      rw [← arrive_open_eq_general_of_not_established iR iM eR eM row seg bytes
+        (fun same => by rw [hst] at same; cases same)]
+      exact swap_bind _ (fun row1 reply =>
+        if crossed then
+          (do
+            let row2 ← arrive.Conn.crossing_syn_ack iR iM eR eM row1 seg
+            ok (reply, row2))
+        else ok (reply, row1))
 
 /-- An arrival that reaches the ordinary open-row receive path. -/
 theorem arrive_open_with_open_eq (row : conn.Conn B E)

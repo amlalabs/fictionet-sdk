@@ -26,14 +26,17 @@ theorem Tcp.take_scanned_eq
       let o ←
         Tcp.find_for memoryMemoryInst self network source_port destination_port
       match o with
-      | none => Tcp.take_general memoryMemoryInst self network bytes syns false now
+      | none =>
+        Tcp.take_general_looked memoryMemoryInst self network bytes syns false now
+          0#u32 Lookup.Missing
       | some «at» =>
         let (o1, self1) ←
           Tcp.take_fast memoryMemoryInst self «at» bytes seq_wire ack_wire w3 w4
             data_offset header_len flags window now
         match o1 with
         | none =>
-          Tcp.take_general memoryMemoryInst self1 network bytes syns false now
+          Tcp.take_general_looked memoryMemoryInst self1 network bytes syns false
+            now 0#u32 (Lookup.Found «at»)
         | some taken =>
           let b ←
             match taken with

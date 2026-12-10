@@ -1,5 +1,6 @@
 import RfcFormTcpCalls
 import FictionetLayerTcp
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import TcpSerialEquivalence
 import TcpSegment
 import StorageLaws
@@ -391,10 +392,11 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
   have htg_idem : Tcp.take_general mem sClk net bytes syns false now1 =
       Tcp.take_general mem s net bytes syns false now := by
     rw [TcpLayerTakeGeneral.take_general_step mem s, ← TcpLayerStepClock.stepped_eq]; rfl
+  have hclk1 : sClk.clock = now1 := by dsimp only [sClk, now1]; split <;> rfl
   simp only [TcpEffect.Tcp.take_eq]
   rw [hsc, bind_ok]
   simp only [uncurry_apply_pair]
-  rw [← htg_idem]
+  rw [← htg_idem, TcpLayerTakeGeneralLooked.take_general_eq_looked mem sClk now1 net bytes syns false hclk1]
   by_cases h20 : Slice.len bytes >= 20#usize
   · simp only [h20, ↓reduceIte]
     have hge : 20 ≤ bytes.length := by
@@ -433,6 +435,8 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
       (Or.inl (find_for_closed hRows sClk n hcl1 _ _ _)), bind_ok]
     simp only [TcpEffect.Tcp.take_scanned_eq]
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
+    exact TcpLayerTakeGeneralLooked.looked_missing mem sClk net bytes syns false now1 0#u32
+      (fun _ _ => find_for_closed hRows sClk n hcl1 _ _ _)
   · simp only [h20, ↓reduceIte]
 
 theorem take_with_ce_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}

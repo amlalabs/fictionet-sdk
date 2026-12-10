@@ -1,4 +1,5 @@
-import FictionetLayerTcp.Groups.output_Conn_resend_waits
+import FictionetLayerTcp.Groups.output_Conn_fin_unsent
+import TcpLayer.Effect.Output.FinUnsent
 import TcpLayer.Effect.Output.SentSynAck
 import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.CoreProofs.SentFlight
@@ -136,13 +137,18 @@ def sentPersistNoArmChanged (self7 : conn.Conn B E) (unsent : U64) (timerChanged
 def sentMoreText (self9 : conn.Conn B E) (unsent : U64) (persistDue : Bool) : Bool :=
   (((decide (unsent ≥ self9.incarnation.agreed.send_mss) || (match self9.settings.nagle with | .On => false | .Off => true)) ||
     decide (self9.incarnation.send.next = self9.incarnation.send.una)) || persistDue)
-/-- Whether `Conn::sent` clears `owes` at the end of a transmission. -/
+/-- Whether `Conn::sent` clears `owes` at the end of a transmission: no more
+text to go, nothing else owed, no path retry pending, and no FIN still to go
+(`finUnsent`). -/
 def sentClearsOwes (self9 : conn.Conn B E) (moreText : Bool) : Bool :=
-  (((((((!self9.incarnation.ack_owed) && (!(self9.flight.retry_end != 0#u64))) && (!moreText)) &&
-    (match self9.incarnation.send.fin with | .None => true | _ => false)) &&
-    (match self9.incarnation.resend with | .No => true | _ => false)) &&
-    (!(match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true))) &&
-    (match self9.reset with | .None => true | _ => false)) && (self9.incarnation.send.next != self9.incarnation.send.iss)
+  (!moreText) &&
+    ((!self9.incarnation.ack_owed) &&
+      (!(self9.flight.retry_end != 0#u64)) &&
+      (match self9.incarnation.resend with | .No => true | _ => false) &&
+      (!(match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true)) &&
+      (match self9.reset with | .None => true | _ => false) &&
+      (self9.incarnation.send.next != self9.incarnation.send.iss) &&
+      !finUnsent self9)
 /-- Final row returned by `Conn::sent`. -/
 def sentFinalRow (self9 : conn.Conn B E) (moreText : Bool) : conn.Conn B E :=
   if sentClearsOwes self9 moreText then { self9 with owes := false } else self9
@@ -337,27 +343,63 @@ private theorem sent_arm_false_step_eq (self self5 selfMid : conn.Conn B E) (pla
 private theorem with_nagle_eq (c : conn.Conn B E) :
     { c with settings := { c.settings with nagle := c.settings.nagle } } = c := rfl
 
-private theorem final_owes_after_matches (self9 : conn.Conn B E) (moreText b9 b10 b11 b12 b13 : Bool)
-    (hb9 : b9 = (self9.flight.retry_end != 0#u64))
-    (hb10 : b10 = match self9.incarnation.send.fin with | .None => true | _ => false)
-    (hb11 : b11 = match self9.incarnation.resend with | .No => true | _ => false)
-    (hb12 : b12 = match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true)
-    (hb13 : b13 = match self9.reset with | .None => true | _ => false) :
-    (if (((((((¬ self9.incarnation.ack_owed) && (¬ b9)) && (¬ moreText)) && b10) && b11) &&
-          (¬ b12)) && b13) && (self9.incarnation.send.next != self9.incarnation.send.iss)
-      then ok { self9 with
-          incarnation := { self9.incarnation with
-            resend := self9.incarnation.resend, keep_alive_owed := self9.incarnation.keep_alive_owed,
-            send := { self9.incarnation.send with fin := self9.incarnation.send.fin } },
-          owes := false, reset := self9.reset }
+/-- The last step of `Conn::sent` with no more text to go, once the path
+retry, resend, keep-alive and reset marks are read (`b8` to `b11`), as the
+translation writes it: the row, with `owes` cleared when `sentClearsOwes`. -/
+theorem sent_final_owes_after_matches (iR : core.convert.AsRef B (Slice U8))
+    (iM : core.convert.AsMut B (Slice U8))
+    (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
+    (self9 : conn.Conn B E) (b8 b9 b10 b11 : Bool)
+    (hb8 : b8 = (self9.flight.retry_end != 0#u64))
+    (hb9 : b9 = match self9.incarnation.resend with | .No => true | _ => false)
+    (hb10 : b10 = match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true)
+    (hb11 : b11 = match self9.reset with | .None => true | _ => false) :
+    (if (((((¬ self9.incarnation.ack_owed) && (¬ b8)) && b9) && (¬ b10)) && b11) &&
+        (self9.incarnation.send.next != self9.incarnation.send.iss)
+      then do
+        let b12 ← output.Conn.fin_unsent iR iM eR eM
+          { self9 with
+              incarnation := { self9.incarnation with
+                resend := self9.incarnation.resend,
+                keep_alive_owed := self9.incarnation.keep_alive_owed },
+              reset := self9.reset }
+        if b12 then ok { self9 with
+            incarnation := { self9.incarnation with
+              resend := self9.incarnation.resend,
+              keep_alive_owed := self9.incarnation.keep_alive_owed },
+            reset := self9.reset }
+        else ok { self9 with
+            incarnation := { self9.incarnation with
+              resend := self9.incarnation.resend,
+              keep_alive_owed := self9.incarnation.keep_alive_owed },
+            owes := false,
+            reset := self9.reset }
       else ok { self9 with
           incarnation := { self9.incarnation with
-            resend := self9.incarnation.resend, keep_alive_owed := self9.incarnation.keep_alive_owed,
-            send := { self9.incarnation.send with fin := self9.incarnation.send.fin } },
+            resend := self9.incarnation.resend,
+            keep_alive_owed := self9.incarnation.keep_alive_owed },
           reset := self9.reset }) =
-    ok (sentFinalRow self9 moreText) := by
-  subst hb9 hb10 hb11 hb12 hb13; unfold sentFinalRow sentClearsOwes
-  simp only [decide_not, Bool.decide_eq_true]; exact (apply_ite ok _ _ _).symm
+    ok (sentFinalRow self9 false) := by
+  subst hb8 hb9 hb10 hb11
+  have eta : ({ self9 with
+      incarnation := { self9.incarnation with
+        resend := self9.incarnation.resend,
+        keep_alive_owed := self9.incarnation.keep_alive_owed },
+      reset := self9.reset } : conn.Conn B E) = self9 := rfl
+  have etaOwes : ({ self9 with
+      incarnation := { self9.incarnation with
+        resend := self9.incarnation.resend,
+        keep_alive_owed := self9.incarnation.keep_alive_owed },
+      owes := false,
+      reset := self9.reset } : conn.Conn B E) = { self9 with owes := false } := rfl
+  rw [eta, etaOwes, TcpEffect.fin_unsent_eq]
+  unfold sentFinalRow sentClearsOwes
+  cases ha : self9.incarnation.ack_owed <;> cases hr : self9.incarnation.resend <;>
+    cases hk : self9.incarnation.keep_alive_owed <;> cases hs : self9.reset <;>
+    cases hf : finUnsent self9 <;>
+    by_cases hn : self9.incarnation.send.next = self9.incarnation.send.iss <;>
+    by_cases hq : self9.flight.retry_end = 0#u64 <;>
+    simp [hn, hq, bind_ok]
 
 private theorem persist_no_arm_step_eq (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
     (eR : core.convert.AsRef E (Slice assemble.Run)) (eM : core.convert.AsMut E (Slice assemble.Run))
@@ -727,25 +769,33 @@ theorem sent_to_run {self : conn.Conn B E} {built : output.Built} {now : U64}
       rw [with_nagle_eq self9]; exact ⟨.has_unsent hpos hb9, rfl⟩
     · simp only [hpos, ↓reduceIte, Result.ok.injEq, Prod.mk.injEq] at hmore
       obtain ⟨rfl, rfl⟩ := hmore; exact ⟨.no_unsent hpos, rfl⟩
-  rw [hself10, flight_has_retry_eq, bind_ok] at h
-  obtain ⟨⟨f9, b10⟩, hfm, h⟩ := Library.bind_ok_inv h
-  have ⟨hf9, hb10⟩ : f9 = self9.incarnation.send.fin ∧
-      b10 = (match self9.incarnation.send.fin with | .None => true | _ => false) := by
-    cases hf_v : self9.incarnation.send.fin <;> (rw [hf_v] at hfm; obtain ⟨h1, h2⟩ := Library.ok_pair_inj hfm; exact ⟨h1.symm, h2.symm⟩)
-  obtain ⟨⟨r9, b11⟩, hrm, h⟩ := Library.bind_ok_inv h
-  have ⟨hr9, hb11⟩ : r9 = self9.incarnation.resend ∧
-      b11 = (match self9.incarnation.resend with | .No => true | _ => false) := by
+  rw [hself10] at h
+  cases moreText with
+  | true =>
+    simp only [↓reduceIte] at h
+    have hout : sentFinalRow self9 true = out := by
+      rw [← Library.ok_inj h]
+      simp [sentFinalRow, sentClearsOwes]
+    subst hout
+    exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
+      (.mk hunsent hpersist_run harm_run hsettle_run hmore_run)
+  | false =>
+  simp only [Bool.false_eq_true, ↓reduceIte] at h
+  rw [flight_has_retry_eq, bind_ok] at h
+  obtain ⟨⟨r9, b9⟩, hrm, h⟩ := Library.bind_ok_inv h
+  have ⟨hr9, hb9⟩ : r9 = self9.incarnation.resend ∧
+      b9 = (match self9.incarnation.resend with | .No => true | _ => false) := by
     cases hr_v : self9.incarnation.resend <;> (rw [hr_v] at hrm; obtain ⟨h1, h2⟩ := Library.ok_pair_inj hrm; exact ⟨h1.symm, h2.symm⟩)
-  obtain ⟨⟨ka1, b12⟩, hkam, h⟩ := Library.bind_ok_inv h
-  have ⟨hka1, hb12⟩ : ka1 = self9.incarnation.keep_alive_owed ∧
-      b12 = (match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
+  obtain ⟨⟨ka1, b10⟩, hkam, h⟩ := Library.bind_ok_inv h
+  have ⟨hka1, hb10⟩ : ka1 = self9.incarnation.keep_alive_owed ∧
+      b10 = (match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true) := by
     cases hka_v : self9.incarnation.keep_alive_owed <;> (rw [hka_v] at hkam; obtain ⟨h1, h2⟩ := Library.ok_pair_inj hkam; exact ⟨h1.symm, h2.symm⟩)
-  obtain ⟨⟨r10, b13⟩, hrsm, h⟩ := Library.bind_ok_inv h
-  have ⟨hr10, hb13⟩ : r10 = self9.reset ∧
-      b13 = (match self9.reset with | .None => true | _ => false) := by
+  obtain ⟨⟨r10, b11⟩, hrsm, h⟩ := Library.bind_ok_inv h
+  have ⟨hr10, hb11⟩ : r10 = self9.reset ∧
+      b11 = (match self9.reset with | .None => true | _ => false) := by
     cases hrs_v : self9.reset <;> (rw [hrs_v] at hrsm; obtain ⟨h1, h2⟩ := Library.ok_pair_inj hrsm; exact ⟨h1.symm, h2.symm⟩)
   simp only [uncurry_apply_pair] at h
-  rw [hf9, hr9, hka1, hr10, final_owes_after_matches self9 moreText _ b10 b11 b12 b13 rfl hb10 hb11 hb12 hb13] at h
+  rw [hr9, hka1, hr10, sent_final_owes_after_matches iR iM eR eM self9 _ b9 b10 b11 rfl hb9 hb10 hb11] at h
   have hout := Library.ok_inj h; subst hout
   exact .mk hrep_run hres_run hidle_run hend_run hkarn_run hfrec_run hack_run hretrans_run hsf_cold_run
     (.mk hunsent hpersist_run harm_run hsettle_run hmore_run)
@@ -914,20 +964,22 @@ theorem sent_of_run {self : conn.Conn B E} {built : output.Built} {now : U64}
         · cases self9.settings.nagle <;> rfl
         rw [bind_ok]; simp only [uncurry_apply_pair]; rw [with_nagle_eq self9, hpd, bind_ok]; rfl
       | .no_unsent hzero => simp only [hzero, ↓reduceIte]
-    rw [bind_ok]; simp only [uncurry_apply_pair]; rw [flight_has_retry_eq, bind_ok]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.incarnation.send.fin, match self9.incarnation.send.fin with | .None => true | _ => false))).trans ?_
-    · cases self9.incarnation.send.fin <;> rfl
     rw [bind_ok]; simp only [uncurry_apply_pair]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.incarnation.resend, match self9.incarnation.resend with | .No => true | _ => false))).trans ?_
-    · cases self9.incarnation.resend <;> rfl
-    rw [bind_ok]; simp only [uncurry_apply_pair]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.incarnation.keep_alive_owed, match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true))).trans ?_
-    · cases self9.incarnation.keep_alive_owed <;> rfl
-    rw [bind_ok]; simp only [uncurry_apply_pair]
-    refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.reset, match self9.reset with | .None => true | _ => false))).trans ?_
-    · cases self9.reset <;> rfl
-    rw [bind_ok]; simp only [uncurry_apply_pair]
-    exact final_owes_after_matches self9 moreText _ _ _ _ _ rfl rfl rfl rfl rfl
+    cases moreText with
+    | true => simp [sentFinalRow, sentClearsOwes]
+    | false =>
+      simp only [Bool.false_eq_true, ↓reduceIte]
+      rw [flight_has_retry_eq, bind_ok]
+      refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.incarnation.resend, match self9.incarnation.resend with | .No => true | _ => false))).trans ?_
+      · cases self9.incarnation.resend <;> rfl
+      rw [bind_ok]; simp only [uncurry_apply_pair]
+      refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.incarnation.keep_alive_owed, match self9.incarnation.keep_alive_owed with | .No => false | .Owed => true))).trans ?_
+      · cases self9.incarnation.keep_alive_owed <;> rfl
+      rw [bind_ok]; simp only [uncurry_apply_pair]
+      refine (congrArg (fun r => Aeneas.Std.bind r _) (?_ : _ = ok (self9.reset, match self9.reset with | .None => true | _ => false))).trans ?_
+      · cases self9.reset <;> rfl
+      rw [bind_ok]; simp only [uncurry_apply_pair]
+      exact sent_final_owes_after_matches iR iM eR eM self9 _ _ _ _ rfl rfl rfl rfl
 
 /-- The effect lemma of `Conn::sent`, the only proof that unfolds it. -/
 theorem sent_effect (self : conn.Conn B E) (built : output.Built) (now : U64)

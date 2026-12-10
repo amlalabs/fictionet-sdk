@@ -4,6 +4,7 @@ import TcpLayer.Acceptance.SliceFixtures
 import TcpLayer.Effect.Ring.Clear
 import TcpLayer.Effect.Tcp.StepClock
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
 import TcpLayer.Effect.User.SendWrittenUrgent
 import Endpoints
 import TcpLayer.Lemmas.Acceptable
@@ -1314,6 +1315,8 @@ theorem take_empty_dropped :
   have decode : fictionet_proto_tcp.segment.decode_received v4 (sl []) = ok (.Err .TooShort) := by
     simp [fictionet_proto_tcp.segment.decode_received, fictionet_proto_tcp.segment.FIXED_LEN, sl]
   have general := TcpLayerTakeGeneral.of_run testMem (syns := .Taken) (ce := false) (.dropped clock decode)
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked testMem testHost 0#u64 v4 (sl []) .Taken false
+    rfl] at general
   simpa [TcpEffect.Tcp.take_eq, clock, sl] using general
 
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by

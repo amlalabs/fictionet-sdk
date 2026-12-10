@@ -169,8 +169,25 @@ theorem Tcp.offer_eq
   | none => rfl
   | some row =>
     dsimp only
-    cases state : row.incarnation.state <;>
-      simp only [state, bind_ok, uncurry_apply_pair, TcpLayerTier1.offerWakeActive]
-    all_goals (rw [← state]; rfl)
+    simp only [uncurry_apply_pair]
+    by_cases finite : row.incarnation.timers.wake < seq.FAR
+    · have act : TcpLayerTier1.offerWakeActive row = true := TcpLayerTier1.offerWakeActive_of_finite finite
+      simp only [finite, act, ↓reduceIte]
+      rfl
+    · by_cases far : row.incarnation.tw_at_far = true
+      · have act : TcpLayerTier1.offerWakeActive row =
+            (match row.incarnation.state with | .TimeWait | .FinWait2 => true | _ => false) := by
+          cases h : row.incarnation.state <;> simp [TcpLayerTier1.offerWakeActive, finite, far, h]
+        cases state : row.incarnation.state <;>
+        · simp only [state] at act
+          simp only [finite, eq_true far, act, bind_ok, uncurry_apply_pair, ↓reduceIte,
+            Bool.false_eq_true]
+          try (rw [← state]; rfl)
+      · have far' : row.incarnation.tw_at_far = false := by simpa using far
+        have act : TcpLayerTier1.offerWakeActive row = false := by
+          simp only [TcpLayerTier1.offerWakeActive, finite, far', decide_false, Bool.false_or,
+            Bool.false_and]
+        simp only [finite, eq_false far, act, ↓reduceIte, Bool.false_eq_true]
+        rfl
 
 end TcpEffect

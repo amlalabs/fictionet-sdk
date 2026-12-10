@@ -4,6 +4,9 @@ import TcpLayer.Effect.Tcp.TakeScanned
 import TcpLayer.Effect.Tcp.TakeFast
 import TcpLayer.Effect.Tcp.File
 import TcpLayer.Effect.Tcp.StepClock
+import TcpLayer.Effect.Tcp.TakeGeneralLooked
+import TcpLayer.Effect.Tcp.TakeFastDeclined
+import TcpLayer.Lemmas.Data.Take.Fast.Decode
 
 /-! # `take` through the scan
 
@@ -17,9 +20,18 @@ it declines to `take_general`, as before the table. The one difference is
 the host's table after a fast-path answer (`afterFast`), which `file` alone
 writes (`file_flows`).
 
+`take` hands the general path the clock it stepped and the lookup it made
+(`take_general_looked`). On the stepped host the path's own step changes
+nothing, and the lookup is the one the path makes for the segment's ports,
+since a declined `take_fast` leaves every row as it was
+(`take_fast_declined_rows`) and the decoded ports are the ones `take` read
+(`fast_seg`). So the general path reads as `take_general` throughout.
+
 * `takeWith fast`: `take` with its header-predicted branch given as `fast`;
   `takeAfterClock` is the part after the clock step (`takeWith_of_clock`).
 * `take_eq_takeWith`: `take` is `takeWith filedFast` (no premise).
+* `takeAfterClock_filed_scan`: under one connection per segment, over lawful
+  rows with a count, on a stepped host, the two branches agree.
 * `take_by_find_for`: under one connection per segment, over lawful rows with
   a count, `take` is `takeWith scanFast`.
 * `afterFast_flows`: `afterFast` changes the table and nothing else. -/
@@ -104,7 +116,7 @@ def filedFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.seg
         Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
           window now1
       match o1 with
-      | none => Tcp.take_general mem self2 net bytes syns false now1
+      | none => Tcp.take_general_looked mem self2 net bytes syns false now1 0#u32 (.Found «at»)
       | some taken => ok (taken, self2)
 
 /-- The host after the fast path answered `taken` on the row at `at_`: the
@@ -146,6 +158,13 @@ theorem take_eq_takeWith (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8) (syns : Syns) (now : U64) :
     Tcp.take mem s net bytes syns now = takeWith (filedFast mem net bytes syns) mem s net bytes syns now := by
   rw [TcpEffect.Tcp.take_eq]
+  unfold takeWith takeAfterClock
+  rw [TcpLayerStepClock.step_clock_eq, bind_ok, bind_ok]
+  simp only [uncurry_apply_pair]
+  have unlooked := fun net bytes syns =>
+    TcpLayerTakeGeneralLooked.general_unlooked mem (TcpLayerStepClock.stepped s now)
+      (TcpLayerStepClock.effNow s now) net bytes syns false 0#u32 (TcpLayerStepClock.stepped_clock s now)
+  simp only [Tcp.take_general, unlooked]
   rfl
 
 /-- `takeWith` once the clock has stepped. -/
@@ -193,43 +212,123 @@ theorem find_filed_ok {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow
   · exact ⟨o, (TcpEffect.find_filed_effect mem s net sp dp).mpr
       (.table count o counted (Or.inl nonempty) lookup)⟩
 
-/-- With one connection per segment, over lawful rows with a count, the
-native branch is the branch through the scan. -/
-theorem filedFast_eq_scanFast {mem : memory.Memory M Bf Rn Rw Ow}
+/-- The general path given the row a declined `take_fast` ran on is
+`take_general` on the host it left, when the scan names that row for the
+segment's ports. -/
+private theorem declined_general {mem : memory.Memory M Bf Rn Rw Ow}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {s1 s2 : Tcp M Bf Rn Rw Ow} {now1 : U64} {at_ : Usize}
+    {w0 seq_wire ack_wire w3 w4 i1 i3 i4 : U32} {header_len : Usize}
+    (hw0 : be32 bytes 0#usize = ok w0) (hsq : be32 bytes 4#usize = ok seq_wire)
+    (hak : be32 bytes 8#usize = ok ack_wire) (hw3 : be32 bytes 12#usize = ok w3)
+    (hi1 : w0 >>> 16#i32 = ok i1) (hi3 : w3 >>> 28#i32 = ok i3) (hi4 : w3 >>> 16#i32 = ok i4)
+    (hhl : UScalar.cast .Usize i3 * 4#usize = ok header_len)
+    (clock : s1.clock = now1)
+    (named : Tcp.find_for mem s1 net (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32)) =
+      ok (some at_))
+    (declined : Tcp.take_fast mem s1 at_ bytes seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3)
+      header_len (UScalar.cast .U8 (i4 &&& 255#u32)) (UScalar.cast .U16 (w3 &&& 65535#u32)) now1 =
+      ok (none, s2)) :
+    Tcp.take_general_looked mem s2 net bytes syns false now1 0#u32 (.Found at_) =
+      Tcp.take_general mem s2 net bytes syns false now1 := by
+  obtain ⟨kept, counted, rows⟩ := TcpLayerTakeFastDeclined.take_fast_declined_rows mem laws s1 at_
+    bytes seq_wire ack_wire w3 w4 _ header_len _ _ now1 s2 declined
+  have clock2 : s2.clock = now1 := by
+    have same := congrArg Tcp.clock kept
+    rw [← clock]; exact same
+  rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem s2 now1 net bytes syns false clock2]
+  refine TcpLayerTakeGeneralLooked.looked_found mem s2 net bytes syns false now1 0#u32 at_ ?_
+  intro d decoded
+  obtain ⟨hsp, hdp, -⟩ := TcpLayerTopDataTakeFastDecode.fast_seg net bytes d decoded w0 seq_wire
+    ack_wire w3 i1 i3 i4 header_len hw0 hsq hak hw3 hi1 hi3 hi4 hhl
+  rw [hsp, hdp]
+  exact TcpLayerFindFor.find_for_congr_answers counted (TcpLayerFindFor.answers_of_rows rows) named
+
+/-- With one connection per segment, over lawful rows with a count, on a
+host whose clock is `now1`, the native branch read at `take`'s header words
+is the branch through the scan. -/
+private theorem filedFast_eq_scanFast {mem : memory.Memory M Bf Rn Rw Ow}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
     {s1 : Tcp M Bf Rn Rw Ow} {now1 : U64}
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
-    (one : ∀ sp dp, OneConnection mem s1.rows net sp dp) :
-    filedFast mem net bytes syns s1 now1 = scanFast mem net bytes syns s1 now1 := by
+    (one : ∀ sp dp, OneConnection mem s1.rows net sp dp) (clock : s1.clock = now1)
+    {w0 seq_wire ack_wire w3 w4 i1 i3 i4 : U32} {header_len : Usize}
+    (hw0 : be32 bytes 0#usize = ok w0) (hsq : be32 bytes 4#usize = ok seq_wire)
+    (hak : be32 bytes 8#usize = ok ack_wire) (hw3 : be32 bytes 12#usize = ok w3)
+    (hi1 : w0 >>> 16#i32 = ok i1) (hi3 : w3 >>> 28#i32 = ok i3) (hi4 : w3 >>> 16#i32 = ok i4)
+    (hhl : UScalar.cast .Usize i3 * 4#usize = ok header_len) :
+    filedFast mem net bytes syns s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
+        seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3) header_len (UScalar.cast .U8 (i4 &&& 255#u32))
+        (UScalar.cast .U16 (w3 &&& 65535#u32)) =
+      scanFast mem net bytes syns s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
+        seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3) header_len (UScalar.cast .U8 (i4 &&& 255#u32))
+        (UScalar.cast .U16 (w3 &&& 65535#u32)) := by
   obtain ⟨n, counted⟩ := counted
-  funext sp dp seq_wire ack_wire w3 w4 data_offset header_len flags window
-  obtain ⟨o, filed⟩ := find_filed_ok laws counted net sp dp
+  obtain ⟨o, filed⟩ := find_filed_ok laws counted net (UScalar.cast .U16 i1)
+    (UScalar.cast .U16 (w0 &&& 65535#u32))
   simp only [filedFast, scanFast]
   cases o with
   | some at_ =>
-    simp only [filed, bind_ok, find_filed_find_for laws (one sp dp) filed]
-    congr 1
-    funext p
+    have named := find_filed_find_for laws (one _ _) filed
+    rw [filed, bind_ok, named, bind_ok]
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun p fast => ?_)
     obtain ⟨o1, self2⟩ := p
     cases o1 with
-    | none => rfl
+    | none =>
+      exact declined_general laws hw0 hsq hak hw3 hi1 hi3 hi4 hhl clock named fast
     | some taken => simp [uncurry_apply_pair, afterFast, filed]
   | none =>
-    simp only [filed, bind_ok, TcpEffect.Tcp.take_scanned_eq]
-    congr 1
-    funext o
+    rw [filed, bind_ok, TcpEffect.Tcp.take_scanned_eq]
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun o found => ?_)
     cases o with
-    | none => rfl
+    | none =>
+      rw [TcpLayerTakeGeneralLooked.take_general_eq_looked mem s1 now1 net bytes syns false clock]
+      refine TcpLayerTakeGeneralLooked.looked_missing mem s1 net bytes syns false now1 0#u32 ?_
+      intro d decoded
+      obtain ⟨hsp', hdp', -⟩ := TcpLayerTopDataTakeFastDecode.fast_seg net bytes d decoded w0 seq_wire
+        ack_wire w3 i1 i3 i4 header_len hw0 hsq hak hw3 hi1 hi3 hi4 hhl
+      rw [hsp', hdp']
+      exact found
     | some at_ =>
       try dsimp only
-      congr 1
-      funext p
+      refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun p fast => ?_)
       obtain ⟨o1, self2⟩ := p
       cases o1 with
-      | none => rfl
+      | none =>
+        exact declined_general laws hw0 hsq hak hw3 hi1 hi3 hi4 hhl clock found fast
       | some taken =>
         cases taken <;> simp [uncurry_apply_pair, afterFast, filed, TcpEffect.flow_of_eq]
+
+/-- With one connection per segment, over lawful rows with a count, on a
+host whose clock is `now1`, `take` after its clock step through the native
+branch is the same through the scan. -/
+theorem takeAfterClock_filed_scan {mem : memory.Memory M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {syns : Syns}
+    {s1 : Tcp M Bf Rn Rw Ow} {now1 : U64}
+    (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (counted : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
+    (one : ∀ sp dp, OneConnection mem s1.rows net sp dp) (clock : s1.clock = now1) :
+    takeAfterClock (filedFast mem net bytes syns) mem s1 now1 net bytes syns =
+      takeAfterClock (scanFast mem net bytes syns) mem s1 now1 net bytes syns := by
+  have hlift : ∀ {α : Type} (x : α), lift x = ok x := fun _ => rfl
+  unfold takeAfterClock
+  by_cases long : Slice.len bytes >= 20#usize
+  · simp only [long, ↓reduceIte]
+    simp only [hlift, bind_ok]
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w0 hw0 => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i1 hi1 => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun seq_wire hsq => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun ack_wire hak => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w3 hw3 => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i3 hi3 => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i4 hi4 => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w4 _ => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun header_len hhl => ?_)
+    congr 1
+    exact filedFast_eq_scanFast laws counted one clock hw0 hsq hak hw3 hi1 hi3 hi4 hhl
+  · simp only [long, ↓reduceIte]
 
 /-- `take` through the scan: with one connection per segment, over lawful
 rows with a count, `take` is `takeWith scanFast`. -/
@@ -242,7 +341,7 @@ theorem take_by_find_for {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw
     Tcp.take mem s net bytes syns now = takeWith (scanFast mem net bytes syns) mem s net bytes syns now := by
   obtain ⟨eff, stepped, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [take_eq_takeWith, takeWith_of_clock _ stepped, takeWith_of_clock _ stepped]
-  exact takeAfterClock_congr (filedFast_eq_scanFast laws counted one)
+  exact takeAfterClock_filed_scan laws counted one rfl
 
 /-- `afterFast` writes the table and nothing else. -/
 theorem afterFast_flows {mem : memory.Memory M Bf Rn Rw Ow} {self1 self2 self3 : Tcp M Bf Rn Rw Ow}

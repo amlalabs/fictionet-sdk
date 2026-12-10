@@ -1,5 +1,5 @@
 import TcpLayer.Effect.Flight.RetriesFin
-import FictionetLayerTcp.Groups.output_Conn_resend_waits
+import FictionetLayerTcp.Groups.output_Conn_fin_unsent
 import TcpLayer.Effect.Flight.HasRetry
 import TcpLayer.Effect.Flight.SmallestMss
 import Library
