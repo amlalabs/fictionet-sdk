@@ -15,6 +15,7 @@ records the earlier prefix reads as they were (`held_insert_non_conn`,
 -/
 
 open TcpProtoSpec TcpProtoSpec.HostForm
+open TcpLayerTopInv (Msg)
 
 set_option autoImplicit false
 
