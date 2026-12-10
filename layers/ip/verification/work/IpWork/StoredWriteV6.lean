@@ -82,9 +82,62 @@ theorem v6.send.work
                     rcases outPair with ⟨out, outBack⟩
                     dsimp only
                     have hout := Counted.len_le_index_mut_range_to hOut
-                    bound_done_split
-              · bound_le
-          · bound_le
+                    apply Bounded.bind_lift
+                    intro k hk
+                    apply Bounded.bind_lift
+                    intro copyPair hCopy
+                    rcases copyPair with ⟨copyView, copyBack⟩
+                    dsimp only
+                    have hcopy := Counted.len_le_index_mut_range hCopy
+                    have hcopyBack := (Counted.len_index_mut_range hCopy).2.2
+                    apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView s)
+                    · intro copied _ _
+                      apply Bounded.bind_lift
+                      intro k1 hk1
+                      apply Bounded.bind_lift
+                      intro k2 hk2
+                      apply Bounded.bind_lift
+                      intro copyPair2 hCopy2
+                      rcases copyPair2 with ⟨copyView2, copyBack2⟩
+                      dsimp only
+                      have hcopy2 := Counted.len_le_index_mut_range hCopy2
+                      have hcopyBack2 := (Counted.len_index_mut_range hCopy2).2.2
+                      rw [hcopyBack] at hcopy2
+                      apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView2 s1)
+                      · intro copied2 _ _
+                        apply Bounded.bind_lift
+                        intro k3 hk3
+                        apply Bounded.bind_lift
+                        intro copyPair3 hCopy3
+                        rcases copyPair3 with ⟨copyView3, copyBack3⟩
+                        dsimp only
+                        have hcopy3 := Counted.len_le_index_mut_range_from hCopy3
+                        have hcopyBack3 := (Counted.len_index_mut_range_from hCopy3).2
+                        rw [hcopyBack2, hcopyBack] at hcopy3
+                        apply Bounded.bind_sub (Bounded.copy_from_slice core.marker.CopyU8 copyView3 s2)
+                        · intro copied3 _ _
+                          apply Bounded.bind_lift
+                          intro writePair hWrite
+                          rcases writePair with ⟨writeView, writeBack⟩
+                          dsimp only
+                          have hwriteBack := (Counted.len_index_mut_range_from hWrite).2
+                          apply Bounded.bind_sub (fictionet_proto_ip.Counted.icmp.write.work _ writeView)
+                          · intro writeResult _ _
+                            rcases writeResult with ⟨status, bytes⟩
+                            dsimp only
+                            cases status with
+                            | Ok n =>
+                              dsimp only
+                              split
+                              · exact Bounded.pure_le _ _
+                              · bound_done_split
+                            | Err _ => exact Bounded.pure_le _ _
+                          · omega
+                        · omega
+                      · omega
+                    · omega
+              · (try cost_norm); omega
+          · (try cost_norm); omega
   · omega
 
 end fictionet_layer_ip.Counted
