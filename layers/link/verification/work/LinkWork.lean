@@ -40,3 +40,4 @@ import LinkWork.Loops.NeighbourWork
 import LinkWork.ConfiguredCall
 import LinkWork.AddressSixCalls
 import LinkWork.AddressSixInstall
+import LinkWork.NeighbourCalls
