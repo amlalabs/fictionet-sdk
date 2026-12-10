@@ -43,6 +43,7 @@ theorem connectionPortsOk_snoc_rx {rb : Usize} {key : Std.Array U8 32#usize}
     (noCookie : cookieKey = none := by first | rfl | assumption) :
     ConnectionPortsOk (inc.proto ++ [.received x]) := by
   subst noCookie
+  try simp only [tcpCookieTags_none, tcpCodecs_none] at *
   have hp_mem := TcpLayerTopRecoverable.hostReads_entries_ports_localAddr hR hnm inc hmem
   obtain ⟨net', -, -, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hmem
   unfold ConnectionPortsOk; dsimp only

@@ -304,7 +304,8 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [.host he]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [.host he]) := by
   subst noCookie
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  try simp only [tcpCookieTags_none, tcpCodecs_none] at *
+  let r := tcpHostForm config.receive_bytes key none
   let t := r.clock l now
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hlat_le : r.latest l ≤ r.latest (l ++ [.host he]) :=
@@ -317,12 +318,12 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     nonDecreasing_snoc_ev hRel.clock_inv.non_decreasing (by simpa [CallsEv.time] using htime) hle_lat
   have hostReads_insert (post : List (HostEv Msg)) (cs' : Nat → List (Inc Msg))
       (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ post) cs' (tcpCookieTags none))
+        (toHostLog l ++ post) cs' none)
       (postTime : ∀ b ∈ post, ∀ tb, b.time = some tb → t ≤ tb) :=
     hostReads_insert_non_conn reads hrows.handOffs_complete hnc htime hhost_le postTime
       (hevok post cs' reads) (fun t aw la same => hport_in_use t aw la same post cs' reads)
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [.host he])) cs (tcpCookieTags none) := by
+      (toHostLog (l ++ [.host he])) cs none := by
     rw [hthl]
     have h1 := hostReads_insert [] cs (by simpa using hreads) (fun _ h => by cases h)
     simpa using h1
@@ -356,9 +357,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     exact Nat.max_comm _ _
   have hostReads_drop : ∀ (post : List (HostEv Msg)) (cs' : Nat → List (Inc Msg)),
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ [he] ++ post) cs' (tcpCookieTags none) →
+        (toHostLog l ++ [he] ++ post) cs' none →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog l ++ post) cs' (tcpCookieTags none) := by
+        (toHostLog l ++ post) cs' none := by
     intro post cs' hreads_p
     obtain ⟨hrec, hev_all, hopen_ok, huniq_tcb, hact_open, htoL, hpw, hho⟩ := hreads_p
     have hlen1 : (toHostLog l ++ [he]).length = (toHostLog l).length + 1 := by simp
@@ -480,15 +481,15 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · exact ⟨(handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mp hho.1,
         (TcpLayerCookie.cookieOpensOk_none_insert_iff hnc).mp hho.2⟩
   have icmpAppend : ∀ {pre : List (CallsEv Msg)},
-      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre (tcpCookieTags none) →
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre none →
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (pre ++ [.host he]) (tcpCookieTags none) :=
+        (pre ++ [.host he]) none :=
     fun prior => unmatchedIcmpOk_append prior (by simp)
   have icmpInsert (post : List (CallsEv Msg))
       (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          ((l ++ [.host he]) ++ post) (tcpCookieTags none) ↔
-        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) (tcpCookieTags none) := by
+          ((l ++ [.host he]) ++ post) none ↔
+        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) none := by
     have takeTime (i : Nat) : ∀ b ∈ toHostLog (post.take i), ∀ tb, b.time = some tb → t ≤ tb := by
       intro b member tb time
       apply postTime b _ tb time
@@ -516,9 +517,9 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
   have throttleInsert (post : List (CallsEv Msg))
       (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
       HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          ((l ++ [.host he]) ++ post) (tcpCookieTags none) ↔
+          ((l ++ [.host he]) ++ post) none ↔
         HostChallengeThrottleOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (l ++ post) (tcpCookieTags none) := by
+          (l ++ post) none := by
     have connectionMember (nm : Nat) (tag : Tagged Msg) :
         HostEv.conn nm tag ∈ toHostLog ((l ++ [.host he]) ++ post) ↔
           HostEv.conn nm tag ∈ toHostLog (l ++ post) := by

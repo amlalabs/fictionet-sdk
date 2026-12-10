@@ -196,6 +196,7 @@ theorem tcp_meets_rfc_of_phases
         (fun _ _ => True)
         Rel := by
   subst noCookie
+  try simp only [tcpCookieTags_none, tcpCodecs_none] at *
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   refine ⟨TcpTopRel mem laws config key none, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
