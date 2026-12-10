@@ -75,12 +75,12 @@ open TcpLayerTopDataGeneralGoSameAckReact
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  ((OtherGoKeptStepOf cookieKey) OtherGoFinWaitSameStep FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
+  (OtherGoKeptStepOf cookieKey (OtherGoFinWaitSameStep cookieKey) FinWaitSameSlice same_ack_retrans_sync_any quiet_slice_noadv_guard
    est_same_ack_quiet_no_eceCut_procOut est_same_ack_third_procOut_from_row)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept takesText_recv_fin textAckKept_of_not_advancing)
 open TcpLayerTopDataArriveQuietResidual
-  (FinWait1AdvSlice OtherGoFinWait1AdvStep est_adv_procOut_no_cut tail_ack_keep_of_geometry)
+  (FinWait1AdvSlice (OtherGoFinWait1AdvStep cookieKey) est_adv_procOut_no_cut tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 
@@ -123,7 +123,7 @@ at most one reduction per window of data).
 (`FinWaitSameSlice`): the row takes text and keeps its state (`TextAckKept` from
 `textAckKept_of_not_advancing`), the peer's FIN is not taken (`takesText_recv_fin`), the history
 of a retained FIN from `HostReads`; then the duplicate-ACK producer or the quiet producer. -/
-theorem otherGoFinWaitSameStep_holds : OtherGoFinWaitSameStep := by
+theorem otherGoFinWaitSameStep_holds : (OtherGoFinWaitSameStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -216,7 +216,7 @@ theorem fastCut_vacuous
       {laws : TcpStorageLaws mem} {c c2 c' : conn.Conn Bf Rn} {arv : Arrival} {sg : arrive.Seg}
       {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
         c.congestion.recovery = .Fast ∧ eceCut c sg) :
-    (OtherGoKeptStepOf cookieKey) slice := by
+    OtherGoKeptStepOf cookieKey slice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hs _hrel _hR _hRows _hNB _hDue _hslot hopen _hcs_nm
     _hmatch0 hrec

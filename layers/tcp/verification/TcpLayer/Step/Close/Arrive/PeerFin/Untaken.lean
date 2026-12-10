@@ -135,7 +135,7 @@ abbrev EstAdvNoCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **The ESTABLISHED accepted advancing ACK without SACK entry or cut**: the advancing producer
 `est_adv_procOut_no_cut`, with `AdvReactionOk` in fast recovery (`adv_fast_reaction_ok_any`) and
 outside it (`adv_open_reaction_ok_any`). -/
-theorem estAdvNoCutStep [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @EstAdvNoCutSlice := by
+theorem estAdvNoCutStep [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @EstAdvNoCutSlice := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
@@ -220,7 +220,7 @@ theorem peerFinUntakenStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinUn
   have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
       TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
       arrive.Seg → U64 → Prop),
-      (OtherGoKeptStepOf none) S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      OtherGoKeptStepOf none S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
         ProcOut mem laws config key none s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) at_ c c' init inc

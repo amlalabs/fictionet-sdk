@@ -173,7 +173,7 @@ theorem finWait2_vacuous
       {ack : U64}, slice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
         c.state = .FinWait2 ∧ (c.congestion.recovery = .Fast ∨
           (c2.congestion.recovery = .Fast ∧ ¬ c.send.una.val < ack.val))) :
-    (OtherGoKeptStepOf cookieKey) slice := by
+    OtherGoKeptStepOf cookieKey slice := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hs _hrel hR hRows _hNB _hDue hslot _hst hcs_nm hmatch0
     hrec env _hnow _hrecv _hdec _hsg _hbts _harv _hrep _hdisc _hce _hce_back _hnet _hloc _hdst _hsrc

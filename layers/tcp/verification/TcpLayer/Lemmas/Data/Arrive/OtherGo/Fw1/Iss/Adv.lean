@@ -132,7 +132,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  ((OtherGoKeptStepOf cookieKey) OtherGoFw1IssAdvStep Fw1IssAdvSlice est_adv_procOut_gen tail_ack_keep_of_geometry)
+  (OtherGoKeptStepOf cookieKey (OtherGoFw1IssAdvStep cookieKey) Fw1IssAdvSlice est_adv_procOut_gen tail_ack_keep_of_geometry)
 open TcpLayerTopDataGeneralGoTakesText
   (TakesText TextAckKept AdvKept IssAdv takesText_recv_fin)
 open TcpLayerTopDataGeneralGoAdvReact (AdvReactionOk burstEs advRest)
@@ -150,7 +150,7 @@ variable {cookieKey : Option TcpCookieKey}
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, or of our SYN and FIN**
 (`Fw1IssAdvSlice`): the row is `AdvKept` through `IssAdv`; the peer's FIN is not taken
 (`takesText_recv_fin`); then the advancing producer `est_adv_procOut_gen`. -/
-theorem otherGoFw1IssAdvStep_holds : OtherGoFw1IssAdvStep := by
+theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

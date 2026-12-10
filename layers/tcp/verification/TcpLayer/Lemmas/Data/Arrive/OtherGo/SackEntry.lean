@@ -122,7 +122,7 @@ open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (boardSeqs)
 open TcpLayerTopDataArriveQuietInputs
 open TcpLayerTopDataArriveQuietResidual
-  (OtherGoEstSackEntryStep EstSackEntrySlice same_ack_retrans_sync_any
+  ((OtherGoEstSackEntryStep cookieKey) EstSackEntrySlice same_ack_retrans_sync_any
    same_ack_rtimer_armed_of_finite)
 
 set_option autoImplicit false
@@ -513,7 +513,7 @@ theorem est_same_ack_sack_entry_procOut [noCookie : NoCookieKey cookieKey] {s s'
 /-- **The ESTABLISHED SACK-entry arm of `other_go`** (`EstSackEntrySlice`): ISS < SND.UNA on an
 ESTABLISHED row (`RowsInv.syn_una_iss_sync`), the history of a retained FIN from `HostReads`, then
 `est_same_ack_sack_entry_procOut`. -/
-theorem otherGoEstSackEntryStep_holds : OtherGoEstSackEntryStep := by
+theorem otherGoEstSackEntryStep_holds : (OtherGoEstSackEntryStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

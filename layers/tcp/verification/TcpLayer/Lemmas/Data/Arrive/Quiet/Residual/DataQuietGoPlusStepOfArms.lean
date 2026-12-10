@@ -1178,17 +1178,17 @@ end DischargedSubObligations
 /-- **Assemble `DataQuietGoPlusStep`** from the arms proved in the modules this one cannot import
 (the `OtherGo*Step` premises) and the sub-obligations of Section 1; no step is left over
 (`other_go_unreachable`). -/
-theorem dataQuietGoPlusStep_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
-    (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
-    (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
-    (takesTextQuiet : OtherGoTakesTextQuietStep)
-    (estEntry : OtherGoEstAdvEntryStep)
-    (finWait1Adv : OtherGoFinWait1AdvStep)
-    (fw1IssQuiet : OtherGoFw1IssQuietStep) (fw1IssAdv : OtherGoFw1IssAdvStep)
-    (fw1FinAckedMark : OtherGoFw1FinAckedMarkStep)
-    (finWaitKept : OtherGoKeptJoinFw1QuietStep)
-    (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
+theorem dataQuietGoPlusStep_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+    (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
+    (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
+    (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
+    (takesTextQuiet : (OtherGoTakesTextQuietStep cookieKey))
+    (estEntry : (OtherGoEstAdvEntryStep cookieKey))
+    (finWait1Adv : (OtherGoFinWait1AdvStep cookieKey))
+    (fw1IssQuiet : (OtherGoFw1IssQuietStep cookieKey)) (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey))
+    (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey))
+    (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey))
+    (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey))
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) : (DataQuietGoPlusStep cookieKey) := by
   have noCookieEq := noCookie.eq

@@ -483,7 +483,7 @@ def OtherGoKeptStepOf (cookieKey : Option TcpCookieKey)
 theorem OtherGoKeptStepOf.of_keptStep [noCookie : NoCookieKey cookieKey]
     {S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (h : (OtherGoKeptStepOf cookieKey) S (fun _ _ => KeptFinStepOk)) : (OtherGoKeptStepOf cookieKey) S := by
+    (h : OtherGoKeptStepOf cookieKey S (fun _ _ => KeptFinStepOk)) : OtherGoKeptStepOf cookieKey S := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l hh now at_ c c2 c' init inc rs0 net bts arv m
@@ -495,88 +495,88 @@ theorem OtherGoKeptStepOf.of_keptStep [noCookie : NoCookieKey cookieKey]
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptQuiet.otherGoKeptJoinStep_holds`; passed to
 the dispatcher `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinStep : Prop := OtherGoKeptStepOf @KeptJoinCase
+def OtherGoKeptJoinStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinCase
 
 /-- The `ProcOut` of a `CloseWaitClassSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoCloseWait.otherGoCloseWaitStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoCloseWaitStep : Prop := OtherGoKeptStepOf @CloseWaitClassSlice
+def OtherGoCloseWaitStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @CloseWaitClassSlice
 
 /-- The `ProcOut` of an `EstSackEntrySlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoSackEntry.otherGoEstSackEntryStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstSackEntryStep : Prop := OtherGoKeptStepOf @EstSackEntrySlice
+def OtherGoEstSackEntryStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstSackEntrySlice
 
 /-- The `ProcOut` of an `EstZeroWindowSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoZeroWindow.otherGoEstZeroWindowStep_holds`). -/
-def OtherGoEstZeroWindowStep : Prop := OtherGoKeptStepOf @EstZeroWindowSlice
+def OtherGoEstZeroWindowStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstZeroWindowSlice
 /-- The `ProcOut` of a `FinWaitSameSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWaitSameStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoFinWaitSameStep : Prop := OtherGoKeptStepOf @FinWaitSameSlice
+def OtherGoFinWaitSameStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @FinWaitSameSlice
 
 /-- The `ProcOut` of an `EstAdvCutSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEceCut.otherGoEstAdvCutStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstAdvCutStep : Prop := OtherGoKeptStepOf @EstAdvCutSlice
+def OtherGoEstAdvCutStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstAdvCutSlice
 
 /-- The `ProcOut` of an `EstQuietCutSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEceCut.otherGoEstQuietCutStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstQuietCutStep : Prop := OtherGoKeptStepOf @EstQuietCutSlice
+def OtherGoEstQuietCutStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstQuietCutSlice
 
 /-- The `ProcOut` of a `TakesTextQuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoZeroWindow.otherGoTakesTextQuietStep_holds`). -/
-def OtherGoTakesTextQuietStep : Prop := OtherGoKeptStepOf @TakesTextQuietSlice
+def OtherGoTakesTextQuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @TakesTextQuietSlice
 
 /-- The `ProcOut` of an `EstAdvEntrySlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoEntry.otherGoEstAdvEntryStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoEstAdvEntryStep : Prop := OtherGoKeptStepOf @EstAdvEntrySlice
+def OtherGoEstAdvEntryStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @EstAdvEntrySlice
 
 /-- The `ProcOut` of a `FinWait1AdvSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoFinWait.otherGoFinWait1AdvStep_holds`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoFinWait1AdvStep : Prop := OtherGoKeptStepOf @FinWait1AdvSlice
+def OtherGoFinWait1AdvStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @FinWait1AdvSlice
 
 /-- The `ProcOut` of an `Fw1IssQuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1IssQuietStep : Prop := OtherGoKeptStepOf @Fw1IssQuietSlice
+def OtherGoFw1IssQuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1IssQuietSlice
 
 /-- The `ProcOut` of an `Fw1IssAdvSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1IssAdvStep : Prop := OtherGoKeptStepOf @Fw1IssAdvSlice
+def OtherGoFw1IssAdvStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1IssAdvSlice
 
 /-- The `ProcOut` of an `Fw1FinAckedMarkSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms`. -/
-def OtherGoFw1FinAckedMarkStep : Prop := OtherGoKeptStepOf @Fw1FinAckedMarkSlice
+def OtherGoFw1FinAckedMarkStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @Fw1FinAckedMarkSlice
 
 /-- The `ProcOut` of a `KeptJoinFw1QuietSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWaitQuiet.otherGoKeptJoinFw1Quiet`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw1QuietStep : Prop := OtherGoKeptStepOf @KeptJoinFw1QuietSlice
+def OtherGoKeptJoinFw1QuietStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw1QuietSlice
 
 /-- The `ProcOut` of a `KeptJoinFw2Slice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWait2.otherGoKeptJoinFw2`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw2Step : Prop := OtherGoKeptStepOf @KeptJoinFw2Slice
+def OtherGoKeptJoinFw2Step (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw2Slice
 
 /-- The `ProcOut` of a `KeptJoinFw1IssSlice` step, with the premises of
 `dataQuietGoPlusStep_of_arms` (proved in
 `TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep.otherGoKeptJoinFw1Iss`; passed to the dispatcher
 `dataQuietGoPlusStep_of_arms`, which this module cannot import). -/
-def OtherGoKeptJoinFw1IssStep : Prop := OtherGoKeptStepOf @KeptJoinFw1IssSlice
+def OtherGoKeptJoinFw1IssStep (cookieKey : Option TcpCookieKey) : Prop := OtherGoKeptStepOf cookieKey @KeptJoinFw1IssSlice
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -725,8 +725,8 @@ theorem otherGoKeptStepOf_or3 [noCookie : NoCookieKey cookieKey]
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
     {F : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop}
-    (hp : (OtherGoKeptStepOf cookieKey) P F) (hq : (OtherGoKeptStepOf cookieKey) Q F) (hr : (OtherGoKeptStepOf cookieKey) R F) :
-    (OtherGoKeptStepOf cookieKey) (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
+    (hp : OtherGoKeptStepOf cookieKey P F) (hq : OtherGoKeptStepOf cookieKey Q F) (hr : OtherGoKeptStepOf cookieKey R F) :
+    OtherGoKeptStepOf cookieKey (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
         R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) F := by
   have noCookieEq := noCookie.eq

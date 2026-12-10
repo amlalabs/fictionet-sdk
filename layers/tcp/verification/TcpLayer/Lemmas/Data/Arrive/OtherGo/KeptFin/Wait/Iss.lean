@@ -149,7 +149,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf other_go_procOut_of_procRowOk
-  KeptJoinFw1QuietSlice OtherGoKeptJoinFw1QuietStep)
+  KeptJoinFw1QuietSlice (OtherGoKeptJoinFw1QuietStep cookieKey))
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -738,7 +738,7 @@ theorem fw1_iss_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING. -/
-theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val)
@@ -853,7 +853,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept [noCookie : NoCookieKey cookieKey] : (O
       (by rw [hs0, hr0]; exact hestR)⟩
 
 /-- `otherGoKeptJoinFw1IssNonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssNonAdv [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1IssNonAdv [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val) :=

@@ -532,7 +532,7 @@ theorem emit_iw_count (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l 
     exact ⟨C.hpost.cwnd_le.trans a1, b1⟩
 
 /-- **`RowRecovery` across the emit.** -/
-theorem emit_recovery (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_recovery [noCookie : NoCookieKey cookieKey] (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     RowRecovery row' (Inc.appendOwn inc [.entry (.sent tx more)]) where
   iw_count := emit_iw_count C h

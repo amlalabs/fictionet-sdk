@@ -295,17 +295,17 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietEst`** from the proved arms. -/
-theorem dataQuietEst_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
-    (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
-    (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
-    (takesTextQuiet : OtherGoTakesTextQuietStep)
-    (estEntry : OtherGoEstAdvEntryStep)
-    (finWait1Adv : OtherGoFinWait1AdvStep)
-    (fw1IssQuiet : OtherGoFw1IssQuietStep) (fw1IssAdv : OtherGoFw1IssAdvStep)
-    (fw1FinAckedMark : OtherGoFw1FinAckedMarkStep)
-    (finWaitKept : OtherGoKeptJoinFw1QuietStep)
-    (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
+theorem dataQuietEst_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+    (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
+    (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
+    (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
+    (takesTextQuiet : (OtherGoTakesTextQuietStep cookieKey))
+    (estEntry : (OtherGoEstAdvEntryStep cookieKey))
+    (finWait1Adv : (OtherGoFinWait1AdvStep cookieKey))
+    (fw1IssQuiet : (OtherGoFw1IssQuietStep cookieKey)) (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey))
+    (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey))
+    (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey))
+    (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey))
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -340,17 +340,17 @@ theorem dataQuietEst_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin :
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietOther`** (`FinWait1`, `FinWait2`,
 `CloseWait`) from the proved arms. -/
-theorem dataQuietOther_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : OtherGoKeptJoinStep) (closeWait : OtherGoCloseWaitStep)
-    (sackEntry : OtherGoEstSackEntryStep) (zeroWindow : OtherGoEstZeroWindowStep)
-    (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
-    (takesTextQuiet : OtherGoTakesTextQuietStep)
-    (estEntry : OtherGoEstAdvEntryStep)
-    (finWait1Adv : OtherGoFinWait1AdvStep)
-    (fw1IssQuiet : OtherGoFw1IssQuietStep) (fw1IssAdv : OtherGoFw1IssAdvStep)
-    (fw1FinAckedMark : OtherGoFw1FinAckedMarkStep)
-    (finWaitKept : OtherGoKeptJoinFw1QuietStep)
-    (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
+theorem dataQuietOther_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+    (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
+    (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
+    (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
+    (takesTextQuiet : (OtherGoTakesTextQuietStep cookieKey))
+    (estEntry : (OtherGoEstAdvEntryStep cookieKey))
+    (finWait1Adv : (OtherGoFinWait1AdvStep cookieKey))
+    (fw1IssQuiet : (OtherGoFw1IssQuietStep cookieKey)) (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey))
+    (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey))
+    (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey))
+    (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey))
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -393,18 +393,18 @@ theorem dataArrive_plus_of_due_and_arms [noCookie : NoCookieKey cookieKey]
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
       ArriveObl mem laws config key cookieKey s l h now b)
-    (keptJoin : OtherGoKeptJoinStep)
-    (closeWait : OtherGoCloseWaitStep) (sackEntry : OtherGoEstSackEntryStep)
-    (zeroWindow : OtherGoEstZeroWindowStep)
-    (finWaitSame : OtherGoFinWaitSameStep)
-    (estCut : OtherGoEstAdvCutStep) (quietCut : OtherGoEstQuietCutStep)
-    (takesTextQuiet : OtherGoTakesTextQuietStep)
-    (estEntry : OtherGoEstAdvEntryStep)
-    (finWait1Adv : OtherGoFinWait1AdvStep)
-    (fw1IssQuiet : OtherGoFw1IssQuietStep) (fw1IssAdv : OtherGoFw1IssAdvStep)
-    (fw1FinAckedMark : OtherGoFw1FinAckedMarkStep)
-    (finWaitKept : OtherGoKeptJoinFw1QuietStep)
-    (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
+    (keptJoin : (OtherGoKeptJoinStep cookieKey))
+    (closeWait : (OtherGoCloseWaitStep cookieKey)) (sackEntry : (OtherGoEstSackEntryStep cookieKey))
+    (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
+    (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
+    (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
+    (takesTextQuiet : (OtherGoTakesTextQuietStep cookieKey))
+    (estEntry : (OtherGoEstAdvEntryStep cookieKey))
+    (finWait1Adv : (OtherGoFinWait1AdvStep cookieKey))
+    (fw1IssQuiet : (OtherGoFw1IssQuietStep cookieKey)) (fw1IssAdv : (OtherGoFw1IssAdvStep cookieKey))
+    (fw1FinAckedMark : (OtherGoFw1FinAckedMarkStep cookieKey))
+    (finWaitKept : (OtherGoKeptJoinFw1QuietStep cookieKey))
+    (finWait2Kept : (OtherGoKeptJoinFw2Step cookieKey)) (finWaitIss : (OtherGoKeptJoinFw1IssStep cookieKey))
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     DataArrivePlus mem laws config key cookieKey := by

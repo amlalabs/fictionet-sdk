@@ -142,7 +142,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietResidual (OtherGoKeptStepOf other_go_procOut_of_procRowOk
-  KeptJoinFw2Slice OtherGoKeptJoinFw2Step)
+  KeptJoinFw2Slice (OtherGoKeptJoinFw2Step cookieKey))
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -630,7 +630,7 @@ receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in TIME-WAIT. -/
 theorem otherGoKeptJoinFw2_kept [noCookie : NoCookieKey cookieKey] :
-    (OtherGoKeptStepOf cookieKey) @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
+    OtherGoKeptStepOf cookieKey @KeptJoinFw2Slice (fun _ _ => TcpLayerTopDataArriveQuietResidual.KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
@@ -752,7 +752,7 @@ theorem otherGoKeptJoinFw2_kept [noCookie : NoCookieKey cookieKey] :
 
 
 /-- `otherGoKeptJoinFw2_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw2 : OtherGoKeptJoinFw2Step :=
+theorem otherGoKeptJoinFw2 : (OtherGoKeptJoinFw2Step cookieKey) :=
   TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw2_kept
 
 #print axioms otherGoKeptJoinFw2

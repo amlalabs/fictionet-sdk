@@ -67,7 +67,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `otherGoKeptJoinFw1AdvPart_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1AdvPart [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1AdvPart [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val) :=

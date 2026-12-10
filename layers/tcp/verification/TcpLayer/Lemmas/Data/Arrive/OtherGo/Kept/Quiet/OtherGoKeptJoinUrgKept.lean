@@ -135,7 +135,7 @@ open TcpLayerTopDataGeneralGoSameAckFields (eceCut)
 open TcpLayerTopDataGeneralGoRttInputs (sampOf rttOf)
 open TcpLayerTopRowsInvPlus (RowRecords)
 open TcpLayerTopDataArriveQuietResidual (KeptJoinQuietSlice KeptJoinUrgSlice OtherGoKeptStepOf KeptFinStepOk KeptJoinCase
-  OtherGoKeptJoinStep otherGoKeptStepOf_or3 other_go_procOut_of_procRowOk)
+  (OtherGoKeptJoinStep cookieKey) otherGoKeptStepOf_or3 other_go_procOut_of_procRowOk)
 open TcpLayerTopDataGeneralGoSameAckCong (quietReaction)
 open TcpLayerTopFrame (Fld)
 open TcpLayerTopDataGeneralGoLog (procInc_entries)
@@ -717,7 +717,7 @@ theorem peerFin_est_kept_quiet_procRowOk [noCookie : NoCookieKey cookieKey]
 `kept_quiet_reaction_step`, `peerFin_est_kept_quiet_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, no urgent report (URG
 clear), the reports kept. -/
-theorem otherGoKeptJoinQuiet_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinQuietSlice (fun _ _ => KeptFinStepOk) := by
+theorem otherGoKeptJoinQuiet_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @KeptJoinQuietSlice (fun _ _ => KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
@@ -1080,7 +1080,7 @@ retained FIN carries URG (RFC 9293 section 3.10.7.4, sixth check: RCV.UP is
 raised and the user is told of urgent data, then the eighth check takes the
 FIN), on the advancing ACK of `otherGoKeptJoinAdv` or the quiet ACK of
 `otherGoKeptJoinQuiet`; the urgent report is `urgentReport c c' sg`. -/
-theorem otherGoKeptJoinUrg_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey) @KeptJoinUrgSlice (fun _ _ => KeptFinStepOk) := by
+theorem otherGoKeptJoinUrg_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @KeptJoinUrgSlice (fun _ _ => KeptFinStepOk) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m

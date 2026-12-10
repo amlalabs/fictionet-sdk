@@ -463,7 +463,7 @@ theorem est_quiet_cut_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M B
 advances nothing and the native third-duplicate guard fails off SND.UNA
 (`quiet_slice_noadv_guard`), then `est_quiet_cut_procOut`; `retrans_sync` from
 `same_ack_retrans_sync_any`. -/
-theorem otherGoEstQuietCutStep_holds : OtherGoEstQuietCutStep := by
+theorem otherGoEstQuietCutStep_holds : (OtherGoEstQuietCutStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

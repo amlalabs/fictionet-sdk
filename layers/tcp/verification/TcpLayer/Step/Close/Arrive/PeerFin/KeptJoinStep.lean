@@ -108,7 +108,7 @@ theorem peerFinKeptJoinStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinK
   have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
       TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
       arrive.Seg → U64 → Prop),
-      (OtherGoKeptStepOf none) S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      OtherGoKeptStepOf none S (fun _ _ => KeptFinStepOk) → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
         ProcOut mem laws config key none s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) at_ c c' init inc

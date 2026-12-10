@@ -876,7 +876,7 @@ entry: `adv_entry_reaction_ok_any`; fast recovery: `adv_fast_reaction_ok_any`; a
 `fw1_kept_adv_procRowOk` and `other_go_procOut_of_procRowOk`: no queued position, the urgent
 report `urgentReport c c' sg` (RFC 9293 section 3.10.7.4, sixth check), the row in CLOSING or
 TIME-WAIT. -/
-theorem otherGoKeptJoinFw1AdvPart_kept [noCookie : NoCookieKey cookieKey] : (OtherGoKeptStepOf cookieKey)
+theorem otherGoKeptJoinFw1AdvPart_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         c.send.una.val < ack.val)
