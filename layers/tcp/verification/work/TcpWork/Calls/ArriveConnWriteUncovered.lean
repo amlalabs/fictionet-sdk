@@ -42,8 +42,6 @@ theorem arrive.Conn.write_uncovered.work {B E : Type _}
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  unfold arrive.Conn.write_uncovered.K
-  unfold arrive.Conn.write_uncovered at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

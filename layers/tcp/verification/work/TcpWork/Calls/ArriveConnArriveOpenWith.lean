@@ -35,8 +35,6 @@ theorem arrive.Conn.arrive_open_with.work {B : Type _} {E : Type _} (coreconvert
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.arrive_open_with.K
-  delta arrive.Conn.arrive_open_with at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

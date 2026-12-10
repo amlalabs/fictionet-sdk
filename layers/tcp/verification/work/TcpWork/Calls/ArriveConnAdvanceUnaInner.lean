@@ -37,8 +37,6 @@ theorem arrive.Conn.advance_una_inner.work {B : Type _} {E : Type _} (coreconver
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.advance_una_inner.K
-  delta arrive.Conn.advance_una_inner at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

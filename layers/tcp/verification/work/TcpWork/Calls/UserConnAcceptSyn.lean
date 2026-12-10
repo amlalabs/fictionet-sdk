@@ -30,8 +30,6 @@ theorem user.Conn.accept_syn.work {B : Type _} {E : Type _} (coreconvertAsRefBSl
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta user.Conn.accept_syn.K
-  delta user.Conn.accept_syn at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

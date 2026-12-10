@@ -32,8 +32,6 @@ theorem arrive.Conn.enter_sack_recovery.work {B : Type _} {E : Type _} (coreconv
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.enter_sack_recovery.K
-  delta arrive.Conn.enter_sack_recovery at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

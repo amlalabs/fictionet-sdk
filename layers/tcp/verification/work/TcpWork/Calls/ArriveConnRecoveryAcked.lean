@@ -28,8 +28,6 @@ theorem arrive.Conn.recovery_acked.work {B : Type _} {E : Type _} (coreconvertAs
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.recovery_acked.K
-  delta arrive.Conn.recovery_acked at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

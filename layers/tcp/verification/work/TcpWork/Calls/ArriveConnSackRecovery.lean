@@ -29,8 +29,6 @@ theorem arrive.Conn.sack_recovery.work {B : Type _} {E : Type _} (coreconvertAsR
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.sack_recovery.K
-  delta arrive.Conn.sack_recovery at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

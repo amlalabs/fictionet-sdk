@@ -42,8 +42,6 @@ theorem arrive.Conn.accept_ack.work {B : Type _} {E : Type _} (coreconvertAsRefB
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base self := trivial
-  delta arrive.Conn.accept_ack.K
-  delta arrive.Conn.accept_ack at h
   explore_work h
 
 end fictionet_layer_tcp.Counted

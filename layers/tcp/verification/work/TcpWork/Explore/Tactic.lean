@@ -713,6 +713,24 @@ end
 /-- Walk the run `h` to the goal. -/
 def explore (keep : Bool) (h : Name) : TacticM Unit := do
   let g ← getMainGoal
+  -- The run's twin unfolded once, and the goal's bound (`f.K`): by their
+  -- definitions' values (`unfold` would build the twin's equations first,
+  -- splitting each of its matches).
+  let g ← g.withContext do
+    let some d := (← getLCtx).findFromUserName? h | throwError "explore: no {h}"
+    let ty ← instantiateMVars d.type
+    let some (t, _, _) ← runEq? ty | throwError "explore: {h} is not a run"
+    let .const n lvls := t.getAppFn | return g
+    let info ← getConstInfo n
+    let some val := info.value? | return g
+    let unfolded := (val.instantiateLevelParams info.levelParams lvls).beta t.getAppArgs
+    let some (_, lhs, _) := ty.eq? | return g
+    let lhs' := mkAppN lhs.getAppFn #[lhs.getArg! 0, unfolded]
+    let g ← g.replaceLocalDeclDefEq d.fvarId (mkAppN ty.getAppFn #[ty.getArg! 0, lhs', ty.getArg! 2])
+    let kname := n ++ Name.mkSimple "K"
+    let tgt ← instantiateMVars (← g.getType)
+    let tgt' ← deltaExpand tgt (· == kname)
+    g.replaceTargetDefEq tgt'
   let left ← walk keep g [(h, false)] {}
   setGoals left.toList
 

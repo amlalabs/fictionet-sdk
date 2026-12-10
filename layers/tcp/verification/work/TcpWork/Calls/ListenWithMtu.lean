@@ -33,8 +33,6 @@ theorem listen_with_mtu.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8
   intro out c h
   have _params : Params NE NS NF L := trivial
   have _base : Base row := trivial
-  delta listen_with_mtu.K
-  delta listen_with_mtu at h
   explore_work h
 
 end fictionet_layer_tcp.Counted
