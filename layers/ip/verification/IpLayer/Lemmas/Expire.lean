@@ -612,6 +612,7 @@ theorem ip_expire_spec
       have heq : (ss1.val[j]'hjlen).deadline.val = U64.max := by omega
       simp only [heq, ↓reduceIte]; omega
   · intro hlt_m1
+    have h2max : 2 ≤ U64.max := by simp [U64.max, U64.numBits]
     suffices hs : U64.max - 2 < s1.reasm.earliest.val by omega
     obtain ⟨ss1, bs1, hsl1⟩ := hinv1.reasm.wf.memSlices
     have hss1 := hsl1.slots_ref
