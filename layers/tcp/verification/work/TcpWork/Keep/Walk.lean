@@ -2,7 +2,7 @@ import CoreProofs.Lemmas.CountedBound
 
 /-! # Taking a counted run apart for what it keeps
 
-`keep_walk` takes apart every run hypothesis `t.run = ok (r, c)` of the
+`keep_walk_all` takes apart every run hypothesis `t.run = ok (r, c)` of the
 goal: a bind into the runs of its two parts, an `if` or a `match` into its
 branches, a `pure` into the equation of what it answers, a lifted action or a
 callback into the equation of its result, a step into nothing. What is left
@@ -68,7 +68,7 @@ def keepWalkOne (fresh : Name) : TacticM Bool := withMainContext do
 
 /-- Take apart every run hypothesis of every goal, down to the runs of other
 twins. -/
-elab "keep_walk" : tactic => do
+elab "keep_walk_all" : tactic => do
   let mut fuel := 4000
   let mut todo ← getGoals
   let mut done : List MVarId := []
@@ -116,5 +116,37 @@ elab "keep_saturate" : tactic => do
       return g
     out := out ++ [g1]
   setGoals out
+
+/-- A slice of an array, taken up to a bound, is no longer than the array. -/
+theorem len_le_array_index_range_to {T : Type _} {N : Aeneas.Std.Usize} {a : Aeneas.Std.Array T N}
+    {r : core.ops.range.RangeTo Aeneas.Std.Usize} {x : Aeneas.Std.Slice T}
+    (h : core.array.Array.index (core.ops.index.IndexSlice
+      (core.slice.index.SliceIndexRangeToUsizeSlice T)) a r = Aeneas.Std.Result.ok x) :
+    x.length ≤ N.val := by
+  have := Counted.len_le_index_range_to (s := a.to_slice) h
+  simpa [Aeneas.Std.Array.to_slice, Aeneas.Std.Slice.length] using this
+
+/-- For each sum `x + y = ok z` or difference `x - y = ok z` of machine
+integers, add what it says of the values; for each slice of an array up to
+a bound, that it is no longer than the array. -/
+elab "keep_arith" : tactic => withMainContext do
+  let mut g ← getMainGoal
+  for d in (← getLCtx) do
+    if d.isImplementationDetail then continue
+    let ty := (← instantiateMVars d.type).cleanupAnnotations
+    let some (_, lhs, rhs) := ty.eq? | continue
+    unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do continue
+    let lems : List Name :=
+      if lhs.isAppOfArity ``HAdd.hAdd 6 then [``Counted.uscalar_add_ok]
+      else if lhs.isAppOfArity ``HSub.hSub 6 then [``Counted.uscalar_sub_ok]
+      else [``Counted.len_le_array_index_range_to]
+    for lem in lems do
+      try
+        let pf ← mkAppM lem #[mkFVar d.fvarId]
+        let g' ← g.assert `added (← inferType pf) pf
+        let (_, g'') ← g'.intro1P
+        g := g''
+      catch _ => pure ()
+  replaceMainGoal [g]
 
 end Counted

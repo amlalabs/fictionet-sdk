@@ -64,12 +64,24 @@ theorem Shrinks.of_eq {a b : conn.Conn B E} (hs : b.sacked.len = a.sacked.len)
 
 end fictionet_layer_tcp.Counted
 
-/-- Close `Shrinks a b` (or a goal that reads it) from what the walk and the
-callees' `keep` lemmas left: the four numbers of each row as inequalities. -/
-macro "keep_close" : tactic => `(tactic| (
-  keep_saturate
-  all_goals first
-    | (simp_all only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
-        fictionet_layer_tcp.Counted.RowWork]; done)
-    | (simp_all only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
-        fictionet_layer_tcp.Counted.RowWork]; omega)))
+/-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
+run `h` apart: the answer of a final `pure` put in place, what the callees'
+`keep` lemmas say added, and the four numbers of each row compared. When that
+is not enough, every other run is taken apart too (`keep_walk_all`). -/
+syntax "keep_close " ident : tactic
+
+macro_rules
+  | `(tactic| keep_close $h:ident) => `(tactic| (
+    all_goals (first
+      | obtain ⟨rfl, -⟩ := Counted.run_pure_value_ok $h:ident
+      | obtain ⟨rfl, -⟩ := Counted.run_pure_ok $h:ident
+      | skip)
+    keep_saturate
+    all_goals first
+      | (simp only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
+          fictionet_layer_tcp.Counted.RowWork] at *; omega)
+      | (keep_walk_all
+         keep_saturate
+         all_goals (simp_all only [fictionet_layer_tcp.Counted.Shrinks,
+           fictionet_layer_tcp.Counted.openSpan, fictionet_layer_tcp.Counted.RowWork]; try omega)
+         all_goals scalar_tac)))

@@ -20,8 +20,7 @@ theorem conn.Conn.refresh_cold_mask.keep {self out : conn.Conn B E} {c : Nat}
     (h : (conn.Conn.refresh_cold_mask i1 i2 i3 i4 self).run = ok (out, c)) :
     Shrinks self out := by
   unfold conn.Conn.refresh_cold_mask at h
-  keep_walk
-  all_goals subst_vars
-  keep_close
+  run_walk h
+  keep_close h
 
 end fictionet_layer_tcp.Counted
