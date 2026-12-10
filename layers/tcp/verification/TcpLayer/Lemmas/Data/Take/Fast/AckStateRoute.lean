@@ -143,6 +143,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     refine ⟨_, hobs2, fun arr sg h => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
     rw [← hk, hk_none, h]
   have hrw := ackStateRow_of_slot hRows hslot0 hst
+  have hst0 := hst
   rw [TcpEffect.Tcp.take_fast_ack_state_eq] at htk
   have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
     unfold fictionet_proto_tcp.segment.FIXED_LEN
@@ -156,6 +157,82 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
       Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk
   all_goals try (exact fall' _ (by rw [← e, ← hidl]) htk)
-  all_goals sorry
+  all_goals (rw [← e, ← hidl] at htk; clear e)
+  all_goals (
+  have hlimv : seq.LIMIT.val = 4611686018427387904 := seq.LIMIT_val
+  split at htk
+  swap
+  · simp only [bind_ok] at htk; exact fall' _ rfl htk
+  rename_i hg
+  simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hg
+  obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨⟨-, hlen_eq⟩, -⟩, hlen_max⟩, hseq_eq⟩, hearly⟩, hka⟩, hsw⟩, hwin⟩, hnot_due⟩, hnot_tw⟩ := hg
+  have hlen_eqv : bytes.length = header_len.val := by
+    have := congrArg UScalar.val hlen_eq; rwa [Slice.len_val] at this
+  have hhl_le_len : header_len.val ≤ bytes.length := by omega
+  obtain ⟨opt_ok, opt_sum, stamps, hopt_raw, hopt_lt, hopt_facts⟩ :=
+    TcpLayerTopHandshakeDiscardedHelpers.fast_path_options_spec mem bytes
+      ({ row with incarnation.state := row.incarnation.state, incarnation.idle := row.incarnation.idle } :
+        conn.Conn Bf Rn)
+      i3 (UScalar.cast .U8 (i4 &&& 255#u32)) header_len hdo_cases hhl_val hhl_le_len
+  have hopt := hopt_raw
+  simp only [hlift, bind_ok, uncurry_apply_pair] at hopt
+  erw [hopt] at htk
+  simp only [bind_ok, uncurry_apply_pair] at htk
+  cases opt_ok
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at htk
+    exact fall' _ rfl htk
+  simp only [↓reduceIte] at htk
+  obtain ⟨hstamps_dec, hsack0, hpaws_r, hts_r⟩ :=
+    TcpLayerTopDataTakeFastHost.fast_options_true mem net bytes d hdec
+      ({ row with incarnation.state := row.incarnation.state, incarnation.idle := row.incarnation.idle } :
+        conn.Conn Bf Rn)
+      i3 (UScalar.cast .U8 (i4 &&& 255#u32)) _ opt_sum stamps hdo_cases hi3_eq (by exact hopt_raw)
+  obtain ⟨ack, hlift_ack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.send.una ack_wire
+    (by have := hrw.una_max; have := hrw.max_lim; rw [hlimv] at this; norm_num; omega))
+  simp only [hlift_ack, bind_ok] at htk
+  split at htk
+  swap
+  · simp only [bind_ok] at htk; exact fall' _ rfl htk
+  rename_i hrange
+  simp only [Bool.and_eq_true, decide_eq_true_eq] at hrange
+  obtain ⟨hack_lt, hack_le⟩ := hrange
+  -- the checksum checks: the octets decode
+  obtain ⟨hpc_flip, hml_flip, pc, hpc, hpc_lt⟩ :=
+    TcpLayerTopHandshakeDiscardedHelpers.pseudo_const_flip_net net row.ends.network hmatch.2.2.2
+  obtain ⟨⟨pc', hpc', htxsum'⟩, htxmax'⟩ := hrw.tx_cache
+  rw [hpc_flip, hpc] at hpc'; obtain rfl := ok_inj hpc'
+  rw [hml_flip] at htxmax'
+  have htxsum : row.tx_base_sum.val = pc.val + (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)).val +
+      (UScalar.cast UScalarTy.U16 i1).val := by
+    rw [htxsum', hmatch.2.1, hmatch.2.2.1]
+  have hlen_le_max' : bytes.length ≤ row.tx_max_len.val := by
+    have : (Slice.len bytes).val ≤ row.tx_max_len.val := hlen_max; rwa [Slice.len_val] at this
+  have hml_val : row.tx_max_len.val = TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by
+    cases net <;> simp [fictionet_proto_tcp.segment.max_segment_len] at htxmax' <;>
+      rw [← htxmax'] <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
+  have hmax : bytes.length ≤ TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) := by omega
+  have hmx65 : bytes.length ≤ 65535 := by
+    have : TcpProtoSpec.maxSegmentLen (TcpSegmentRfc.netOf net) ≤ 65535 := by
+      cases net <;> simp [TcpSegmentRfc.netOf, TcpProtoSpec.maxSegmentLen]
+    omega
+  have hhl_cases : header_len.val = 20 ∨ header_len.val = 32 := by
+    rcases hdo_cases with h5 | h8
+    · left; rw [hhl_val, h5]; simp
+    · right; rw [hhl_val, h8]; simp
+  obtain ⟨i20, i22, i24, i26, i28, hdr_total, sum_hdr,
+    hi20, hi22, hi24, hi26, hi28, hhdr_tot, hsum_hdr, hhdr_holds⟩ :=
+    TcpLayerTopHandshakeDiscardedHelpers.fast_path_hdr_total_spec net bytes pc row.tx_base_sum w0 i1
+      seq_wire ack_wire w3 w4 opt_sum header_len hge hmx65 hpc hpc_lt htxsum hw0v hi1v hsqm hakm hw3m hw4m
+      hopt_lt (hopt_facts rfl).1 hhl_le_len hhl_cases
+  simp only [hi20, hi22, hi24, hi26, hi28, hhdr_tot, bind_ok] at htk
+  have htake_all : bytes.val.take header_len.val = bytes.val :=
+    List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
+  have hholds_all : CodecMeaning.Holds sum_hdr (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
+    rw [← htake_all]; exact hhdr_holds
+  obtain ⟨v, hv, -⟩ := ok_of_spec (CodecMeaning.value_spec sum_hdr)
+  have hv0 : v = 0#u16 :=
+    (TcpLayerTopHandshakeDiscardedHelpers.holds_value_iff_checksumOk net bytes hge hmax sum_hdr v hholds_all hv).mpr hck
+  simp only [hsum_hdr, hv, hv0, bind_ok, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte] at htk
+  sorry)
 
 end TcpLayerTopDataTakeFastAckState
