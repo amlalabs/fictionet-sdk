@@ -105,10 +105,10 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | emit e len w =>
       have := emit_burst_lt mem hrq e len w
       split_ifs <;> omega
-    | unsent e u =>
-      have := unsent_burst_lt mem hrq e u
+    | @unsent s₁ _ hd f e u =>
+      have := unsent_burst_lt mem (why := f) hrq e u
       split_ifs <;> omega
-    | @deferred _ s₁ _ hd e d =>
+    | @deferred s₁ _ hd e d =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
       have hb := P.burst_le
       have hnd1 : ¬ DeferredNow s₁ now := fun hdn => by cases P.deferred_none hdn
@@ -129,14 +129,14 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     obtain ⟨q, hrq⟩ := id rel
     cases st with
     | taken e => cases (pullNothing e).1
-    | @unsent _ s₁ _ hd f e u =>
+    | @unsent s₁ _ hd f e u =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
-      have hlt := unsent_burst_lt mem hrq e u
-      have hwe := unsent_want_eq mem u
+      have hlt := unsent_burst_lt mem (why := f) hrq e u
+      have hwe := unsent_want_eq mem (why := f) u
       have hwt := P.want_weight
       rw [ipRank_eq, ipRank_eq, hwe]
       omega
-    | @deferred _ s₁ _ hd e d =>
+    | @deferred s₁ _ hd e d =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
       obtain ⟨dd, hdd, -⟩ := ip_deferred_effect mem s₁ now
       rw [hdd, ok.injEq] at d
