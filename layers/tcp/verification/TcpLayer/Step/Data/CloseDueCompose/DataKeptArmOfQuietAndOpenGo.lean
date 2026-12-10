@@ -86,7 +86,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **Complete `DataKeptArm` eliminating `dataStillDue`**, taking unicast
 `dataQuietEst` and `dataQuietOther` (at `effNow base effective`)
 plus `challengeCountOk`, `openDataGoInputs`, and `unaIssCrossingOffers`. -/
-theorem dataKeptArm_of_quiet_and_open_go [noCookie : NoCookieKey cookieKey]
+theorem dataKeptArm_of_quiet_and_open_go
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -149,8 +149,6 @@ theorem dataKeptArm_of_quiet_and_open_go [noCookie : NoCookieKey cookieKey]
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b at_ row net bytes sy ce rows after1 cT0 events cs' _ _ openRow due unicast relS
     hex targetS publicRun hstep htick frame curSlot curState rel1 _ rows1 nb1 due1 at1 on1
   obtain ⟨proto, dg, src, dst, decoded, hb, ha, hn, hd, hdecode, hsy, hign, hfind, hslot, hce⟩ := hex
@@ -160,7 +158,7 @@ theorem dataKeptArm_of_quiet_and_open_go [noCookie : NoCookieKey cookieKey]
     rw [heffs]; exact due
   have hstepped : stepped base now = { base with clock := effNow base now } := by
     unfold stepped effNow; split_ifs <;> rfl
-  have heffT : (effNow base now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+  have heffT : (effNow base now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
     rw [effNow_val]; unfold Machines.Rfc.clock; rw [← relS.clock_inv.clock_eq]
   have slotC : SlotSome mem (stepped base now) at_ row := by rw [hstepped]; exact hslot
   obtain ⟨oC, backC, hreadC, hmutC⟩ := laws.rows.1 (stepped base now).rows at_

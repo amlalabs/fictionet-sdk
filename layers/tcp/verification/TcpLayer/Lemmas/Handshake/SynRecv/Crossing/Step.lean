@@ -169,7 +169,7 @@ variable {M Bf Rn Rw Ow : Type}
 and the row half from `synRecvCrossing_procRowOk_of_arm`, the latter reading
 `Same` and the crossing test from the former, both taking the awaited row's
 facts from its reads. -/
-theorem synRecvCrossing_step [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -229,8 +229,6 @@ theorem synRecvCrossing_step [noCookie : NoCookieKey cookieKey] {mem : memory.Me
         (crossingInc inc a'
           (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
             rs.queued) segIn.ip) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨aw, hshift⟩ := awaitedLog_of_reads hm reads hsr crossing.awaited env.phase
   obtain ⟨hcross, hsame, hlog⟩ :=
     TcpLayerTopHandshakeSynRecvCrossingAgreed.crossing_step_log F hRel hR hRows hslot hsr hcs_nm hm
@@ -249,9 +247,7 @@ theorem synRecvCrossing_step [noCookie : NoCookieKey cookieKey] {mem : memory.Me
 
 /-- `SynRecvCrossingStepOk`: every run of the marked arm, with the row's reads
 against its last log. -/
-theorem synRecvCrossingStepOk [noCookie : NoCookieKey cookieKey] : (SynRecvCrossingStepOk cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem synRecvCrossingStepOk : (SynRecvCrossingStepOk cookieKey) := by
   unfold SynRecvCrossingStepOk
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
@@ -263,11 +259,11 @@ theorem synRecvCrossingStepOk [noCookie : NoCookieKey cookieKey] : (SynRecvCross
 #print axioms synRecvCrossingStepOk
 
 /-- The dispatch's `SynRecvCrossingArm`. -/
-theorem synRecvCrossingArm [noCookie : NoCookieKey cookieKey] :
+theorem synRecvCrossingArm :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm synRecvCrossingStepOk
 
-theorem synRecvCrossingTaken [noCookie : NoCookieKey cookieKey] :
+theorem synRecvCrossingTaken :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken synRecvCrossingStepOk
 

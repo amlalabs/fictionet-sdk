@@ -70,7 +70,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Complete `offerTail` `TcpTopInvPlus` discharge across every planner branch. -/
-theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
+theorem offer_tail_records_plus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -91,10 +91,8 @@ theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
-  have H_s : TcpTopInvPlus mem laws config key none s l h :=
+  have H_s : TcpTopInvPlus mem laws config key cookieKey s l h :=
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
       rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
   by_cases quiet : row.owes = false ∨ row.reset ≠ .None
@@ -114,7 +112,7 @@ theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
         atClock, timely⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows.1 notBefore due
       let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-      have nextRows : RowsInvPlus mem laws config key none (stepped s now) cs (l ++ es) :=
+      have nextRows : RowsInvPlus mem laws config key cookieKey (stepped s now) cs (l ++ es) :=
         ⟨nextRows0, recordsInv_of_rows rows.2 (by rw [sameRows]) (fun _ => by rw [sameRows])⟩
       have nextSlot : SlotSome mem (stepped s now) i row := by
         unfold SlotSome; rw [sameRows]; exact slot
@@ -144,7 +142,7 @@ theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
       have hClk2 : r.clock ((l ++ es) ++ esIdle) now = r.clock l now := by
         have hlt := TcpLayerTopTimersReset.effNow_eq_clock now hRel2.clock_inv
         rw [← hlt, hEff2, hEffClk]
-      have H_s2 : TcpTopInvPlus mem laws config key none s2 ((l ++ es) ++ esIdle) h :=
+      have H_s2 : TcpTopInvPlus mem laws config key cookieKey s2 ((l ++ es) ++ esIdle) h :=
         ⟨hRel2.kept, hRel2.clock_inv, hRel2.host_queue, ⟨csIdle, hReads2, hRows2, hNb2, hDue2⟩,
           hRel2.no_wire_close, hRel2.no_rtt_cleared, hRel2.open_first⟩
       rcases offer_tail_single_pass_plus now hRel2 hReads2 hRows2 hNb2 hDue2 hSlot2 mut2 hOwes2 hNoReset2
@@ -231,7 +229,7 @@ theorem offer_tail_records_plus [noCookie : NoCookieKey cookieKey]
         rw [hEqRed] at hFalse; cases hFalse
 
 /-- Complete `Tcp.offer` `TcpTopInvPlus` discharge at `(s, l, h, now, i, row)`. -/
-theorem offer_row_records_plus [noCookie : NoCookieKey cookieKey]
+theorem offer_row_records_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
     (now : U64) (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -249,8 +247,6 @@ theorem offer_row_records_plus [noCookie : NoCookieKey cookieKey]
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   have rel := H.toRel
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
@@ -304,7 +300,7 @@ theorem offer_row_records_plus [noCookie : NoCookieKey cookieKey]
       obtain ⟨_, sameRowsC, _, _, relC, readsC, rowsC0, nbC, dueC, atClk, onClk⟩ :=
         TcpLayerTopTimersReset.step_clock_rel_with_reads now rel1 reads rows1.1 nb1 due1
       let clocked := stepped written now
-      have rowsC : RowsInvPlus mem laws config key none clocked cs
+      have rowsC : RowsInvPlus mem laws config key cookieKey clocked cs
           (l ++ (if TcpLayerStepClock.clockAt now > written.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else [])) :=
         ⟨rowsC0, recordsInv_of_rows rows1.2 (by rw [sameRowsC]) (fun _ => by rw [sameRowsC])⟩
       have hClockedEq : clocked = { written with clock := effNow s now } := by
@@ -367,7 +363,7 @@ theorem offer_row_records_plus [noCookie : NoCookieKey cookieKey]
       hPlusA, hAt, hOn⟩
 
 /-- `TcpTopInvPlus` upgrade of `offer_row_records_at_prior`. -/
-theorem offer_row_records_at_prior_plus [noCookie : NoCookieKey cookieKey]
+theorem offer_row_records_at_prior_plus
     {s current : Tcp M Bf Rn Rw Ow} {l prior : List (CallsEv Msg)} {h : List LayerEv}
     (now asked : U64) {i : Usize} {row : conn.Conn Bf Rn}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -388,8 +384,6 @@ theorem offer_row_records_at_prior_plus [noCookie : NoCookieKey cookieKey]
       TcpTopInvPlus mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r
   obtain ⟨_, _, rowsC, _, _⟩ := currPlus.witness
   obtain ⟨cntC, countedC, _⟩ := rowsC.1.count_ok

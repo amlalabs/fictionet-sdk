@@ -246,9 +246,7 @@ def PeerFinGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
-theorem peerFinGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (PeerFinGoInputs cookieKey)) : (PeerFinGoStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem peerFinGoStep_of_inputs (inputs : (PeerFinGoInputs cookieKey)) : (PeerFinGoStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc
@@ -279,7 +277,7 @@ theorem peerFinGoStep_of_inputs [noCookie : NoCookieKey cookieKey] (inputs : (Pe
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega

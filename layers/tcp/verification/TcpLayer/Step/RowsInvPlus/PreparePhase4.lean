@@ -170,14 +170,12 @@ abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
       bs s'' < bs s)
 
 /-- Assemble `TimerProgressPlus` from `TcpTopInvPlus` preservation across `Layer.prepare`. -/
-theorem progress_step_of_prepare_step_plus [noCookie : NoCookieKey cookieKey]
+theorem progress_step_of_prepare_step_plus
     (hprep_plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h) :
     TimerProgressPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
@@ -227,7 +225,7 @@ structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorag
 
 /-- Build `Phase4TimersPlus` directly from `PrepareStepPlus`: `unblocked_step_plus` (Section 1),
 `wake_step`, and `progress_step_of_prepare_step_plus` are all unconditional! -/
-theorem phase_four_timers_plus [noCookie : NoCookieKey cookieKey] (prepare : PrepareStepPlus mem laws config key cookieKey) :
+theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key cookieKey) :
     Phase4TimersPlus mem laws config key cookieKey where
   prepare_step :=
   prepare

@@ -122,7 +122,7 @@ theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieK
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/
-theorem phase_four_timers [noCookie : NoCookieKey cookieKey] (prepare : PrepareStep mem laws config key cookieKey) :
+theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey) :
     Phase4Timers mem laws config key cookieKey where
   prepare_step :=
   prepare

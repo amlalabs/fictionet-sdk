@@ -177,7 +177,7 @@ theorem take_general_synSent_no_controls
 #print axioms take_general_synSent_no_controls
 
 /-- Actual selected-row effects feed the existing SYN-SENT drop history. -/
-theorem take_general_synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
+theorem take_general_synSent_drop_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -241,8 +241,6 @@ theorem take_general_synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
     TcpTopRel mem laws config key cookieKey s'  (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hbounds := (hRows.slot_wf at_ row hslot).connected hft
@@ -275,7 +273,7 @@ theorem take_general_synSent_drop_step_rel [noCookie : NoCookieKey cookieKey]
 #print axioms take_general_synSent_drop_step_rel
 
 /-- A CE-marked transport arrival uses the actual general selected-row path. -/
-theorem arrive_transport_synSent_no_controls_ce [noCookie : NoCookieKey cookieKey]
+theorem arrive_transport_synSent_no_controls_ce
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -340,8 +338,6 @@ theorem arrive_transport_synSent_no_controls_ce [noCookie : NoCookieKey cookieKe
     (hsy : syns_of dg = ok sy)
     (hce_wire : ce_of net dg = ok true) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨s', htake, hrel', hat, htime⟩ := take_general_synSent_drop_step_rel
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw

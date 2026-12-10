@@ -260,7 +260,7 @@ theorem goStep_adv_react_reads {mem : memory.Memory M Bf Rn Rw Ow}
 `procInc inc (.received x m :: (burstEs .. ++ rs))` and the host events
 `procEv :: advRest ..` meets every clause of `ProcOut` given the row's
 `ProcRowOk`. `hreact`, `hrs` and `hstep` as in `goStep_adv_react_reads`. -/
-theorem goStep_adv_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv_react {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -367,8 +367,6 @@ theorem goStep_adv_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
         ProcOut mem laws config key cookieKey s' cs l
           ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
           at_ c c' init inc x m rest inc' optUrg) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨c5, c6, h6, hk, hearly, hkept, hread⟩ := goStep_adv_react_reads
     hrel hR hRows hslot hcs_nm hmatch0 env hnow hrecv hseg hdisc hce hrst hsyn hack hgo hrun
     hest hrfin hgeometry history hfin hverd hurgp hce_back hbytes hdata hnet m hlocal hret samp hsamp
@@ -422,7 +420,7 @@ the run's own (`w_rtt_native`), so the sample `sample_karn` takes for a
 covered Karn marker is the first reaction entry (`karn_sync`), and
 `rto_sync`, `retrans_timer_ge_lastSend` and the estimator containment of the
 processed row follow (`TcpLayerTopDataGeneralGoAdvRtt`). -/
-theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem goStep_adv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -573,8 +571,6 @@ theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf 
           at_ c c' init inc x m rest inc' optUrg ∧
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ :=
     segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hstamps : c'.agreed.stamps = c.agreed.stamps := by
@@ -588,7 +584,7 @@ theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf 
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -615,7 +611,7 @@ theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf 
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=

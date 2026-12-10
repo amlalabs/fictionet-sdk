@@ -409,10 +409,8 @@ theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey)) 
       hok
   exact ⟨_, _, harr, hR1, hAt, hOT⟩
 
-theorem synRecv_crossing_arm [noCookie : NoCookieKey cookieKey] (stepOk : (SynRecvCrossingStepOk cookieKey)) :
+theorem synRecv_crossing_arm (stepOk : (SynRecvCrossingStepOk cookieKey)) :
     (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded

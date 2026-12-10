@@ -400,7 +400,7 @@ without `eceCut`): wires `goStep_adv` with `open_go_rtt_bundle`, `open_go_record
 `est_adv_cong_sync_any`, `adv_kept_fin_backed`, `adv_tail_fields`, `est_proc_alive_sync`,
 `adv_owed_sync`, and `adv_ecn_sync_slice_nocut`, leaving only `hreact` (`AdvReactionOk`)
 and `hclock` (clock RTO margins). -/
-theorem est_adv_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -475,8 +475,6 @@ theorem est_adv_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn

@@ -197,7 +197,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Second-lookup listener non-reset ACK reset arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_open_due_listener_reset_ack_plus
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -232,8 +232,6 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
   rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
@@ -341,9 +339,9 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
     rstFormOk_of_listen_ack seg wireSegment item reply (by rw [header, ackField]) wireAck
       itemReply.1 itemReply.2.2 sp dp sq replyFlags
   let log := l ++ events
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log clock = clock.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log clock = clock.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log clock
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
@@ -387,7 +385,7 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
   have rec2 : RecordsInv laws final cs0 :=
     recordsInv_step rec0 hcnt hother (fun _ _ => rfl) slot hat
       (fun _ => LastRecords.of_not_four (by change ¬ HasFourTuple row.state; rw [listens]; exact id))
-  have hplus2 : TcpTopInvPlus mem laws config key none final (log ++ [ev])
+  have hplus2 : TcpTopInvPlus mem laws config key cookieKey final (log ++ [ev])
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,
@@ -397,7 +395,7 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
     arrived obs hplus2 atTime onTime
 
 /-- Second-lookup listener zero-MSS SYN reset arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_open_due_listener_zero_mss_plus
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (offerRead : OfferTimestampsRead laws)
@@ -434,8 +432,6 @@ theorem finish_open_due_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -566,9 +562,9 @@ theorem finish_open_due_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey
     · rw [prior.host_queue.reports_owed_sound owedFlag index row slot]; rfl
     · exact Bool.or_true _
   let log := l ++ events
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log clock = clock.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log clock = clock.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log clock
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log clock
   let record := slotRecordId index row
   let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
   let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
@@ -628,7 +624,7 @@ theorem finish_open_due_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey
   have rec2 : RecordsInv laws final cs0 :=
     recordsInv_step rec0 replaced.count replaced.other (fun _ _ => rfl) slot replaced.at_row
       (fun _ => LastRecords.of_not_four (by rw [listenerSt]; exact id))
-  have hplus2 : TcpTopInvPlus mem laws config key none final (log ++ [ev])
+  have hplus2 : TcpTopInvPlus mem laws config key cookieKey final (log ++ [ev])
       (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) :=
     ⟨rel2.kept, rel2.clock_inv, rel2.host_queue,
      ⟨cs0, reads1, ⟨rows2, rec2⟩, nb2, due2⟩,

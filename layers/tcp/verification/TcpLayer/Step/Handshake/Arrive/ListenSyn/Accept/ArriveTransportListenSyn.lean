@@ -65,7 +65,7 @@ theorem ListenSynAcceptResult.arriveObl
   · intro _ impossible
     cases impossible
 
-theorem arrive_transport_listen_syn [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -122,8 +122,6 @@ theorem arrive_transport_listen_syn [noCookie : NoCookieKey cookieKey] {mem : me
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (arrive_transport_listen_syn_with_records now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row hRel hnet_of hdec hign hfind hslot hlis hrst hack hsyn hfin hrec_raw

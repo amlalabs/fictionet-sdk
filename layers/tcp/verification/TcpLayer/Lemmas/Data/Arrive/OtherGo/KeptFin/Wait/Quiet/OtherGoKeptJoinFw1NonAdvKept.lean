@@ -787,12 +787,10 @@ SEG.ACK at or below SND.UNA), for the kept-join FIN premise `KeptFinStepOk`: the
 receive, from `kept_quiet_adv_reaction_ok`, `fw1_kept_quiet_procRowOk` and
 `other_go_procOut_of_procRowOk`: no queued position, the urgent report `urgentReport c c' sg`
 (RFC 9293 section 3.10.7.4, sixth check; none when URG is clear), the row in CLOSING. -/
-theorem otherGoKeptJoinFw1NonAdv_kept [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey
+theorem otherGoKeptJoinFw1NonAdv_kept : OtherGoKeptStepOf cookieKey
     (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       @KeptJoinFw1QuietSlice M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∧
         ¬ c.send.una.val < ack.val) (fun _ _ => KeptFinStepOk) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hsl
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

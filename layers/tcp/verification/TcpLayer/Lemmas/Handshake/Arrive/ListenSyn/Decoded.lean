@@ -55,7 +55,7 @@ open TcpLayerScoreboard (ok_inj bind_ok_inv)
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Read back the selected listener's accepted records from a decoded datagram. -/
-theorem arrive_transport_listen_syn_decoded_with_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_transport_listen_syn_decoded_with_records {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -84,8 +84,6 @@ theorem arrive_transport_listen_syn_decoded_with_records [noCookie : NoCookieKey
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
     ListenSynAcceptResult mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨ce, input, _, inputBytes, inputLocal, ipOptions, returnRoute, sourceMatch,
     broadcast, sourceValid, read, finish⟩ := arrive_transport_read mem proto dg h addresses network datagram readSyns
   obtain ⟨seg, received, header, options⟩ :=

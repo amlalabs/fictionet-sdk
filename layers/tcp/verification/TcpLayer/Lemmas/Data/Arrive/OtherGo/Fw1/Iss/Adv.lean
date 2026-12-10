@@ -150,9 +150,7 @@ variable {cookieKey : Option TcpCookieKey}
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of our SYN, or of our SYN and FIN**
 (`Fw1IssAdvSlice`): the row is `AdvKept` through `IssAdv`; the peer's FIN is not taken
 (`takesText_recv_fin`); then the advancing producer `est_adv_procOut_gen`. -/
-theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoFw1IssAdvStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoFw1IssAdvStep_holds : (OtherGoFw1IssAdvStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -400,7 +398,7 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc
@@ -628,7 +626,7 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
           have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
             intro ev hev te hte
             have h1 := hrel.clock_inv.host_time_le ev hev te hte
-            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+            have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
               rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
             rw [hnow]; omega
           exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc

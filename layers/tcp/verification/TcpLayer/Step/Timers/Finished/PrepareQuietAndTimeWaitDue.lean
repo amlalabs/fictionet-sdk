@@ -97,7 +97,7 @@ theorem prepare_none_finished
 
 /-- The full prepare step for a scan of quiet slots and pending resets,
 including exhaustion without a packet. -/
-theorem prepare_mixed_quiet_reset_step [noCookie : NoCookieKey cookieKey]
+theorem prepare_mixed_quiet_reset_step
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
@@ -132,8 +132,6 @@ theorem prepare_mixed_quiet_reset_step [noCookie : NoCookieKey cookieKey]
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro m r Rel
   obtain ⟨result, after, es, run, kept, atNow, onTime, selected⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_mixed_quiet_reset_rows mem now rel empty clear rows

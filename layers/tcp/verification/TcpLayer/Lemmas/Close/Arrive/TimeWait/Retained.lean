@@ -49,7 +49,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The donor row answers a retained arrival itself: a discarded SYN leaves the
 row as its wake check left it, any other segment takes the ordinary TIME-WAIT
 receive. -/
-theorem retained_time_wait_taken [noCookie : NoCookieKey cookieKey]
+theorem retained_time_wait_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -75,8 +75,6 @@ theorem retained_time_wait_taken [noCookie : NoCookieKey cookieKey]
       TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
     (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now b i row inc) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let now1 : U64 := effNow s now
   obtain ⟨row2, c', rows_final, hst02, haow, quiet, harr0, hcnt_f, hget_fi, hget_fne⟩ :=
     frame.donor_run hrel hR hRows hNb hact htw hnot_tw hnot_ut farRto
@@ -89,7 +87,7 @@ theorem retained_time_wait_taken [noCookie : NoCookieKey cookieKey]
   have hnot_tw1 : isTimeWaitDue row now1 = false := hnot_tw
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
-  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
     unfold Machines.Rfc.clock; rw [← hrel.clock_inv.clock_eq]; omega
   obtain ⟨_, hmax_len, _, h4do, _⟩ := decode_received_ok_hdr_facts hdec
   obtain ⟨seg', hseg', -, -, -, -, -, -, htxt0, -⟩ := seg_of_spec decoded bytes h4do

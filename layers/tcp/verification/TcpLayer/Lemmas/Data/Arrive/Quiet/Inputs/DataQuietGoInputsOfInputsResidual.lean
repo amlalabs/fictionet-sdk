@@ -200,7 +200,7 @@ any `net : Network` (fixing `take_general_go_slice_react`'s network direction so
 the record's new last log is the arrival, its optional urgent report `u` (none
 without URG) and the quiet reaction `rs`; `hfields` names the open fields for
 every such `u`. -/
-theorem est_same_ack_procOut_react [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -321,8 +321,6 @@ theorem est_same_ack_procOut_react [noCookie : NoCookieKey cookieKey] {s s' : Tc
               (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).agreed
             (entries (procInc inc (Entry.received x m ::
               (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).log)).estimate) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
@@ -606,7 +604,7 @@ theorem est_same_ack_procOut_react [noCookie : NoCookieKey cookieKey] {s s' : Tc
         timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
         hgeometry hfin hverd hbytes hnoadv
     exact retained
-  have hok : ProcRowOk mem laws config key none s' l' at_ c' inc' :=
+  have hok : ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       history
@@ -683,7 +681,7 @@ theorem est_same_ack_procOut_react [noCookie : NoCookieKey cookieKey] {s s' : Tc
 `net : Network` from `RowRecords`: discharges `alive_sync`, `ecn_off_quiet`,
 `ecn_may_mark`, `old_ack_deadlines`, `w_rtt_contained`, `karn_sync`, `ack_allowance_sync`,
 `owed_sync` (when `sg.text = 0`), and `retrans_timer_ge_lastSend`. -/
-theorem est_same_ack_quiet_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -766,8 +764,6 @@ theorem est_same_ack_quiet_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tc
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -951,7 +947,7 @@ theorem est_same_ack_quiet_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tc
 `alive_sync`, `ecn_off_quiet`, `old_ack_deadlines`, `w_rtt_contained`, `karn_sync`,
 `ack_allowance_sync`, `owed_sync`, and `retrans_timer_ge_lastSend`, leaving only
 `hbudget`, `hretrans`, and `hrtimer_armed`. -/
-theorem est_same_ack_third_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1025,8 +1021,6 @@ theorem est_same_ack_third_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tc
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -1095,7 +1089,7 @@ theorem est_same_ack_third_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tc
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem

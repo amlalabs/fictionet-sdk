@@ -82,9 +82,7 @@ variable {cookieKey : Option TcpCookieKey}
 and stops short of our FIN, so the row keeps FIN-WAIT-1 (`AdvKept`); the peer's FIN is not taken
 (`takesText_recv_fin`), the history of a retained FIN from `HostReads`; then the ESTABLISHED
 advancing producer. -/
-theorem otherGoFinWait1AdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGoFinWait1AdvStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
+theorem otherGoFinWait1AdvStep_holds : (OtherGoFinWait1AdvStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

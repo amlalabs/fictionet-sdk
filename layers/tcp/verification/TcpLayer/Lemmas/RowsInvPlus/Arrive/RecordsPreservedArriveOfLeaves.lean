@@ -1845,10 +1845,8 @@ def ListenSynAcceptPlus (mem : memory.Memory M Bf Rn Rw Ow)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
 
 /-- Turn the selected native listener acceptance into a carried arrival. -/
-theorem listenSynAcceptPlus [noCookie : NoCookieKey cookieKey] :
+theorem listenSynAcceptPlus :
     ListenSynAcceptPlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now proto dg src dst net bytes decoded sy slot row H addresses network datagram
     decode unicast syns admission find selected listens rst ack syn fin usable
   obtain ⟨cs, reads, rows, nb, due⟩ := H.witness
@@ -1862,7 +1860,7 @@ theorem listenSynAcceptPlus [noCookie : NoCookieKey cookieKey] :
 
 /-- The `LISTEN` usable-SYN arrival over the carried relation: the accepted
 child's records step, as the arrival obligation. -/
-theorem arrive_listen_syn_usable_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1887,8 +1885,6 @@ theorem arrive_listen_syn_usable_plus [noCookie : NoCookieKey cookieKey] {s : Tc
     (fin : (Flags.ofNat decoded.fields.flags.val).fin = false)
     (usable : ListenSynMssUsable row decoded) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨after, events, arrived, plus, atTime, onTime⟩ :=
     listenSynAcceptPlus now proto dg src dst net bytes decoded sy slot row H addresses network
       datagram decode unicast syns admission find selected listens rst ack syn fin usable

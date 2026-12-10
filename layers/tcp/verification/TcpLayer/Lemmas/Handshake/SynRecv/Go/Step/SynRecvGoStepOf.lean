@@ -131,10 +131,8 @@ def ceHonOf {B E : Type} (ce : Bool) (c : conn.Conn B E) (s : Segment) : Bool :=
   ce && rxInWin c s && (match c.agreed.ecn with | .On => true | .Off => false)
 
 /-- **`SynRecvGoStep`** from its named inputs (see the module comment). -/
-theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvGoStepSyn cookieKey)) :
+theorem synRecvGoStep_of (withSyn : (SynRecvGoStepSyn cookieKey)) :
     (SynRecvGoStep cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   unfold SynRecvGoStep
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
@@ -324,7 +322,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       simp only [hsr] at h0
       rw [h0] at hl
       cases hl
-    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := none) hR hm.in_names hmem
+    have hports := TcpLayerTopDataGeneralGo.connectionPortsOk_snoc_rx (cookieKey := cookieKey) hR hm.in_names hmem
       (x := openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .process
         (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
@@ -332,7 +330,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ eff.val := by
       intro ev hev te hte
       have h1 := hRel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [hRel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [← F.clock_eq]; omega
     -- The old row's log, reads and receive premises.
@@ -436,12 +434,12 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
         (netSwap (netOf net)) htrR hm1
         (TcpLayerTopChallengeWire.rowReads_of_now_bump readsR hn)
         (TcpLayerTopDataArriveQuietInputs.rowPathCong_of_now_bump (hRowsPlus.path hslot hlastR))
-        (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := none) hRel hR hcs_nm hm)
+        (TcpLayerTopDataGeneralGoReactInputs.routes_of_rel (cookieKey := cookieKey) hRel hR hcs_nm hm)
         hsr env.phase env.fin hnetI hiss_max nat hnest hest1 hseg rfl hsyn rfl hret
         (fun r hr => hrtt.2 segIn.bytes
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q r hr)
         honce hcut
-    have hreads := go_reads_synRecv (cookieKey := none) config.receive_bytes key (netSwap (netOf net))
+    have hreads := go_reads_synRecv (cookieKey := cookieKey) config.receive_bytes key (netSwap (netOf net))
       (bufLaw laws) (runsLaw laws) (nm := slotRecordId at_ row) (init := init) (rs := [])
       (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
       hR hRows.handOffs_complete hcs_nm env hm1 (hcompat _) hla hnetI hrecvx rfl hsyn
@@ -557,7 +555,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       obtain ⟨tag, member, shape⟩ := TcpLayerTopHandshakeHostLog.wire_close_origin
         (hR.1 _ hm.in_names) hmem wire
       exact hRel.no_wire_close _ tag t (TcpLayerTopRecoverable.mem_subLog member) shape
-    have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := none) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
+    have hok := TcpLayerTopHandshakeSynRecvGoMatch.synRecv_go_procRowOk (cookieKey := cookieKey) (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c')
       (hawaits := TcpLayerTopCloseArriveClosingGoClasses.awaitsAt_proc_advRest_any _ _ l inc.pair _ segIn.ip _
         optRtt optUrg optCong emitCwndRed [] (fun _ h => nomatch h))
       (s' := ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with reports_owed := c'.reports.pending || s2.reports_owed })) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
@@ -578,7 +576,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       (TcpLayerTopHandshakeSynRecvGoMatch.burstEs_one_cong _ _ _ _ _)
       hwire hclk2 hnpo fields hecn
     -- `ProcOut` on the row after its clock step, which is the row's.
-    have hout := procOut_of_adv (cookieKey := none) (hsettle := by
+    have hout := procOut_of_adv (cookieKey := cookieKey) (hsettle := by
         intro off cleared act adv cov
         exact Or.inl (TcpLayerTopDataGeneralGoRttInputs.settle_of_rttOf (c := ({ row with now := eff } : conn.Conn Bf Rn))
           (c' := c') (optRtt := optRtt) hm1 hft

@@ -670,7 +670,7 @@ theorem arrive_synSent_zeroMss_synAck_taken
     have both := onTimeB (onTimeA recoverable)
     simpa only [List.append_assoc, List.singleton_append] using both
 
-theorem arrive_synSent_zeroMss_synAck [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_zeroMss_synAck
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

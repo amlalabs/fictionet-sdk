@@ -108,7 +108,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- `SYN-SENT` `dropSilent` arrival upgraded with `RecordsStep`, on a sent row or on an
 unsent active-OPEN row (`openTcb`). -/
-theorem synSent_drop_step_records [noCookie : NoCookieKey cookieKey]
+theorem synSent_drop_step_records
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {b : Bl}
     {at_ : Usize} {row : conn.Conn Bf Rn} {n' : U64}
@@ -170,8 +170,6 @@ theorem synSent_drop_step_records [noCookie : NoCookieKey cookieKey]
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro r t nm ev
   obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (n' := n')
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 openTcb hdrop hrec hecho hts hverd hinv hqd hrtt
@@ -185,11 +183,11 @@ theorem synSent_drop_step_records [noCookie : NoCookieKey cookieKey]
   have hnc : crossingSynAck inc.proto x = false :=
     TcpLayerTopHandshakeSynSentDropSpec.crossingSynAck_false_of_peerSyn_none hps x
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; omega
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -288,7 +286,7 @@ theorem synSent_drop_step_records [noCookie : NoCookieKey cookieKey]
     TcpLayerTopHandshakeSynRecvEndedLog.incReopens_snoc_end inc inc' init
       (by rw [← hcs_nm]; exact hrec_nm.2.2.2.1) hnres rfl hnreop
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received_of_tcb hR hmatch0.in_names hcs_nm
       hmatch0.not_ended openTcb

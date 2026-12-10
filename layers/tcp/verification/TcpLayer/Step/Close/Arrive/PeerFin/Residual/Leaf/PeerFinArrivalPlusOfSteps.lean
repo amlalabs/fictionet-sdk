@@ -537,7 +537,7 @@ theorem peerFinGoInputsResidual_holds : PeerFinGoInputsResidual cookieKey where
           htaken _ _ _, hftA⟩
 
 /-- `PeerFinGoPlusStep` from the untaken and kept-join steps. -/
-theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFinGoPlusStep_of_steps
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) :=
   peerFinGoPlusStep_of_inputsResidual peerFinGoInputsResidual_holds untaken keptJoin
@@ -545,7 +545,7 @@ theorem peerFinGoPlusStep_of_steps [noCookie : NoCookieKey cookieKey]
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Quiet peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_quiet_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -560,7 +560,7 @@ theorem peerFin_arrival_quiet_plus_of_steps [noCookie : NoCookieKey cookieKey]
   peerFin_arrival_quiet_plus now b relPlus selected openRow quiet (peerFinGoPlusStep_of_steps untaken keptJoin)
 
 /-- Full peer-`<FIN>` arrival over `TcpTopInvPlus` from the untaken and kept-join steps. -/
-theorem peerFin_arrival_plus_of_steps [noCookie : NoCookieKey cookieKey]
+theorem peerFin_arrival_plus_of_steps
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

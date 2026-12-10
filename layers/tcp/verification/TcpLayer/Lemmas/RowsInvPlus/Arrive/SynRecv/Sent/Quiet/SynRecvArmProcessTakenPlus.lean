@@ -186,7 +186,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- **Carried `process` arm** (see the module comment). The premises are
 `TcpLayerTopHandshakeSynRecvDuePlus.SynRecvProcArmTakenPlus`'s, with `go` the native
 run and `goRecords` the processed row's records. -/
-theorem synRecv_arm_process_taken_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -266,8 +266,6 @@ theorem synRecv_arm_process_taken_plus [noCookie : NoCookieKey cookieKey] {mem :
     -- The processed row's records.
     (goRecords : (GoRowRecords cookieKey)) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
