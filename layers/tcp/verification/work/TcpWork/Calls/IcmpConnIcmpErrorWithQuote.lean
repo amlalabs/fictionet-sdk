@@ -14,7 +14,7 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-theorem icmp.Conn.path_mtu_flight {B : Type _} {E : Type _}
+theorem icmp.Conn.path_mtu_flight {B E : Type}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
     (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
@@ -31,7 +31,7 @@ theorem icmp.Conn.path_mtu_flight {B : Type _} {E : Type _}
   cases (TcpEffect.path_mtu_effect _ _ _ _ self mtu quoted_total_len quoted_ihl_bytes s1).mp
     (hd s1 c h) <;> rfl
 
-theorem icmp.Conn.icmp_error_with_quote.work {B : Type _} {E : Type _}
+theorem icmp.Conn.icmp_error_with_quote.work {B E : Type}
     (coreconvertAsRefBSliceU8Inst : core.convert.AsRef B (Slice Std.U8))
     (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice Std.U8))
     (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice assemble.Run))
