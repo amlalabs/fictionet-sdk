@@ -47,8 +47,7 @@ def Tcp.choose_rows_cold_loop
       else Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count at1 seen1
     | some len =>
       match self1.prepared with
-      | Prepared.Nothing =>
-        Tcp.choose_rows_cold_loop memoryMemoryInst self1 now count «at» seen
+      | Prepared.Nothing => ok (none, self1)
       | Prepared.Reset =>
         Tcp.choose_rows_cold_loop memoryMemoryInst
           { self1 with prepared := Prepared.Nothing } now count «at» seen
