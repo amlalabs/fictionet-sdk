@@ -121,7 +121,7 @@ theorem arrive_transport_no_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv 
     obtain rfl := ok_inj (hsg.symm.trans g')
     obtain ⟨o', os', ol', -, -, -, -, -, -, -, -, -, cnt', row', -, ck', csa'⟩ := e'
     exact TcpLayerCookieCongr.overflow_some_congr (cnt'.trans hcnt0.symm)
-      (fun j => (row' j).trans (hrow0 j).symm) (ck'.trans hck0.symm) (csa'.trans hcsa0.symm)
+      (fun j => (row' j).trans (hrow0 j).symm) (ck'.trans hck0.symm) (csa'.1.trans hcsa0.1.symm)
       (o'.trans ho0.symm) (os'.trans hos0.symm) (ol'.trans hol0.symm) hx
   rcases TcpLayerCookieCongr.overflow_cases (laws := laws) hov with
     ⟨hr, hs2⟩ | hr | ⟨hr, hs2⟩ | ⟨hr, -, -⟩
