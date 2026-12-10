@@ -27,6 +27,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.ArriveRowWith
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # Phase 1 (`Handshake`): `Tcp.take_general` for a LISTEN or SYN-SENT row
 
@@ -174,11 +175,11 @@ theorem takeOut_of_open_tick (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
-    (noKey : s.cookies = none := by cookie_none) :
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr :=
   takeOut_of_reach mem laws
     (fun _ _ atRow => TcpLayerTakeGeneral.of_run mem
-      (.kept hclk hdec hseg hign (.row hfind htick (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow)))
+      (.kept hclk hdec hseg hign (.row hfind htick (TcpLayerCookieQuiet.open_cookie_listener_quiet mem (selected_row_read mem laws s2 at_ row2 back hmut) (quiet.after_tick mem hclk htick)) atRow)))
     hmarks hmut notTimeWait hends hrw opening
 
 set_option hygiene false in
@@ -430,7 +431,7 @@ theorem take_general_synSent_spec (mem : memory.Memory M Bf Rn Rw Ow)
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
-    (noKey : s.cookies = none := by cookie_none) :
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet s row2 sg := by confirm_quiet) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
 
@@ -455,8 +456,7 @@ theorem take_general_lastAck_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hst2 : row2.state = .LastAck)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+      Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof hst2
 
