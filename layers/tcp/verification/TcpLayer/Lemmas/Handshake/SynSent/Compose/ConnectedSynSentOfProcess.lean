@@ -253,7 +253,6 @@ theorem synSent_unsent_quiet_ack_arriveObl_with [noCookie : NoCookieKey cookieKe
     rw [Slice.len_val, update.owed, update.owed_len, equiv.1, equiv.2.2.1]
     exact full
   have taken := take_general_syn_sent_unsent_ack_full
-    (noKey := (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
     mem start start next net bytes sy ce
     eff eff slot decoded sg stepped _ clockStart decode segRead segAdmitted startFind tick
     update.at_row state unaLimit unsent (by rw [flags]; exact noRst)
@@ -522,8 +521,7 @@ theorem arrive_synSent_zeroMss_full_reset_with [noCookie : NoCookieKey cookieKey
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
-  have taken := TcpLayerTier1.take_general_reset_queue_full
-    (noKey := (equiv.cookies).trans (TcpLayerTopInv.ClockInv.cookies_none_of rel.clock_inv rfl :))
+  have taken := TcpLayerTier1.take_general_reset_queue_full (row := stepped) (read := update.at_row)
     mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff

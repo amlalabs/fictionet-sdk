@@ -243,8 +243,7 @@ theorem public_handoff_of_accepted
     (atTime : rx.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
-        (endsToPair accepted.ends).localSocket.address (rx.input more)))
-    (noKey : start.cookies = none := by cookie_none) :
+        (endsToPair accepted.ends).localSocket.address (rx.input more))) :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events

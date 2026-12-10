@@ -158,8 +158,7 @@ theorem take_general_write_open_row
     (hrw : arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c s.key decoded sg bytes netR
-      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c'))
-    (noKey : s.cookies = none := by cookie_none) :
+      decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer c sg) c.now = ok (.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now
@@ -220,7 +219,7 @@ theorem take_general_write_open_row
   refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
     rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
   rw [TcpLayerTakeGeneralRowQuiet.row_quiet mem hsc hdec hsg hign hfind1 htick handoff
-    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r hrw noKey]
+    ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) hmut_r laws.rows hrw]
   cases hp : c'.reports.pending
   · rw [ite_eq_right Bool.false_ne_true, Bool.or_false]
   · rw [ite_eq_left rfl, Bool.or_true]
@@ -263,8 +262,7 @@ theorem take_general_go_row
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
-        ok (arrive.Reply.None, c'))
-    (noKey : s.cookies = none := by cookie_none) :
+        ok (arrive.Reply.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now

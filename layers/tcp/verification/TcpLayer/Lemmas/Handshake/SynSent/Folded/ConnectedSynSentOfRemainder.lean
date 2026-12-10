@@ -239,7 +239,7 @@ theorem arrive_synSent_full_reset_with [noCookie : NoCookieKey cookieKey]
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem next slot net decoded.fields.source_port
     decoded.fields.destination_port sg decoded.options.mss 0#u32 stepped update.at_row notTimeWait
-  have taken := TcpLayerTier1.take_general_reset_queue_full mem start start next net bytes sy ce
+  have taken := TcpLayerTier1.take_general_reset_queue_full (row := stepped) (read := update.at_row) mem start start next net bytes sy ce
     eff eff slot decoded sg _ clockStart decode segRead segAdmitted startFind tick
     (TcpEffect.rowSynOffer stepped sg) none handoff
     ((owedLaw laws).as_ref next.owed) fullNext true willReset (fun impossible => by cases impossible)

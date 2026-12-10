@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # The open-row take whose tick is a fixed point (`dataStillDue`'s body)
 
@@ -270,7 +271,7 @@ local macro "write_open_body" : tactic => `(tactic| (
     refine ⟨back2 (some c'), ?_, hcnt3.trans hcnt2, by rw [hread3]; simp, fun j hj => by
       rw [hread3 j]; simp only [hj, ↓reduceIte]; exact hread2 j⟩
     -- the take's run: the row found, ticked, taken, its reply none
-    rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hsc) htick))
+    rw [TcpLayerTakeGeneral.of_run mem (.kept hsc hdec hsg hign (.row hfind1 htick (TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrow2 (TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_open hopen)))
       (.taken handoff ((owedLaw laws).as_ref _) (fun _ => ⟨hwo, listenerGate⟩) (.none rfl)
         (.live hmut_r hrw (.none rfl) fields
           (.none rfl)))))]
@@ -279,26 +280,22 @@ local macro "write_open_body" : tactic => `(tactic| (
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-private theorem write_open_est (hest : c.state = .Established)
-    (noKey : s.cookies = none) :
+private theorem write_open_est (hest : c.state = .Established) :
     OpenWritten mem s netR bytes sy ce now at_ c c' := by write_open_body
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-private theorem write_open_fw1 (hest : c.state = .FinWait1)
-    (noKey : s.cookies = none) :
+private theorem write_open_fw1 (hest : c.state = .FinWait1) :
     OpenWritten mem s netR bytes sy ce now at_ c c' := by write_open_body
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-private theorem write_open_fw2 (hest : c.state = .FinWait2)
-    (noKey : s.cookies = none) :
+private theorem write_open_fw2 (hest : c.state = .FinWait2) :
     OpenWritten mem s netR bytes sy ce now at_ c c' := by write_open_body
 
 set_option linter.unusedTactic false in
 set_option linter.unreachableTactic false in
-private theorem write_open_cw (hest : c.state = .CloseWait)
-    (noKey : s.cookies = none) :
+private theorem write_open_cw (hest : c.state = .CloseWait) :
     OpenWritten mem s netR bytes sy ce now at_ c c' := by write_open_body
 
 /-- `TcpLayerTopDataGeneralGoHost.take_general_write_open_row` with the
@@ -306,7 +303,7 @@ row a fixed point of the take's tick (`TickRun c c.now c`) in place of its
 not-due premise, on any open data row: the host's clock is the row's, `c'` is
 written back to slot `at_`, every other slot is kept, and the host owes
 reports when `c` or `c'` does and negative advice when `c` does. -/
-theorem take_general_write_open_row_fixed (noKey : s.cookies = none) :
+theorem take_general_write_open_row_fixed :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now
@@ -319,10 +316,10 @@ theorem take_general_write_open_row_fixed (noKey : s.cookies = none) :
       ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j := by
   rcases open_cases hopen with hs | hs | hs | hs
-  · exact write_open_est mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs noKey
-  · exact write_open_fw1 mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs noKey
-  · exact write_open_fw2 mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs noKey
-  · exact write_open_cw mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs noKey
+  · exact write_open_est mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs
+  · exact write_open_fw1 mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs
+  · exact write_open_fw2 mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs
+  · exact write_open_cw mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hopen hnow hfix hrw hs
 
 #print axioms take_general_write_open_row_fixed
 
@@ -362,8 +359,7 @@ theorem take_general_go_row_fixed
     (hrun : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg bytes sack sack_len ce' =
-        ok (arrive.Reply.None, c'))
-    (noKey : s.cookies = none) :
+        ok (arrive.Reply.None, c')) :
     ∃ rows', Tcp.take_general mem s netR bytes sy ce now =
         ok (.Row at_, { s with
           clock := c.now
@@ -387,7 +383,7 @@ theorem take_general_go_row_fixed
       netR _ _ ce (TcpEffect.rowSynOffer c sg) c.now hrt (openWith_of_open hopen),
       hroute (TcpEffect.rowSynOffer c sg), hrun]
   exact take_general_write_open_row_fixed mem laws s netR bytes sy ce now hdec hsg hign hfind hslot
-    hopen hnow hfix hrw noKey
+    hopen hnow hfix hrw
 
 #print axioms take_general_go_row_fixed
 

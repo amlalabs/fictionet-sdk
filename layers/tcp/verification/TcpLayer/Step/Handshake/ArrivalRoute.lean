@@ -360,11 +360,6 @@ theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
       exact arrive_transport_no_row now proto dg src dst net bytes sy ce input decoded seg rel prepare
         network decode synsRead ignored find receivedWire header optRep inputBytes inputLocal
         (broadcast.trans unicast) broadcast sourceValid pairNet below finishUnicast
-        (fun eff s0 sg _ twin _ hov => by
-          have none0 := TcpLayerCookie.cookie_overflow_no_key (s := s0) mem net decoded sg eff 0#u32
-            (twin.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans (by cookie_none))
-          rw [none0] at hov
-          cases Prod.mk.inj (TcpLayerArrive.ok_inj hov) |>.1)
     | listen slot row find selected state =>
       let f := Flags.ofNat decoded.fields.flags.val
       by_cases pure : f.rst = false ∧ f.ack = false ∧ f.syn = true ∧ f.fin = false

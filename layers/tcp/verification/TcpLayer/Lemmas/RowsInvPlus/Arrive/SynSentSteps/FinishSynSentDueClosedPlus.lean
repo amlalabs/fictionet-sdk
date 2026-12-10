@@ -163,9 +163,8 @@ theorem arriveOblPlus_of_open_tick_taken [noCookie : NoCookieKey cookieKey]
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick
-      (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :))
+    take_general_obsEq_of_open_tick (read := by obtain ⟨_, _, _, r⟩ := hslot_after; exact r)
+      (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :)))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0
@@ -249,9 +248,8 @@ theorem arriveOblPlus_of_open_tick_owed_pos [noCookie : NoCookieKey cookieKey]
   have htick_after0 := tick_row_for_take_quiet_of_open laws hobs0 hslot_after hnotWake hnotFar
     hnow hneClosed hrep hadv
   obtain ⟨final_s0, htg_s0, hobs_final⟩ :=
-    take_general_obsEq_of_open_tick
-      (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans
-        (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :))
+    take_general_obsEq_of_open_tick (read := by obtain ⟨_, _, _, r⟩ := hslot_after; exact r)
+      (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick_s0).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hPlus_after.clock_inv rfl :)))
       laws hs0_clk hafter_clk hobs0 hdec hseg hign hfind_s0
       htick_s0 hfind_after htick_after0 htg_after0
   have harr_s := hpublic res final_s0 htg_s0

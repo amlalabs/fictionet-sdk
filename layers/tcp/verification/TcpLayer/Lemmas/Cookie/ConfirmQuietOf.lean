@@ -3,6 +3,8 @@ import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Scoreboard
 import StorageLaws
+import TcpLayer.Inv.TopInv.OfFrame
+import TcpLayer.Lemmas.Assembly.Phase3Close
 
 /-! # `ConfirmQuiet` read on the host a call starts from
 
@@ -56,12 +58,30 @@ theorem row_of_row_mut {mem : memory.Memory M Bf Rn Rw Ow}
   rw [selected] at write
   simpa only [← (Prod.mk.inj (TcpLayerScoreboard.ok_inj write)).1] using read
 
+/-- A row with a four-tuple is not in LISTEN. -/
+theorem notListen_of_fourTuple {st : conn.State} (h : TcpLayerTopInv.HasFourTuple st) :
+    st ≠ .Listen := by
+  intro same; rw [same] at h; exact h
+
+/-- An open data state is not LISTEN. -/
+theorem notListen_of_open {st : conn.State} (h : TcpLayerTopAssembly.IsOpenDataState st) :
+    st ≠ .Listen := by
+  intro same; rw [same] at h; exact h
+
+/-- A closing state is not LISTEN. -/
+theorem notListen_of_closing {st : conn.State} (h : TcpLayerTopAssembly.IsClosingState st) :
+    st ≠ .Listen := by
+  intro same; rw [same] at h; exact h
+
 end TcpLayerCookieQuiet
 
 /-- Closes `ConfirmQuiet s row sg`: from a hypothesis that pins the row's
 state to one that is not LISTEN, else from the relation with no key. -/
 macro "confirm_quiet" : tactic => `(tactic| first
   | assumption
+  | exact TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_fourTuple (by assumption))
+  | exact TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_open (by assumption))
+  | exact TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_closing (by assumption))
   | exact TcpLayerCookieQuiet.quiet_of_state (by
       intro listening
       try simp only [fictionet_layer_tcp.conn.Conn.state] at *
