@@ -426,7 +426,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       optEntry optCong (Entry.congestion x.t) ++
       optCwnd emitCwndRed x.t
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ Entry.received x m :: rs) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ Entry.received x m :: rs) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ Entry.received x m :: rs) reopened cookie := by
   dsimp only
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; decide
   -- Step 1: `.received x m`
