@@ -560,7 +560,7 @@ theorem heldThen_v6_entries
           rw [show l ++ [ev_comp, ev_rf] = (l ++ [ev_comp]) ++ [ev_rf] by simp]
           cases which <;> exact .snoc hrun_comp'C hrf.step
         have hrun_fin := runs_start_imp (fun _ h => h.1) hrun_finC
-        have hinv6_fin := reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) (fun _ _ _ _ _ _ h => by cases h) hinv6_filt
+        have hinv6_fin := (reasmV6Entries_of_step hrf.step (fun _ _ _ _ _ h => by cases h) hinv6_filt).resolve_right (fun ⟨_, _, _, _, _, _, _, h, _⟩ => by cases h)
         have habv_rf : RfcFormIpReading.ipReading.above (Machines.Calls.ups h ++ [.record hd.u]) (.refusal why) =
             .handBack (wire hd.unit.val) (castOf hd.cast) hb := by
           rcases hwhich with ⟨rfl, rfl⟩ | ⟨rfl, rfl⟩ <;>

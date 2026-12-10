@@ -294,8 +294,9 @@ theorem v6_gather_finish_spec
         contradiction
       exact Or.inr ⟨finished, ag, qa, ev, q2, hag,
         { silent with
-          table := ⟨silent.table, fun input => reasmV6Entries_of_step silent.step noFragment noEvict
-            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)⟩ }⟩
+          table := ⟨silent.table, fun input => (reasmV6Entries_of_step silent.step noFragment
+            (by rw [hag.reasm_eq]; exact carriedQ1.2 input)).resolve_right
+            (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => noEvict t p g pos fld old h)⟩ }⟩
   · exact Or.inr ⟨held, ⟨data, fun input => reasmV6Inv_filter (carriedQ1.2 input) _⟩, sent4⟩
 
 /-- What keeping the zero-offset fragment's headers gives: the reassembly `r5`,

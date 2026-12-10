@@ -237,9 +237,13 @@ theorem reasmV6Inv_of_step {cfg : HostConfig} {ch : Whole.Choices}
     {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
-    (hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old)
-    (hinv6 : ReasmV6Inv cfg q.reasm) : ReasmV6Inv cfg q'.reasm :=
-  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hnotEvict6 hinv6
+    (hinv6 : ReasmV6Inv cfg q.reasm) :
+    ReasmV6Inv cfg q'.reasm ∨
+      ∃ t p g pos fld old r', ev = .evictReasm6 t p g pos fld old ∧
+        q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ old)) ++
+          [(FictionetSpec.Ip.Host.Key.v6 (source6 p) (destination6 p) (fragId p pos), r')] ∧
+        ReasmV6Inv cfg (q.reasm.filter (fun e => decide (e.1 ≠ old))) :=
+  IpLayerV6.reasmV6Entries_of_step hstep hnot6 hinv6
 
 private theorem forall₂_append {α β : Type} {R : α → β → Prop}
     {a1 a2 : List α} {b1 b2 : List β}

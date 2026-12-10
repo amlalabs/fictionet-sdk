@@ -194,13 +194,28 @@ theorem reasmV6Stored_append_v6 {protocol : FictionetSpec.Ip.Ipv6Config}
 
 
 /-- Non-fragment events retain or remove existing IPv6 entries. This is
-the same frame for both stored facts and the stronger live admission. -/
+the same frame for both stored facts and the stronger live admission. An
+`evictReasm6` removes the reassembly `old` and adds the new datagram's own entry,
+as `frag6` does; the entries kept are those of `q` but `old`. -/
 theorem reasmV6Entries_of_step {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {cfg : HostConfig} {ch : Whole.Choices} {q q' : Whole.State} {ev : Whole.Ev}
     (hstep : Whole.Step cfg ch q ev q')
     (hnot6 : ∀ t p g pos fld, ev ≠ .frag6 t p g pos fld)
-    (hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old)
-    (hinv6 : ReasmV6Entries zeroOk q.reasm) : ReasmV6Entries zeroOk q'.reasm := by
+    (hinv6 : ReasmV6Entries zeroOk q.reasm) :
+    ReasmV6Entries zeroOk q'.reasm ∨
+      ∃ t p g pos fld old r', ev = .evictReasm6 t p g pos fld old ∧
+        q'.reasm = q.reasm.filter (fun e => decide (e.1 ≠ old)) ++
+          [(FictionetSpec.Ip.Host.Key.v6 (source6 p) (destination6 p) (fragId p pos), r')] ∧
+        ReasmV6Entries zeroOk (q.reasm.filter (fun e => decide (e.1 ≠ old))) := by
+  by_cases hevict : ∃ t p g pos fld old, ev = .evictReasm6 t p g pos fld old
+  · obtain ⟨t, p, g, pos, fld, old, rfl⟩ := hevict
+    right
+    obtain ⟨_, _, _, _, _, _, _, _, hq'⟩ := hstep
+    rcases hq' with ⟨_, hq'⟩ | ⟨_, hq'⟩ <;>
+      exact ⟨t, p, g, pos, fld, old, _, rfl, by rw [hq'], reasmV6Entries_filter hinv6 _⟩
+  left
+  have hnotEvict6 : ∀ t p g pos fld old, ev ≠ .evictReasm6 t p g pos fld old :=
+    fun t p g pos fld old h => hevict ⟨t, p, g, pos, fld, old, h⟩
   cases ev with
   | frag6 t p g pos fld => exact absurd rfl (hnot6 t p g pos fld)
   | evictReasm6 t p g pos fld old => exact absurd rfl (hnotEvict6 t p g pos fld old)

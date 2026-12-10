@@ -182,7 +182,7 @@ theorem ip_meets_rfc_aux
             intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel; cases hbel
           have hnot6e_1 : ∀ t p0 g0 pos0 fld0 old, ev ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
             intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel; cases hbel
-          have hinv6_1 := reasmV6Inv_of_step hstep hnot6_1 hnot6e_1 hinv6
+          have hinv6_1 := (reasmV6Inv_of_step hstep hnot6_1 hinv6).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_1 t p g pos fld old h)
           have hnow1 : s'.host.now.val = r.latest (l ++ [ev]) := by
             rw [latest_append, ← hnow_eq]
             rcases htm with ⟨htn, hnw⟩ | ⟨hts, hnw⟩
@@ -220,7 +220,7 @@ theorem ip_meets_rfc_aux
                 intro t p0 g0 pos0 fld0 heq; rw [heq] at hbel2; cases hbel2
               have hnot6e_2 : ∀ t p0 g0 pos0 fld0 old, ev2 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
                 intro t p0 g0 pos0 fld0 old heq; rw [heq] at hbel2; cases hbel2
-              have hinv6_2 := reasmV6Inv_of_step hstep2 hnot6_2 hnot6e_2 hinv6_1
+              have hinv6_2 := (reasmV6Inv_of_step hstep2 hnot6_2 hinv6_1).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hnot6e_2 t p g pos fld old h)
               have hnow2 : s'.host.now.val = r.latest (l ++ [ev, ev2]) := by
                 rw [show l ++ [ev, ev2] = (l ++ [ev]) ++ [ev2] by simp,
                   latest_append, ← hnow1]

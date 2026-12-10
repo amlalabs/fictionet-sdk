@@ -83,7 +83,8 @@ theorem v6_reassembled_stored_spec
       change [Whole.Below.input (.ipv6 p group)] = [] at below
       contradiction
     have liveAfter : ReasmV6Inv storedCfg q'.reasm :=
-      reasmV6Entries_of_step hsilent.step noFragment noEvict (by rw [hag.reasm_eq]; exact hinv6)
+      (reasmV6Entries_of_step hsilent.step noFragment (by rw [hag.reasm_eq]; exact hinv6)).resolve_right
+        (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => noEvict t p g pos fld old h)
     exact Or.inr ⟨done, ag, qa, ev, q', hag, { hsilent with table := liveAfter }⟩
 
 
