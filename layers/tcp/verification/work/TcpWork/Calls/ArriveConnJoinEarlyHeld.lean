@@ -1,12 +1,14 @@
 import TcpWork.Explore.Tactic
+import FictionetLayerTcpCounted.assemble_reached_loop
 import TcpWork.Calls.AssembleRunsReached
 import TcpWork.Keeps.ConnConnRefreshColdMask
+import TcpWork.Keeps.ArriveConnArriveFin
 
 /-! # Work of `arrive.Conn.join_early_held`
 
-The held runs the receive edge now reaches are joined (`Runs.reached`, two
-steps a run of the table of early runs), the receive ring extended, and a
-FIN held at the new edge taken. -/
+Its steps and callbacks, and the bound of each call it makes at the sizes
+`NE`, `NS`, `NF` of the row's early runs, scoreboard and flight table and
+`L` of the segment (`explore_def`); the walk (`explore_work`) proves it. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -14,19 +16,20 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp.Counted
 
-noncomputable def arrive.Conn.join_early_held.K (NE _NS _NF _L : Nat) : Nat :=
-  1 + (4 + NE * 2) + ring.Ring.extend.cost + conn.Conn.refresh_cold_mask.cost +
-    arrive.Conn.arrive_fin.cost
+explore_def arrive.Conn.join_early_held
 
-theorem arrive.Conn.join_early_held.work {B E : Type _}
-    (i1 : core.convert.AsRef B (Slice Std.U8)) (i2 : core.convert.AsMut B (Slice Std.U8))
-    (i3 : core.convert.AsRef E (Slice assemble.Run)) (i4 : core.convert.AsMut E (Slice assemble.Run))
-    (self : conn.Conn B E) (NE NS NF L : Nat) (hE : self.early.len.val ≤ NE) :
-    Bounded (arrive.Conn.join_early_held i1 i2 i3 i4 self) (arrive.Conn.join_early_held.K NE NS NF L) := by
+theorem arrive.Conn.join_early_held.work {B : Type _} {E : Type _} (coreconvertAsRefBSliceU8Inst : core.convert.AsRef
+  B (Slice Std.U8)) (coreconvertAsMutBSliceU8Inst : core.convert.AsMut B (Slice
+  Std.U8)) (coreconvertAsRefESliceRunInst : core.convert.AsRef E (Slice
+  assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
+  assemble.Run)) (self : conn.Conn B E)
+    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
+    (hS : self.sacked.len.val + 0 ≤ NS) (hF : self.flight.len.val + 0 ≤ NF) :
+    Bounded (arrive.Conn.join_early_held coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self) (arrive.Conn.join_early_held.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
-  have hparams : Params NE NS NF L := trivial
-  have hbase : Base self := trivial
+  have _params : Params NE NS NF L := trivial
+  have _base : Base self := trivial
   unfold arrive.Conn.join_early_held.K
   unfold arrive.Conn.join_early_held at h
   explore_work h

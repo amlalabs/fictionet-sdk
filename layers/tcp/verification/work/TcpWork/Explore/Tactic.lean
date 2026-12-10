@@ -229,41 +229,60 @@ def deltaOf (n : Name) (args : Array Expr) : MetaM KVec := do
     return { f := ← num (ty.getArg! 3) }
   return {}
 
-/-- The bound of a call, at the walk's sizes. -/
+/-- A bound's sizes as the walk's: a run table's `len` as `NE` (the early
+runs), `NS` (the scoreboard) or `NE + NS` (a table the bound does not name),
+a flight table's as `NF`, a slice's length as `L`. -/
+def projectSizes (K : Expr) (ps : Array Expr) : MetaM Expr := do
+  let K ← dsimpType (← unfoldFacts K)
+  Meta.transform K (pre := fun e => do
+    if e.isAppOfArity ``Aeneas.Std.UScalar.val 2 then
+      let x := e.getArg! 1
+      if x.isAppOfArity ``fictionet_layer_tcp.assemble.Runs.len 2 then
+        let r := x.getArg! 1
+        if r.isAppOfArity ``fictionet_layer_tcp.conn.Conn.early 3 then return .done ps[0]!
+        if r.isAppOfArity ``fictionet_layer_tcp.conn.Conn.sacked 3 then return .done ps[1]!
+        return .done (← mkAppM ``HAdd.hAdd #[ps[0]!, ps[1]!])
+      if x.isAppOfArity ``fictionet_layer_tcp.flight.Flight.len 2 then return .done ps[2]!
+    if e.isAppOfArity ``Aeneas.Std.Slice.length 2 then return .done ps[3]!
+    if e.isAppOfArity ``List.length 2 && (e.getArg! 1).isAppOfArity ``Subtype.val 3 then
+      return .done ps[3]!
+    return .continue)
+
+/-- The bound of the call `n args`, at the walk's sizes. -/
 def callCost (n : Name) (args : Array Expr) : MetaM Expr := do
   let some ps ← paramsOf | throwError "explore: no Params"
   for lem in ← boundLemmas n do
+    let s ← saveState
     let c ← mkConstWithFreshMVarLevels lem
     let (ms, _, ty) ← forallMetaTelescope (← inferType c)
-    unless ty.isAppOfArity ``Counted.Bounded 3 do continue
-    let t' := ty.getArg! 1
+    unless ty.isAppOfArity ``Counted.Bounded 3 do s.restore; continue
+    unless ← isDefEq (ty.getArg! 1) (mkAppN (← mkConstWithFreshMVarLevels n) args) do
+      s.restore; continue
     let mut pi := 0
     for m in ms do
+      if ← m.mvarId!.isAssigned then continue
       let mty ← instantiateMVars (← inferType m)
       if mty.isConstOf ``Nat && pi < ps.size then
-        unless ← m.mvarId!.isAssigned do
-          m.mvarId!.assign ps[pi]!
+        m.mvarId!.assign ps[pi]!
         pi := pi + 1
     let K ← instantiateMVars (ty.getArg! 2)
-    if !K.hasExprMVar then return ← unfoldFacts K
-    -- The bound reads the call's arguments: take them, when they are the
-    -- walk's values (not bound inside the part).
-    if args.any (·.hasLooseBVars) then continue
-    let tc := mkAppN (← mkConstWithFreshMVarLevels n) args
-    if ← isDefEq t' tc then
-      let K ← instantiateMVars (ty.getArg! 2)
-      if !K.hasExprMVar then return ← unfoldFacts K
+    if K.hasExprMVar then s.restore; continue
+    return ← projectSizes K ps
   throwError "explore: no bound of {n} at the walk's sizes"
 
 /-- The steps, callbacks and calls in a part: its bound, and the growth of
-its calls. -/
+its calls. The binders it goes under are opened as locals, so each call's
+bound can read its arguments; the sizes it reads are then the walk's. -/
 partial def scan (withCost : Bool) (e : Expr) : StateT (Expr × KVec) MetaM Unit := do
   let add (k : Expr) : StateT (Expr × KVec) MetaM Unit := do
     let (s, d) ← get
     set ((← mkAppM ``HAdd.hAdd #[s, k]), d)
   match e with
-  | .lam _ _ b _ => scan withCost b
-  | .letE _ _ v b _ => do scan withCost v; scan withCost b
+  | .lam n ty b bi =>
+    withLocalDecl n bi ty fun x => scan withCost (b.instantiate1 x)
+  | .letE n ty v b _ => do
+    scan withCost v
+    withLetDecl n ty v fun x => scan withCost (b.instantiate1 x)
   | .mdata _ b => scan withCost b
   | .app .. =>
     let fn := e.getAppFn
@@ -587,6 +606,32 @@ def explore (keep : Bool) (h : Name) : TacticM Unit := do
   setGoals left.toList
 
 elab "explore_work " h:ident : tactic => explore false h.getId
+
+open Lean.Elab.Command in
+/-- `explore_def f`: declare `f.K NE NS NF L`, the bound of the twin `f`
+at the sizes `NE`, `NS`, `NF` (its early runs, scoreboard and flight table)
+and `L` (its segment): its steps and callbacks, and each call's bound at
+those sizes, summed over the text. -/
+elab "explore_def " id:ident : command => do
+  let twin ← liftCoreM <| realizeGlobalConstNoOverloadWithInfo id
+  liftTermElabM do
+    let info ← getConstInfo twin
+    let some val := info.value? | throwError "explore_def: {twin} has no body"
+    let nat := mkConst ``Nat
+    let K ← withLocalDeclD `NE nat fun ne => withLocalDeclD `NS nat fun ns =>
+      withLocalDeclD `NF nat fun nf => withLocalDeclD `L nat fun l => do
+        let ps := #[ne, ns, nf, l]
+        withLocalDeclD `hparams (mkAppN (mkConst ``fictionet_layer_tcp.Counted.Params) ps) fun _ =>
+          lambdaTelescope val fun xs body => do
+            let (T, _) := (← (scan true body).run (mkNatLit 0, {})).2
+            let T ← instantiateMVars T
+            if T.hasAnyFVar (fun f => !ps.contains (mkFVar f)) then
+              throwError "explore_def: {twin}: the bound reads more than the sizes:{indentExpr T}"
+            let _ := xs
+            mkLambdaFVars ps T
+    let name := twin ++ `K
+    addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk name [] (← inferType K)) K
+      ReducibilityHints.abbrev DefinitionSafety.safe [name]))
 elab "explore_keep " h:ident : tactic => explore true h.getId
 
 end fictionet_layer_tcp.Counted.Explore
