@@ -184,7 +184,8 @@ theorem ip_driven_meets_rfc
   have hcfg_eq := hb.host_eq
   have hto_half := hb.timeout_half
   rw [← hcfg_eq]
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ip_built_rel hb,
+  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6' (fun _ => True),
+    ip_built_rel hb (fun _ _ _ => trivial),
     ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half,
     fun now _ rel run => ip_tick_keeps mem config addrs4.val addrs6.val g4' g6' now rel run,
     fun now rel hle => ?_, fun rel => ?_⟩

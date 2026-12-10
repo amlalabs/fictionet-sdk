@@ -179,6 +179,22 @@ fn rank(ip: &Ip<Heap>) -> u64 {
     3 * used(ip) + want + u64::from(ip.host.icmp.len > 0)
 }
 
+/// The measures the Lean proof states (`ipBurst`, `ipRank`):
+/// `2 * (2 * used + owed) + [deferred_at ≠ eff]` and
+/// `2 * used + want + owed`.
+fn work_lean(ip: &Ip<Heap>, now: u64) -> u64 {
+    2 * (2 * used(ip) + ip.host.icmp.len as u64) + u64::from(ip.deferred_at != eff(ip, now))
+}
+
+fn rank_lean(ip: &Ip<Heap>) -> u64 {
+    let want = match ip.host.want_wake {
+        0 => 2,
+        u64::MAX => 0,
+        _ => 1,
+    };
+    2 * used(ip) + want + ip.host.icmp.len as u64
+}
+
 /// What happened in a move.
 #[derive(PartialEq, Eq, Clone, Copy)]
 enum Move {
@@ -247,12 +263,14 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
         // deferred).
         let mut due = ip.wake() <= now;
         let mut rank0 = rank(&ip);
+        let mut rank0_l = rank_lean(&ip);
         let mut quiet_run = true;
         let mut silent = 0;
         loop {
             moves += 1;
             assert!(moves < 10_000_000, "no end at one time");
             let (before, rank_before) = (work(&ip, now), rank(&ip));
+            let (before_l, rank_before_l) = (work_lean(&ip, now), rank_lean(&ip));
             let due_here = ip.wake() <= now;
             let m = if let Some(h) = ip.prepare(now) {
                 match rnd(3) {
@@ -285,23 +303,34 @@ fn run(seed: u64, messages: usize) -> (u64, u64, u64) {
                         "due, quiet, rested at {w} with rank {} from {rank0}",
                         rank(&ip)
                     );
+                    assert!(rank_lean(&ip) < rank0_l, "ipRank kept on a quiet due rest");
                     wakes_checked += 1;
                 }
                 if due_here {
+                    assert!(rank_lean(&ip) <= rank_before_l, "a due rest raised ipRank");
                     assert!(rank(&ip) <= rank_before, "a due rest raised the rank");
                 }
                 break;
             }
             assert!(work(&ip, now) < before, "a move kept work at {now}");
+            assert!(
+                work_lean(&ip, now) < before_l,
+                "a move kept 2 * ipBurst + [not deferred]"
+            );
             if m == Move::Sent {
                 silent = 0;
                 due = ip.wake() <= now;
                 rank0 = rank(&ip);
+                rank0_l = rank_lean(&ip);
                 quiet_run = true;
             } else {
                 silent += 1;
                 quiet_run = false;
                 if due_here {
+                    assert!(
+                        rank_lean(&ip) <= rank_before_l,
+                        "a due silent move raised ipRank"
+                    );
                     assert!(
                         rank(&ip) <= rank_before,
                         "a due silent move raised the rank"
@@ -360,4 +389,53 @@ fn a_layer_below_that_defers_at_every_time_keeps_ip_waking() {
         assert_eq!(w, now + 1, "round {round}");
         now = w;
     }
+}
+
+/// IP's clock past `u64::MAX / 2` (a call at the clock's end came) while a
+/// reassembly opened early is due before `u64::MAX / 2`, another opened at
+/// the clock's end saturating its deadline: the poll at the due time frees
+/// the due slot, lowers the rank, and every poll after leaves a wake past
+/// the call.
+#[test]
+fn the_reassembly_rank_falls_when_ips_clock_is_past_half() {
+    let mut ip = built(2);
+    let first = v4(17, 1, 0, true, &[7; 16]);
+    let _ = ip.arrive(
+        10,
+        ToIp::Packet(IpInput::Ipv4 {
+            bytes: &first,
+            link: LinkCast::Unicast,
+        }),
+    );
+    let late = v4(17, 2, 0, true, &[7; 16]);
+    let _ = ip.arrive(
+        u64::MAX - 5,
+        ToIp::Packet(IpInput::Ipv4 {
+            bytes: &late,
+            link: LinkCast::Unicast,
+        }),
+    );
+    assert!(ip.host.now >= u64::MAX / 2, "IP's clock is past half");
+    assert_eq!(used(&ip), 2);
+    let now = 70_000;
+    assert!(ip.wake() <= now, "due by the early reassembly");
+    let r0 = rank(&ip);
+    // The Time Exceeded the early slot owes is offered; the layer below takes it.
+    while let Some(h) = ip.prepare(now) {
+        let mut out = vec![0u8; h.len];
+        ip.emit(now, &mut out);
+    }
+    assert!(matches!(ip.pull(now), Pulled::Nothing));
+    assert_eq!(used(&ip), 1, "the due slot ended, the saturated one kept");
+    assert!(rank(&ip) < r0);
+    for t in [now, now + 1, 1 << 40] {
+        assert!(ip.prepare(t).is_none());
+        let w = ip.wake();
+        assert!(w > t, "wake {w} at {t}");
+        assert!(w >= u64::MAX - 1, "only the clock's end is left: {w}");
+    }
+    // At the clock's end a want armed at once waits until u64::MAX - 1.
+    ip.want(now, &later6());
+    assert!(ip.prepare(now).is_none());
+    assert!(ip.wake() > now);
 }
