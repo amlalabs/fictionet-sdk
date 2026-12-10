@@ -242,7 +242,7 @@ theorem tagged_routeFree_keyed {l : List (CallsEv Msg)} {h : List LayerEv}
     simp only [entries, List.mem_singleton] at he
     subst he
     obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hmem
-    rcases opens.2 k nm x0 en hk hev with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, -⟩
+    rcases opens.2 k nm x0 e hk hev with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, -⟩
     · obtain ⟨p, tag', net, s, sm, y, my, pm, lm, l', -, -, -, -, hack, -, -, -, -, -, -, -, -, -, -,
           harr, -⟩ := opens.1 k nm x0 r m hk hev
       have ackMem : HostEv.conn nm ⟨some p, none, .entry (.received y my)⟩ ∈ toHostLog l :=
