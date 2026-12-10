@@ -1937,11 +1937,15 @@ impl<M: Memory> Tcp<M> {
         let mut seen = 0;
         while seen < count {
             if let Some(len) = self.offer(at, now) {
-                if let Prepared::Row(row) = self.prepared {
-                    return Some((row, len));
+                match self.prepared {
+                    Prepared::Row(row) => return Some((row, len)),
+                    Prepared::Reset => {
+                        self.prepared = Prepared::Nothing;
+                        continue;
+                    }
+                    // `offer` answers a row's segment or a reset it moved.
+                    Prepared::Nothing => return None,
                 }
-                self.prepared = Prepared::Nothing;
-                continue;
             }
             seen += 1;
             at += 1;
