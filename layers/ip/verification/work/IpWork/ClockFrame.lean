@@ -35,7 +35,6 @@ theorem Host.set_now_sizes
   dsimp only at h
   split at h <;> simp only [Counted.c_pure_bind] at h
   all_goals
-    dsimp only at h
     split at h <;> rw [← (Counted.run_pure_ok h).1] <;> exact ⟨rfl, rfl⟩
 
 end fictionet_layer_ip.Counted

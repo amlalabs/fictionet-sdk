@@ -1,0 +1,93 @@
+import IpWork.Loops.FixedBytes
+import FictionetProtoIpCounted.ip_security_level
+import FictionetProtoIpCounted.ipv6_options_loop
+import Ipv4Options
+import CoreProofs.Lemmas.CountedBound
+import CoreProofs.Lemmas.Loop.For
+
+/-! # Bounds for variable-width list scans
+
+Successful index advances strictly reduce the remaining input. -/
+
+open Aeneas Aeneas.Std Result Counted
+
+set_option autoImplicit false
+
+counted_work fictionet_proto_ip.Counted.ipv6.jumbo_value
+
+namespace fictionet_proto_ip.Counted
+
+theorem ipv6.find_jumbo_loop_rounds_le (p : Slice U8) (stop j : Usize) :
+    Bounded (ipv6.find_jumbo_loop p stop j) ((stop.val - j.val) * 20) := by
+  generalize hk : stop.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [ipv6.find_jumbo_loop]
+    bound_ite
+    · rename_i h
+      have IH : ∀ nxt, j.val < nxt.val →
+          Bounded (ipv6.find_jumbo_loop p stop nxt) ((stop.val - nxt.val) * 20) :=
+        fun nxt hn => ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done_split
+    · bound_done
+
+theorem ipv6.options_loop_rounds_le {R : Type _} (inst : ipv6.Recognizes R)
+    (p : Slice U8) (stop base : Usize) (hop : Bool) (j : Usize) :
+    Bounded (ipv6.options_loop inst p stop base hop j) ((stop.val - j.val) * 20) := by
+  generalize hk : stop.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j with
+  | _ k ih =>
+    subst hk
+    rw [ipv6.options_loop]
+    bound_ite
+    · rename_i h
+      have IH : ∀ nxt, j.val < nxt.val →
+          Bounded (ipv6.options_loop inst p stop base hop nxt) ((stop.val - nxt.val) * 20) :=
+        fun nxt hn => ih _ (by scalar_tac) nxt rfl
+      clear ih
+      bound_done_split
+    · bound_done
+
+theorem ip.check_v4_option_contents_loop_rounds_le (header : Array U8 60#usize)
+    (length : Usize) (direction : ip.Direction) (j : Usize) (seen : U8)
+    (hLen : length.val ≤ 60) :
+    Bounded (ip.check_v4_option_contents_loop header length direction j seen)
+      ((length.val - j.val) * 20) := by
+  generalize hk : length.val - j.val = k
+  induction k using Nat.strong_induction_on generalizing j seen with
+  | _ k ih =>
+    subst hk
+    rw [ip.check_v4_option_contents_loop]
+    bound_ite
+    · rename_i h
+      have hn : j.val < length.val := by scalar_tac
+      have hNext : ∀ nxt cost,
+          (ip.next_v4_option header j length direction).run =
+            ok (.Ok nxt, cost) → j.val < nxt.val := by
+        intro nxt cost hrun
+        have he := (ip.next_v4_option.erase header j length direction (.Ok nxt)).2 ⟨cost, hrun⟩
+        have hs := Ipv4Options.next_spec header j length direction hn hLen
+        rw [he, WP.spec_ok] at hs
+        rcases hs with h | h | h | h | h
+        · obtain ⟨_, hq⟩ := h
+          cases hq
+          exact hn
+        · obtain ⟨_, q, hq, hqv⟩ := h
+          cases hq
+          omega
+        · exact core.result.Result.noConfusion h.2.2
+        · exact core.result.Result.noConfusion h.2.2.2.2.2
+        · obtain ⟨_, _, hlo, _, _, q, hq, hqv⟩ := h
+          cases hq
+          omega
+      have IH : ∀ nxt v, j.val < nxt.val →
+          Bounded (ip.check_v4_option_contents_loop header length direction nxt v)
+            ((length.val - nxt.val) * 20) :=
+        fun nxt v hn => ih _ (by scalar_tac) nxt v rfl
+      clear ih
+      bound_done_split
+    · bound_done
+
+end fictionet_proto_ip.Counted
