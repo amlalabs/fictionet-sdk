@@ -1039,8 +1039,10 @@ def HandOffsOk (log : List (HostEv Message)) (cs : Nat → List (Inc Message)) :
 three events of one record in a row at one time, for one pair: the rebuilt
 <SYN>, the rebuilt <SYN,ACK>, and the <ACK> itself. Before them the pair has
 no TCB and the record is in LISTEN awaiting it; the <ACK> confirms a cookie;
-the rebuilt segments are the ones the <ACK> determines. A rebuilt event
-occurs nowhere else. -/
+the rebuilt segments are the ones the <ACK> determines. The rebuilt <SYN>
+arrives as the <ACK> did: the same arrival (IP's address verdicts, CE, the
+return route) with the rebuilt segment, at the same local address. A rebuilt
+event occurs nowhere else. -/
 def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
     (cs : Nat → List (Inc Message)) : Prop :=
   (∀ i nm x r m, log[i]? = some (.conn nm x) → x.ev = .rebuilt (.received r m) →
@@ -1054,7 +1056,8 @@ def CookieOpensOk (cookies : Option Cookie.Tag) (log : List (HostEv Message))
       Holds cs (log.take i) nm (.listen l) ∧ l.takes p ∧
       r.seg = Cookie.rebuiltSyn net y.seg peerMss ∧ r.d.action = .process ∧
       ListenOk false r.arrival .opens ∧
-      s.seg = Cookie.rebuiltSynAck net y.seg localMss) ∧
+      s.seg = Cookie.rebuiltSynAck net y.seg localMss ∧
+      r.arrival = { y.arrival with segment := r.seg } ∧ m = my) ∧
   (∀ i nm x e, log[i]? = some (.conn nm x) → x.ev = .rebuilt e →
     (∃ r m, e = .received r m) ∨
     (∃ s sm, e = .sent s sm ∧ 0 < i ∧
