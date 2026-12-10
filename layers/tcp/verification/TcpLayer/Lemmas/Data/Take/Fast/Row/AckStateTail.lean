@@ -351,8 +351,9 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
       unfold owedAfter; split <;> rfl
     rw [hX]
     simp only [↓reduceIte]
-    refine bind_ok_of (w.incarnation.resend, w.incarnation.keep_alive_owed, tr, w.incarnation.agreed,
-      w.incarnation.send, w.incarnation.recv, rcv,
+    refine bind_ok_of (w.incarnation.resend, w.incarnation.keep_alive_owed, tr,
+      { w.incarnation.agreed with stamps := w.incarnation.agreed.stamps },
+      { w.incarnation.send with fin := w.incarnation.send.fin }, w.incarnation.recv, rcv,
       if TcpEffect.moreOwed ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u
         then true else w.owes) ?_ ?_
     · refine bind_ok_of _ hts.1 ?_
@@ -362,9 +363,9 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
       dsimp only
       cases w.incarnation.send.fin <;> cases w.incarnation.resend <;>
         cases w.incarnation.keep_alive_owed <;>
-        simp only [bind_ok, uncurry_apply_pair, Bool.or_false, Bool.or_true, Bool.false_or, Bool.true_or,
-          Bool.not_true, Bool.not_false, Bool.not_eq_true', decide_true, decide_false, Bool.false_eq_true,
-          ↓reduceIte, Bool.or_assoc]
+        (try simp only [bind_ok, uncurry_apply_pair, ite_ok, Bool.or_false, Bool.or_true, Bool.false_or,
+          Bool.true_or, Bool.not_true, Bool.not_false, Bool.not_eq_true', decide_true, decide_false,
+          not_true_eq_false, not_false_eq_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]) <;> rfl
     · cases w.reports.pending <;> rfl
   · refine bind_ok_of false rfl ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
