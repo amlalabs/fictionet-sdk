@@ -1244,7 +1244,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
         drainAborts_pendingReports, Option.bind_some,
         drainReports_pendingReports]
     · exact nonDecreasing_append_const (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
-        (cfg := cfg) (t := t') hnd (Nat.le_max_right t _) (drainAll_time t' st prs)
+        (cfg := cfg) (t := t') hnd
+        (show _ ≤ max t _ from Nat.le_max_right _ _) (drainAll_time t' st prs)
     · refine unmatchedIcmpOk_append hicmp fun x hx t e hxe => ?_
       have hown := drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
         (cfg := cfg) t' st prs x hx
