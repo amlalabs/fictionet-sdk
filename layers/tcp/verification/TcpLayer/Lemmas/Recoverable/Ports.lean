@@ -294,8 +294,9 @@ theorem hostReads_entries_ports_localAddr
         m.localAddress = c.pair.localSocket.address) := by
     intro c hc
     have hmem_ev : ∀ (es : List (Ev Message)) (ent : Entry Message),
+        ((∃ x m, ent = .sent x m) ∨ ∃ x m, ent = .received x m) →
         ent ∈ entries es → Ev.entry ent ∈ es ∨ Ev.rebuilt ent ∈ es := by
-      intro es ent
+      intro es ent hshape
       induction es with
       | nil => intro h; cases h
       | cons a r ih =>
@@ -317,13 +318,14 @@ theorem hostReads_entries_ports_localAddr
         | reset _ _ _ =>
           simp only [entries, List.mem_cons] at h
           rcases h with h0 | hr
-          · cases h0
+          · subst h0
+            rcases hshape with ⟨_, _, h1⟩ | ⟨_, _, h1⟩ <;> cases h1
           · exact (ih hr).imp (List.mem_cons_of_mem _) (List.mem_cons_of_mem _)
     refine ⟨fun x m hm => ?_, fun x m hm => ?_⟩
-    · rcases hmem_ev c.own (.sent x m) hm with hev | hev
+    · rcases hmem_ev c.own (.sent x m) (Or.inl ⟨x, m, rfl⟩) hm with hev | hev
       · exact hown_ends c hc _ hev _ _ _ rfl
       · exact hown_ends c hc _ hev _ _ _ rfl
-    · rcases hmem_ev c.own (.received x m) hm with hev | hev
+    · rcases hmem_ev c.own (.received x m) (Or.inr ⟨x, m, rfl⟩) hm with hev | hev
       · exact hown_ends c hc _ hev _ _ _ rfl
       · exact hown_ends c hc _ hev _ _ _ rfl
   -- Induct along `cs nm`, maintaining matching ports/localAddress AND that any `phase = .start`
