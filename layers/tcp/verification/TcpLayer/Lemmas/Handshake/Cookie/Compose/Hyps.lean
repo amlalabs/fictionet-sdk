@@ -13,7 +13,9 @@ prove. Each is stated here once, over every context the step builds
   restates at the record's cookie flag; proved
   (`TcpLayerCookiePending.seatPendingHyp`, `Pending/Seat.lean`);
 * `SeatRecordsHyp`, `SeatRetryHyp`: the final row's records against the
-  final record (`RowRecords`, `RowRetry`), lane e3;
+  final record (`RowRecords`, `RowRetry`), given its `ProcRowOk` and open
+  fields; proved (`seatRecordsHyp`, `seatRetryHyp`, `Records/Seat.lean`:
+  lane e3's `seated_final_records`);
 * `SeatFieldsHyp`: the final row's open fields
   (`SynRecvGoOpenFields`: owed replies, RTO, congestion, Cubic and ECN state
   against the final log), given the seated log's endpoint trace; proved
@@ -66,6 +68,14 @@ def SeatRecordsHyp : Prop :=
     {reply : arrive.Reply} {c' : conn.Conn Bf Rn} (ym : RecvMore),
     SeatCtx mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
+    ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
+      {l2 : List (CallsEv Msg)} {nm2 : Nat},
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s' l' at' c'
+      (openOf (TcpEffect.cookieSynAckSent seatedRow sent) c' sg inc p a r rm s sm y ym) →
+    TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) l2 nm2 c'
+      (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
+        (.received y ym :: TcpLayerCookieHost2.cookieEs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport
+          (TcpEffect.cookieSynAckSent seatedRow sent) c' sg) (cvOf c'))) →
     TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) c'
       (openOf (TcpEffect.cookieSynAckSent seatedRow sent) c' sg inc p a r rm s sm y ym)
 
@@ -84,6 +94,14 @@ def SeatRetryHyp : Prop :=
     SeatCtx mem laws config key cookieKey s0 cs l at_ row eff sg ends peerMss accepted free
       seatedRow sent nm inc net tag localMss p a r rm s sm y bytes sack sackLen ce reply c' →
     cs nm = init ++ [inc] →
+    ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {at' : Usize}
+      {l2 : List (CallsEv Msg)} {nm2 : Nat},
+    TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey s' l' at' c'
+      (openOf (TcpEffect.cookieSynAckSent seatedRow sent) c' sg inc p a r rm s sm y ym) →
+    TcpLayerTopHandshakeSynRecvGoMatch.SynRecvGoOpenFields (bufLaw laws) (runsLaw laws) l2 nm2 c'
+      (TcpLayerTopDataGeneralGoLog.procInc (seatInc inc p a r rm s sm)
+        (.received y ym :: TcpLayerCookieHost2.cookieEs y.t (TcpLayerTopDataGeneralGoTextUrg.urgentReport
+          (TcpEffect.cookieSynAckSent seatedRow sent) c' sg) (cvOf c'))) →
     TcpLayerPathRetry.RowRetry (runsLaw laws) c'
       (init ++ [openOf (TcpEffect.cookieSynAckSent seatedRow sent) c' sg inc p a r rm s sm y ym])
 

@@ -323,7 +323,8 @@ theorem cookieSeatStep_of_records {cookieKey : Option TcpCookieKey}
   have hstep := TcpLayerCookieRows.seated_recordsStep (s2 := final) (init := init) (es := es) (rest := rest)
     (inc := inc) (p := p) (a := a) (r := r) (rm := rm) (sx := s) (sm := sm) (y := y) (ym := ym)
     hRows F.slot F.lis rfl rfl (cookieRest_internal nm y.t optUrg cv) hs2_cnt hs2_at hs2_ne hgen hest
-    hR' hrows' hNB' hDue' (records ym ctx) (retry ym init ctx hcs)
+    hR' hrows' hNB' hDue' (records ym ctx hok (seatFieldsHyp ym ctx htr))
+    (retry ym init ctx hcs hok (seatFieldsHyp ym ctx htr))
   obtain ⟨cs', reads', rows', nb', due', -⟩ := id hstep
   refine ⟨.Row at_, final, evs, htake, ?_, ?_, ?_, ?_⟩
   · exact ⟨hkept, hclk', hq', ⟨cs', reads', rows', nb', due'⟩, noWire, noRtt, openFirst⟩

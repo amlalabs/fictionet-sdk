@@ -14,14 +14,12 @@ loss, timeout or retransmission after it in the log was sent while Karn's
 marker is on. The record's log after a seated confirmation (`openInc ..`) has
 one send: the rebuilt <SYN,ACK> `s`, which the <ACK> `y` acknowledges.
 
-The clause as typed is false for every cookie open
-(`seated_final_not_karnUnsampled`, KarnFalse.lean): the rebuilt <SYN,ACK> is a
-once-sent segment with no RTT sample after it (native: Karn off and no RTT
-estimate on all 210,698 seated rows, probe/opus-pl-p5e3). It is restated with
-the cookie exemption of `PendingRttSamplesOkWith` (RULINGS_NOPENDING_AND_KARN
-item 2, PL_HISTORY_KARN); until then `seated_final_records` takes the final
-row's `KarnUnsampled` as its named hypothesis `karn`. This file keeps the
-index facts about the opened log.
+Before PL_HISTORY_KARN the clause was false as typed for every cookie open
+(the rebuilt <SYN,ACK> is a once-sent segment with no RTT sample after it;
+native: Karn off and no RTT estimate on all 210,698 seated rows). It now
+carries the cookie exemption of `PendingRttSamplesOkWith`, and the opened
+record's clause holds for every row (`openInc_karnUnsampled`,
+KarnOpen.lean). This file keeps the index facts about the opened log.
 -/
 
 open Aeneas Aeneas.Std Result
