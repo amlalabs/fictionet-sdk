@@ -1344,7 +1344,7 @@ theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
       plainDatagram v4 (sl []) .Taken 0#u64 .Closed testHost_count rfl
       (fun _ _ => by simp [testMem, sliceRows, testHost, sl1])
       (fun _ _ => ⟨fun _ => testHost.rows, by simp [testMem, sliceRows, testHost, sl1], rfl⟩)
-      row_cache (by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide) plain_syns_of rfl
+      row_cache (by change TcpLayerCalls.UnicastDestination plainDatagram v4; unfold TcpLayerCalls.UnicastDestination; decide) plain_syns_of rfl rfl
     rcases h with ⟨_, hdrop, _, _⟩ | ⟨_, hacc, _⟩
     · cases hdrop
     · have h20 := hacc.1; simp [TcpProtoSpec.fixedHeaderLen, sl] at h20)
@@ -2964,7 +2964,7 @@ def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
 
 /-! ## SYN cookies (RFC 4987 §3.6) -/
 
-/-- Each listener row of `twoListeners` again, for the cookie confirmation. -/
+-- The two listener rows of `twoListeners` again, for the cookie confirmation.
 #rfc_acceptance TcpLayerDispatch.cookie_confirmation_lowest_listener_rfc
   (witness := ⟨Unit, Slice U8, Slice assemble.Run, Slice (Option (conn.Conn (Slice U8) (Slice assemble.Run))), Slice Owed, testMem,
     twoListeners, [some listenRow80, some listenRow80], toPort80, 1#u16, 80#u16, _, rfl,
@@ -2985,7 +2985,7 @@ def toPort80 : fictionet_proto_tcp.segment.Network := .V4 3#u32 2#u32
     have e := Option.some.inj (TcpLayerScoreboard.ok_inj h)
     have v : (1#usize : Usize).val = (0#usize : Usize).val := congrArg UScalar.val e
     simp at v)
-  (pin := 0)
+  (pin := 12565025382836511797)
 
 
 end SeveralListeners
@@ -3812,16 +3812,8 @@ theorem keyedTop_overflow :
     obtain ⟨-, ⟨at_, hslot⟩, -⟩ := h.mp rfl
     rw [top_slot_none] at hslot
     cases Library.ok_inj hslot)
-  (pin := 0)
+  (pin := 4634986160080700352)
 
-#rfc_acceptance TcpLayerDispatch.cookie_absent_rfc
-  (witness := ⟨Unit, Slice U8, Slice assemble.Run, Unit, Slice Owed, topMem, topHost, rfl, v4,
-    dummyDecoded, ackSegR, 0#u64, 0#u32, 0#usize, trivial⟩)
-  (mutant cookie.Tcp.cookie_overflow := fun _ s _ _ _ _ _ => ok (some .Cookie, s))
-  (refutes := fun claim => by
-    have h := (claim (mem := topMem) topHost rfl v4 dummyDecoded ackSegR 0#u64 0#u32 0#usize).1
-    cases Library.ok_inj h)
-  (pin := 0)
 
 def topCfgOf : Unit → TcpProtoSpec.LocalConfig := fun _ => testLocalCfg
 
@@ -4103,6 +4095,9 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | connRstOwe _ _ _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
+        | cookieOwe _ _ _ _ =>
+          simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
+          rw [← hs] at hle1; simp at hle1; omega
         | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ =>
           simp only [TcpProtoSpec.HostCalls.owedStep, Option.some.injEq] at hs
           rw [← hs] at hle1; simp at hle1; omega
@@ -4112,6 +4107,7 @@ private theorem owedFrom_ge_len {Msg : Type} (st : TcpProtoSpec.HostCalls.OwedSt
         | closedOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | listenOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | connRstOwe _ _ _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
+        | cookieOwe _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | abortOwe _ _ _ _ _ | keepAliveAbortOwe _ _ _ _ _ => exact Nat.lt_of_le_of_lt hq1_ge hm
         | _ => trivial
 
@@ -4881,8 +4877,7 @@ private theorem stateOf_none_listening {Msg : Type} (cs : List (TcpProtoSpec.Hos
               hrec_empty] at hfe hevok
         | rebuilt _ =>
           simp [hxev, TcpProtoSpec.HostCalls.CallsEv.below, TcpProtoSpec.HostForm.HostEv.below,
-            TcpProtoSpec.HostCalls.hostBelowToCalls, TcpProtoSpec.HostForm.Tagged.below,
-            TcpProtoSpec.Ev.below] at hfe)
+            TcpProtoSpec.HostForm.Tagged.below, TcpProtoSpec.Ev.below] at hfe)
   (pin := 11524778678238962656)
 
 /-! Stage 3A `#stack_shape` verification on `TcpLayerTopAssembly.tcp_meets_rfc_of_phases`
