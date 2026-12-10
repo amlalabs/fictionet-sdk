@@ -91,3 +91,4 @@ import IpWork.TimeoutReadWork
 import IpWork.FixedMessageFrame
 import IpWork.V4Send
 import IpWork.StoredWriteV6
+import IpWork.V6ReportCapacity
