@@ -1201,7 +1201,8 @@ theorem recoverable_of_hostFinished {cookies : Option Cookie.Tag} {l : List (Cal
     (form Message cfgOf secret tolPpm cfg cookies).Recoverable l t := by
   let t' := max t ((form Message cfgOf secret tolPpm cfg cookies).latest l)
   let dr := drainAll (Message := Message) t' st prs
-  refine ⟨dr, drainAll_own t' st prs, ?_, ?_⟩
+  refine ⟨dr, drainAll_own (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
+    t' st prs, ?_, ?_⟩
   · intro e he ta hta
     change e.time = some ta at hta
     have hte : e.time = some t' := drainAll_time t' st prs e he
