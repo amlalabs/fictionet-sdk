@@ -2024,11 +2024,21 @@ impl<M: Memory> Tcp<M> {
                 self.maybe_clear_deferred(eff);
             }
             if self.owed_len > 0 {
-                if (self.deferred_mask & DEFERRED_OWED) != 0
-                    && let Some((at, len)) = self.choose_rows_cold(eff)
-                {
-                    self.prepared = Prepared::Row(at);
-                    return Some(len);
+                if (self.deferred_mask & DEFERRED_OWED) != 0 {
+                    // The layer below answered "later" for the head reply at
+                    // this time: it waits for the time to move on or for
+                    // `unblocked`, as a deferred row does, and only a row's
+                    // segment goes now.
+                    if let Some((at, len)) = self.choose_rows_cold(eff) {
+                        self.prepared = Prepared::Row(at);
+                        return Some(len);
+                    }
+                    // At the clock's ceiling no later time comes to wait
+                    // for: the reply is offered again.
+                    if eff < FAR - 1 {
+                        self.prepared = Prepared::Nothing;
+                        return None;
+                    }
                 }
                 self.prepared = Prepared::Reset;
                 return Some(self.owed.as_ref()[self.owed_start].wire_len());
@@ -2055,11 +2065,11 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
-    /// Cold row walk used when the head closed-port reset is deferred at `now`,
-    /// so ready open rows send before falling back to the deferred reset.
-    /// Returns `Some((row, len))` when a row segment was built, or `None` when
-    /// a reset (either an abort reset moved onto `owed` or the deferred head
-    /// reset) should be prepared.
+    /// Cold row walk used when the head closed-port reset is deferred at `now`:
+    /// the rows ready to send go while the deferred reset waits. Returns
+    /// `Some((row, len))` when a row segment was built, or `None` when no row
+    /// has one. A row's abort reset found on the way goes onto `owed`, behind
+    /// the deferred head, and the row is offered once more for its own segment.
     #[cold]
     #[inline(never)]
     fn choose_rows_cold(&mut self, now: u64) -> Option<(usize, usize)> {
@@ -2068,10 +2078,22 @@ impl<M: Memory> Tcp<M> {
         let mut seen = 0;
         while seen < count {
             if let Some(len) = self.offer(at, now) {
-                return match self.prepared {
-                    Prepared::Row(row) => Some((row, len)),
-                    Prepared::Reset | Prepared::Nothing => None,
-                };
+                match self.prepared {
+                    Prepared::Row(row) => return Some((row, len)),
+                    Prepared::Reset => {
+                        // The row's abort reset went onto `owed`; its own
+                        // segment, if it owes one, may go now.
+                        self.prepared = Prepared::Nothing;
+                        if let Some(len) = self.offer(at, now) {
+                            if let Prepared::Row(row) = self.prepared {
+                                return Some((row, len));
+                            }
+                            self.prepared = Prepared::Nothing;
+                        }
+                    }
+                    // `offer` answers a row's segment or a reset it moved.
+                    Prepared::Nothing => return None,
+                }
             }
             seen += 1;
             at += 1;

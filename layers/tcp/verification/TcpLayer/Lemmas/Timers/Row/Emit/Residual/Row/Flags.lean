@@ -40,6 +40,7 @@ import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 
 /-! # TcpLayerTopTimersRowEmitResidual: the flag facts of the planned row, the offer, the choose loops and prepare_row -/
 
@@ -353,33 +354,12 @@ private theorem choose_rows_cold_loop_flag_facts {mem : memory.Memory M Bf Rn Rw
       Tcp.choose_rows_cold_loop mem s now count at0 seen = ok (some (at_, len), s1) →
       ∃ row : conn.Conn Bf Rn,
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
-        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan)
-  | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
-  | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h => by
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    by_cases hlt : seen < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      cases o with
-      | none =>
-        obtain ⟨seen1, hseen1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have hseen_v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        have hlt_v : seen.val < count.val := hlt
-        split at h <;> exact choose_rows_cold_loop_flag_facts hRows fuel self1 s1 now count _ seen1 at_ len (by omega) h
-      | some l0 =>
-        cases hp : self1.prepared with
-        | Nothing => simp only [hp] at h; cases (Prod.mk.inj (ok_inj h)).1
-        | Reset => simp only [hp] at h; cases (Prod.mk.inj (ok_inj h)).1
-        | Row ridx =>
-          simp only [hp] at h
-          obtain ⟨hpair, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpair)
-          exact offer_flag_facts hRows s self1 at0 ridx now l0 hof hp
-    · simp only [hlt, ↓reduceIte] at h; cases (Prod.mk.inj (ok_inj h)).1
+        (PlanFlagFacts row s1.built.plan ∧ HeldBelow mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row s1.built.plan) := by
+  intro fuel s s1 now count at0 seen at_ len hfuel h
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) now count
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at0 seen _ hfuel trivial h
+  obtain ⟨hp, s0, a0, -, -, hof⟩ := hans at_ len rfl
+  exact offer_flag_facts hRows s0 s1 a0 at_ now len hof hp
 
 private theorem choose_len_loop0_flag_facts {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :
@@ -502,9 +482,12 @@ theorem prepare_row_plan_facts {mem : memory.Memory M Bf Rn Rw Ow}
                 cases o3 with
                 | none =>
                   obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+                  split at hcl
+                  · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
+                  · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl); rw [← hs_r] at selected; cases selected
                 | some p =>
                   obtain ⟨p_at, p_len⟩ := p
                   obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)

@@ -54,6 +54,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 /-! # Route 8 of the carried SYN-RECEIVED arrival: idle / user-timeout close
 
@@ -262,7 +263,7 @@ theorem synRecv_due_idle_close_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
   have hslot_s0 : SlotSome mem s0 slot row := by
     obtain ⟨n, hn, hlt, hr⟩ := hslot
     exact ⟨n, hrowsSame0.1.trans hn, hlt, (hrowsSame0.2 slot).trans hr⟩
-  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
+  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now rel pos
       (prepareTotal now H)
   have hwake_eff : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake < seq.FAR :=

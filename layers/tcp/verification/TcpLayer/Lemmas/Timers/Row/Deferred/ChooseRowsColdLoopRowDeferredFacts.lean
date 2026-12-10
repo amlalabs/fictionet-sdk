@@ -34,6 +34,8 @@ import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.RestartAfterIdle
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
+import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -465,58 +467,24 @@ theorem choose_rows_cold_loop_row_deferred_facts
         ∃ c, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows ridx = ok (some c) ∧
           c.state ≠ .Closed ∧
           (effNow s now).val ≤ c.now.val ∧ SynSeated c := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s s1 now count at_ seen o _ _ hloop ridx len ho
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
-    rw [← hnone] at ho; cases ho
-  | succ fuel ih =>
-    intro s s1 now count at_ seen o hfuel hat hloop ridx len ho
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      have hat_lt : at_.val < count.val := hat (by omega)
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
-      | none =>
-        obtain ⟨hclk1, hclk2, _, hdm2, hda2, _, _, _, _⟩ :=
-          offer_none_facts mem hRows s s2 at_ now hoff
-        have heff2 : effNow s2 now = effNow s now :=
-          effNow_of_clock_between s s2 now hclk1 hclk2
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, hat1, hloop⟩ := bind_ok_inv hloop
-        have hat1v : at1.val = at_.val + 1 := add_ok at_ 1#usize at1 hat1
-        split at hloop
-        · obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
-            ih s2 s1 now count 0#usize seen1 o (by omega) (fun h => h) hloop ridx len ho
-          rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
-        · rename_i hne_cnt
-          have hat1_ne : at1.val ≠ count.val := fun he => hne_cnt (UScalar.eq_of_val_eq he)
-          obtain ⟨hridx_lt, hclk3, hdm3, hda3, c, hc, hlive, hnow, hseat⟩ :=
-            ih s2 s1 now count at1 seen1 o (by omega) (fun _ => by omega) hloop ridx len ho
-          rw [heff2] at hclk3 hnow
-          exact ⟨hridx_lt, hclk3, hdm3.trans hdm2, hda3.trans hda2, c, hc, hlive, hnow, hseat⟩
-      | some len0 =>
-        rcases offer_row_deferred_facts mem hRows s s2 at_ now len0 hoff with
-          hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
-        · simp only [hres] at hloop
-          obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
-          rw [← hnone] at ho; cases ho
-        · simp only [hprep] at hloop
-          obtain ⟨hsome, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj (hsome.trans ho))
-          exact ⟨hat_lt, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      obtain ⟨hnone, _⟩ := Prod.mk.inj (ok_inj hloop)
-      rw [← hnone] at ho; cases ho
+  intro fuel s s1 now count at_ seen o hfuel hat hloop ridx len ho
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps_lt mem
+    (fun t => effNow t now = effNow s now ∧ t.deferred_mask = s.deferred_mask ∧
+      t.deferred_at = s.deferred_at)
+    (TcpLayerStepClock.clockAt now) count
+    (fun t at' o t' _ ht hoff => by
+      have F := TcpLayerColdWalk.offer_frame mem t at' _ o t' hoff
+      have hc := TcpLayerStepClock.clockAt_val now
+      exact ⟨(effNow_of_clock_between t t' now F.clock_ge (by have := F.clock_le; omega)).trans ht.1,
+        F.mask.trans ht.2.1, F.at_eq.trans ht.2.2⟩)
+    (fun _ ht => ht) fuel s s1 at_ seen o hfuel (fun h => hat (by omega)) ⟨rfl, rfl, rfl⟩ hloop
+  obtain ⟨hp, s0, at0, hat0, ⟨he0, hdm0, hda0⟩, hoff⟩ := hans ridx len ho
+  rcases offer_row_deferred_facts mem hRows s0 s1 at0 now len hoff with
+    hres | ⟨hprep, hclk2, hdm2, hda2, c, hc, hlive, hnow, hseat⟩
+  · rw [hp] at hres; cases hres
+  · rw [hp] at hprep; obtain rfl := Prepared.Row.inj hprep
+    rw [he0] at hclk2 hnow
+    exact ⟨hat0 trivial, hclk2, hdm2.trans hdm0, hda2.trans hda0, c, hc, hlive, hnow, hseat⟩
 
 theorem choose_len_loop0_row_deferred_facts
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :

@@ -32,6 +32,8 @@ import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
+import TcpLayer.Lemmas.Timers.ColdWalk.OfferFrame
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -223,53 +225,27 @@ theorem choose_rows_cold_loop_facts
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
       (∀ p, o = some p → ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows p.1 = ok (some row)) := by
-  intro fuel
-  induction fuel with
-  | zero =>
-    intro s s1 now count at_ seen o hfuel hloop
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-    have hge : ¬ (seen < count) := fun h => by have : seen.val < count.val := h; omega
-    simp only [hge, ↓reduceIte] at hloop
-    obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-    exact ⟨le_refl _, rfl, fun _ hc => by cases hc⟩
-  | succ fuel ih =>
-    intro s s1 now count at_ seen o hfuel hloop
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at hloop
-    by_cases hlt : seen.val < count.val
-    · have hlt' : seen < count := hlt
-      simp only [hlt', ↓reduceIte] at hloop
-      obtain ⟨⟨o0, s2⟩, hoff, hloop⟩ := bind_ok_inv hloop; simp only [uncurry_apply_pair] at hloop
-      cases o0 with
+  intro fuel s s1 now count at_ seen o hfuel hloop
+  obtain ⟨⟨hclk, hcnt⟩, hans⟩ := TcpLayerColdWalk.keeps mem
+    (fun t => s.clock.val ≤ t.clock.val ∧
+      mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count t.rows =
+        mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
+    (TcpLayerStepClock.clockAt now) count
+    (fun t at' o t' ht hoff => by
+      cases o with
       | none =>
-        obtain ⟨hclk2, _, _, _, _, _, hcnt2, _, _⟩ := offer_none_facts mem hRows s s2 at_ now hoff
-        obtain ⟨seen1, hseen1, hloop⟩ := bind_ok_inv hloop
-        have hseen1v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        obtain ⟨at1, _, hloop⟩ := bind_ok_inv hloop
-        split at hloop
-        · obtain ⟨hclk3, hcnt3, hp3⟩ := ih s2 s1 now count 0#usize seen1 o (by omega) hloop
-          exact ⟨le_trans hclk2 hclk3, hcnt3.trans hcnt2, hp3⟩
-        · obtain ⟨hclk3, hcnt3, hp3⟩ := ih s2 s1 now count at1 seen1 o (by omega) hloop
-          exact ⟨le_trans hclk2 hclk3, hcnt3.trans hcnt2, hp3⟩
+        obtain ⟨hclk2, _, _, _, _, _, hcnt2, _, _⟩ := offer_none_facts mem hRows t t' at' now hoff
+        exact ⟨le_trans ht.1 hclk2, hcnt2.trans ht.2⟩
       | some len =>
-        obtain ⟨hclk2, hcnt2, hprep2⟩ := offer_some_facts mem hRows s s2 at_ (TcpLayerStepClock.clockAt now) len hoff
-        cases hp : s2.prepared with
-        | Nothing =>
-          simp only [hp] at hloop; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          exact ⟨hclk2, hcnt2, fun _ hc => by cases hc⟩
-        | Reset =>
-          simp only [hp] at hloop; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          exact ⟨hclk2, hcnt2, fun _ hc => by cases hc⟩
-        | Row ridx =>
-          simp only [hp] at hloop; obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-          refine ⟨hclk2, hcnt2, fun p hpeq => ?_⟩
-          obtain rfl := Option.some.inj hpeq
-          rcases hprep2 with hres | ⟨hrow_eq, row, hrow⟩
-          · rw [hp] at hres; cases hres
-          · rw [hp] at hrow_eq; cases hrow_eq; exact ⟨row, hrow⟩
-    · have hge : ¬ (seen < count) := hlt
-      simp only [hge, ↓reduceIte] at hloop
-      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hloop)
-      exact ⟨le_refl _, rfl, fun _ hc => by cases hc⟩
+        obtain ⟨hclk2, hcnt2, _⟩ := offer_some_facts mem hRows t t' at' _ len hoff
+        exact ⟨le_trans ht.1 hclk2, hcnt2.trans ht.2⟩)
+    (fun _ ht => ht) fuel s s1 at_ seen o hfuel ⟨le_refl _, rfl⟩ hloop
+  refine ⟨hclk, hcnt, fun p hp => ?_⟩
+  obtain ⟨hprep, s0, at0, -, -, hoff⟩ := hans p.1 p.2 hp
+  obtain ⟨_, _, hprep2⟩ := offer_some_facts mem hRows s0 s1 at0 _ p.2 hoff
+  rcases hprep2 with hres | ⟨hrow_eq, row, hrow⟩
+  · rw [hprep] at hres; cases hres
+  · rw [hprep] at hrow_eq; cases hrow_eq; exact ⟨row, hrow⟩
 
 /-- Complete structural + cyclic wake-hit specification for `Tcp.choose_len_loop0`. -/
 theorem choose_len_loop0_facts
@@ -411,7 +387,9 @@ theorem choose_len_facts
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows ridx = ok (some row)) ∧
     (o = none →
       s'.clock.val ≤ max s.clock.val (callTime now) ∧
-      s'.owed_len = 0#usize ∧
+      (s'.owed_len = 0#usize ∨
+        (0 < s'.owed_len.val ∧ (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧
+          s'.clock.val < seq.FAR.val - 1)) ∧
       (s'.deferred_mask ≠ 0#u8 →
         s'.clock.val = max s.clock.val (callTime now) ∧ s'.deferred_at = s'.clock) ∧
       (s.deferred_mask ≠ 0#u8 → s'.clock.val = max s.clock.val (callTime now)) ∧
@@ -468,13 +446,51 @@ theorem choose_len_facts
             rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold)
         cases oc with
         | none =>
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
-          exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
-            by rw [hcnt3, hs2_cnt],
-            fun _ _ => Or.inl rfl, (fun hc => by cases hc)⟩
+          obtain ⟨i1, hi1, hcl⟩ := bind_ok_inv hcl
+          have hi1v := (TcpLayerArrive.sub_ok _ _ _ hi1).2
+          split at hcl
+          · rename_i hbelow
+            have hbelow' : (effNow s now).val < seq.FAR.val - 1 := by
+              have : (effNow s now).val < i1.val := hbelow
+              simp at hi1v; omega
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            obtain ⟨F, -⟩ := TcpLayerColdWalk.keeps mem
+              (TcpLayerColdWalk.OfferFrame (effNow s now) s2) (effNow s now) count
+              (fun t at' o t' ht hoff => ht.trans (TcpLayerColdWalk.offer_frame mem t at' _ o t' hoff))
+              (fun _ ht => ht.nothing) count.val s2 s3 at0 0#usize none (by simp)
+              (TcpLayerColdWalk.OfferFrame.refl _ _) hcold
+            have hclk3v : s3.clock.val = max (callTime now) s.clock.val := by
+              have h1 := F.clock_ge; have h2 := F.clock_le
+              rw [hs2_clkv, effNow_val] at h2; rw [hs2_clkv] at h1; omega
+            have hclk3 : s3.clock = effNow s now := UScalar.eq_of_val_eq (by rw [effNow_val]; exact hclk3v)
+            have hdo' : (s2.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 := bne_iff_ne.mp hdo
+            have hdm2 : s2.deferred_mask ≠ 0#u8 := fun h0 => hdo' (by
+              rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]
+              change (0 &&& DEFERRED_OWED.val) = 0; simp)
+            refine ⟨?_, ?_, ?_, ?_⟩
+            · dsimp only; omega
+            · dsimp only; rw [hcnt3, hs2_cnt]
+            · intro _ hc; cases hc
+            · intro _
+              refine ⟨?_, ?_, ?_, ?_, ?_⟩
+              · dsimp only; omega
+              · refine Or.inr ⟨?_, ?_, ?_⟩
+                · dsimp only; have := F.owed_ge; omega
+                · dsimp only; rw [F.mask]; exact hdo'
+                · dsimp only; rw [hclk3]; exact hbelow'
+              · intro _
+                refine ⟨?_, ?_⟩
+                · dsimp only; omega
+                · dsimp only; rw [F.at_eq, hs2_da hdm2, hclk3]
+              · intro _; dsimp only; omega
+              · intro how0 _
+                exfalso; rw [hs2_owed, how0] at how; simp at how
+          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            exact ⟨by change s.clock.val ≤ s3.clock.val; omega,
+              by rw [hcnt3, hs2_cnt], fun _ _ => Or.inl rfl, fun hc => by cases hc⟩
         | some p =>
           obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
           obtain ⟨row, hrow⟩ := hp3 p rfl
@@ -502,7 +518,7 @@ theorem choose_len_facts
         obtain ⟨hclk3_le, how3, hdm3, hda3, _⟩ := hnone3 ho
         have hclk_eq : s'.clock.val = max s.clock.val (callTime now) := by omega
         have hclk_u64 : s'.clock = effNow s now := UScalar.eq_of_val_eq (by rw [effNow_val]; omega)
-        refine ⟨by omega, how3.trans hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩,
+        refine ⟨by omega, Or.inl (how3.trans hs2_owed0), fun hdm_ne => ⟨hclk_eq, ?_⟩,
           fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
         · rw [hda3, hs2_da (by rw [← hdm3]; exact hdm_ne), ← hclk_u64]
         · exfalso
@@ -513,7 +529,7 @@ theorem choose_len_facts
         obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
         have hclk_eq : s2.clock.val = max s.clock.val (callTime now) := by omega
         refine ⟨by dsimp only; omega, hs2_cnt, (fun _ hc => by cases hc), fun _ => ?_⟩
-        refine ⟨by dsimp only; omega, hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩, fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
+        refine ⟨by dsimp only; omega, Or.inl hs2_owed0, fun hdm_ne => ⟨hclk_eq, ?_⟩, fun _ => hclk_eq, fun how0 hdm0 => ?_⟩
         · rw [hs2_da hdm_ne, ← hs2_clk]
         · exfalso
           simp only [how0, hdm0, bne_self_eq_false, Bool.or_false, decide_eq_true_eq] at hcond
@@ -539,7 +555,7 @@ theorem choose_len_facts
         now count at0 at0 o hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcl
       refine ⟨hclk1, hcnt1.trans hcnt, hsome1, fun ho => ?_⟩
       obtain ⟨hclk1_le, how1, hdm1, _, hhit1⟩ := hnone1 ho
-      refine ⟨hclk1_le, how1.trans how0, fun hne => absurd (hdm1.trans hdm0) hne,
+      refine ⟨hclk1_le, Or.inl (how1.trans how0), fun hne => absurd (hdm1.trans hdm0) hne,
         fun hne => absurd hdm0 hne, fun _ _ j0 row0 hj0 hrow0 hwf hwk => ?_⟩
       have hdist_lt : cycDist count.val at0.val j0.val < TcpEffect.Tcp.chooseLenRem count at0 at0 := by
         rw [TcpEffect.Tcp.chooseLenRem_self hslt]
@@ -550,7 +566,7 @@ theorem choose_len_facts
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hcl)
       have hzero : ¬ (0 < count.val) := hpos
       refine ⟨le_refl _, hcnt, (fun _ hc => by cases hc), fun _ => ?_⟩
-      exact ⟨Nat.le_max_left _ _, how0, fun hne => absurd hdm0 hne, fun hne => absurd hdm0 hne,
+      exact ⟨Nat.le_max_left _ _, Or.inl how0, fun hne => absurd hdm0 hne, fun hne => absurd hdm0 hne,
         fun _ _ j0 _ hj0 => by omega⟩
 
 /-- `Layer.prepare` returning `none` always comes from `Tcp.choose_len` returning `none`. -/

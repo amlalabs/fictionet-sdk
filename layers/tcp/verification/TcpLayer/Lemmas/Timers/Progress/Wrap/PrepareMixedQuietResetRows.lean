@@ -262,7 +262,7 @@ theorem prepare_records_of_offers_at_prior
     · obtain ⟨header, after, events, run, kept, timed, onTime⟩ :=
         prepare_records_of_deferred_owed_offers_at_prior mem now rel positive blocked.1 blocked.2 count counted
           (fun current prior i sound priorAt inside => offer _ current prior i (Or.inr rfl) sound priorAt inside)
-      exact ⟨some header, after, events, run, kept, timed, onTime⟩
+      exact ⟨header, after, events, run, kept, timed, onTime⟩
     · have immediate : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨
           s.deferred_at ≠ effNow s now := by
         by_cases bit : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8

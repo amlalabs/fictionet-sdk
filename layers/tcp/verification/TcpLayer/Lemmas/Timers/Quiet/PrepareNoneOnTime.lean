@@ -89,8 +89,11 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
     exact hRel'.host_queue.deferred_row_logged i row hact.1 hact.2.1 hdef.2
   · right
     obtain ⟨how, _, hack⟩ := prepare_none_quiet mem now hRel hprep i row hact.1 hdef
-    exact ⟨fun _ _ _ ⟨_, ho⟩ => (by rw [how] at ho; cases ho),
-      fun hne => by rw [hrclk]; have := hack hne; omega⟩
+    refine ⟨fun hcl _ _ ⟨_, ho⟩ => ?_, fun hne => by rw [hrclk]; have := hack hne; omega⟩
+    rcases how with how | hreset
+    · rw [how] at ho; cases ho
+    · -- A row that owes its abort reset is CLOSED.
+      exact absurd (hRows'.live_no_reset i row hact.1 hcl) hreset.1
 
 #print axioms prepare_none_onTime
 end TcpLayerTopTimersQuiet
