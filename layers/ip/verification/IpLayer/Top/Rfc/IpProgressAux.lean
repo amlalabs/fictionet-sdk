@@ -26,7 +26,7 @@ open scoped Classical
 theorem ip_progress_aux
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
-    (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
+    {ct : Whole.State → Prop} (hto_half : c.reassembly_timeout_ms.val ≤ U64.max / 2) :
     let m := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem
     let r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
     let Rel := IpRelCore mem c e4 e6 g4 g6 ct
@@ -101,8 +101,7 @@ theorem ip_progress_aux
     have hnow_nil := hp.now_idle
     have hnow_cons := hp.now_moved
     have hearl1 := hp.earliest_gt
-    have hruns1C := hp.runs
-    have hruns1 := hp.runsInit
+    have hruns1 := hp.runs
     have hio1 := hp.silent
     have hs'_now_le : s'.host.now.val ≤ r.clock l now := by
       by_cases hde : ag = [] ∧ ds = [] ∧ es = []
