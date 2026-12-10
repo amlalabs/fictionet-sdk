@@ -389,8 +389,12 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
         last.mvarId!.assign (mkFVar h)
         for m in ms do
           if ← m.mvarId!.isAssigned then continue
-          unless ← isProp (← inferType m) do return none
-          unless ← omegaGoal m.mvarId! do return none
+          unless ← isProp (← inferType m) do
+            logInfo m!"explore: {d.userName}: a binder left: {← inferType m}"
+            return none
+          unless ← omegaGoal m.mvarId! do
+            logInfo m!"explore: {d.userName}: a premise does not follow: {← inferType m}"
+            return none
         let pf ← instantiateMVars (mkAppN (mkFVar d.fvarId) ms)
         if pf.hasExprMVar then return none
         return some pf
