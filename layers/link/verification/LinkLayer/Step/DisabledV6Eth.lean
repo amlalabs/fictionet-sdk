@@ -32,6 +32,14 @@ import LinkLayer.Top.Deps.Now
 import LinkLayer.Top.Deps.Takes
 import LinkLayer.Top.Deps.TopDeps
 import LinkLayer.Top.Deps.Wake
+import LinkLayer.Inv.State.Mark
+import LinkLayer.Effect.Unblocked
+import LinkLayer.Effect.Deferred
+import LinkLayer.Effect.Wake
+import LinkLayer.Lemmas.Progress.KeepsDeferrals
+import LinkLayer.Inv.State.MarkDeferred
+import LinkLayer.Lemmas.Nd.Bridge.Arrive.HeldBack
+import LinkLayer.Top.Deps.Deferred
 
 /-! # Ethernet link with IPv6 disabled (`device_mtu < 1280`)
 
@@ -97,7 +105,7 @@ def unshadowState (mtu : Nat) (q : _root_.Link.Calls.State) : _root_.Link.Calls.
 theorem withMtu_self {s : ArrayLink} (h : s.nd.link_mtu = s.device_mtu) :
     withMtu s.device_mtu s = s := by
   cases s with
-  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+  | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; simp only [withMtu] at h ⊢; rw [h]
 
 theorem shadowLink_withMtu (mtu : U32) (s : ArrayLink) :
@@ -407,6 +415,11 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
   | station _ => obtain ⟨_, _, _, _, hq', -⟩ := hst; subst hq'; exact ⟨[], by simp⟩
   | ipv6DisabledDrop _ _ => obtain ⟨-, -, -, -, hq'⟩ := hst; subst hq'; exact ⟨[], by simp⟩
   | tick _ => obtain ⟨-, _, -, hq'⟩ := hst; subst hq'; exact ⟨[], by simp⟩
+  | deferred _ =>
+    exfalso
+    rcases hbelow_ok with hnil | ⟨b', f', hbe, -, -⟩
+    · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
+    · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
   | arpResolutionFailed nh => obtain ⟨-, -, -, -, -, -, -, -, hq'⟩ := hst; subst hq'; exact ⟨[.unreachable nh], rfl⟩
   | nd b f _ _ _ _ _ =>
     exfalso
@@ -467,8 +480,8 @@ private theorem step_owedUp_prefix {c : _root_.Link.Calls.Config}
     obtain ⟨_, _, step⟩ := LinkStep.collect_iff.mp hst
     rw [step.next]
     exact ⟨[], by simp [_root_.Link.Calls.NdState.setEntry]⟩
-  | retargetNa _ _ _ =>
-    obtain ⟨_, _, _, step⟩ := LinkStep.retargetNa_iff.mp hst
+  | retargetNa _ _ =>
+    obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp hst
     rw [step.next]
     exact ⟨[], by simp⟩
   | evict _ _ a =>
@@ -669,6 +682,11 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       | tick t =>
         obtain ⟨hclk, _, -, hq'⟩ := hst; subst hq'
         exact htick_proj t rfl rfl rfl hclk rfl rfl rfl rfl rfl
+      | deferred _ =>
+        exfalso
+        rcases he_bel with hnil | ⟨b', f', hbe, -, -⟩
+        · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hnil
+        · simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hbe
       | station se =>
         cases hse : se with
         | send _ _ => rw [hse] at he_ab; simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at he_ab
@@ -737,11 +755,13 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
         obtain ⟨_, _, step⟩ := LinkStep.collect_iff.mp hst
         obtain rfl := step.next
         exact htick_proj t rfl rfl rfl step.clock_le rfl rfl rfl rfl rfl
-      | retargetNa t _ _ =>
-        obtain ⟨_, _, _, step⟩ := LinkStep.retargetNa_iff.mp hst
+      | retargetNa _ _ =>
+        obtain ⟨_, _, step⟩ := LinkStep.retargetNa_iff.mp hst
         have next := step.next
         subst next
-        exact htick_proj t rfl rfl rfl step.clock_le rfl rfl rfl rfl rfl
+        refine ⟨es_m, hrun_m, by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hbm, ham, hum,
+          by simpa [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] using hdm,
+          fun e' he' => by obtain ⟨e0, he0, ht0⟩ := htm e' he'; exact ⟨e0, List.mem_append_left _ he0, ht0⟩⟩
       | evict t _ a =>
         obtain ⟨clock, arp, addresses, duplicates, failed, owed⟩ := evict_frame hst
         exact htick_proj t rfl rfl rfl clock arp addresses duplicates failed (onlyIPv4 a owed)
@@ -868,9 +888,12 @@ private theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : Arra
     (inv1 : StateInv c s1 q1) (inv2 : StateInv c s2 q2)
     (hnd : s2.nd = s1.nd) (hnow : s2.now = s1.now)
     (hno_nd : ∀ out, Owed.Nd out ∉ ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)
-    (hona : q1.nd.owedNa = []) :
+    (hona : q1.nd.owedNa = []) (hdef : q2.nd.deferrals = q1.nd.deferrals) :
     StateInv c s2 { q2 with nd := { q1.nd with owedUp := q2.nd.owedUp } } :=
   { inv2 with
+    deferrals_rel := by
+      show ∀ t, _ → (q1.nd.deferrals t).isSome = _
+      rw [← hdef]; exact inv2.deferrals_rel
     owed_nd_rel := ⟨[], [], by simp [hona], by simp, by
       have : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
         unfold owedNds; rw [List.filterMap_eq_nil_iff]
@@ -1208,7 +1231,7 @@ theorem prune_owed_noop {s : ArrayLink} {now : U64}
           s.ipv4_broadcasts, s.broadcasts_capacity, s.broadcasts_len, s.neighbours,
           s.neighbours_used, s.neighbour_hint, s.keep_ms, s.unreachable_ms, s.nd, s.owed,
           s.owed_start, s.owed_len, s.owed_up, s.owed_up_start, s.owed_up_len,
-          s.upward_notices, s.now, s.due, s.arp_due) := by
+          s.upward_notices, s.now, s.due, s.arp_due, s.deferred, s.last_deferral, s.prior_deferral) := by
     intro m; induction m with
     | zero =>
       intro k hk hm
@@ -2041,20 +2064,30 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
     { advance := by rw [hs1_def]; exact advance_spec (shadowLink s) now, timers := .early hnot_due, prune := hpr_sh }
   have hrun := (LinkEffect.prepare_effect Mem s now o s').mp h
   clear h
+  by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
+  · obtain ⟨rfl, held⟩ := hrun.held_of hsettle hheld
+    rw [held.eq_of_not_due hnot_due]
+    exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s1)).mpr
+        (.held hsettle_sh hheld (by
+          by_cases hz : (shadowLink s1).owed_len = 0#usize
+          · exact .idle hz hnot_due
+          · exact .owed hz)),
+      by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
+  have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
   by_cases h0 : s1.owed_len = 0#usize
-  · have hreq_br := hrun.idle_of hsettle h0 hnot_due
+  · have hreq_br := hrun.idle_of hsettle hdef h0 hnot_due
     clear hrun
     cases hreq_br with
     | quiet hlt =>
       exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s')).mpr
-          (.idle hsettle_sh h0 hnot_due (.quiet hlt)),
+          (.idle hsettle_sh hdef h0 hnot_due (.quiet hlt)),
         by rw [hs1_def], by rw [hs1_def], by rw [hs1_def],
         by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
     | request hmed hreq =>
       obtain ⟨hreq', hd', hnd', hdue', ho', hos', hol'⟩ :=
         request_header_withMtu 1500#u32 s1 o s' hreq
       exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now o (shadowLink s')).mpr
-          (.idle hsettle_sh h0 hnot_due (.request hmed hreq')),
+          (.idle hsettle_sh hdef h0 hnot_due (.request hmed hreq')),
         by rw [hd', hs1_def], by rw [hnd', hs1_def], by rw [hdue', hs1_def],
         by rw [ho', hs1_def], by rw [hos', hs1_def], by rw [hol', hs1_def]⟩
   · have start_lt : s1.owed_start.val < 8 := by rw [hs1_def]; exact inv.shadow.owed_start_lt
@@ -2062,10 +2095,10 @@ theorem prepare_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
       (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
         (by simpa [Slice.length, Array.val_to_slice, s1.owed.property] using start_lt))
     obtain ⟨n_len, post_len⟩ := LinkLayerNdWire.owed_len_of_spec item
-    obtain ⟨ho_eq, hs'_eq⟩ := hrun.owed_of hsettle h0 (mem_owed_ref s1.owed) hitem post_len.run
+    obtain ⟨ho_eq, hs'_eq⟩ := hrun.owed_of hsettle hdef h0 (mem_owed_ref s1.owed) hitem post_len.run
     rw [← ho_eq, ← hs'_eq]
     exact ⟨(LinkEffect.prepare_effect Mem (shadowLink s) now _ (shadowLink s1)).mpr
-        (.owed hsettle_sh h0 (mem_owed_ref s1.owed) hitem post_len.run),
+        (.owed hsettle_sh hdef h0 (mem_owed_ref s1.owed) hitem post_len.run),
       by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def], by rw [hs1_def]⟩
 
 theorem emit_shadow_comm_raw {s : ArrayLink}
@@ -2251,6 +2284,25 @@ theorem unsent_shadow_comm {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 6: `MeetsRfc` obligations for `DisabledV6EthRel` -/
 
+/-- The disabled invariant with the deferral mark set or cleared: only the
+shadow's `deferred_le` reads it. -/
+theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : DisabledV6EthInv c s q) (d : When)
+    (sh : StateInv (shadowCfg c) (shadowLink { s with deferred := d }) (shadowState q)) :
+    DisabledV6EthInv c { s with deferred := d } q where
+  device_mtu_eq := inv.device_mtu_eq
+  station_device_mtu_eq := inv.station_device_mtu_eq
+  device_mtu_lt := inv.device_mtu_lt
+  s_link_mtu := inv.s_link_mtu
+  q_link_mtu := inv.q_link_mtu
+  q_ipv6_disabled := inv.q_ipv6_disabled
+  q_missed_false := inv.q_missed_false
+  now_lt_max := inv.now_lt_max
+  nd_empty := { inv.nd_empty with }
+  shadow := sh
+  cap := inv.cap
+  fresh := inv.fresh
+
 /-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
 private theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
@@ -2435,6 +2487,8 @@ theorem disabled_pull {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             (by dsimp [shadowLink, withMtu]; exact hnow2)
             (by dsimp [shadowLink, withMtu]; rw [ho2, hos2, hol2]; exact inv1.nd_empty.owed_no_nd)
             inv1.nd_empty.q_owedNa_nil
+            (LinkLayerProgress.runs_keeps_deferrals post_a.runs
+              (LinkLayerProgress.no_deferred_of_below_nil fun e he => (post_a.silent e he).below_nil))
         have hcap2 : ResolutionCapacity (shadowLink s2) :=
           trace_sh.preserves_capacity inv1.cap
         have hdups2 : q2.dups = [] := by
@@ -2915,7 +2969,7 @@ theorem disabled_call {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                 s1.ipv4_broadcasts, s1.broadcasts_capacity, s1.broadcasts_len, s1.neighbours,
                 s1.neighbours_used, s1.neighbour_hint, s1.keep_ms, s1.unreachable_ms, s1.nd, s1.owed,
                 s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
-                s1.upward_notices, s1.now, s1.due, s1.arp_due) := by
+                s1.upward_notices, s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := by
             intro m; induction m with
             | zero =>
               intro k hk hm
@@ -3460,7 +3514,8 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
         have hwake_of_arp : ∀ (st : ArrayLink),
             (st.arp_due.val < U64.max ∨ 0 < st.owed_up_len.val) → ∃ w, linkLayer.wake st = ok w ∧ w.val ≠ U64.max := by
           intro st hlt
-          refine ⟨_, LinkLayerProgress.wake_eval st, ?_⟩
+          apply LinkEffect.wake_ne_max_of_plain Mem st
+          unfold LinkEffect.plainWake
           split
           · have := u64_max_nat; intro h0; change (0 : Nat) = _ at h0; omega
           · rename_i noOutput
@@ -3497,8 +3552,13 @@ theorem disabled_header {c : _root_.Link.Calls.Config} {s l h}
         have hsettle' : LinkEffect.PrepareSettle Mem s' s'.now s' s' s' :=
           { advance := hadv', timers := .early hnot_due', prune := hpr' }
         have hrun_p := (LinkEffect.prepare_effect Mem s' s'.now none s'').mp hprep
-        have h0_o := hrun_p.owed_len_of_none hsettle'
-        cases hrun_p.idle_of hsettle' h0_o hnot_due' with
+        by_cases hheld' : LinkEffect.deferredAt s'.deferred s'.now = true
+        · obtain ⟨-, held⟩ := hrun_p.held_of hsettle' hheld'
+          rw [held.eq_of_not_due hnot_due']
+          exact hwake_of_arp s' wakeNow
+        have hdef' : LinkEffect.deferredAt s'.deferred s'.now = false := by simpa using hheld'
+        have h0_o := hrun_p.owed_len_of_none hsettle' hdef'
+        cases hrun_p.idle_of hsettle' hdef' h0_o hnot_due' with
         | quiet _ =>
           exact hwake_of_arp s' wakeNow
         | request hge_arp hreq =>
@@ -3666,7 +3726,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-       (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -3708,7 +3768,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
               ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-         (a' = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+         (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
           (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
           ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -3830,7 +3890,7 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
               Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
                 ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-           (a' = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+           (a' = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
             (_root_.Link.Calls.rfc c).controlOnly l (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) ∧
             ∃ es, DisabledV6EthRel c s' (l ++ es) (h ++ [.offered below]) ∧
             (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
@@ -4029,7 +4089,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                       simp only [Bool.false_eq_true, hka, ↓reduceIte]
                       simp only [LinkEffect.arp_frame_eq, queueFull, ↓reduceIte,
                         ite_eq_right hnot_due, Std.bind_ok, hpr]
-                    have howes : Machines.Calls.OwesPrepare linkTakes s now := by
+                    have howes : Machines.Calls.OwesPrepare linkTakes s now ∨
+                        Machines.Calls.HeldBack linkTakes s now := by
                       have startBelowCapacity : s1.owed_start.val < 8 := inv1.shadow.owed_start_lt
                       obtain ⟨item, hitem, -⟩ := Library.ok_of_spec
                         (Slice.index_usize_spec s1.owed.to_slice s1.owed_start
@@ -4039,9 +4100,15 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         { advance := hadv, timers := .early hnot_due, prune := .owed hpos_o hpr }
                       have notEmpty : s1.owed_len ≠ 0#usize := by
                         rw [queueFull]; decide
-                      refine ⟨{ len := n_len, requested := (), least := 0#usize }, s1, ?_⟩
+                      by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
+                      · -- The owed queue is full and its front frame was deferred at the
+                        -- link's time: `prepare` answers none, and after `unblocked` it offers
+                        -- that frame.
+                        exact Or.inr (LinkLayerNdBridge.heldBack_of_settle hsettle (by omega) startBelowCapacity)
+                      have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
+                      refine Or.inl ⟨{ len := n_len, requested := (), least := 0#usize }, s1, ?_⟩
                       exact (LinkEffect.prepare_effect Mem s now _ s1).mpr
-                        (.owed hsettle notEmpty (mem_owed_ref s1.owed) hitem post_len.run)
+                        (.owed hsettle hdef notEmpty (mem_owed_ref s1.owed) hitem post_len.run)
                     have hctrl : (_root_.Link.Calls.rfc c).controlOnly l
                         (_root_.Link.Calls.linkReading.below (Machines.Calls.downs h) (.record below)) :=
                       Or.inl ⟨f, hf_rec, by simp [_root_.Link.Arp.ofFrame, _root_.Link.Eth.Frame.client, hftag0, hf_pay_arp]⟩
@@ -4130,6 +4197,8 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                       rw [hsh_s2, hq2_eq]
                       exact stateInv_replace_nd inv1.shadow post_arp.inv hnd2 hnow2
                         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
+                        (LinkLayerProgress.runs_keeps_deferrals post_arp.runs
+                          (LinkLayerProgress.no_deferred_of_flatMap_below post_arp.below_out (by simp)))
                     obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl⟩ :=
                       disabled_flush_arp hsh_inv2 inv1.q_ipv6_disabled inv1.q_missed_false inv1.q_link_mtu hne2
                     have room : s1.owed_len ≠ 8#usize := fun eq => hfull (congrArg (·.val) eq)
@@ -4282,6 +4351,114 @@ theorem disabled_arrive {c : _root_.Link.Calls.Config} {s l h} (now : U64)
                         medium := Or.inr inv1.shadow.bareIp_false }⟩
                   exact hfinish_same .Done _ harr (Or.inl rfl) hst rfl rfl .nil rfl (Or.inl rfl)
 
+/-- An empty Neighbor Discovery state is overdue at no time. -/
+theorem not_overdue_of_ndEmpty {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (hne : NdEmpty s q) (t : Nat) : ¬ q.nd.Overdue c t := by
+  rintro ⟨-, h⟩
+  rcases h with ⟨a, d, ht, -⟩ | ⟨a, en, hc, -⟩ | ⟨a, act, hm, -⟩ | ⟨x, hx, -⟩ | ⟨a, d, hr, -⟩
+  · simp [_root_.Link.Calls.NdState.test, hne.q_own_nil] at ht
+  · rw [hne.q_cache_none] at hc; cases hc
+  · rw [hne.q_owedNs_nil] at hm; cases hm
+  · rw [hne.q_owedNa_nil] at hx; cases hx
+  · rw [hne.q_routers_none] at hr; cases hr
+
+/-- The disabled invariant after the layer below answered "later": the
+shadow's deferral fields move as the link's (`StateInv.markDeferred`); no
+deadline is missed, the ND state being empty. -/
+theorem DisabledV6EthInv.markDeferred {c : _root_.Link.Calls.Config} {s : ArrayLink}
+    {q : _root_.Link.Calls.State} (inv : DisabledV6EthInv c s q) (src : Bool) :
+    DisabledV6EthInv c (LinkEffect.markDeferred s)
+      { q with nd := { q.nd.withDeferral s.now.val src with missedDeadline := false } } :=
+  { inv with
+    q_missed_false := rfl
+    nd_empty := { inv.nd_empty with }
+    shadow := inv.shadow.markDeferred src false
+      (fun h => by
+        rcases h with h | h
+        · change q.nd.missedDeadline = true at h
+          rw [inv.q_missed_false] at h; cases h
+        · exact absurd h (not_overdue_of_ndEmpty (c := shadowCfg c) (s := shadowLink s)
+            (q := shadowState q) { inv.nd_empty with } _))
+      (fun out hout => by
+        obtain ⟨o, ho, he⟩ := List.mem_filterMap.mp hout
+        cases o with
+        | Arp _ => cases he
+        | Nd m => cases he; exact absurd ho (inv.nd_empty.owed_no_nd _))
+    cap := inv.cap.frame rfl rfl (le_refl _) }
+
+/-- The `deferred` call with IPv6 disabled logs the deferral (`DeferredThen`,
+second branch). -/
+theorem disabled_deferred {c : _root_.Link.Calls.Config} {s_p : ArrayLink}
+    {l : List _root_.Link.Calls.Ev}
+    {h : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
+      (fictionet_interface_packets.ToIp (Slice U8))
+      (fictionet_interface_packets.Frame U32)
+      fictionet_interface_packets.Taken
+      fictionet_interface_frames.Device
+      fictionet_interface_frames.Device
+      fictionet_interface_packets.LinkCall
+      fictionet_interface_packets.LinkAnswer
+      fictionet_interface_datagrams.SendRefusal)}
+    {now : U64} (rq : fictionet_interface_frames.Device)
+    (hle : min now.val (U64.max - 1) ≤ s_p.now.val) (hrel : DisabledV6EthRel c s_p l h) :
+    ∃ s'' es', linkLayer.deferred s_p now = ok s'' ∧
+      Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading
+        (DisabledV6EthRel c) s'' l es' h rq now ∧
+      (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es' ∧
+      Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es'
+        ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
+  classical
+  obtain ⟨q, hrun, hkept, inv⟩ := hrel
+  have hnot : ¬ (callNow now > s_p.now) := by
+    intro hgt; have hlt : s_p.now.val < (callNow now).val := hgt; rw [callNow_val] at hlt; omega
+  have hadv : LinkEffect.advancedLink s_p now = s_p := by
+    simp only [LinkEffect.advancedLink, LinkEffect.advancedNow, hnot, ↓reduceIte]
+  have hclk : (_root_.Link.Calls.rfc c).clock l now = s_p.now.val := by
+    rw [disabled_clock_eq_max hrun inv now]; omega
+  have hqclk : q.arp.clock = s_p.now.val := inv.shadow.clock_eq
+  let N := s_p.now.val
+  let src : Bool := decide (∃ a, q.nd.assigned a = true)
+  have hm : _root_.Link.Calls.missedAt c q.nd N false := by
+    refine ⟨fun h => (by cases h), fun h => ?_⟩
+    rcases h with h | h
+    · rw [inv.q_missed_false] at h; cases h
+    · have := h.1; rw [inv.q_ipv6_disabled] at this; cases this
+  have hat : q.at N = q := by
+    show ({ q with arp := { q.arp with clock := s_p.now.val } } : _root_.Link.Calls.State) = q
+    rw [← hqclk]
+  let q'' : _root_.Link.Calls.State :=
+    { q with nd := { q.nd.withDeferral N src with missedDeadline := false } }
+  have hstep : _root_.Link.Calls.Step c q (.deferred N) q'' :=
+    ⟨le_of_eq hqclk, false, hm, src, by simp [src], by rw [hat]⟩
+  have hkept' : Machines.Calls.Kept (_root_.Link.Calls.rfc c) LinkLayerState.linkReading l h := by
+    rw [LinkLayerState.linkReading_eq_core]; exact hkept
+  have hkept'' := LinkLayerTop.kept_extend hrun (LinkLayerTop.runs_single hstep) hkept'
+    (xs := [.deferred (Machines.callTime now)])
+    (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps,
+      LinkLayerState.linkReading])
+    (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.ups, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+    (by simp [Machines.Calls.downs, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
+  rw [LinkLayerState.linkReading_eq_core] at hkept''
+  have inv'' : DisabledV6EthInv c (LinkEffect.markDeferred s_p) q'' := inv.markDeferred src
+  refine ⟨LinkEffect.markDeferred s_p, [.deferred N], ?_,
+    ⟨⟨q'', runs_append hrun (LinkLayerTop.runs_single hstep), hkept'', inv''⟩,
+      Or.inr ⟨.deferred N, rfl, ⟨N, rfl⟩, by rw [hclk]; rfl, ?_⟩⟩,
+    LinkLayerTop.at_of_time_eq (fun e he => by
+      simp only [List.mem_singleton] at he; subst he
+      exact Or.inr (by rw [hclk]; rfl)),
+    disabled_onTime (runs_append hrun (LinkLayerTop.runs_single hstep)) inv'' _ _⟩
+  · change Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.deferred Mem s_p now = _
+    rw [LinkEffect.deferred_eq, hadv]
+  · intro e hw
+    rw [← LinkLayerState.linkReading_eq_core]
+    cases e <;> simp only [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at hw <;>
+      exact ⟨by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps],
+          fun o ho => by
+            simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at ho
+            subst ho
+            exact LinkLayerTop.asks_frame rq _⟩
+
 /-- `MeetsRfc.prepare` for `DisabledV6EthRel`. -/
 theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
     (hrel : DisabledV6EthRel c s l h) :
@@ -4305,7 +4482,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
               ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∧
         (∃ s'' es', linkLayer.deferred s' now = ok s'' ∧
-          DisabledV6EthRel c s'' (l ++ es ++ es') h ∧
+          Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading
+            (DisabledV6EthRel c) s'' (l ++ es) es' h hd.requested now ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es) now) es' ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now) ((_root_.Link.Calls.rfc c).clock (l ++ es) now))) ∧
@@ -4338,17 +4516,66 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
   have hsettle : LinkEffect.PrepareSettle Mem s now s1 s1 s1 :=
     { advance := hadv, timers := .early hnot_due, prune := hpr }
   have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
-  have hdef_of : ∀ {s_p : ArrayLink} {es_p : List _root_.Link.Calls.Ev},
+  by_cases hheld : LinkEffect.deferredAt s1.deferred s1.now = true
+  · -- The layer below deferred a frame at the link's time: nothing is offered.
+    have hprep : linkLayer.prepare s now = ok (none, s1) :=
+      (LinkEffect.prepare_effect Mem s now _ s1).mpr (.held hsettle hheld (by
+        by_cases hz : s1.owed_len = 0#usize
+        · exact .idle hz hnot_due
+        · exact .owed hz))
+    have hrun1 := runs_append hrun hrun_t
+    have hkept1 : Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading (l ++ es_t) h := by
+      simpa using disabled_kept_extend hrun hrun_t hkept (xs := [])
+        (by simp [Machines.Calls.tookBelow, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).1)
+        (by simp [Machines.Calls.tookAbove, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).2.1)
+        (by simp [Machines.Calls.ups, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).2.2.1)
+        (by simp [Machines.Calls.downs, List.flatMap_eq_nil_iff]; intro e he; exact (hsil_t e he).2.2.2.1)
+    have hrel1 : DisabledV6EthRel c s1 (l ++ es_t) h := ⟨q1, hrun1, hkept1, inv1⟩
+    have hat1 : (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es_t :=
+      fun e he t' ht' => by
+        rw [hclk_eq, ← hnow1_val]
+        rcases (hsil_t e he).2.2.2.2 with hnone | hsome
+        · rw [hnone] at ht'; cases ht'
+        · rw [hsome] at ht'; exact Option.some.inj ht'.symm
+    refine ⟨none, s1, es_t, hprep, hrel1, hat1, ?_, ?_⟩
+    · intro _ hc; cases hc
+    intro _
+    refine ⟨disabled_onTime hrun1 inv1 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
+    have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+    unfold LinkEffect.plainWake at hw_eq
+    have hup0 : s1.owed_up_len = 0#usize := by
+      by_contra hne
+      have hpos : s1.owed_up_len > 0#usize := by have : s1.owed_up_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); scalar_tac
+      simp only [decide_eq_true hpos, Bool.or_true, ↓reduceIte] at hw_eq
+      have := u64_max_nat; rw [hw_eq] at hw_max; simp at hw_max; omega
+    have h0_1 : s1.owed_len = 0#usize := by
+      by_contra hne
+      have hpos : s1.owed_len > 0#usize := by have : s1.owed_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); scalar_tac
+      simp only [decide_eq_true hpos, Bool.true_or, ↓reduceIte] at hw_eq
+      have := u64_max_nat; rw [hw_eq] at hw_max; simp at hw_max; omega
+    have hq_owed_nil : q1.arp.owed = [] := by
+      have hrel_a := inv1.shadow.owed_arp_rel
+      rw [show (shadowLink s1).owed_len = 0#usize from h0_1] at hrel_a
+      simp [ringElems, owedArps] at hrel_a
+      exact hrel_a
+    have hq_up_nil : q1.nd.owedUp = [] := by
+      change (shadowState q1).nd.owedUp = []
+      rw [inv1.shadow.owed_up_eq, show (shadowLink s1).owed_up_len = 0#usize from hup0]
+      simp [ringElems]
+    exact ⟨q1, hrun1, ⟨⟨hq_owed_nil, inv1.fresh⟩, hq_up_nil, inv1.q_missed_false,
+      fun hc => by rw [inv1.q_ipv6_disabled] at hc; cases hc⟩⟩
+  have hdef : LinkEffect.deferredAt s1.deferred s1.now = false := by simpa using hheld
+  have hdef_of : ∀ {s_p : ArrayLink} {es_p : List _root_.Link.Calls.Ev}
+      (rq : fictionet_interface_frames.Device),
       min now.val (U64.max - 1) ≤ s_p.now.val →
       DisabledV6EthRel c s_p (l ++ es_p) h →
       ∃ s'' es', linkLayer.deferred s_p now = ok s'' ∧
-        DisabledV6EthRel c s'' (l ++ es_p ++ es') h ∧
+        Machines.Calls.DeferredThen (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading
+          (DisabledV6EthRel c) s'' (l ++ es_p) es' h rq now ∧
         (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock (l ++ es_p) now) es' ∧
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_p) es'
-          ((_root_.Link.Calls.rfc c).clock (l ++ es_p) now) ((_root_.Link.Calls.rfc c).clock (l ++ es_p) now) := by
-    intro s_p es_p _ ⟨qp, hrun_p, hkept_p, inv_p⟩
-    exact ⟨s_p, [], rfl, ⟨qp, by simpa using hrun_p, by simpa using hkept_p, inv_p⟩,
-      by simp [Machines.Rfc.At], disabled_onTime (es := []) (by simpa using hrun_p) inv_p _ _⟩
+          ((_root_.Link.Calls.rfc c).clock (l ++ es_p) now) ((_root_.Link.Calls.rfc c).clock (l ++ es_p) now) :=
+    fun rq hle hrel' => disabled_deferred rq hle hrel'
   by_cases h0 : s1.owed_len = 0#usize
   · -- No owed replies: check ARP `request_header` on `inv1.shadow`!
     obtain ⟨o, s2_sh, es_rh, q2_sh, post_rh⟩ := request_header_spec inv1.shadow
@@ -4462,6 +4689,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       rw [hsh_s2, hq2_eq]
       exact stateInv_replace_nd inv1.shadow post_rh.inv hnd2 hnow2
         hne2.owed_no_nd inv1.nd_empty.q_owedNa_nil
+        (LinkLayerProgress.runs_keeps_deferrals post_rh.runs
+          (LinkLayerProgress.no_deferred_of_below_nil fun e he => (post_rh.silent e he).below_nil))
     obtain ⟨es_fl, q2_fl, hrun_fl, hsil_fl, hclk_fl, hfresh_fl, inv2_sh', hnd2_fl, hdups2_fl⟩ :=
       disabled_flush_arp hsh_inv2 inv1.q_ipv6_disabled inv1.q_missed_false inv1.q_link_mtu hne2
     have hcap2 : ResolutionCapacity (shadowLink s2) := by
@@ -4490,9 +4719,9 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
         generalize s2 = s2' at hrh_eff
         cases hrh_eff with
         | early _ =>
-          exact (LinkEffect.prepare_effect Mem s now none s1).mpr (.idle hsettle h0 hnot_due (.quiet harp_lt))
+          exact (LinkEffect.prepare_effect Mem s now none s1).mpr (.idle hsettle hdef h0 hnot_due (.quiet harp_lt))
         | scanned hge _ _ => exact absurd harp_lt hge
-      · exact (LinkEffect.prepare_effect Mem s now o s2).mpr (.idle hsettle h0 hnot_due (.request harp_lt hrh_real))
+      · exact (LinkEffect.prepare_effect Mem s now o s2).mpr (.idle hsettle hdef h0 hnot_due (.request harp_lt hrh_real))
     have hrun_es : Machines.Rfc.Runs (fun x => x = q) (_root_.Link.Calls.Step c) (es_t ++ es_rh' ++ es_fl) q2_fl :=
       runs_append (runs_append hrun_t hrun_rh) hrun_fl
     have hrun2 := runs_append hrun hrun_es
@@ -4628,6 +4857,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           rw [hsh_s3, hq3_eq]
           exact stateInv_replace_nd inv2.shadow post_wr.inv hnd3 post_wr.now_eq
             hne3.owed_no_nd inv2.nd_empty.q_owedNa_nil
+            (LinkLayerProgress.runs_keeps_deferrals post_wr.runs
+              (LinkLayerProgress.no_deferred_of_flatMap_below post_wr.below_out (by simp)))
         obtain ⟨es_fl3, q3_fl, hrun_fl3, hsil_fl3, hclk_fl3, hfresh_fl3, inv3_sh', hnd3_fl, hdups3_fl⟩ :=
           disabled_flush_arp hsh_inv3 inv2.q_ipv6_disabled inv2.q_missed_false inv2.q_link_mtu hne3
         have hcap3 : ResolutionCapacity (shadowLink s3) := by
@@ -4703,7 +4934,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
               exact Option.some.inj ht'.symm),
           disabled_onTime hrun3 inv3 _ _⟩
       refine ⟨by rw [h60]; omega, by rw [h60]; omega, disabled_onTime hrun2 inv2 _ _, hemit_part, ?_,
-        hdef_of (by rw [hnow2]; exact hnow_le_now1) hrel2⟩
+        hdef_of _ (by rw [hnow2]; exact hnow_le_now1) hrel2⟩
       intro f
       obtain ⟨scr, bk, hscr, hscr_len⟩ := LinkLayerTop.scratch_slice_ok MIN_FRAME (by rw [h60]; decide)
       obtain ⟨s3, out', es_wr', q3, es_fl3, q3_fl, hemit_real, hlen, hrun_wr,
@@ -4764,7 +4995,8 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       subst hnone
       refine ⟨disabled_onTime hrun2 inv2 _ _, fun _ => ⟨fun _ _ _ hd => hd, fun w hw hw_max _ => ?_⟩⟩
       -- `wake s2 = U64.MAX` -> `owed_len = 0`, `owed_up_len = 0`, `arp_due = U64.MAX`, so `q2_fl` is `Done`!
-      have hw_eq := ok.injEq.mp (hw.symm.trans (LinkLayerProgress.wake_eval s2))
+      have hw_eq := LinkEffect.wake_max_plain Mem hw hw_max
+      unfold LinkEffect.plainWake at hw_eq
       have hup0 : s2.owed_up_len = 0#usize := by
         by_contra hne
         have hpos : s2.owed_up_len > 0#usize := by have : s2.owed_up_len.val ≠ 0 := fun e => hne (UScalar.eq_of_val_eq e); scalar_tac
@@ -4802,7 +5034,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
       subst hn60
       have hprep : linkLayer.prepare s now = ok (some ⟨MIN_FRAME, (), 0#usize⟩, s1) :=
         (LinkEffect.prepare_effect Mem s now _ s1).mpr
-          (.owed hsettle hne (mem_owed_ref s1.owed) (by rw [← hitem_c]; exact hitem) post_len.run)
+          (.owed hsettle hdef hne (mem_owed_ref s1.owed) (by rw [← hitem_c]; exact hitem) post_len.run)
       have hrun1 := runs_append hrun hrun_t
       have hkept1 : Machines.Calls.Kept (_root_.Link.Calls.rfc c) _root_.Link.Calls.linkReading (l ++ es_t) h := by
         simpa using disabled_kept_extend hrun hrun_t hkept (xs := [])
@@ -4857,16 +5089,28 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
             rw [hs2_f]; rfl
           have hsh_inv2 : StateInv (shadowCfg c) (shadowLink s2) (shadowState q2) := by
             rw [hsh2_f]
+            have hnds2 : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
+              unfold owedNds; rw [List.filterMap_eq_nil_iff]
+              intro it hm; cases it with | Arp _ => rfl | Nd o => exact absurd hm (hno_nd2 o)
             exact
-              { inv1.shadow with
-                owed_start_lt := post_pop.owed_start_lt
-                owed_len_le := by dsimp only; have h1 := post_pop.owed_len_dec; have h2 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
-                owed_arp_rel := hrel_rest
-                owed_nd_rel := ⟨[], [], by simp [q2, shadowState, inv1.nd_empty.q_owedNa_nil], by simp, by
-                  have : owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) = [] := by
-                    unfold owedNds; rw [List.filterMap_eq_nil_iff]
-                    intro it hm; cases it with | Arp _ => rfl | Nd o => exact absurd hm (hno_nd2 o)
-                  rw [this]; exact .nil⟩ }
+              (LinkStateFrame.inv_frame inv1.shadow [.owed, .owedStart, .owedLen] [.arpOwed]
+                (by frame_same)
+                (by frame_same)
+                (by
+                  state_frame_rest
+                  case owedStartLt => exact post_pop.owed_start_lt
+                  case owedLenLe =>
+                    dsimp only; have h1 := post_pop.owed_len_dec
+                    have h2 : s1.owed_len.val ≤ 8 := inv1.shadow.owed_len_le; omega
+                  case owedArpRel => exact hrel_rest
+                  case owedNdRel =>
+                    exact ⟨[], [], by simp [q2, shadowState, inv1.nd_empty.q_owedNa_nil], by simp, by
+                      change List.Forall₂ _ (owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8)) []
+                      rw [hnds2]; exact .nil⟩
+                  case deferredNowFresh =>
+                    intro _ out hout
+                    change out ∈ owedNds (ringElems s2.owed.val s2.owed_start.val s2.owed_len.val 8) at hout
+                    rw [hnds2] at hout; cases hout))
           have hcap2 : ResolutionCapacity (shadowLink s2) :=
             inv1.cap.frame (by rw [hsh2_f]) (by rw [hsh2_f]) (by rw [hsh2_f])
           have inv2 : DisabledV6EthInv c s2 q2 :=
@@ -4894,7 +5138,7 @@ theorem disabled_prepare {c : _root_.Link.Calls.Config} {s l h} (now : U64)
           refine ⟨some ⟨MIN_FRAME, (), 0#usize⟩, s1, es_t, hprep, hrel1, hat1, ?_, fun hc => by cases hc⟩
           intro hd hhd; cases hhd
           refine ⟨by rw [h60]; omega, by rw [h60]; omega, disabled_onTime hrun1 inv1 _ _, ?_, ?_,
-            hdef_of hnow_le_now1 hrel1⟩
+            hdef_of _ hnow_le_now1 hrel1⟩
           · -- `emit` on `Owed.Arp arp`
             intro out hout_len
             obtain ⟨out', r, post_rep, hemit_real⟩ := hemit_any out (by rw [h60] at hout_len; exact hout_len)
@@ -5017,8 +5261,13 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
       { advance := by rw [hsh_s1]; exact advance_spec (shadowLink s) now,
         timers := .early hnot_due1, prune := hpr_sh }
     have hrun := (LinkEffect.prepare_effect Mem (shadowLink s) now none (shadowLink s')).mp hprep_sh
-    have h0 := hrun.owed_len_of_none hsettle_sh
-    have hidle := hrun.idle_of hsettle_sh h0 hnot_due1
+    by_cases hheld : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = true
+    · obtain ⟨-, hs'⟩ := hrun.held_of hsettle_sh hheld
+      dsimp only; rw [hs'.eq_of_not_due hnot_due1]; exact hrk1
+    have hdef : LinkEffect.deferredAt (shadowLink s1).deferred (shadowLink s1).now = false := by
+      simpa using hheld
+    have h0 := hrun.owed_len_of_none hsettle_sh hdef
+    have hidle := hrun.idle_of hsettle_sh hdef h0 hnot_due1
     generalize hs'_sh_eq : shadowLink s' = s'_sh at hidle
     cases hidle with
     | quiet => dsimp only; rw [hs'_sh_eq]; exact hrk1
@@ -5096,15 +5345,21 @@ theorem disabled_v6_eth_meets_rfc (c : _root_.Link.Calls.Config)
       (fun _ _ => True) (fun _ _ => True) (DisabledV6EthRel c)
       _root_.Link.Calls.linkSized (fun _ n => n ≤ max 60 (14 + c.station.deviceMtu)) where
   kept := fun ⟨_, _, hkept, _⟩ => hkept
-  arrive := fun now b hrel => disabled_arrive now b hrel
+  arrive := fun now b hrel => by
+    obtain ⟨a, s', h1, h2, h3⟩ := disabled_arrive now b hrel
+    exact ⟨a, s', h1, h2, h3⟩
   call := fun now call _ hrel => disabled_call now call hrel
   pull := fun now hrel => disabled_pull now hrel
   header := fun rq hrel => disabled_header rq hrel
   want := fun now rq hrel => disabled_want now rq hrel
   prepare := fun now hrel => disabled_prepare now hrel
-  unblocked := fun hrel => ⟨_, rfl, hrel⟩
+  unblocked := fun {s _ _} hrel => by
+    obtain ⟨q, hrun, hkept, inv⟩ := hrel
+    exact ⟨_, LinkEffect.unblocked_eq Mem s, q, hrun, hkept,
+      inv.mark .Never (inv.shadow.mark .Never (fun _ hn => nomatch hn) (fun _ hn => nomatch hn))⟩
   wake := fun {s l h} ⟨q, hrun, _, inv⟩ => by
-    exact ⟨_, LinkLayerProgress.wake_eval s, fun _ t hnot => absurd (disabled_recoverable_any hrun inv t) hnot⟩
+    obtain ⟨w, hw, -⟩ := LinkEffect.wake_effect Mem s
+    exact ⟨w, hw, fun _ t hnot => absurd (disabled_recoverable_any hrun inv t) hnot⟩
   progress := disabled_progress deps
 
 /-- `Link.new` on `Medium.Ethernet` with `deviceMtu < 1280` establishes `DisabledV6EthRel`. -/

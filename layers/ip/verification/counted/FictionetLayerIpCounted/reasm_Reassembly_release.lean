@@ -82,7 +82,7 @@ def Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
             v6.refused memoryMemoryInst h1 now1 slot.cast unit which
     else pure self.host
   let r ← reasm.Reassembly.release memoryMemoryInst self.reasm
-  pure { host := h, reasm := r }
+  pure { self with host := h, reasm := r }
 
 theorem reasm.Reassembly.release.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

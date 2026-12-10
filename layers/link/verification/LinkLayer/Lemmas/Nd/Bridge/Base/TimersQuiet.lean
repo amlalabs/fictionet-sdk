@@ -291,7 +291,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
               s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
               s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
               s'.upward_notices,
-              s'.now, s'.due, s'.arp_due) ∧
+              s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) ∧
         s' = { s with nd := { s.nd with cache := s'.nd.cache, ns_unheld := s'.nd.ns_unheld } } ∧
         StateInv c s' q ∧
         (∀ j < place.val, s'.nd.cache.val[j]? = s.nd.cache.val[j]?) ∧
@@ -300,7 +300,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
   | zero =>
     intro s q inv place hle hm _
     have hnot : ¬ (place < 8#usize) := by scalar_tac
-    refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, inv,
+    refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl, inv,
       fun _ _ => rfl, fun j h1 h2 => by omega⟩
     rw [discovery.Link.timers_loop1.eq_1, cache_len_eq, Std.bind_ok, ite_eq_right hnot]
   | succ m ih =>
@@ -374,7 +374,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
             | false =>
               have hs1_id : s1 = s := hnoop1 hfl (hq_n.1 hfl hwn)
               rw [hs1_id] at hnt
-              refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+              refine ⟨s, ?_, by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
                 fun _ _ _ => rfl, inv, Or.inl ⟨rfl, fun n' hn' _ hf => by
                   rw [hn_get, Option.some.injEq] at hn'; subst hn'; rw [hfl] at hf; cases hf⟩⟩
               have hd_nT : decide (¬ True) = false := by decide
@@ -384,7 +384,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
                 hd_nT, Bool.false_and, Bool.false_eq_true, decide_eq_true hdl, Bool.true_and, hn_eq']
               exact hnt
           · refine ⟨s, by simp [hnz_b, hasrc, hdl, uncurry_apply_pair],
-              by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+              by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
               fun _ _ _ => rfl, inv, Or.inl ⟨rfl, fun n' hn' _ _ => by
                 rw [hn_get, Option.some.injEq] at hn'; subst hn'
                 have : ¬ n.deadline.val ≤ s.now.val := hdl
@@ -393,14 +393,14 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
           have hne0 : asrc ≠ 0#u128 := by
             intro h0; have := hq_n.2 (h0 ▸ hasrc); rw [hwn] at this; cases this
           refine ⟨s, by simp [hnz_b, hasrc, hne0, uncurry_apply_pair],
-            by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+            by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
             fun _ _ _ => rfl, inv, Or.inl ⟨rfl, fun n' hn' hz hf => by
               rw [hn_get, Option.some.injEq] at hn'; subst hn'
               have := (inv.cache_failed n (List.mem_of_getElem? hn_get) hz hf).2.1
               rw [hwn] at this; cases this⟩⟩
       · have hnz_f : (n.address != 0#u128) = false := by have h0 : n.address = 0#u128 := Classical.not_not.mp hnz; simp [h0]
         refine ⟨s, by simp [hnz_f],
-          by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
+          by cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl,
           fun _ _ _ => rfl, inv, Or.inl ⟨rfl, fun n' hn' hz _ => by
             rw [hn_get, Option.some.injEq] at hn'; subst hn'
             exact absurd (Classical.not_not.mp hnz) hz⟩⟩
@@ -440,7 +440,7 @@ private theorem timers_loop1_quiet_stateInv {c : _root_.Link.Calls.Config} :
             s'.neighbours, s'.neighbours_used, s'.neighbour_hint, s'.keep_ms, s'.unreachable_ms, s'.nd, s'.owed, s'.owed_start,
             s'.owed_len, s'.owed_up, s'.owed_up_start, s'.owed_up_len,
             s'.upward_notices,
-            s'.now, s'.due, s'.arp_due) := by
+            s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) := by
       intro x hx; rw [hx, Std.bind_ok, hpl1, Std.bind_ok, ← hs1_now]; exact hloop'
     apply hbind_eq
     rw [← hs1_exec]
@@ -525,7 +525,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
        s1.nd.rs_delay, s1.nd.last_rs, s1.nd.ns_unheld, s1.nd.dest_next,
        s1.owed, s1.owed_start, s1.owed_len, s1.owed_up, s1.owed_up_start, s1.owed_up_len,
        s1.upward_notices,
-       s1.now, s1.due, s1.arp_due) := hl0
+       s1.now, s1.due, s1.arp_due, s1.deferred, s1.last_deferral, s1.prior_deferral) := hl0
   have htim_u := htim
   unfold discovery.Link.timers at htim_u
   rw [hs1_l0, Std.bind_ok] at htim_u
@@ -571,7 +571,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
         owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
         owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
         upward_notices := s2.upward_notices,
-        now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
+        now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
         { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; rfl
     simp only [h1001, Std.bind_ok, elapsed_spec, h1001v] at htim_u
     have hsol_if : (if (((decide (n3.solicit_at ≤ s1.now) && decide (n3.solicitations = 0#u8)) &&
@@ -698,7 +698,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
     rw [hl1, ok.injEq] at hl1_q
     have hs2_same : s2_q = s2 := by
       cases s2_q; cases s2; simp only [Prod.mk.injEq] at hl1_q
-      rcases hl1_q with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      rcases hl1_q with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst hs2_same
     have hl2_id := timers_loop2_noop 2 s2_q.nd s.now 0#usize (by decide) rfl
       (fun j _ hj rt hrt hnz => by

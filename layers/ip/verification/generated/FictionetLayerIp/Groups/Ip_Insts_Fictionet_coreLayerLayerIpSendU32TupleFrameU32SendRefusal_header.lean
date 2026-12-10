@@ -8,8 +8,10 @@ public import FictionetInterfacePackets.Groups.Frame
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.v4_Host_any_ip_ours4
 public import FictionetLayerIp.Groups.reasm_Reassembly
-public import FictionetLayerIp.Groups.reasm_Reassembly_wake
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerIp.Groups.routes_earliest_expiry6_loop
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unblocked
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_deferred
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_unsent
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_emit
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_prepare
@@ -87,14 +89,12 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal {M :
   unsent :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent
     memoryMemoryInst
-  deferred := fictionet_core.layer.Layer.deferred.default
-    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
-    (fictionet_interface_packets.Frame Std.U32)
-    fictionet_interface_datagrams.SendRefusal
-  unblocked := fictionet_core.layer.Layer.unblocked.default
-    (fictionet_interface_datagrams.IpSend Std.U32 Unit)
-    (fictionet_interface_packets.Frame Std.U32)
-    fictionet_interface_datagrams.SendRefusal
+  deferred :=
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
+    memoryMemoryInst
+  unblocked :=
+    Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unblocked
+    memoryMemoryInst
   wrap :=
     Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
     memoryMemoryInst

@@ -132,7 +132,8 @@ def v6.reassembled
           | some problem =>
             v6.parameter memoryMemoryInst ip.host now slot.cast s problem
       let r2 ← reasm.Reassembly.free memoryMemoryInst r «at»
-      pure (fictionet_core.layer.Arrival.Done, { host := h, reasm := r2 })
+      pure (fictionet_core.layer.Arrival.Done,
+        { ip with host := h, reasm := r2 })
   else
     let r := unit_mut_back unit1
     let r1 ← reasm.Reassembly.free memoryMemoryInst r «at»

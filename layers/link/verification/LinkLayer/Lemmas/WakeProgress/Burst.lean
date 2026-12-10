@@ -144,15 +144,15 @@ private theorem dadUnsent_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       dadUnsentCount s' ≤ dadUnsentCount s := by
   intro k; induction k with
   | zero =>
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
     rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadUnsentCount; rw [hown, hownl]
@@ -326,15 +326,15 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       dadRetryRank s' ≤ dadRetryRank s := by
   intro k; induction k with
   | zero =>
     intro s s' q _ at' hle hdiff hlp
     have hge : ¬ (at' < s.nd.own_len) := fun h => by have : at'.val < s.nd.own_len.val := h; omega
     rw [discovery.Link.timers_loop0, ite_eq_right_of_eq_false _ _ (eq_false hge), ok.injEq] at hlp
-    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+    cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+    cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
     rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
     unfold dadRetryRank; rw [hown, hownl]
@@ -436,8 +436,8 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
       owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
       upward_notices := s1.upward_notices,
-      now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
+      now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : ArrayLink) = s1 := by
+      cases s1 with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; rfl
     unfold discovery.Link.timers
     rw [hl0, Std.bind_ok]; simp only [uncurry_apply_pair]
     rw [hs1_re, ← hs1_now, hl1, Std.bind_ok]; simp only [uncurry_apply_pair]
@@ -453,7 +453,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       nd := { n3 with solicit_at := sol3 }, owed := s2.owed, owed_start := s2.owed_start,
       owed_len := s2.owed_len, owed_up := s2.owed_up, owed_up_start := s2.owed_up_start,
       owed_up_len := s2.owed_up_len, upward_notices := s2.upward_notices, now := s2.now, due := s2.due,
-      arp_due := s2.arp_due } : ArrayLink) = s4_pre := by
+      arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) = s4_pre := by
       cases s2; rfl
     rw [hs4_re, hd4, Std.bind_ok]
   rw [ht_exec, ok.injEq] at htm; subst htm

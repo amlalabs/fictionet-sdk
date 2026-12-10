@@ -145,11 +145,12 @@ def Config.resolutionOwedUp (c : Config) : Option Nat :=
 def Config.hardwareLinkLocal (c : Config) (a : Ip6) : Bool :=
   a == linkLocalOf (interfaceIdentifier c.station.recog.station)
 
-/-- What comes from below: a frame from the medium, or a SEND refusal from
-below (RFC 1122 3.4). -/
+/-- What comes from below: a frame from the medium, a SEND refusal from
+below (RFC 1122 3.4), or the layer below's "later" for the frame offered. -/
 inductive Below where
   | frame (b : Bytes)
   | deviceRefused (f : StackBoundary.SendRefusal)
+  | later
 
 /-- What goes down: a frame to the medium, or a SEND request the layer
 below refused without octets. -/
@@ -267,6 +268,10 @@ structure NdState where
   /-- Per-address six-octet nonce drawn when each tentative address began
   Duplicate Address Detection (`none` when absent or exhausted). -/
   dadNonce : Ip6 → Option Nat := fun _ => none
+  /-- The layer below's "later"s for frames (`Ev.deferred`), by time: at
+  each time it answered "later", whether an address was assigned at the last
+  one then to send a solicitation from. -/
+  deferrals : Nat → Option Bool := fun _ => none
 
 /-- The host's state: the station's (`Station.State`, whose clock is the
 host's), the dynamic IPv4 addresses configured on the interface, the IPv6
@@ -731,8 +736,10 @@ inductive Ev where
   resolution completed, at `t` (RFC 4861 section 7.2.4). -/
   | expireUnresolvedAnycastNa (t : Nat) (s : Solicited)
   /-- Refreshing a queued unicast solicited Neighbor Advertisement's link-layer
-  destination from a resolved Neighbor Cache entry at `t`. -/
-  | retargetNa (t : Nat) (s : Solicited) (m : Mac)
+  destination from a resolved Neighbor Cache entry. Untimed: it is the host's
+  own bookkeeping and puts nothing on the wire, so an advertisement a deferral
+  moved may be retargeted before it goes (`Rfc.Worth`). -/
+  | retargetNa (s : Solicited) (m : Mac)
   /-- An owed solicitation for `target`, at `t`. -/
   | ns (t : Nat) (target : Ip6) (act : Action) (opts : List RawOption) (ip : IpFields)
       (icmp : Bytes) (r : Request) (w : Bytes)
@@ -785,6 +792,9 @@ inductive Ev where
   | deviceRefusedSend (nextHop : List UInt8) (bytes : Nat) (f : StackBoundary.SendRefusal)
   /-- An own frame of the link that the layer below refused without octets. -/
   | deviceRefusedOwn (f : StackBoundary.SendRefusal) (dropped : OwnRefused := .keep)
+  /-- The layer below answered "later" at `t` for the frame offered: the
+  device can take no frame at `t`. -/
+  | deferred (t : Nat)
   /-- Something owed to IP, handed up. -/
   | up (u : Up)
   /-- A packet arriving on a bare IP medium (no Ethernet framing). -/
@@ -860,8 +870,43 @@ RFC 4861, verbatim:
 /- An owed solicitation is due RetransTimer after the later of its
 neighbor's last solicitation and its entry's timer (the third disjunct):
 its own times only, so solicitations to other neighbors never put it off. -/
+/-
+A deferral moves a frame's deadline, and only a frame's: the layer below
+answered "later" at `t - 1` (`Ev.deferred`), so a solicitation, Duplicate
+Address Detection solicitation or anycast advertisement due by `t - 1` may
+go at `t`. A frame due before `t - 1` is moved only when the layer below
+deferred at every time since its deadline: the deferral's own step reads the
+deadlines at `t - 1` first (`missedAt`), and a frame not moved there was
+missed then. A solicitation is moved only when an address was assigned at
+`t - 1` to send it from: without one it could not have gone then
+(`nsUnsendable` makes no frame), and the deferral did not delay it. No other
+timer moves, and nothing moves past the time after the last deferral.
+-/
+/-- The layer below deferred at `t - 1`, a frame due by `due` was due by
+then, and `src` held at the deferral. -/
+def NdState.Moved (n : NdState) (t due : Nat) (src : Bool → Prop) : Prop :=
+  ∃ s, n.deferrals (t - 1) = some s ∧ due ≤ t - 1 ∧ src s
+
+/-- `n` with the layer below's "later" at `t` recorded, `src` saying
+whether an address was assigned then. -/
+def NdState.withDeferral (n : NdState) (t : Nat) (src : Bool) : NdState :=
+  { n with deferrals := fun x => if x = t then some src else n.deferrals x }
+
+/-- The advertisement `reply` sent at `t` answers the solicitation `s`
+(`Host.Answers`); or a deferral moved it to `t` (`NdState.Moved`), and it
+answers `s` as it would have at the end of its window, the time the
+deferral moved it from. -/
+def NaAnswers (c : Config) (n : NdState) (s : Solicited) (t : Nat) (reply : Reply) : Prop :=
+  Answers false c.station.recog.station (fun a => n.own.any fun o => o.address == a && o.anycast)
+      (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∨
+    (n.Moved t (s.received + maxAnycastDelayTime) (fun _ => True) ∧
+      Answers false c.station.recog.station (fun a => n.own.any fun o => o.address == a && o.anycast)
+        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)]
+        [(s.received + maxAnycastDelayTime, reply)])
+
 /-- Whether any active Neighbor Discovery timer in `n` has already passed its
-deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled). -/
+deadline plus `c.timerSlack` at time `t` (while IPv6 is enabled), a frame
+moved by a deferral (`NdState.Moved`) not counting at `t`. -/
 def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
   n.ipv6Disabled = false ∧ (
     (∃ a d, n.test a = some d ∧
@@ -869,7 +914,11 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
         max (max (match (n.dadTimes a).getLast? with
           | none => n.started a
           | some prev => prev + n.vars.retransTimer) (n.dadRetryAt a)) n.retransChangedAt +
-          c.timerSlack < t) ∨
+          c.timerSlack < t ∧
+        ¬ n.Moved t (max (max (match (n.dadTimes a).getLast? with
+          | none => n.started a
+          | some prev => prev + n.vars.retransTimer) (n.dadRetryAt a)) n.retransChangedAt +
+          c.timerSlack) (fun _ => True)) ∨
        (d.sent = c.transmits ∧
         max ((n.dadTimes a).getLast?.getD 0 + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a en, n.cache a = some en ∧
@@ -879,10 +928,13 @@ def NdState.Overdue (c : Config) (n : NdState) (t : Nat) : Prop :=
         max (n.since a + n.vars.retransTimer) n.retransChangedAt + c.timerSlack < t))) ∨
     (∃ a act, (a, act) ∈ n.owedNs ∧
       max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer) n.retransChangedAt +
-        c.timerSlack < t) ∨
+        c.timerSlack < t ∧
+      ¬ n.Moved t (max (max ((n.nsTimes a).getLast?.getD 0) (n.since a) + n.vars.retransTimer)
+        n.retransChangedAt + c.timerSlack) (· = true)) ∨
     (∃ s ∈ n.owedNa, (n.own.any fun o => o.address == s.target && o.anycast) = true ∧
       (isUnspecified s.ip.src = true ∨ (n.cache s.ip.src).any (·.reach != .incomplete) = true) ∧
-      s.received + maxAnycastDelayTime < t) ∨
+      s.received + maxAnycastDelayTime < t ∧
+      ¬ n.Moved t (s.received + maxAnycastDelayTime) (fun _ => True)) ∨
     (∃ a d, n.routers a = some d ∧ d + c.timerSlack < t))
 
 /-- The last disjunct of `Overdue`'s five first (the router deadline), for
@@ -977,8 +1029,7 @@ def StepOwn (c : Config) (q : State) : OwnRefused → State → Prop
       c.bareIp = false
   | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
-      Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
+      NaAnswers c q.nd s t reply ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
@@ -1161,8 +1212,7 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       | .routerRedirect => False
   | .na t s reply opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
-      Answers false c.station.recog.station (fun a => q.nd.own.any fun o => o.address == a && o.anycast)
-        (fun _ => false) [(s.received, s.ip.src, s.ip.dst, s.target)] [(t, reply)] ∧
+      NaAnswers c q.nd s t reply ∧
       EncodesInEthernetUpTo c.deviceMtu (q.nd.sender c) (.answers s.ip s.icmp)
         (.na reply.router reply.solicited reply.override reply.target) opts ip icmp r w ∧
       ip.dst = reply.destination ∧
@@ -1181,13 +1231,12 @@ def Step (c : Config) (q : State) : Ev → State → Prop
       s.received + maxAnycastDelayTime < t ∧
       isUnspecified s.ip.src = false ∧ (q.nd.cache s.ip.src).all (·.reach == .incomplete) ∧
       q' = { q.at t with nd := { q.nd with owedNa := pre ++ post, missedDeadline := m } }
-  | .retargetNa t s mac, q' => q.arp.clock ≤ t ∧ c.answerOnlyKnownNs = true ∧ q.nd.ipv6Disabled = false ∧
-      ∃ pre post m, q.nd.owedNa = pre ++ s :: post ∧ missedAt c q.nd t m ∧
+  | .retargetNa s mac, q' => c.answerOnlyKnownNs = true ∧ q.nd.ipv6Disabled = false ∧
+      ∃ pre post, q.nd.owedNa = pre ++ s :: post ∧
       isUnspecified s.ip.src = false ∧
       (∃ en, q.nd.cache s.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac) ∧
-      q' = { q.at t with nd := { q.nd with
-        owedNa := pre ++ { s with replyMac := some mac } :: post
-        missedDeadline := m } }
+      q' = { q with nd := { q.nd with
+        owedNa := pre ++ { s with replyMac := some mac } :: post } }
   | .ns t target act opts ip icmp r w, q' => q.arp.clock ≤ t ∧ c.bareIp = false ∧ q.nd.ipv6Disabled = false ∧
       (target, act) ∈ q.nd.owedNs ∧
       NsAddressed q.nd target act ip r ∧
@@ -1416,6 +1465,9 @@ def Step (c : Config) (q : State) : Ev → State → Prop
   | .sendRefused nextHop bytes f, q' => SendRefusable c q nextHop bytes f ∧ q' = q
   | .deviceRefusedSend _ _ _, q' => q' = q
   | .deviceRefusedOwn _ dropped, q' => StepOwn c q dropped q'
+  | .deferred t, q' => q.arp.clock ≤ t ∧ ∃ m, missedAt c q.nd t m ∧
+      ∃ src : Bool, (src = true ↔ ∃ a, q.nd.assigned a = true) ∧
+      q' = { q.at t with nd := { q.nd.withDeferral t src with missedDeadline := m } }
   | .up u, q' => ∃ pre post, q.nd.owedUp = pre ++ u :: post ∧
       q' = { q with nd := { q.nd with owedUp := pre ++ post } }
   | .bareIpIn b out, q' => c.bareIp = true ∧ q' = q ∧
@@ -1477,6 +1529,7 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .station (.arpBad b _ _) | .station (.arpIgnored b _) | .ipv6DisabledDrop b _
       | .nd b .. | .bareIpIn b _ => [.frame b]
       | .deviceRefusedSend _ _ f | .deviceRefusedOwn f _ => [.deviceRefused f]
+      | .deferred _ => [.later]
       | _ => [])
     (fun
       | .station (.send f _) | .send6 _ f .. | .bareIpOut f => [.send f]
@@ -1506,10 +1559,10 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
     (fun
       | .station (.arp _ _ t _ _) | .station (.request t _ _ _ _) | .station (.flush t _ _) => some t
       | .tick t | .nd _ _ t _ _ _ _ _ | .na t .. | .dropUnresolvedNa t _ | .expireUnresolvedAnycastNa t _
-      | .retargetNa t _ _
       | .ns t .. | .nsUnsendable t .. | .dadNs t ..
       | .dadEnd t _ | .rs t .. | .nud t _ _ | .resolve t _ | .send6 t ..
-      | .collect t _ | .evict t _ _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _ =>
+      | .collect t _ | .evict t _ _ | .collectRouter t _ | .routerExpires t _ | .age t _ _ | .request t .. | .confirm t _
+      | .deferred t =>
         some t
       | .deviceRefusedOwn _ dropped => dropped.time
       | _ => none)
@@ -1517,7 +1570,11 @@ def rfc (c : Config) : Rfc Ev Below Up Above Down :=
       | .frame raw =>
           (∃ f, Eth.Receives raw (.ok f) ∧ (Arp.ofFrame f).isSome) ∨
           (∃ f ip icmp, CarriesNd raw f ip icmp)
-      | .deviceRefused _ => False)
+      | .deviceRefused _ | .later => False)
+    (Defers := fun e => ∃ t, e = .deferred t)
+    (Waits := fun d e => match d, e with
+      | .deferred c, .ns t .. | .deferred c, .dadNs t .. | .deferred c, .na t .. => t = c
+      | _, _ => False)
 
 /-- The empty log is recoverable at time `0`: `State.initial c` is already `Done`. -/
 theorem rfc_recoverable_empty (c : Config) : (rfc c).Recoverable [] 0 := by
@@ -1797,7 +1854,8 @@ theorem step_na : Step x ⟨⟨[], [], [], 0⟩, x.station.st.addrs, [], n1, []�
   refine ⟨by decide, rfl, rfl, [], [], false, rfl, ?_, ?_, na_in_ethernet, rfl, ?_, by decide, rfl⟩
   · simp only [missedAt, hnot_od, or_false]
     simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, State.initial]
-  · refine ⟨id, Function.injective_id, fun i => ?_⟩
+  · left
+    refine ⟨id, Function.injective_id, fun i => ?_⟩
     fin_cases i
     refine ⟨by decide, ?_, false, ?_⟩
     · intro h; exact absurd h (by simp [n1, n0, NdState.setObservedEntry, NdState.setEntry, xOwn])

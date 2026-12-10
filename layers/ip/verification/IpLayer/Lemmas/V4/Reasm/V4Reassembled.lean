@@ -424,7 +424,7 @@ theorem v4_reassembled_spec
     -- `.completeReasmIcmp4 ... .none act []` (accepted ICMPv4), and `.dropReasm4` (ICMP queue non-empty).
     have hcomp4_none :
         ¬ Accepted4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
-        (v4.reassembled mem s now atIdx = ok (.Done, { host := s.host, reasm := r1 })) →
+        (v4.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r1 })) →
         ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
       intro hnacc hrun
       have hstep_c4 : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -446,7 +446,7 @@ theorem v4_reassembled_spec
           recv := fun h => hnacc h.1
           not_accepted_icmp := fun h => hnacc h.2
           state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn] }
-      exact ⟨.Done, { host := s.host, reasm := r1 }, {
+      exact ⟨.Done, { s with host := s.host, reasm := r1 }, {
         run := hrun,
         limit_last := rfl,
         now_kept := rfl,
@@ -466,7 +466,7 @@ theorem v4_reassembled_spec
         Accepted4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) →
         RecvIcmp4 (hostOf c e4 e6 g4 g6) (wire unit1.val) (castOf sl.cast) .none →
         Answer4 (hostOf c e4 e6 g4 g6) ipChoices t q.paths (wire unit1.val) (castOf sl.cast) act [] q.paths →
-        (v4.reassembled mem s now atIdx = ok (.Done, { host := s.host, reasm := r1 })) →
+        (v4.reassembled mem s now atIdx = ok (.Done, { s with host := s.host, reasm := r1 })) →
         ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
       intro act hp1v hacc1 hri_none hans hrun
       have hstep_ic : Whole.Step (hostOf c e4 e6 g4 g6) ipChoices q
@@ -495,9 +495,9 @@ StepCompleteReasmIcmp4Facts.step {
           state_eq := by
             have hhn := hinv.heldNone; cases q; dsimp at hhn
             simp [qNext, qrRest, hhn, RfcFormIpReading.ipHostChoices] }
-      have inv : IpInv mem c e4 e6 g4 g6 { host := s.host, reasm := r1 } qNext :=
+      have inv : IpInv mem c e4 e6 g4 g6 { s with host := s.host, reasm := r1 } qNext :=
         hinv_drop r1 hr1.inv hr1.count_eq hr1.data_max_eq hr1.holding_eq
-      exact ⟨.Done, { host := s.host, reasm := r1 }, {
+      exact ⟨.Done, { s with host := s.host, reasm := r1 }, {
         run := hrun,
         limit_last := rfl,
         now_kept := rfl,
@@ -515,8 +515,8 @@ StepCompleteReasmIcmp4Facts.step {
         v4Protocol (wire unit1.val) = 1 →
         s.host.icmp.len.val = s.host.icmp.count.val →
         h'.limit.last = s.host.limit.last → h'.now = s.host.now →
-        IpInv mem c e4 e6 g4 g6 { host := h', reasm := r1 } { q with reasm := qrRest } →
-        (v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 })) →
+        IpInv mem c e4 e6 g4 g6 { s with host := h', reasm := r1 } { q with reasm := qrRest } →
+        (v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 })) →
         ∃ a s', V4ReassembledPost mem c e4 e6 g4 g6 s q now t atIdx k a s' := by
       intro h' hp1v hpos hlim' hnow' hinv' hrun
       have hq_ne : q.ring ≤ q.owed.length := by
@@ -530,7 +530,7 @@ StepCompleteReasmIcmp4Facts.step {
         StepDropReasm4Facts.step_of (r := r) (mem := hmem) (key_v4 := hk_v4)
           (reason := ⟨.finished { length := sl.total.val, zero := z, finished := hfin, reason := Or.inr ⟨hqueue⟩ }⟩)
           (state_eq := by have hhn := hinv.heldNone; cases q; dsimp at hhn; simp [qrRest, hhn])
-      exact ⟨.Done, { host := h', reasm := r1 }, {
+      exact ⟨.Done, { s with host := h', reasm := r1 }, {
         run := hrun,
         limit_last := hlim',
         now_kept := hnow',
@@ -673,7 +673,7 @@ StepCompleteReasmIcmp4Facts.step {
               have hlim' := hecho_post.limit_last
               have hnow' := hecho_post.now_kept
               have hres := hecho_post.outcome
-              have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 }) := by
+              have hrun_echo : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                 rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                   hot, bind_ok, hicmp_n, hp1, hac, hmsg_op, hcsum_op, hok_mc_t,
                   hkind_op, hcode_op, hac_ours, IpEffect.castNot, IpEffect.castOurs, hk8, hc0_u, decide_true, Bool.and_self,
@@ -711,7 +711,7 @@ StepCompleteReasmIcmp4Facts.step {
                     state_eq := by
                         have hhn := hinv.heldNone; cases q; dsimp at hhn
                         simp [qrRest, hhn, RfcFormIpReading.ipHostChoices] }
-                exact ⟨.Done, { host := h', reasm := r1 }, {
+                exact ⟨.Done, { s with host := h', reasm := r1 }, {
                   run := hrun_echo,
                   limit_last := hlim',
                   now_kept := hnow',
@@ -745,7 +745,7 @@ StepCompleteReasmIcmp4Facts.step {
                     d_m hdm hdm_pay h1.source hsrc1 msg hmsg_w h8m hcv ht5 t
                 have hred_run := hred.run
                 have hred_res := hred.reply
-                have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { host := h', reasm := r1 }) := by
+                have hrun_red : v4.reassembled mem s now atIdx = ok (.Done, { s with host := h', reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
                     hkind_op, hcode_op, hb3_eval, hcond8_f]
@@ -787,7 +787,7 @@ StepCompleteReasmIcmp4Facts.step {
                       state_eq := by
                         have hhn := hinv.heldNone; cases q; dsimp at hhn
                         simp [qrRest, hhn, RfcFormIpReading.ipHostChoices] }
-                  exact ⟨.Done, { host := h', reasm := r1 }, {
+                  exact ⟨.Done, { s with host := h', reasm := r1 }, {
                     run := hrun_red,
                     limit_last := hlim',
                     now_kept := hnow',
@@ -802,7 +802,7 @@ StepCompleteReasmIcmp4Facts.step {
                       sent4_eq := rfl
                       errors6_eq := rfl }⟩ }⟩
               · have hrun_oth : v4.reassembled mem s now atIdx =
-                    ok (.Done, { host := s.host, reasm := r1 }) := by
+                    ok (.Done, { s with host := s.host, reasm := r1 }) := by
                   rw [hprefix]; simp only [core.option.Option.is_some, Option.isSome_none, Bool.false_eq_true, ↓reduceIte,
                     hot, bind_ok, hicmp_n, hp1, hac, hmatch_not, hmsg_op, hcsum_op, hok_mc_t,
                     hkind_op, hcode_op, hb3_eval, hcond8_f, hk5, r_mut, hfree]

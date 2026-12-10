@@ -1,6 +1,7 @@
 import IpLayer.Lemmas.Send.HeaderSpecV4
 import IpLayer.Inv.IpInv.FrameTactic
 import IpLayer.Effect.HeaderTo
+import IpLayer.Effect.Ip.Wake
 import IpLayer.Effect.Host.HeaderFor
 import IpLayer.Effect.Host.Hop6For
 import IpLayer.Effect.Host.Route6For
@@ -416,16 +417,15 @@ private theorem header_spec_v6
                   ∃ w, Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake mem
                       { s with host := { s.host with want_wake := ww } } = ok w ∧ w.val ≠ U64.max := by
                 intro ww hww
-                unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-                by_cases hgt : s.host.icmp.len > 0#usize
-                · exact ⟨0#u64, by simp [hgt], by simp [U64.max, U64.numBits]⟩
-                · have hrw : reasm.Reassembly.wake mem s.reasm = ok s.reasm.earliest := rfl
-                  simp only [hgt, ↓reduceIte, hrw, bind_ok]
-                  by_cases hlt : ww < s.reasm.earliest
-                  · exact ⟨ww, by simp [hlt], Nat.ne_of_lt hww⟩
-                  · refine ⟨s.reasm.earliest, by simp [hlt], ?_⟩
-                    have : s.reasm.earliest.val ≤ ww.val := by scalar_tac
-                    omega
+                obtain ⟨w, hw, hr⟩ := IpEffect.ip_wake_effect mem
+                  { s with host := { s.host with want_wake := ww } }
+                refine ⟨w, hw, ?_⟩
+                by_cases hz : s.host.icmp.len.val = 0
+                · have hq : w.val = min ww.val s.reasm.earliest.val := hr.quiet hz
+                  omega
+                · by_cases hl : IpEffect.DeferredLive { s with host := { s.host with want_wake := ww } }
+                  · exact Nat.ne_of_lt (hr.deferred_le hz hl).2
+                  · rw [hr.owed hz hl]; simp [U64.max, U64.numBits]
               by_cases hlt : eff < i
               · simp only [hlt, ↓reduceIte] at hwant
                 obtain ⟨i1, hi1, hi1v⟩ := ok_of_spec

@@ -131,7 +131,8 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
     have calm : TimersCalm z' :=
       ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩
     have rest : AtRest z' :=
-      ⟨fun _ => calm, AnycastOwedFresh.frame plan.rest.fresh znow zowed zstart zlen⟩
+      ⟨fun _ => calm, plan.rest.fresh.frame znow zowed zstart zlen
+        (by rw [frame]) (by rw [frame])⟩
     have capz : ResolutionCapacity z' := by
       have nd : pendingNdCount z' ≤ pendingNdCount y := by
         unfold pendingNdCount
@@ -153,12 +154,13 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
       intro n; unfold Link.wanted Link.neighbours_len; rw [zneigh, zaddr]
     have count : Link.neighbours_len Mem z' = Link.neighbours_len Mem y := by
       unfold Link.neighbours_len; rw [zneigh]
+    have zdef : z'.deferred = y.deferred := by rw [frame]
     refine ⟨q, invz, capz, ?_, znow⟩
     cases plan with
-    | owed _ h0 hs ho hl =>
-      exact .owed rest (by rw [zlen]; exact h0) (by rw [zowed]; exact hs)
+    | owed _ hu h0 hs ho hl =>
+      exact .owed rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) (by rw [zowed]; exact hs)
         (by rw [zstart]; exact ho) hl
-    | @nd len _ h0 hdue hlen hpos =>
+    | @nd len _ hu h0 hdue hlen hpos =>
       have lenz : discovery.Link.nd_ready_len Mem z' z'.now = ok len := by
         rw [znow]; exact nd_ready_len_quiet inv znd rows hlen
       have solz : rsReadyPred z' z'.now → z'.nd.solicit_at.val ≤ z'.now.val := by
@@ -169,9 +171,9 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
           exact r
         rw [znd, znow]; exact sol r'
       have dz := due_le_of_nd_ready invz solz lenz hpos post.due_set
-      exact .nd rest (by rw [zlen]; exact h0) dz lenz hpos
-    | arp _ h0 hnd harp hnone hw hc hf =>
-      refine .arp rest (by rw [zlen]; exact h0) ?_ (by rw [znow, zarp]; exact harp) ?_
+      exact .nd rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) dz lenz hpos
+    | arp _ hu h0 hnd harp hnone hw hc hf =>
+      refine .arp rest (by rw [zdef, znow]; exact hu) (by rw [zlen]; exact h0) ?_ (by rw [znow, zarp]; exact harp) ?_
         (by rw [wanted, znow]; exact hw) (by rw [count]; exact hc) hf
       · intro _
         obtain ⟨l, e, p⟩ := hnd d
@@ -204,15 +206,17 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
   have ystart : y'.owed_start = z.owed_start := by rw [ey, f2]
   have ylen : y'.owed_len = z.owed_len := by rw [ey, f2]
   have yarp : y'.arp_due = z.arp_due := by rw [ey, f2]
+  have ydef : y'.deferred = z.deferred := by rw [ey, f2]
   have rest' := plan.rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le (Or.inr cap)
+    (by rw [ey, f2]) (by rw [ey, f2])
   refine ⟨?_, ynow⟩
   cases plan with
-  | owed _ h0 hs ho hl =>
-    exact .owed rest' (by rw [ylen]; exact h0) (by rw [yowed]; exact hs) (by rw [ystart]; exact ho) hl
-  | nd _ h0 hdue hlen hpos =>
-    exact .nd rest' (by rw [ylen]; exact h0) (by rw [ynow, ydue]; exact hdue)
+  | owed _ hu h0 hs ho hl =>
+    exact .owed rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [yowed]; exact hs) (by rw [ystart]; exact ho) hl
+  | nd _ hu h0 hdue hlen hpos =>
+    exact .nd rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) (by rw [ynow, ydue]; exact hdue)
       (by rw [ynow]; exact nd_ready_len_congr ynd inv.own_len_le hlen) hpos
-  | arp _ h0 hnd harp hnone hw hc hf =>
+  | arp _ hu h0 hnd harp hnone hw hc hf =>
     have e2 : y2 = z := by
       rcases which with e | f
       · exact e
@@ -223,7 +227,7 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
       rw [ey]; rfl
     have count : Link.neighbours_len Mem y' = Link.neighbours_len Mem y2 := by
       rw [ey]; rfl
-    refine .arp rest' (by rw [ylen]; exact h0) ?_ (by rw [ynow, yarp]; exact harp) ?_
+    refine .arp rest' (by rw [ydef, ynow]; exact hu) (by rw [ylen]; exact h0) ?_ (by rw [ynow, yarp]; exact harp) ?_
       (by rw [wanted]; exact hw) (by rw [count]; exact hc) hf
     · intro h
       obtain ⟨l, e, pos⟩ := hnd (by rw [← ynow, ← ydue]; exact h)

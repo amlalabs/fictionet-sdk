@@ -156,7 +156,7 @@ def Ip.end_slot
           self.reasm «at» now1
     else pure { self.host with now := now1 }
   let r ← reasm.Reassembly.free memoryMemoryInst self.reasm «at»
-  pure { host := h, reasm := r }
+  pure { self with host := h, reasm := r }
 
 def Ip.expire_loop
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -175,7 +175,7 @@ def Ip.expire_loop
     Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
     Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6) ×
     Clause0_Reassembly × Clause0_Slots × Std.Usize × Std.Usize × Std.Usize
-    × Std.U64)
+    × Std.U64 × Std.U64)
   := do
   if «at» < self.reasm.count
   then
@@ -189,7 +189,8 @@ def Ip.expire_loop
     Ip.expire_loop memoryMemoryInst self1 now at1
   else
     pure (self.host, self.reasm.memory, self.reasm.slots, self.reasm.count,
-      self.reasm.data_max, self.reasm.holding, self.reasm.earliest)
+      self.reasm.data_max, self.reasm.holding, self.reasm.earliest,
+      self.deferred_at)
 partial_fixpoint
 
 def Ip.expire
@@ -210,7 +211,7 @@ def Ip.expire
   := do
   _root_.Counted.tick
   let now1 ← fictionet_core.Counted.layer.call_time now
-  let (h, t, t1, i, i1, i2, i3) ←
+  let (h, t, t1, i, i1, i2, i3, i4) ←
     Ip.expire_loop memoryMemoryInst self now1 0#usize
   pure
     {
@@ -223,7 +224,8 @@ def Ip.expire
           data_max := i1,
           holding := i2,
           earliest := i3
-        }
+        },
+      deferred_at := i4
     }
 
 theorem reasm.Reassembly.recount_loop.up

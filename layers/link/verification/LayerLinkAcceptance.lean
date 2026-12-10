@@ -83,7 +83,10 @@ def x : ArrayLink :=
     upward_notices := 16#usize
     now := 0#u64
     due := core.num.U64.MAX
-    arp_due := core.num.U64.MAX }
+    arp_due := core.num.U64.MAX
+    deferred := .Never
+    last_deferral := .Never
+    prior_deferral := .Never }
 
 /-- The cache station X's neighbour arena holds. -/
 def xCache : Slice Neighbour := Slice.from (Std.Array.repeat 8#usize NO_NEIGHBOUR).val (by scalar_tac)
@@ -168,7 +171,7 @@ theorem x_hint_ok : x.neighbour_hint.until ≠ 0#u64 →
     rw [suffix] at etherType
     have zero : Link.ofWire 0#u8 = 0 := by decide +kernel
     simp [buffer, MIN_FRAME, zero] at etherType)
-  (pin := 5320261107896699649)
+  (pin := 6556624657456970763)
 
 /-- Default arenas sized for `memory.Config.DEFAULT` (`4, 8, 4, 8, 2, 8, 8`). -/
 def defaultArenas : LinkLayerState.ArrayArenas where
@@ -358,7 +361,7 @@ theorem link_starts_net_default :
         first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h)
     | _ =>
       first | exact absurd he_ab List.not_mem_nil | (have h := List.mem_singleton.mp he_ab; cases h))
-  (pin := 5547260320624895422)
+  (pin := 13287019742168412842)
 
 #print axioms link_starts_net_default
 #print axioms LinkLayerNdBridge.link_meets_rfc

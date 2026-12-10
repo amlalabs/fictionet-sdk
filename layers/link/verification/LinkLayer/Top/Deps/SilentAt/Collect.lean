@@ -142,27 +142,19 @@ theorem silentAt_step_preserves_not_overdue_evict {c : _root_.Link.Calls.Config}
 
 /-- Refreshing the queued link-layer address of a solicited reply. -/
 theorem silentAt_step_preserves_not_overdue_retargetNa {c : _root_.Link.Calls.Config} {t : Nat}
-    {q q' : _root_.Link.Calls.State} {t0 : Nat} {sol : _root_.Link.Calls.Solicited} {mac : Mac}
-    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.retargetNa t0 sol mac) q')
-    (hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.retargetNa t0 sol mac))
+    {q q' : _root_.Link.Calls.State} {sol : _root_.Link.Calls.Solicited} {mac : Mac}
+    (hstep : _root_.Link.Calls.Step c q (_root_.Link.Calls.Ev.retargetNa sol mac) q')
+    (_hsil : LinkLayerNdCore.SilentAt c t (_root_.Link.Calls.Ev.retargetNa sol mac))
     (hnm : q.nd.missedDeadline = false) (hnod : ¬ q.nd.Overdue c t)
     (hnd_own : (q.nd.own.map (·.address)).Nodup)
     (hmatch : OwedNsMatchesCache q.nd) :
     q'.nd.missedDeadline = false ∧ ¬ q'.nd.Overdue c t ∧
       (q'.nd.own.map (·.address)).Nodup ∧ OwedNsMatchesCache q'.nd := by
-  have ht := hsil.time_eq
-  have hm_false : ∀ m, _root_.Link.Calls.missedAt c q.nd t m → m = false :=
-    silentAt_step_preserves_not_overdue_missed hnm hnod
-  have ht0 : t0 = t := by
-    rcases ht with h | h <;> simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps] at h
-    exact h
-  subst t0
   replace hstep := LinkStep.retargetNa_iff.mp hstep
-  obtain ⟨pre, post, m, hstep⟩ := hstep
+  obtain ⟨pre, post, hstep⟩ := hstep
   have hsplit := hstep.owed_split
-  have hm := hstep.missed
   obtain rfl := hstep.next
-  refine ⟨hm_false m hm, ?_, hnd_own, hmatch⟩
+  refine ⟨hnm, ?_, hnd_own, hmatch⟩
   intro hod; apply hnod; refine ⟨hod.1, ?_⟩
   rcases hod.2 with h1 | h2 | h3 | ⟨s', hs', hany, hready, hlt⟩ | h5
   · exact Or.inl h1

@@ -136,7 +136,8 @@ def v6.gather
               then
                 let r2 ← reasm.Reassembly.abandon memoryMemoryInst r1 «at»
                 pure (fictionet_core.layer.Arrival.Done,
-                  { host := { ip1.host with now := eff }, reasm := r2 })
+                  { ip1 with host := { ip1.host with now := eff }, reasm := r2
+                  })
               else
                 let (b2, r2) ←
                   reasm.Reassembly.ends memoryMemoryInst r1 «at» «end»
@@ -198,14 +199,18 @@ def v6.gather
                         then
                           v6.reassembled memoryMemoryInst
                             {
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := { r4 with slots := t }
                             } eff «at»
                         else
                           pure (fictionet_core.layer.Arrival.Done,
                             {
-                              host := { ip1.host with now := eff },
-                              reasm := { r4 with slots := t }
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := { r4 with slots := t }
                             })
                       else
                         let b4 ←
@@ -213,11 +218,19 @@ def v6.gather
                         if b4
                         then
                           v6.reassembled memoryMemoryInst
-                            { host := { ip1.host with now := eff }, reasm := r3
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := r3
                             } eff «at»
                         else
                           pure (fictionet_core.layer.Arrival.Done,
-                            { host := { ip1.host with now := eff }, reasm := r3
+                            {
+                              ip1
+                                with
+                                host := { ip1.host with now := eff },
+                                reasm := r3
                             })
                     else
                       let b4 ←
@@ -225,19 +238,34 @@ def v6.gather
                       if b4
                       then
                         v6.reassembled memoryMemoryInst
-                          { host := { ip1.host with now := eff }, reasm := r3 }
-                          eff «at»
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          } eff «at»
                       else
                         pure (fictionet_core.layer.Arrival.Done,
-                          { host := { ip1.host with now := eff }, reasm := r3 })
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          })
                   else
                     let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
                     pure (fictionet_core.layer.Arrival.Done,
-                      { host := { ip1.host with now := eff }, reasm := r4 })
+                      {
+                        ip1
+                          with
+                          host := { ip1.host with now := eff }, reasm := r4
+                      })
                 else
                   let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
                   pure (fictionet_core.layer.Arrival.Done,
-                    { host := { ip1.host with now := eff }, reasm := r3 })
+                    {
+                      ip1
+                        with
+                        host := { ip1.host with now := eff }, reasm := r3
+                    })
 
 theorem reasm.Reassembly.abandon.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}

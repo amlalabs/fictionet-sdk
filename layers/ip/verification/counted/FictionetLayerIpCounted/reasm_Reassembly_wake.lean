@@ -30,7 +30,7 @@ def reasm.Reassembly.wake
   _root_.Counted.tick
   pure self.earliest
 
-def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+def Ip.wake_deferred
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -45,13 +45,18 @@ def Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
   C Std.U64
   := do
   _root_.Counted.tick
-  if self.host.icmp.len > 0#usize
-  then pure 0#u64
-  else
-    let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
-    if self.host.want_wake < rw
-    then pure self.host.want_wake
-    else pure rw
+  let i ← _root_.Counted.lift (core.num.U64.MAX - 1#u64)
+  let «at» ←
+    if self.deferred_at < i
+    then self.deferred_at + 1#u64
+    else pure i
+  let rw ← reasm.Reassembly.wake memoryMemoryInst self.reasm
+  let at1 ← if rw < «at»
+              then pure rw
+              else pure «at»
+  if self.host.want_wake < at1
+  then pure self.host.want_wake
+  else pure at1
 
 theorem reasm.Reassembly.wake.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
@@ -100,7 +105,7 @@ theorem reasm.Reassembly.wake.erase
     Erases (fictionet_layer_ip.reasm.Reassembly.wake memoryMemoryInst self) (reasm.Reassembly.wake memoryMemoryInst self) :=
   Erases.of (reasm.Reassembly.wake.up memoryMemoryInst self) (reasm.Reassembly.wake.down memoryMemoryInst self)
 
-theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up
+theorem Ip.wake_deferred.up
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -112,12 +117,12 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Up (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) := by
+    Up (fictionet_layer_ip.Ip.wake_deferred memoryMemoryInst self) (Ip.wake_deferred memoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.up
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+  unfold fictionet_layer_ip.Ip.wake_deferred Ip.wake_deferred
   count_walk
 
-theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.down
+theorem Ip.wake_deferred.down
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -129,12 +134,12 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Down (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) := by
+    Down (fictionet_layer_ip.Ip.wake_deferred memoryMemoryInst self) (Ip.wake_deferred memoryMemoryInst self) := by
   have := @fictionet_layer_ip.Counted.reasm.Reassembly.wake.down
-  unfold fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+  unfold fictionet_layer_ip.Ip.wake_deferred Ip.wake_deferred
   count_walk
 
-theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.erase
+theorem Ip.wake_deferred.erase
   {M : Type _} {Clause0_Addresses4 : Type _} {Clause0_Addresses6 : Type _}
   {Clause0_Routes4 : Type _} {Clause0_Routes6 : Type _} {Clause0_Slots :
   Type _} {Clause0_Reassembly : Type _} {Clause0_Messages : Type _}
@@ -146,10 +151,10 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.
   (self : Ip M Clause0_Addresses4 Clause0_Addresses6 Clause0_Routes4
   Clause0_Routes6 Clause0_Slots Clause0_Reassembly Clause0_Messages
   Clause0_MessageBytes Clause0_PathMtu4 Clause0_PathMtu6)  :
-    Erases (fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake memoryMemoryInst self) :=
-  Erases.of (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.up memoryMemoryInst self) (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake.down memoryMemoryInst self)
+    Erases (fictionet_layer_ip.Ip.wake_deferred memoryMemoryInst self) (Ip.wake_deferred memoryMemoryInst self) :=
+  Erases.of (Ip.wake_deferred.up memoryMemoryInst self) (Ip.wake_deferred.down memoryMemoryInst self)
 
 end fictionet_layer_ip.Counted
 
 counted_cost fictionet_layer_ip.Counted.reasm.Reassembly.wake
-counted_cost fictionet_layer_ip.Counted.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
+counted_cost fictionet_layer_ip.Counted.Ip.wake_deferred

@@ -3,6 +3,7 @@ import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
 import LinkLayer.Lemmas.Nd.Wire.NextDue
 import LinkLayer.Effect.Prepare
 import LinkLayer.Inv.State.Ring
+import LinkLayer.Lemmas.WakeProgress.ExpireHeld
 
 /-! # A link at rest at its clock
 
@@ -25,11 +26,39 @@ set_option autoImplicit false
 
 namespace LinkDriven
 
+/-- Every queued anycast advertisement is inside its window, or the layer
+below answered "later" the time before, which keeps it queued
+(`discovery.rs` `expire_anycast_owed`: `expired` needs `!deferred_before`). -/
+def AnycastOwedKept (s : ArrayLink) : Prop :=
+  ∀ out ∈ owedNds (ringElems s.owed.val s.owed_start.val s.owed_len.val 8),
+    ∀ t : U64, out.anycast_at = .At t →
+      s.now.val < t.val + 1001 ∨ LinkEffect.deferredBefore s s.now = true
+
+theorem AnycastOwedKept.of_fresh {s : ArrayLink} (fresh : AnycastOwedFresh s) : AnycastOwedKept s :=
+  fun out hout t h => Or.inl (fresh out hout t h)
+
+theorem AnycastOwedKept.fresh {s : ArrayLink} (kept : AnycastOwedKept s)
+    (hdb : LinkEffect.deferredBefore s s.now = false) : AnycastOwedFresh s := by
+  intro out hout t h
+  rcases kept out hout t h with h1 | h1
+  · exact h1
+  · rw [hdb] at h1; cases h1
+
+/-- No queued anycast advertisement is late, or kept by a "later", while the
+clock, the two "later" times and the owed ring stay. -/
+theorem AnycastOwedKept.frame {s s' : ArrayLink} (kept : AnycastOwedKept s)
+    (now : s'.now = s.now) (owed : s'.owed = s.owed) (start : s'.owed_start = s.owed_start)
+    (len : s'.owed_len = s.owed_len) (last : s'.last_deferral = s.last_deferral)
+    (prior : s'.prior_deferral = s.prior_deferral) : AnycastOwedKept s' := by
+  unfold AnycastOwedKept LinkEffect.deferredBefore at *
+  rw [now, owed, start, len, last, prior]; exact kept
+
 /-- The link at rest at its clock: the timers are calm whenever they are
-due, and no queued anycast advertisement is past its window. -/
+due, and no queued anycast advertisement is past its window unless a
+"later" the time before keeps it. -/
 structure AtRest (s : ArrayLink) : Prop where
   calm : s.now ≥ s.due → TimersCalm s
-  fresh : AnycastOwedFresh s
+  fresh : AnycastOwedKept s
 
 /-- `advance` at the link's own clock changes nothing. -/
 theorem advance_self (s : ArrayLink) : Link.advance Mem s s.now = ok s := by
@@ -61,7 +90,13 @@ theorem prune_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Li
     · rw [ite_eq_right due]
   rw [settled, Std.bind_ok]
   obtain ⟨s', _, _, post⟩ := expire_anycast_owed_spec inv
-  rw [post.run, post.kept (Or.inl rest.fresh)]
+  cases hdb : LinkEffect.deferredBefore s s.now with
+  | true =>
+    have run := post.run
+    have e := LinkLayerWakeProgress.expire_anycast_owed_held inv.owed_start_lt inv.owed_len_le hdb run
+    rw [e] at run
+    exact run
+  | false => rw [post.run, post.kept (Or.inl (rest.fresh.fresh hdb))]
 
 /-- **At rest, `prepare`'s prefix is the identity**: the clock at its own
 time, the due timers and the prune change nothing. -/
@@ -169,7 +204,9 @@ theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
     (nd : s'.nd = s.nd) (due : s'.due = s.due) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
     (own : s.nd.own_len.val ≤ 4)
-    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s) : AtRest s' where
+    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s)
+    (last : s'.last_deferral = s.last_deferral) (prior : s'.prior_deferral = s.prior_deferral) :
+    AtRest s' where
   calm := by
     intro hdue
     have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
@@ -180,7 +217,7 @@ theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
     rcases up with grow | cap
     · exact liveRowQuiet_mono quiet now (by rw [nd]) (by rw [nd]) grow
     · exact liveRowQuiet_of_capacity cap hn hnz hl quiet now (by rw [nd]) (by rw [nd])
-  fresh := AnycastOwedFresh.frame rest.fresh now owed start len
+  fresh := rest.fresh.frame now owed start len last prior
 
 /-- Everything `timers` reads is settled at the link's clock but the failed
 holds, which may still run out there: what a pass of `timers` leaves. -/
@@ -205,7 +242,7 @@ theorem TimersAlmost.calm {s : ArrayLink} (almost : TimersAlmost s)
 almost calm whenever they are due, and no queued anycast advertisement late. -/
 structure AlmostRest (s : ArrayLink) : Prop where
   calm : s.now ≥ s.due → TimersAlmost s
-  fresh : AnycastOwedFresh s
+  fresh : AnycastOwedKept s
 
 theorem AtRest.almost {s : ArrayLink} (rest : AtRest s) : AlmostRest s :=
   ⟨fun due => (rest.calm due).almost, rest.fresh⟩
@@ -241,7 +278,9 @@ theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s
 theorem AlmostRest.frame {s s' : ArrayLink} (rest : AlmostRest s) (now : s'.now = s.now)
     (nd : s'.nd = s.nd) (due : s'.due = s.due) (owed : s'.owed = s.owed)
     (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
-    (own : s.nd.own_len.val ≤ 4) (up : s.owed_up_len.val ≤ s'.owed_up_len.val) : AlmostRest s' where
+    (own : s.nd.own_len.val ≤ 4) (up : s.owed_up_len.val ≤ s'.owed_up_len.val)
+    (last : s'.last_deferral = s.last_deferral) (prior : s'.prior_deferral = s.prior_deferral) :
+    AlmostRest s' where
   calm := by
     intro hdue
     have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
@@ -249,6 +288,6 @@ theorem AlmostRest.frame {s s' : ArrayLink} (rest : AlmostRest s) (now : s'.now 
     refine almost.frame now nd due own ?_
     intro n hn hnz hl hw
     exact liveRowQuiet_mono (almost.quiescent.2.1 n hn hnz hl hw) now (by rw [nd]) (by rw [nd]) up
-  fresh := AnycastOwedFresh.frame rest.fresh now owed start len
+  fresh := rest.fresh.frame now owed start len last prior
 
 end LinkDriven

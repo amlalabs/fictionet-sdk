@@ -16,6 +16,7 @@ import LinkLayer.Lemmas.StationSend
 import LinkLayer.Record.Clause.Calls
 import LinkLayer.Record.Clause.Station
 import Library
+import LinkLayer.Inv.State.DeferredNowFresh
 
 /-! # ARP, IPv4 address management, and IPv4 send/receive proofs for `Link`
 
@@ -719,6 +720,9 @@ theorem arp_spec {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link
                   state_frame_rest
                   case owedLenLe =>
                     rw [hs4_len, hs3_len]; omega
+                  case deferredNowFresh =>
+                    exact deferredNowFresh_push hinv3.deferred_now_fresh (by rw [hs4_f]) (by rw [hs4_f])
+                      (by rw [hs4_f]) (.Arp arpOut) hs4_ring (fun _ h => by cases h)
                   case owedArpRel =>
                     have haddr_eq : s4.address = s3.address := by rw [hs4_f]
                     rw [haddr_eq, hs4_ring]

@@ -201,9 +201,9 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now)
           ((_root_.Link.Calls.rfc c).clock (l ++ es) now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   by_cases hfast : (s.owed_up_len = 0#usize) && (now < s.due)
-  · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv, hsol, hcap, hfresh⟩,
+  · refine ⟨.Nothing, s, [], ?_, ⟨q, by simpa using hrun, by simpa [Machines.Calls.pulled] using hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩,
       by simp [Machines.Rfc.At], fun hrec => by simpa using hrec, fun _ hc => by cases hc⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull Mem s now = _
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull
@@ -230,7 +230,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hclk_q' : q'.arp.clock = max s.now.val (min now.val (U64.max - 1)) := by
       rw [inv'.clock_eq, hs'_now]
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es
         (xs := Machines.Calls.pulled p)
         (by rcases hp_cases with rfl | ⟨x, rfl⟩ <;> simpa [Machines.Calls.pulled, Machines.Calls.tookBelow] using hb)
         (by rcases hp_cases with rfl | ⟨x, rfl⟩ <;> simpa [Machines.Calls.pulled, Machines.Calls.tookAbove] using ha)
@@ -250,7 +250,7 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     refine ⟨p, s', es_all, hpull, hrel', hat, hon, ?_⟩
     intro x hp_up why _
     subst hp_up
-    obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, hfresh_r⟩ := hrel'
+    obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r, hlate_r, hqn_r⟩ := hrel'
     obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec inv_r now why
     have hrun_t : Machines.Rfc.Runs (fun x => x = q_r) (_root_.Link.Calls.Step c) [.station .taken] q_r :=
       runs_single hst_t
@@ -266,10 +266,10 @@ theorem link_pull_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     have hon' : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) [.station .taken]
         ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) := by
       rw [clock_eq_max hrun_r inv_r now]
-      exact onTime_of_cleanAt hrun_r hrun_t inv_r inv_r (le_max_left _ _)
+      exact onTime_of_cleanAt hrun_r hrun_t inv_r inv_r hquiet_r (le_max_left _ _)
         (by rw [inv_r.clock_eq]; exact le_max_left _ _) id
     exact ⟨s', [.station .taken], href,
-      ⟨q_r, runs_append hrun_r hrun_t, hkept'', inv_r, hsol_r, hcap_r, hfresh_r⟩,
+      ⟨q_r, runs_append hrun_r hrun_t, hkept'', inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r, hlate_r, hqn_r⟩,
       at_of_time_eq (by simp [htt]), hon'⟩
 
 /-- `MeetsRfc.arrive` for `ArrayLink`. -/
@@ -290,13 +290,13 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es) es'
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now)
             ((_root_.Link.Calls.rfc c).clock (l ++ es) now)) ∨
-       (a = .Done ∧ Machines.Calls.OwesPrepare linkTakes s now ∧
+       (a = .Done ∧ (Machines.Calls.OwesPrepare linkTakes s now ∨ Machines.Calls.HeldBack linkTakes s now) ∧
         (_root_.Link.Calls.rfc c).controlOnly l (linkReading.below (Machines.Calls.downs h) (.record below)) ∧
         ∃ es, TopRel c s' (l ++ es) (h ++ [.offered below]) ∧
           (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
           Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
             ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now))) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   obtain ⟨a, s', es, q', arrive_dispatch_post⟩ :=
     deps.arrive_dispatch_spec inv now below
   have harr := arrive_dispatch_post.run
@@ -318,7 +318,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
   rcases hbranch with ⟨hb, hu⟩ | ⟨rfl, howes, hctrl, hb, hu⟩
   · left
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es
         (xs := .below below :: Machines.Calls.answer a)
         (by rcases ha_cases with rfl | ⟨x, rfl⟩ <;> simpa [Machines.Calls.answer, Machines.Calls.tookBelow, linkReading] using hb)
         (by rcases ha_cases with rfl | ⟨x, rfl⟩ <;> simpa [Machines.Calls.answer, Machines.Calls.tookAbove] using ha)
@@ -334,7 +334,7 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · intro hheld; rcases ha_cases with h | ⟨_, h⟩ <;> rw [h] at hheld <;> cases hheld
     · intro x ha_up why _
       subst ha_up
-      obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, hcap_r, hfresh_r⟩ := hrel'
+      obtain ⟨q_r, hrun_r, hkept_r, inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r, hlate_r, hqn_r⟩ := hrel'
       obtain ⟨href, hst_t, hbt, hat', hut, hdt, htt, -⟩ := refused_spec inv_r now why
       have hrun_t : Machines.Rfc.Runs (fun x => x = q_r) (_root_.Link.Calls.Step c) [.station .taken] q_r :=
         runs_single hst_t
@@ -351,14 +351,14 @@ theorem link_arrive_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       have hon' : Machines.Calls.OnTime (_root_.Link.Calls.rfc c) (l ++ es_all) [.station .taken]
           ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) ((_root_.Link.Calls.rfc c).clock (l ++ es_all) now) := by
         rw [clock_eq_max hrun_r inv_r now]
-        exact onTime_of_cleanAt hrun_r hrun_t inv_r inv_r (le_max_left _ _)
+        exact onTime_of_cleanAt hrun_r hrun_t inv_r inv_r hquiet_r (le_max_left _ _)
           (by rw [inv_r.clock_eq]; exact le_max_left _ _) id
       exact ⟨s', [.station .taken], href,
-        ⟨q_r, runs_append hrun_r hrun_t, hkept'', inv_r, hsol_r, hcap_r, hfresh_r⟩,
+        ⟨q_r, runs_append hrun_r hrun_t, hkept'', inv_r, hsol_r, ⟨hcap_r, hfresh_r⟩, hquiet_r, hlate_r, hqn_r⟩,
         at_of_time_eq (by simp [htt]), hon'⟩
   · right
     obtain ⟨es_all, qf, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es
         (xs := [.offered below])
         (by simpa [Machines.Calls.tookBelow] using hb)
         (by simpa [Machines.Calls.tookAbove] using ha)
@@ -379,7 +379,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   have hclk := clock_eq_max hrun inv now
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
@@ -494,7 +494,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       .snoc hrun1 hstep2
     have hsol2 : SolicitAtInv s2 := solicitAtInv_of_rsFields (congrArg rsFields hs2_fields.1) hsol1
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es (now := now)
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
         (xs := [.above (.call (.Address4 rq)), .up (.answer .Done)])
         (by simp [es, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [es, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readLinkCall])
@@ -556,7 +556,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · omega
       · simp [es] at h2
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es (now := now)
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
         (xs := [.above (.call (.Address rq)), .up (.answer .Done)])
         (by simp only [es, List.flatMap_append, List.flatMap_cons, hb2]; rfl)
         (by simp only [es, List.flatMap_append, List.flatMap_cons, ha2]; rfl)
@@ -609,7 +609,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · omega
       · simp [es] at h2
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es (now := now)
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
         (xs := [.above (.call (.Confirm cf)), .up (.answer .Done)])
         (by simp only [es, List.flatMap_append, List.flatMap_cons, hb2]; rfl)
         (by simp only [es, List.flatMap_append, List.flatMap_cons, ha2]; rfl)
@@ -644,7 +644,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change (do let o ← discovery.Link.report Mem s1 addr; match o with | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, s1) | some r => ok (fictionet_interface_packets.LinkAnswer.Reported r, s1)) = _
         rw [hrep, bind_tc_ok, hrep_c]
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
-        finish_topRel hrun hkept inv hrun_es (now := now)
+        finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
           (xs := [.above (.call (.Report addr)), .up (.answer .Unreported)])
           (by simp [es, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
           (by simp [es, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readLinkCall])
@@ -664,7 +664,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         change (do let o ← discovery.Link.report Mem s1 addr; match o with | none => ok (fictionet_interface_packets.LinkAnswer.Unreported, s1) | some r => ok (fictionet_interface_packets.LinkAnswer.Reported r, s1)) = _
         rw [hrep, bind_tc_ok, hrep_c]
       obtain ⟨es_all, _, finish_topRel_post⟩ :=
-        finish_topRel hrun hkept inv hrun_es (now := now)
+        finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
           (xs := [.above (.call (.Report addr)), .up (.answer (.Reported r))])
           (by simp [es, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
           (by simp [es, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readLinkCall])
@@ -690,7 +690,7 @@ theorem link_call_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       change (do let lp ← discovery.Link.parameters Mem s1; ok (fictionet_interface_packets.LinkAnswer.Parameters lp, s1)) = _
       rw [hp, bind_tc_ok]
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es (now := now)
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now)
         (xs := [.above (.call .Parameters), .up (.answer (.Parameters p))])
         (by simp [es, Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [es, Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps, linkReading, readLinkCall])
@@ -715,7 +715,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       (_root_.Link.Calls.rfc c).At ((_root_.Link.Calls.rfc c).clock l now) es ∧
       Machines.Calls.OnTime (_root_.Link.Calls.rfc c) l es
         ((_root_.Link.Calls.rfc c).clock l now) ((_root_.Link.Calls.rfc c).clock l now) := by
-  obtain ⟨q, hrun, hkept, inv, hsol, hcap, hfresh⟩ := hrel
+  obtain ⟨q, hrun, hkept, inv, hsol, ⟨hcap, hfresh⟩, hquiet, hlate, hqn⟩ := hrel
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hcap1 : ResolutionCapacity s1 := hcap.frame rfl rfl (le_refl _)
@@ -763,7 +763,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       simp only [Bool.false_eq_true, ↓reduceIte, hs_m]; exact hres
     have hsol2 : SolicitAtInv s2 := by rw [hs2_f]; exact hsol1
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun1 (xs := [])
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun1 (xs := [])
         (by simp [Machines.Calls.tookBelow, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.tookAbove, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
         (by simp [Machines.Calls.ups, Machines.Calls.Ev.asUp, _root_.Link.Calls.rfc, Machines.Rfc.ofSteps])
@@ -809,7 +809,7 @@ theorem link_want_spec {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       · exact Or.inr (by simp [_root_.Link.Calls.rfc, Machines.Rfc.ofSteps, hnow1_val])
       · simpa [s1, hnow1_val] using ht2 e he'
     obtain ⟨es_all, _, finish_topRel_post⟩ :=
-      finish_topRel hrun hkept inv hrun_es (now := now) (xs := [])
+      finish_topRel (quiet := hquiet) (late := hlate) (qnext := hqn) hrun hkept inv hrun_es (now := now) (xs := [])
         (by simp only [es, List.flatMap_append, List.flatMap_cons, hb2]; rfl)
         (by simp only [es, List.flatMap_append, List.flatMap_cons, ha2]; rfl)
         (by simp only [es, List.flatMap_append, List.flatMap_cons, hu2, Machines.Calls.ups, List.filterMap]; exact .nil)

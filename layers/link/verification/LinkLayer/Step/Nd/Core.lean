@@ -7,6 +7,7 @@ import LinkLayer.Lemmas.Nd.Core.DropOldest
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import LinkLayer.Lemmas.Nd.Core.NextDue
 import LinkLayer.Lemmas.Nd.Core.PruneOwed
+import LinkLayer.Lemmas.Deferred.Settle
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Core.Sending6
 
@@ -49,15 +50,17 @@ theorem dropped_forces_missed {c : _root_.Link.Calls.Config} {s : ArrayLink}
       ((q.nd.own.any fun o => o.address == x.target && o.anycast) = true ∧
         (_root_.Link.Nd.isUnspecified x.ip.src = true ∨
           (q.nd.cache x.ip.src).any (·.reach != .incomplete) = true) ∧
-        x.received + 1000 < s.now.val))
+        x.received + 1000 < s.now.val ∧
+          ∀ t, s.now.val ≤ t + 1 → q.nd.deferrals t = none))
     {t : Nat} (ht : s.now.val ≤ t) {m : Bool} (hm : _root_.Link.Calls.missedAt c q.nd t m)
     {x : _root_.Link.Calls.Solicited} (hx : x ∈ dropped) :
     m = true := by
   apply hm.mpr
-  rcases hdrop x hx with hmd | ⟨h1, h2, h3⟩
+  rcases hdrop x hx with hmd | ⟨h1, h2, h3, hnd⟩
   · exact Or.inl hmd
   · right
-    refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega⟩)))⟩
+    refine ⟨hdis, Or.inr (Or.inr (Or.inr (Or.inl ⟨x, ?_, h1, h2, by unfold _root_.Link.Nd.Host.maxAnycastDelayTime; omega,
+      fun ⟨b, hb, _⟩ => by rw [hnd _ (by omega)] at hb; cases hb⟩)))⟩
     exact hperm.mem_iff.mpr (List.mem_append_left live hx)
 
 theorem assigned_source_iff_assigned {c : _root_.Link.Calls.Config} {s : ArrayLink}
@@ -259,9 +262,13 @@ theorem prepare_none_owed_len_before_due {c : _root_.Link.Calls.Config}
     (now : U64) (early : max (min now.val (U64.max - 1)) s.now.val < s.due.val)
     (arpEarly : max (min now.val (U64.max - 1)) s.now.val < s.arp_due.val)
     (run : Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.prepare
-      Mem s now = ok (none, next)) :
-    next.owed_len = 0#usize :=
-  (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl
+      Mem s now = ok (none, next))
+    (und : LinkLayerDeferred.Undeferred s (max s.now.val (min now.val (U64.max - 1)))) :
+    next.owed_len = 0#usize := by
+  rcases (prepare_before_due_frame_spec inv now early arpEarly none run).2 rfl with h | ⟨_, _, _, settle, hdef⟩
+  · exact h
+  · rw [LinkLayerDeferred.settle_not_deferred inv settle und] at hdef
+    cases hdef
 
 /-- A real before-deadline selection and its completed emission keep an
 initially empty upward queue empty. This says nothing about device supply. -/
