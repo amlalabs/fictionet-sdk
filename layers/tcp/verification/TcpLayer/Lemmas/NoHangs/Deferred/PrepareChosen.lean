@@ -57,6 +57,8 @@ theorem prepare_choose_len {s s₁ : Tcp M Bf Rn Rw Ow} {now : U64}
           · exact (Prod.mk.inj (ok_inj hbo)).1.symm
         obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
         obtain ⟨_, hs_eq⟩ := Prod.mk.inj (ok_inj hprep)
-        rw [← hs_eq, hb_eq]
+        subst hs_eq
+        subst hb_eq
+        rfl
 
 end TcpLayerNoHangs

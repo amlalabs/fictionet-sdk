@@ -4,6 +4,7 @@ import TcpLayer.Lemmas.RetransAllowed
 import TcpLayer.Effect.Tcp.PlanRow
 import TcpLayer.Effect.Tcp.SeatSynIss
 import TcpLayer.Effect.User.SeatIss
+import TcpLayer.Lemmas.User.SeatIssShape
 import TcpLayer.Effect.Output.RestartAfterIdle
 import TcpLayer.Effect.Output.Hold
 import TcpLayer.Effect.Output.ArmPersist
