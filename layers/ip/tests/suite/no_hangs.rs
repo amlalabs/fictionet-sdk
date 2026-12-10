@@ -7,7 +7,7 @@
 
 use fictionet_codec::checksum::internet;
 use fictionet_core::Address;
-use fictionet_core::layer::{Layer, Pulled, Takes};
+use fictionet_core::layer::{Holds, Layer, Pulled, Takes};
 use fictionet_interface_datagrams::{IpSend, SendRefusal};
 use fictionet_interface_packets::{IpInput, LinkCast, ToIp};
 use fictionet_layer_ip::{
