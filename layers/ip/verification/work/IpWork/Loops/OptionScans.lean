@@ -77,11 +77,23 @@ theorem ip.check_v4_option_contents_loop_rounds_le (header : Array U8 60#usize)
         · obtain ⟨_, q, hq, hqv⟩ := h
           cases hq
           omega
-        · exact core.result.Result.noConfusion h.2.2
-        · exact core.result.Result.noConfusion h.2.2.2.2.2
+        · cases h.2.2
+        · cases h.2.2.2.2.2
         · obtain ⟨_, _, hlo, _, _, q, hq, hqv⟩ := h
           cases hq
           omega
+      have hBranch : ∀ r cost nxt,
+          (ip.next_v4_option header j length direction).run = ok (r, cost) →
+          core.result.Result.Insts.CoreOpsTry.branch r =
+            ok (core.ops.control_flow.ControlFlow.Continue nxt) → j.val < nxt.val := by
+        intro r cost nxt hrun hb
+        cases r with
+        | Ok v =>
+          simp [core.result.Result.Insts.CoreOpsTry.branch] at hb
+          subst v
+          exact hNext nxt cost hrun
+        | Err e =>
+          simp [core.result.Result.Insts.CoreOpsTry.branch] at hb
       have IH : ∀ nxt v, j.val < nxt.val →
           Bounded (ip.check_v4_option_contents_loop header length direction nxt v)
             ((length.val - nxt.val) * 20) :=
