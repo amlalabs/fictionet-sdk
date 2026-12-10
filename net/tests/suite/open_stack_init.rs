@@ -115,7 +115,7 @@ fn node(last: u8, seed: u64) -> Node {
     nd[..8].copy_from_slice(&seed.to_le_bytes());
     let mut dad = [6; 32];
     dad[..8].copy_from_slice(&seed.to_le_bytes());
-    let mut stack = Stack::new(
+    let mut stack = <Stack>::new(
         Medium::Ethernet,
         address,
         MTU,

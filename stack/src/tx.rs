@@ -138,7 +138,7 @@ fn drain_udp_pulls<M: UdpMemory>(udp: &mut Udp<M>, now: u64) {
     }
 }
 
-impl Stack {
+impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Whether the link layer currently owes one or more frames.
     #[must_use]
     #[cold]

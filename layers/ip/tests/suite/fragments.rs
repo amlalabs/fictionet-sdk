@@ -378,7 +378,23 @@ fn fragmentation_needed_notice(protocol: u8, destination: u32) -> Vec<u8> {
 /// IPv6.
 #[test]
 fn mms_r_is_what_a_slot_reassembles() {
-    use fictionet_layer_ip::{emtu_r, reassembles, reassembly_data};
+    use fictionet_layer_ip::{data_in, emtu_r, reassembles, reassembly_data, slot_bytes};
+    // The data a reassembly arena's slots hold: the inverse of slot_bytes.
+    assert_eq!(
+        [
+            (7280, 4),
+            (7172, 4),
+            (40940, 4),
+            (40939, 4),
+            (128, 4),
+            (1000, 0)
+        ]
+        .map(|(b, n)| data_in(b, n)),
+        [1504, 1480, 8984, 8976, 0, 0]
+    );
+    for data in [0, 8, 552, 1480, 8984, 65_472] {
+        assert_eq!(data_in(4 * slot_bytes(data), 4), data, "{data}");
+    }
     assert_eq!([100, 576, 1500, 9000].map(emtu_r), [576, 576, 1500, 9000]);
     assert_eq!(
         [100, 576, 1500, 9000].map(reassembly_data),

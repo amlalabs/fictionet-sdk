@@ -11,7 +11,7 @@
 //! once, into its place, because IP keeps it until it is sent.
 
 use crate::icmp::Message;
-use crate::reasm::{DATA_MAX, Slot, slot_bytes};
+use crate::reasm::{DATA_MAX, HEAD, Slot, slot_bytes};
 use crate::routes::{ROUTES, Route4, Route6};
 use crate::{Cidr4, Cidr6, PathMtu4, Pmtu6};
 
@@ -163,6 +163,29 @@ pub const fn emtu_r(mtu: usize) -> usize {
 #[must_use]
 pub const fn reassembly_data(mtu: usize) -> usize {
     (emtu_r(mtu) - crate::v4::HEADER).div_ceil(8) * 8
+}
+
+/// The most data octets each of `slots` slots of a `bytes`-octet
+/// reassembly arena holds, in whole eight-octet blocks, at most
+/// [`DATA_MAX`]: the [`Limits::data_max`] that arena fits, the inverse of
+/// [`slot_bytes`].
+#[must_use]
+pub const fn data_in(bytes: usize, slots: usize) -> usize {
+    if slots == 0 {
+        return 0;
+    }
+    let slot = bytes / slots;
+    if slot <= HEAD {
+        return 0;
+    }
+    // A slot of `d` data octets, `d` a multiple of eight, takes
+    // HEAD + d + d / 8 octets: nine for each eight of data.
+    let data = (slot - HEAD) / 9 * 8;
+    if data > DATA_MAX {
+        DATA_MAX / 8 * 8
+    } else {
+        data
+    }
 }
 
 /// Whether `limits` reassemble on a link of `mtu`.

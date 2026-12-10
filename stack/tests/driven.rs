@@ -51,9 +51,9 @@ use fictionet_layer_udp::{
     Memory as UdpMemory, Meta, Queue, Socket, SourceCheck, Udp, layout,
 };
 use fictionet_stack::{
-    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, IpStep, MESSAGE_BYTES, REASSEMBLY_BYTES,
-    REASSEMBLY_DATA, Routing, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep,
-    Upper, config_gen_hash,
+    AUX_GEN_BIT, IFACE_MAX_ADDR_COUNT, IpArena, IpStep, Routing, STANDARD_MESSAGES,
+    STANDARD_REASSEMBLY, Stack, TcpEthStep, TcpIpStep, Transports, UdpEthStep, UdpIpStep, Upper,
+    config_gen_hash,
 };
 
 // ---------------------------------------------------------------------
@@ -265,7 +265,7 @@ struct Layers {
     addrs6_len: usize,
     gateway6: u128,
     link: Link<LinkArrays>,
-    ip: Ip<IpArena>,
+    ip: Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
     link_failed: bool,
 }
 
@@ -288,16 +288,19 @@ impl Layers {
             mtu as u32,
         )
         .unwrap();
-        let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+        let limits = IpLimits::new(
+            STANDARD_MESSAGES / QUEUE,
+            fictionet_layer_ip::data_in(STANDARD_REASSEMBLY, SLOTS),
+        );
         let arenas = IpArenas {
             addresses4: [NO_CIDR4; IP_ADDRESSES],
             addresses6: [NO_CIDR6; IP_ADDRESSES],
             routes4: [NO_ROUTE4; IP_ROUTES],
             routes6: [NO_ROUTE6; IP_ROUTES],
             slots: [FREE; SLOTS],
-            reassembly: [0; REASSEMBLY_BYTES],
+            reassembly: [0; STANDARD_REASSEMBLY],
             messages: [NO_MESSAGE; QUEUE],
-            message_bytes: [0; MESSAGE_BYTES],
+            message_bytes: [0; STANDARD_MESSAGES],
             path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
             path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
         };
@@ -340,7 +343,10 @@ impl Layers {
         let now = self.last_now;
         let len4 = addrs4_len.min(IFACE_MAX_ADDR_COUNT);
         let len6 = addrs6_len.min(IFACE_MAX_ADDR_COUNT);
-        if !Ip::<IpArena>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+        if !Ip::<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>::addrs_valid(
+            &addrs4[..len4],
+            &addrs6[..len6],
+        ) {
             return false;
         }
         self.addrs6 = *addrs6;
@@ -508,7 +514,7 @@ impl Layers {
 
     /// IP's arrival and the upper's, as `deliver_ip_packet` makes them.
     fn ip_packet(
-        ip: &mut Ip<IpArena>,
+        ip: &mut Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>,
         up: &mut Up,
         now: u64,
         packet: fictionet_interface_packets::ToIp<&[u8]>,
@@ -1116,7 +1122,7 @@ struct Twin {
 
 impl Twin {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut fused = Stack::new(medium, mac(last), mtu, sources(last), start).unwrap();
+        let mut fused = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
         let mut layers = Layers::new(medium, mac(last), mtu, sources(last), start);
         let (a4, a6, n6) = addresses(last, ipv6);
         assert!(fused.configure(&a4, 1, &a6, n6, &routing()));
@@ -1444,7 +1450,7 @@ struct Peer {
 
 impl Peer {
     fn new(medium: LinkMedium, last: u8, mtu: usize, ipv6: bool, start: u64) -> Self {
-        let mut stack = Stack::new(medium, mac(last), mtu, sources(last), start).unwrap();
+        let mut stack = <Stack>::new(medium, mac(last), mtu, sources(last), start).unwrap();
         let (a4, a6, n6) = addresses(last, ipv6);
         assert!(stack.configure(&a4, 1, &a6, n6, &routing()));
         Self {

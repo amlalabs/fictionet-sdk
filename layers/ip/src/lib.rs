@@ -30,7 +30,9 @@ mod v4;
 mod v6;
 
 pub use icmp::{BURST, Icmp, Limit, MESSAGE_MAX, Message, NO_MESSAGE, PER_SECOND, QUEUE};
-pub use memory::{Arenas, Layout, Limits, Memory, emtu_r, layout, reassembles, reassembly_data};
+pub use memory::{
+    Arenas, Layout, Limits, Memory, data_in, emtu_r, layout, reassembles, reassembly_data,
+};
 pub use multicast::{
     GROUPS, IGMP_PACKET_LEN, MLD_REPORT_PACKET_LEN, NO_GROUP4, NO_GROUP6, has_group4, has_group6,
     is_link_local6, is_reportable_group4, is_reportable_group6, join_group4, join_group6,

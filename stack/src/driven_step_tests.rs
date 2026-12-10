@@ -151,7 +151,7 @@ fn udp() -> Udp<Datagrams> {
 /// A stack on `medium` at `10.0.0.1/24` and `fd00::1/64`, alone on its
 /// wire, with its transports.
 fn node(medium: LinkMedium) -> (Stack, Transports<Streams, Datagrams>) {
-    let mut stack = Stack::new(
+    let mut stack = <Stack>::new(
         medium,
         [2, 0, 0, 0, 0, 1],
         MTU,

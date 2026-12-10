@@ -174,7 +174,7 @@ struct Node {
 
 impl Node {
     fn new(medium: LinkMedium, last: u8, mtu: usize) -> Self {
-        let mut stack = Stack::new(
+        let mut stack = <Stack>::new(
             medium,
             [2, 0, 0, 0, 0, last],
             mtu,

@@ -132,7 +132,7 @@ fn udp(last: u8, port: u16) -> Udp<Datagrams> {
 
 impl Node {
     fn new(medium: LinkMedium, last: u8, udp_port: u16) -> Self {
-        let mut stack = Stack::new(
+        let mut stack = <Stack>::new(
             medium,
             [2, 0, 0, 0, 0, last],
             MTU as usize,

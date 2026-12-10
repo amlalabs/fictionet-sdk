@@ -5,7 +5,10 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{InterfaceOf, SocketHandle, SocketSet, message_arena, reassembly_arena};
+
+/// An interface configured for a 9000-octet link.
+type Interface = InterfaceOf<{ reassembly_arena(MTU) }, { message_arena(MTU) }>;
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::udp;
 use fictionet_net::time::Instant;

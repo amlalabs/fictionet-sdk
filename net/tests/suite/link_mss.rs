@@ -7,7 +7,14 @@ use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use fictionet_net::iface::{Interface, SocketHandle, SocketSet};
+use fictionet_net::iface::{
+    InterfaceOf, STANDARD_MESSAGES, STANDARD_REASSEMBLY, SocketHandle, SocketSet, message_arena,
+    reassembly_arena,
+};
+
+/// The arenas of an interface configured for a 9000-octet link.
+const JR: usize = reassembly_arena(9000);
+const JM: usize = message_arena(9000);
 use fictionet_net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use fictionet_net::socket::tcp;
 use fictionet_net::time::Instant;
@@ -61,12 +68,16 @@ impl Device for Pipe {
     }
 }
 
-fn iface(device: &mut Pipe, last: u8, v6: bool) -> Interface {
+fn iface<const R: usize, const MB: usize>(
+    device: &mut Pipe,
+    last: u8,
+    v6: bool,
+) -> InterfaceOf<R, MB> {
     let hardware = match device.medium {
         Medium::Ethernet => HardwareAddress::Ethernet(EthernetAddress([2, 0, 0, 0, 0, last])),
         _ => HardwareAddress::Ip,
     };
-    let mut iface = Interface::new(
+    let mut iface = InterfaceOf::<R, MB>::new(
         super::config_of(hardware, u64::from(last)),
         device,
         Instant::from_millis(0),
@@ -98,9 +109,9 @@ struct Opts {
     fragment: Option<usize>,
 }
 
-struct World {
-    a: Interface,
-    b: Interface,
+struct World<const R: usize, const MB: usize> {
+    a: InterfaceOf<R, MB>,
+    b: InterfaceOf<R, MB>,
     da: Pipe,
     db: Pipe,
     sa: SocketSet<'static>,
@@ -113,7 +124,12 @@ struct World {
     longest: usize,
 }
 
-impl World {
+/// Two interfaces configured for a 9000-octet link.
+type Jumbo = World<JR, JM>;
+/// Two interfaces configured for a 1500-octet link.
+type Standard = World<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+
+impl<const R: usize, const MB: usize> World<R, MB> {
     fn with(opts: Opts) -> Self {
         let mut w = Self::opening_with(opts);
         for _ in 0..4 {
@@ -261,7 +277,7 @@ fn tcp_carries_data_over_a_9000_octet_ethernet_link() {
 fn tcp_carries_data_over_a_9000_octet_ethernet_link_over_ipv6() {
     // The same over IPv6: the server offers 8940 (9000 less the 40-octet
     // IPv6 header and 20 of TCP), and segments of that size arrive.
-    let w = carries(
+    let w = carries::<JR, JM>(
         Opts {
             medium: Medium::Ethernet,
             mtu: 9014,
@@ -284,7 +300,7 @@ fn full_jumbo_segments_arrive_and_are_as_long_as_the_mss_offered() {
         } else {
             9000
         };
-        let w = carries(
+        let w = carries::<JR, JM>(
             Opts {
                 medium,
                 mtu,
@@ -304,7 +320,7 @@ fn a_jumbo_segment_fragmented_on_the_way_is_reassembled() {
     // since EMTU_R is at least its link MTU (RFC 1122 section 3.3.2), for
     // IPv4 and IPv6.
     for v6 in [false, true] {
-        let w = carries(
+        let w = carries::<JR, JM>(
             Opts {
                 medium: Medium::Ethernet,
                 mtu: 9014,
@@ -317,8 +333,26 @@ fn a_jumbo_segment_fragmented_on_the_way_is_reassembled() {
     }
 }
 
+#[test]
+fn an_interface_configured_for_1500_uses_a_9000_octet_device_at_1500() {
+    // The interface's arenas are sized for its configured MTU: one for
+    // 1500 octets offers the MSS of 1500 on a 9000-octet device (1460),
+    // and sends no segment longer, so what it offers it receives (RFC 9293
+    // 3.7.1, MUST-67).
+    let w: Standard = carries(
+        Opts {
+            medium: Medium::Ethernet,
+            mtu: 9014,
+            v6: false,
+            fragment: None,
+        },
+        40_000,
+    );
+    assert_eq!(w.longest, 1460);
+}
+
 fn carries_5000_octets(medium: Medium, mtu: usize) {
-    carries(
+    carries::<JR, JM>(
         Opts {
             medium,
             mtu,
@@ -330,8 +364,8 @@ fn carries_5000_octets(medium: Medium, mtu: usize) {
 }
 
 /// Sends `len` octets from A to B and checks they arrive; the world after.
-fn carries(opts: Opts, len: usize) -> World {
-    let mut w = World::with(opts);
+fn carries<const R: usize, const MB: usize>(opts: Opts, len: usize) -> World<R, MB> {
+    let mut w = World::<R, MB>::with(opts);
     let data: Vec<u8> = (0..len).map(|i| i as u8).collect();
     let mut sink = vec![0; 65535];
     let mut got = Vec::new();
@@ -460,7 +494,7 @@ fn both_ends_advertise_the_ipv4_device_mss() {
         (1500, 1460),
         (9000, 8960),
     ] {
-        let mut w = World::opening(Medium::Ip, mtu);
+        let mut w = Jumbo::opening(Medium::Ip, mtu);
         let now = Instant::from_millis(w.now);
         w.a.poll(now, &mut w.da, &mut w.sa);
         assert_eq!(offered_mss(&w.db.rx.borrow()[0], 0x02), Some(mss), "{mtu}");

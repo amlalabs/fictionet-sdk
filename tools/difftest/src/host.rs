@@ -5,7 +5,7 @@
 use std::collections::VecDeque;
 use std::net::{IpAddr, SocketAddr};
 
-use net::iface::{Config, Interface, SocketHandle, SocketSet};
+use net::iface::{Config, SocketHandle, SocketSet};
 use net::phy::{Device, DeviceCapabilities, Medium, RxToken, TxToken};
 use net::socket::{dhcpv4, dns, tcp, udp};
 use net::time::{Duration, Instant};

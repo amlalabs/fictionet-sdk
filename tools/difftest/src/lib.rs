@@ -119,6 +119,13 @@ pub mod ours {
         )
     }
 
+    /// The interface, configured for the largest device MTU a scenario
+    /// draws (9000): its arenas take every MTU the difftest runs.
+    type Interface = net::iface::InterfaceOf<
+        { net::iface::reassembly_arena(9000) },
+        { net::iface::message_arena(9000) },
+    >;
+
     const NAME: &str = "fictionet";
     include!("host.rs");
 }
@@ -152,6 +159,9 @@ pub mod smol {
         config.random_seed = seed;
         config
     }
+
+    /// The interface.
+    type Interface = net::iface::Interface;
 
     const NAME: &str = "smoltcp";
     include!("host.rs");

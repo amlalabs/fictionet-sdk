@@ -40,7 +40,7 @@ use fictionet_engine_dhcp::server::{
     Binding, Dest, Link, Memory, Outcome, REPLY_BYTES_MAX, Server,
 };
 
-use crate::iface::{Interface, SocketHandle, SocketSet};
+use crate::iface::{InterfaceOf, SocketHandle, SocketSet};
 use crate::phy::PacketMeta;
 use crate::socket::udp;
 use crate::time::Instant;
@@ -105,10 +105,10 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
     ///
     /// Panics if [`Self::udp`] does not refer to a valid UDP socket in
     /// `sockets`.
-    pub fn poll<S>(
+    pub fn poll<S, const R: usize, const MB: usize>(
         &mut self,
         now: Instant,
-        iface: &mut Interface,
+        iface: &mut InterfaceOf<R, MB>,
         sockets: &mut SocketSet<'_>,
         store: &mut S,
     ) -> Polled
@@ -188,7 +188,12 @@ impl<'c, M: Memory> DhcpServer<'c, M> {
 /// learns the address the reply goes to at that hardware address. A link
 /// with no hardware addresses (an IP medium) takes a datagram to the
 /// client's address as it is.
-fn send(socket: &mut udp::Socket<'_>, iface: &mut Interface, payload: &[u8], dest: Dest) -> bool {
+fn send<const R: usize, const MB: usize>(
+    socket: &mut udp::Socket<'_>,
+    iface: &mut InterfaceOf<R, MB>,
+    payload: &[u8],
+    dest: Dest,
+) -> bool {
     if let (Link::Hardware { address, .. }, HardwareAddress::Ethernet(_)) =
         (dest.link, iface.hardware_addr())
         && let Some(mac) = crate::storage::copy_array::<6>(&address)
@@ -214,7 +219,10 @@ fn send(socket: &mut udp::Socket<'_>, iface: &mut Interface, payload: &[u8], des
 /// The address of the interface a datagram came in on (the engine's
 /// `rxIface`): the address it was sent to when that is one of the
 /// interface's, else (a broadcast) the interface's first IPv4 address.
-fn interface_of(iface: &Interface, local: Option<IpAddress>) -> u32 {
+fn interface_of<const R: usize, const MB: usize>(
+    iface: &InterfaceOf<R, MB>,
+    local: Option<IpAddress>,
+) -> u32 {
     if let Some(IpAddress::Ipv4(a)) = local
         && iface.has_ip_addr(a)
     {

@@ -12,10 +12,12 @@
 //!   router when no IPv6 route is set.
 //! - Frames shorter than Ethernet's minimum are padded to 60 octets (RFC
 //!   894).
-//! - The device IP MTU is used up to [`MTU_MAX`] (9000) octets, and
-//!   received frames are taken up to the MTU in use, jumbo frames included.
-//! - IPv4 and IPv6 fragment reassembly is supported up to
-//!   [`REASSEMBLY_DATA`] octets per datagram, with configurable timeout
+//! - The IP reassembly and ICMP message arenas are sized for a link MTU
+//!   chosen at compile time ([`InterfaceOf`]; [`Interface`] is the one for
+//!   1500 octets). The device IP MTU is used up to that MTU, and received
+//!   frames are taken up to the MTU in use, jumbo frames included.
+//! - IPv4 and IPv6 fragment reassembly is supported up to the datagram of
+//!   the configured MTU, with configurable timeout
 //!   ([`Interface::reassembly_timeout`],
 //!   [`Interface::set_reassembly_timeout`]).
 //! - The layers count whole milliseconds, clamped monotonically inside
@@ -85,6 +87,13 @@ use fictionet_stack::facade::{
 };
 use fictionet_stack::{IpStep, Stack, TcpEthStep, TcpIpStep, UdpEthStep, UdpIpStep, Upper};
 
+/// What an interface's arenas take: the octets of IP's reassembly and ICMP
+/// message arenas for a link MTU, the standard ones (for a 1500-octet link),
+/// and the largest MTU a pair of them takes.
+pub use fictionet_stack::{
+    STANDARD_MESSAGES, STANDARD_REASSEMBLY, arena_mtu, message_arena, reassembly_arena,
+};
+
 use crate::phy::{Device, Medium, RxToken, TxToken};
 #[cfg(feature = "socket-dns")]
 use crate::socket::dns::DnsRuntime;
@@ -104,13 +113,6 @@ pub use types::{
     PollResult, Route, RouteList, RouteTableFull, Routes, SocketHandle, SocketStorage,
 };
 
-/// The most data octets of a datagram the interface reassembles.
-pub const REASSEMBLY_DATA: usize = fictionet_stack::REASSEMBLY_DATA;
-
-/// The largest device IP MTU the interface uses; a device with a larger one
-/// is used at this MTU.
-pub const MTU_MAX: usize = fictionet_stack::MTU_MAX;
-
 /// Converts an `Instant` to whole non-negative milliseconds via
 /// [`fictionet_stack::facade::micros_to_ms`].
 #[inline]
@@ -125,14 +127,22 @@ const fn ms_to_instant(ms: u64) -> Instant {
     Instant::from_micros_const(ms_to_micros(ms))
 }
 
-/// A network interface backed by [`fictionet_stack::Stack`].
-pub struct Interface {
+/// A network interface backed by [`fictionet_stack::Stack`], with `R`
+/// octets of IP reassembly arena and `MB` of ICMP message arena: its
+/// configuration, which sets the largest link MTU it uses
+/// ([`arena_mtu`]). For a link of `mtu`, `R` is [`reassembly_arena`]`(mtu)`
+/// and `MB` [`message_arena`]`(mtu)`.
+pub struct InterfaceOf<const R: usize, const MB: usize> {
     inner: Context,
     hardware: HardwareAddress,
-    stack: Stack,
+    stack: Stack<R, MB>,
 }
 
-impl core::fmt::Debug for Interface {
+/// An interface configured for a 1500-octet link: it uses a device MTU of
+/// up to 1500 octets.
+pub type Interface = InterfaceOf<STANDARD_REASSEMBLY, STANDARD_MESSAGES>;
+
+impl<const R: usize, const MB: usize> core::fmt::Debug for InterfaceOf<R, MB> {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Interface")
             .field("inner", &self.inner)
@@ -140,17 +150,17 @@ impl core::fmt::Debug for Interface {
     }
 }
 
-impl Interface {
+impl<const R: usize, const MB: usize> InterfaceOf<R, MB> {
     /// An interface on `device`, with no addresses.
     ///
     /// # Panics
     ///
-    /// Panics if the device IP MTU is below 68 octets or the default static
-    /// stack arenas fail validation. On [`Medium::Ethernet`], the device IP MTU
-    /// excludes the Ethernet header, and an all-zero or multicast Ethernet
-    /// address also causes a panic. A device IP MTU above [`MTU_MAX`] is
-    /// taken as [`MTU_MAX`]: the interface sends no larger datagram than it
-    /// reassembles.
+    /// Panics if the device IP MTU is below 68 octets or the stack's arenas
+    /// fail validation. On [`Medium::Ethernet`], the device IP MTU excludes
+    /// the Ethernet header, and an all-zero or multicast Ethernet address
+    /// also causes a panic. The interface uses the device IP MTU up to the
+    /// MTU it is configured for, [`arena_mtu`]`(R, MB)`: it sends no larger
+    /// datagram than it reassembles.
     #[allow(clippy::expect_used)]
     pub fn new<D: Device + ?Sized>(config: Config, device: &mut D, now: Instant) -> Self {
         let caps = device.capabilities();
@@ -163,15 +173,15 @@ impl Interface {
             ),
             _ => (LinkMedium::Ip, [0; 6], caps.max_transmission_unit),
         };
-        let mtu = mtu.min(fictionet_stack::MTU_MAX);
-        let mut stack = Stack::new(
+        let mtu = mtu.min(arena_mtu(R, MB));
+        let mut stack = Stack::<R, MB>::new(
             medium,
             address,
             mtu,
             config.link_sources,
             instant_to_ms(now),
         )
-        .expect("default stack arenas fit");
+        .expect("the stack's arenas fit");
         stack.set_loopback(caps.loopback);
         stack.set_receive_limit(config.receive_limit);
         Self {
@@ -571,7 +581,7 @@ impl Interface {
     #[cold]
     #[inline(never)]
     fn drain_link<D: Device + ?Sized>(
-        stack: &mut Stack,
+        stack: &mut Stack<R, MB>,
         timestamp: Instant,
         device: &mut D,
     ) -> bool {
@@ -589,7 +599,11 @@ impl Interface {
     /// Emits any packets owed by the IP layer (ICMP echo / errors).
     #[cold]
     #[inline(never)]
-    fn drain_ip<D: Device + ?Sized>(stack: &mut Stack, timestamp: Instant, device: &mut D) -> bool {
+    fn drain_ip<D: Device + ?Sized>(
+        stack: &mut Stack<R, MB>,
+        timestamp: Instant,
+        device: &mut D,
+    ) -> bool {
         let mut sent = false;
         while let Some(step) = stack.prepare_ip() {
             match step {
@@ -2222,9 +2236,9 @@ impl<'a> SocketSet<'a> {
     #[cfg(feature = "socket-dhcpv4")]
     #[cold]
     #[inline(never)]
-    fn serve_dhcp(
+    fn serve_dhcp<const R: usize, const MB: usize>(
         &mut self,
-        stack: &mut Stack,
+        stack: &mut Stack<R, MB>,
         now: Instant,
         hardware: HardwareAddress,
         random: &mut Stream,

@@ -1,7 +1,7 @@
 #![no_std]
 //! Fictionet's Aeneas-translatable fused TCP/IP/UDP/link stack core.
 //!
-//! Owns the lower chain (`Link<LinkArrays>` + `Ip<IpArena>`), configuration,
+//! Owns the lower chain (`Link<LinkArrays>` + `Ip<IpArena<R, MB>>`), configuration,
 //! source address selection, secret-key and ephemeral-port helpers, the single
 //! monotonic millisecond clock watermark (`last_now`), fused frame delivery,
 //! and right-associated transmit planning and emission in pure safe Rust
@@ -20,10 +20,10 @@ use fictionet_interface_frames::Wire;
 use fictionet_interface_packets::{AddressReport, AddressRequest};
 use fictionet_layer_ip::{
     ADDRESSES as IP_ADDRESSES, Above as IpAbove, Arenas as IpArenas, Cidr4, Cidr6,
-    Config as IpConfig, FREE, Ip, Limits as IpLimits, MESSAGE_MAX, Memory as IpMemory, Message,
+    Config as IpConfig, FREE, HEADER4, Ip, Limits as IpLimits, Memory as IpMemory, Message,
     NO_CIDR4, NO_CIDR6, NO_MESSAGE, NO_PMTU4, NO_PMTU6, NO_ROUTE4, NO_ROUTE6, PMTU4_SLOTS,
     PMTU6_SLOTS, PathMtu4, Pmtu6, QUEUE, ROUTES as IP_ROUTES, Refusal as IpRefusal, Route4, Route6,
-    SLOTS, Slot, reassembles, reassembly_bytes, reassembly_data,
+    SLOTS, Slot, data_in, reassembles, reassembly_bytes, reassembly_data,
 };
 use fictionet_layer_link::{
     Arenas as LinkArenas, Arrays as LinkArrays, Config as LinkConfig, Link, Medium as LinkMedium,
@@ -40,25 +40,44 @@ pub use upper::Transports;
 /// sockets in a single comparison.
 pub const AUX_GEN_BIT: u64 = 1 << 63;
 
-/// The device MTU the stack's reassembly arena is sized for: a 9000-octet
-/// jumbo Ethernet link. [`Stack::new`] refuses a device MTU its IP cannot
-/// reassemble, since it would advertise sizes it cannot receive.
-pub const MTU_MAX: usize = 9000;
-
-/// The most data octets of a datagram the stack reassembles.
+/// The octets of the reassembly arena a stack on a link of `mtu` needs.
 ///
-/// That is `EMTU_R` less the header on a link of [`MTU_MAX`]: RFC 1122
-/// section 3.3.2 asks reassembly of datagrams of at least 576 octets and
-/// of the link MTU, and RFC 9293 section 3.7.1 bounds the MSS TCP offers by
-/// what IP receives and reassembles (`MMS_R`). It holds the 1500-octet IPv6
-/// packet a node must reassemble (RFC 8200 section 5).
-pub const REASSEMBLY_DATA: usize = reassembly_data(MTU_MAX);
+/// [`SLOTS`] datagrams of `EMTU_R` octets, `EMTU_R` at least 576 and the
+/// link MTU (RFC 1122 section 3.3.2): what `R` of [`Stack`] is for that
+/// link. RFC 9293 section 3.7.1 bounds the MSS TCP offers by what IP
+/// receives and reassembles (`MMS_R`).
+#[must_use]
+pub const fn reassembly_arena(mtu: usize) -> usize {
+    reassembly_bytes(reassembly_data(mtu))
+}
 
-/// Fixed byte capacity of the IP layer's reassembly arena.
-pub const REASSEMBLY_BYTES: usize = reassembly_bytes(REASSEMBLY_DATA);
+/// The octets of the ICMP message arena a stack on a link of `mtu` needs:
+/// [`QUEUE`] messages of up to the link MTU. What `MB` of [`Stack`] is for
+/// that link.
+#[must_use]
+pub const fn message_arena(mtu: usize) -> usize {
+    QUEUE * mtu
+}
 
-/// Fixed byte capacity of the IP layer's queued ICMP message arena.
-pub const MESSAGE_BYTES: usize = QUEUE * MESSAGE_MAX;
+/// The largest link MTU a stack with `reassembly` and `messages` octets of
+/// arena takes: what its IP reassembles and the longest ICMP message it
+/// keeps. [`Stack::new`] refuses a larger device MTU.
+#[must_use]
+pub const fn arena_mtu(reassembly: usize, messages: usize) -> usize {
+    let reassembled = data_in(reassembly, SLOTS) + HEADER4;
+    let message = messages / QUEUE;
+    if reassembled < message {
+        reassembled
+    } else {
+        message
+    }
+}
+
+/// The reassembly arena of a stack configured for a 1500-octet link.
+pub const STANDARD_REASSEMBLY: usize = reassembly_arena(1500);
+
+/// The ICMP message arena of a stack configured for a 1500-octet link.
+pub const STANDARD_MESSAGES: usize = message_arena(1500);
 
 /// Combined IPv4 and IPv6 address capacity of the inline IP layer.
 pub const IFACE_MAX_ADDR_COUNT: usize = 2 * IP_ADDRESSES;
@@ -115,7 +134,10 @@ const fn address_count(count: usize) -> usize {
 /// Replaces IP's static routes with `routing`'s.
 #[cold]
 #[inline(never)]
-fn install_routes(host: &mut fictionet_layer_ip::Host<IpArena>, routing: &Routing) {
+fn install_routes<const R: usize, const MB: usize>(
+    host: &mut fictionet_layer_ip::Host<IpArena<R, MB>>,
+    routing: &Routing,
+) {
     host.clear_routes4();
     let mut at = 0;
     while (at < routing.routes4_len) & (at < IFACE_MAX_ROUTE_COUNT) {
@@ -131,18 +153,19 @@ fn install_routes(host: &mut fictionet_layer_ip::Host<IpArena>, routing: &Routin
 }
 
 /// The IP layer's memory in a [`Stack`]: fixed-size arrays for every table
-/// and byte arena, requiring no heap allocation.
-pub struct IpArena;
+/// and byte arena, requiring no heap allocation; `R` octets of reassembly
+/// arena and `MB` of ICMP messages, from the stack's configuration.
+pub struct IpArena<const R: usize, const MB: usize>;
 
-impl IpMemory for IpArena {
+impl<const R: usize, const MB: usize> IpMemory for IpArena<R, MB> {
     type Addresses4 = [Cidr4; IP_ADDRESSES];
     type Addresses6 = [Cidr6; IP_ADDRESSES];
     type Routes4 = [Route4; IP_ROUTES];
     type Routes6 = [Route6; IP_ROUTES];
     type Slots = [Slot; SLOTS];
-    type Reassembly = [u8; REASSEMBLY_BYTES];
+    type Reassembly = [u8; R];
     type Messages = [Message; QUEUE];
-    type MessageBytes = [u8; MESSAGE_BYTES];
+    type MessageBytes = [u8; MB];
     type PathMtu4 = [PathMtu4; PMTU4_SLOTS];
     type PathMtu6 = [Pmtu6; PMTU6_SLOTS];
 }
@@ -251,15 +274,17 @@ fn link_layer(
 }
 
 /// Builds the stack's IP layer on fixed-size arrays with zero heap
-/// allocation; `None` when its arena cannot reassemble a datagram of the
-/// link's MTU (RFC 1122 section 3.3.2, the check `Ip::build` makes).
+/// allocation, each slot holding the data its share of `R` octets holds and
+/// each ICMP message its share of `MB`; `None` when that cannot reassemble a
+/// datagram of the link's MTU or keep an ICMP message of it (RFC 1122
+/// section 3.3.2, the checks `Ip::build` makes).
 #[allow(
     clippy::large_stack_arrays,
     reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
 )]
-fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
-    let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
-    if !reassembles(&limits, mtu) {
+fn ip_layer<const R: usize, const MB: usize>(mtu: usize) -> Option<Ip<IpArena<R, MB>>> {
+    let limits = IpLimits::new(MB / QUEUE, data_in(R, SLOTS));
+    if !reassembles(&limits, mtu) | (limits.message_bytes < mtu) {
         return None;
     }
     let arenas = IpArenas {
@@ -268,9 +293,9 @@ fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
         routes4: [NO_ROUTE4; IP_ROUTES],
         routes6: [NO_ROUTE6; IP_ROUTES],
         slots: [FREE; SLOTS],
-        reassembly: [0; REASSEMBLY_BYTES],
+        reassembly: [0; R],
         messages: [NO_MESSAGE; QUEUE],
-        message_bytes: [0; MESSAGE_BYTES],
+        message_bytes: [0; MB],
         path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
         path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
     };
@@ -298,7 +323,7 @@ const fn contains_addr6(addrs6: &[Cidr6; IFACE_MAX_ADDR_COUNT], len: usize, addr
 /// The Aeneas-translatable core of a Fictionet network interface: link, IP,
 /// address/route configuration, fused RX/TX operations, and the single
 /// monotonic millisecond clock watermark.
-pub struct Stack {
+pub struct Stack<const R: usize = STANDARD_REASSEMBLY, const MB: usize = STANDARD_MESSAGES> {
     /// Single monotonic millisecond clock watermark: every time entry clamps
     /// incoming timestamps to `max(raw_now_ms, last_now)`.
     last_now: u64,
@@ -320,7 +345,7 @@ pub struct Stack {
     addrs6_len: usize,
     gateway6: u128,
     link: Link<LinkArrays>,
-    ip: Ip<IpArena>,
+    ip: Ip<IpArena<R, MB>>,
     link_failed: bool,
 }
 
@@ -330,8 +355,8 @@ const fn link_notice_is_unreachable(record: &fictionet_interface_packets::ToIp<&
 
 /// Delivers one upward link notice to `ip` and returns whether IP handled it
 /// directly (`Arrival::Done`).
-fn deliver_link_up_notice(
-    ip: &mut Ip<IpArena>,
+fn deliver_link_up_notice<const R: usize, const MB: usize>(
+    ip: &mut Ip<IpArena<R, MB>>,
     now: u64,
     record: fictionet_interface_packets::ToIp<&[u8]>,
 ) -> bool {
@@ -341,14 +366,15 @@ fn deliver_link_up_notice(
     }
 }
 
-impl Stack {
+impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Creates a new stack for `medium`, hardware `address`, IP `mtu`, the
     /// link's entropy sources `sources`, and initial millisecond clock
     /// `initial_now_ms`.
     ///
     /// Returns `None` if the underlying link or IP constructor rejects the
-    /// parameters. The device IP MTU must be between 68 octets and what IP
-    /// reassembles, [`REASSEMBLY_DATA`] plus the 20-octet header (9004).
+    /// parameters. The device IP MTU must be between 68 octets and what the
+    /// stack's arenas take, [`arena_mtu`]`(R, MB)`: its IP reassembles
+    /// datagrams of that MTU and keeps ICMP messages of it.
     #[must_use]
     pub fn new(
         medium: LinkMedium,
@@ -597,7 +623,7 @@ impl Stack {
         let now = self.last_now;
         let len4 = address_count(addrs4_len);
         let len6 = address_count(addrs6_len);
-        if !Ip::<IpArena>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
+        if !Ip::<IpArena<R, MB>>::addrs_valid(&addrs4[..len4], &addrs6[..len6]) {
             return false;
         }
         self.addrs6 = *addrs6;
@@ -1041,7 +1067,11 @@ const fn is_error(record: &IpAbove<'_>) -> bool {
 /// Delivers a held IP reassembly datagram to `upper` and releases the slot.
 #[cold]
 #[inline(never)]
-fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+fn deliver_ip_held<U: Upper, const R: usize, const MB: usize>(
+    ip: &mut Ip<IpArena<R, MB>>,
+    upper: &mut U,
+    now: u64,
+) {
     let refused = match ip.held() {
         Some(record) => match upper.arrive(now, record) {
             Some(why) => Some(ip.held_refused(why)),
@@ -1060,7 +1090,11 @@ fn deliver_ip_held<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
 /// path. Asking clears what the transport said.
 #[cold]
 #[inline(never)]
-fn error_taken<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
+fn error_taken<U: Upper, const R: usize, const MB: usize>(
+    ip: &mut Ip<IpArena<R, MB>>,
+    upper: &mut U,
+    now: u64,
+) {
     if let Some(t) = upper.too_big_taken() {
         ip.path_too_big(now, t);
     }
@@ -1072,8 +1106,8 @@ fn error_taken<U: Upper>(ip: &mut Ip<IpArena>, upper: &mut U, now: u64) {
     reason = "keeps IP and transport arrival fused into one pass per frame"
 )]
 #[cfg_attr(not(feature = "small"), inline(always))]
-fn deliver_ip_packet<U: Upper>(
-    ip: &mut Ip<IpArena>,
+fn deliver_ip_packet<U: Upper, const R: usize, const MB: usize>(
+    ip: &mut Ip<IpArena<R, MB>>,
     upper: &mut U,
     now: u64,
     packet: fictionet_interface_packets::ToIp<&[u8]>,
@@ -1099,9 +1133,9 @@ fn deliver_ip_packet<U: Upper>(
 
 /// Reads any packet held by `link`, delivers it through `ip` and `upper`,
 /// and records any refusal before the shared borrow of `link` ends.
-fn take_link_held<U: Upper>(
+fn take_link_held<U: Upper, const R: usize, const MB: usize>(
     link: &Link<LinkArrays>,
-    ip: &mut Ip<IpArena>,
+    ip: &mut Ip<IpArena<R, MB>>,
     upper: &mut U,
     now: u64,
 ) -> Option<()> {
@@ -1162,14 +1196,14 @@ const fn is_complete_short_eth(frame: &[u8]) -> bool {
     }
 }
 
-impl Stack {
+impl<const R: usize, const MB: usize> Stack<R, MB> {
     /// Delivers a held link-layer frame out-of-line so the common direct RX
     /// path stays small and inlined.
     #[cold]
     #[inline(never)]
     fn deliver_held<U: Upper>(
         link: &mut Link<LinkArrays>,
-        ip: &mut Ip<IpArena>,
+        ip: &mut Ip<IpArena<R, MB>>,
         upper: &mut U,
         now: u64,
     ) {
@@ -1334,39 +1368,65 @@ mod tests {
 
     use super::*;
 
-    /// The stack takes a device MTU its IP reassembles and refuses a
-    /// larger one (RFC 1122 section 3.3.2; RFC 9293 section 3.7.1, MUST-67:
-    /// the MSS TCP offers from the MTU must be received and reassembled).
+    /// A stack with `R` and `MB` octets of arena on a device of `mtu`.
+    fn configured<const R: usize, const MB: usize>(
+        medium: LinkMedium,
+        mtu: usize,
+    ) -> Option<Stack<R, MB>> {
+        Stack::<R, MB>::new(
+            medium,
+            [2, 0, 0, 0, 0, 1],
+            mtu,
+            fictionet_layer_link::Sources {
+                nd: fictionet_core::NdSource::new([1; 32]),
+                dad: fictionet_core::DadSource::new([2; 32]),
+            },
+            0,
+        )
+    }
+
+    /// The stack's arenas take their size from its configuration: one for
+    /// a 1500-octet link takes device MTUs up to 1500, one for a 9000-octet
+    /// link up to 9000, and each refuses a larger one, which its IP could
+    /// not reassemble (RFC 1122 section 3.3.2; RFC 9293 section 3.7.1,
+    /// MUST-67: the MSS TCP offers from the MTU must be received and
+    /// reassembled). `MMS_R` is what the arena reassembles.
     #[test]
-    fn a_device_mtu_past_what_ip_reassembles_is_refused() {
-        let made = |medium, mtu| {
-            Stack::new(
-                medium,
-                [2, 0, 0, 0, 0, 1],
-                mtu,
-                fictionet_layer_link::Sources {
-                    nd: fictionet_core::NdSource::new([1; 32]),
-                    dad: fictionet_core::DadSource::new([2; 32]),
-                },
-                0,
-            )
-        };
-        assert_eq!(REASSEMBLY_DATA, 8984);
+    fn a_device_mtu_past_what_the_arenas_take_is_refused() {
+        const R9: usize = reassembly_arena(9000);
+        const M9: usize = message_arena(9000);
+        assert_eq!((STANDARD_REASSEMBLY, STANDARD_MESSAGES), (7172, 3000));
+        assert_eq!((R9, M9), (40940, 18000));
+        assert_eq!(arena_mtu(STANDARD_REASSEMBLY, STANDARD_MESSAGES), 1500);
+        assert_eq!(arena_mtu(R9, M9), 9000);
         for medium in [LinkMedium::Ethernet, LinkMedium::Ip] {
-            for mtu in [68, 576, 1500, 9000] {
-                let stack = made(medium, mtu).expect("a device MTU IP reassembles");
-                assert_eq!(stack.ip.reasm.data_max, REASSEMBLY_DATA);
-                assert!(stack.ip.max_sizes4(0, (0, 0, 0)).0 as usize + 20 >= mtu);
+            for mtu in [68, 576, 1500] {
+                let stack = configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(medium, mtu)
+                    .expect("a device MTU the arenas take");
+                assert_eq!(stack.ip.reasm.data_max, 1480);
+                assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 1480);
             }
-            for mtu in [9005, 9008, 65535] {
-                assert!(made(medium, mtu).is_none(), "{mtu}");
+            for mtu in [68, 1500, 9000] {
+                let stack =
+                    configured::<R9, M9>(medium, mtu).expect("a device MTU the arenas take");
+                assert_eq!(stack.ip.reasm.data_max, 8984);
+                assert_eq!(stack.ip.max_sizes4(0, (0, 0, 0)).0, 8984);
+            }
+            for mtu in [1501, 9000, 65535] {
+                assert!(
+                    configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(medium, mtu).is_none(),
+                    "{mtu}"
+                );
+            }
+            for mtu in [9001, 9005, 65535] {
+                assert!(configured::<R9, M9>(medium, mtu).is_none(), "{mtu}");
             }
         }
     }
 
     #[test]
     fn ipv6_sync_preserves_ipv4_redirect() {
-        let mut stack = Stack::new(
+        let mut stack = <Stack>::new(
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1406,7 +1466,7 @@ mod tests {
     fn ipv6_sync_removes_an_owed_packet_from_a_withdrawn_source() {
         let source = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
         let ipv4_group = 0xef00_0001;
-        let mut stack = Stack::new(
+        let mut stack = <Stack>::new(
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1449,54 +1509,30 @@ mod tests {
         );
     }
 
-    /// The largest device MTU taken is what IP reassembles (9004: 8984 data
-    /// octets and the 20-octet header); 9005 and the link's 65536 are not.
+    /// The largest device MTU a stack takes is what its arenas are
+    /// configured for: 1500 for the standard ones; the link's own 65535
+    /// ceiling stays, so 65536 is refused whatever the arenas.
     #[test]
-    fn stack_new_accepts_9004_mtu_and_rejects_9005_and_65536() {
-        let mac = [2, 0, 0, 0, 0, 1];
+    fn stack_new_accepts_1500_mtu_and_rejects_1501_and_65536() {
         assert!(
-            Stack::new(
-                LinkMedium::Ethernet,
-                mac,
-                9_005,
-                fictionet_layer_link::Sources {
-                    nd: fictionet_core::NdSource::new([1; 32]),
-                    dad: fictionet_core::DadSource::new([0x81; 32]),
-                },
-                0,
-            )
-            .is_none()
+            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1500)
+                .is_some()
         );
         assert!(
-            Stack::new(
-                LinkMedium::Ethernet,
-                mac,
-                9_004,
-                fictionet_layer_link::Sources {
-                    nd: fictionet_core::NdSource::new([1; 32]),
-                    dad: fictionet_core::DadSource::new([0x81; 32]),
-                },
-                0,
-            )
-            .is_some()
+            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 1501)
+                .is_none()
         );
         assert!(
-            Stack::new(
-                LinkMedium::Ethernet,
-                mac,
-                65_536,
-                fictionet_layer_link::Sources {
-                    nd: fictionet_core::NdSource::new([1; 32]),
-                    dad: fictionet_core::DadSource::new([0x81; 32]),
-                },
-                0,
-            )
-            .is_none()
+            configured::<STANDARD_REASSEMBLY, STANDARD_MESSAGES>(LinkMedium::Ethernet, 65_536)
+                .is_none()
         );
+        const R: usize = reassembly_arena(65_535);
+        const MB: usize = message_arena(65_535);
+        assert!(configured::<R, MB>(LinkMedium::Ethernet, 65_536).is_none());
     }
 
     fn ip_stack() -> Stack {
-        Stack::new(
+        <Stack>::new(
             LinkMedium::Ip,
             [0; 6],
             1500,
@@ -1519,7 +1555,7 @@ mod tests {
     }
 
     /// Every table of IP that a reader can see, as text.
-    fn ip_tables(ip: &Ip<IpArena>) -> std::string::String {
+    fn ip_tables(ip: &Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>) -> std::string::String {
         let h = &ip.host;
         let r = &ip.reasm;
         std::format!(
@@ -1582,22 +1618,29 @@ mod tests {
         clippy::large_stack_arrays,
         reason = "the arenas of the stack's IP, as the stack makes them"
     )]
-    fn built(stack: &Stack, gateway4: u32, gateway6: u128) -> Option<Ip<IpArena>> {
+    fn built(
+        stack: &Stack,
+        gateway4: u32,
+        gateway6: u128,
+    ) -> Option<Ip<IpArena<STANDARD_REASSEMBLY, STANDARD_MESSAGES>>> {
         let host = &stack.ip.host;
         let mut config = IpConfig::new(host.config.mtu);
         config.gateway4 = gateway4;
         config.gateway6 = gateway6;
         config.loopback = host.config.loopback;
-        let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
+        let limits = IpLimits::new(
+            STANDARD_MESSAGES / QUEUE,
+            data_in(STANDARD_REASSEMBLY, SLOTS),
+        );
         let arenas = IpArenas {
             addresses4: [NO_CIDR4; IP_ADDRESSES],
             addresses6: [NO_CIDR6; IP_ADDRESSES],
             routes4: [NO_ROUTE4; IP_ROUTES],
             routes6: [NO_ROUTE6; IP_ROUTES],
             slots: [FREE; SLOTS],
-            reassembly: [0; REASSEMBLY_BYTES],
+            reassembly: [0; STANDARD_REASSEMBLY],
             messages: [NO_MESSAGE; QUEUE],
-            message_bytes: [0; MESSAGE_BYTES],
+            message_bytes: [0; STANDARD_MESSAGES],
             path_mtu4: [NO_PMTU4; PMTU4_SLOTS],
             path_mtu6: [NO_PMTU6; PMTU6_SLOTS],
         };
@@ -1627,7 +1670,7 @@ mod tests {
             bool,
         ),
     ) -> Option<usize> {
-        let mut stack = Stack::new(
+        let mut stack = <Stack>::new(
             medium,
             [2, 0, 0, 0, 0, 1],
             mtu,
