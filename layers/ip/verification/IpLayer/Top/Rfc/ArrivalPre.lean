@@ -217,7 +217,9 @@ theorem reasmV6Inv_of_pre4
     · exact hinv6
     · have hn6 : ∀ t p0 g0 pos0 fld0, ev0 ≠ .frag6 t p0 g0 pos0 fld0 := by
         intro t p0 g0 pos0 fld0 heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
-      exact reasmV6Inv_of_step hexp.step hn6 hinv6
+      have hn6e : ∀ t p0 g0 pos0 fld0 old, ev0 ≠ .evictReasm6 t p0 g0 pos0 fld0 old := by
+        intro t p0 g0 pos0 fld0 old heq; have hb0 := hexp.below_nil; rw [heq] at hb0; cases hb0
+      exact (reasmV6Inv_of_step hexp.step hn6 hinv6).resolve_right (fun ⟨t, p, g, pos, fld, old, _, h, _⟩ => hn6e t p g pos fld old h)
   · obtain ⟨ds, ag, hdrops⟩ := hpre
     have hq0 := hdrops.state_eq
     have : q0.reasm = q.reasm := by rw [hq0]

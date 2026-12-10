@@ -972,8 +972,10 @@ dependencies = [
  "cc",
  "fictionet-core",
  "fictionet-difftest-guest",
+ "fictionet-layer-ip",
  "fictionet-layer-tcp",
  "fictionet-net",
+ "fictionet-stack",
  "libc",
  "smoltcp",
 ]
