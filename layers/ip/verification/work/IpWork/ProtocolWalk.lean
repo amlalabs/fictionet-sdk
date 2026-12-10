@@ -34,6 +34,7 @@ theorem ipv6.walk.work
       · have hRounds : walkRounds bounds.end going ≤ bounds.end.val + 1 := by
           cases going <;> simp [walkRounds]
         have hm := Nat.mul_le_mul_right (301 + 40 * bounds.end.val) hRounds
+        rw [show 300 + 40 * bounds.end.val + 1 = 301 + 40 * bounds.end.val by omega]
         omega
     · omega
   · omega
