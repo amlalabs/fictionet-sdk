@@ -32,7 +32,7 @@ theorem ipv6.decode_work_from_progress {R : Type _} (inst : ipv6.Recognizes R) (
       a.val < a'.val ∧ a'.val ≤ bounds.end.val) :
     Bounded (ipv6.decode inst p) (decodeInputBound p.length) := by
   unfold decodeInputBound
-  apply ipv6.decode.work inst p _
+  apply ipv6.decode_work_of_walk inst p _
   intro bounds hE hend
   apply Bounded.mono (ipv6.walk_reachable_work inst p bounds (by omega) (hAdvance bounds hE hend))
   have hm : (bounds.end.val + 1) * (301 + 40 * bounds.end.val) ≤

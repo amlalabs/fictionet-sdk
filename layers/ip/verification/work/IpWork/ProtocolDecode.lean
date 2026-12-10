@@ -13,7 +13,7 @@ set_option autoImplicit false
 
 namespace fictionet_proto_ip.Counted
 
-theorem ipv6.decode.work {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice U8)
+theorem ipv6.decode_work_of_walk {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : Slice U8)
     (W : Nat) (hWalk : ∀ bounds, bounds.end.val ≤ p.length →
       bounds.end.val = 40 + bounds.payload.val → Bounded (ipv6.walk RecognizesInst p bounds) W) :
     Bounded (ipv6.decode RecognizesInst p) (200 + 100 * p.length + W) := by
