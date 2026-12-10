@@ -314,8 +314,8 @@ theorem take_fast_ack_state_tail_inv (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨i29, hi29, hT⟩ := Library.bind_ok_inv hT
   have hi29' : i29 = if now > row.now then now else row.now := by
     by_cases hc : now > row.now
-    · rw [if_pos hc] at hi29 ⊢; exact (ok_inj hi29).symm
-    · rw [if_neg hc] at hi29 ⊢; exact (ok_inj hi29).symm
+    · simp only [hc, ↓reduceIte] at hi29 ⊢; exact (ok_inj hi29).symm
+    · simp only [hc, ↓reduceIte] at hi29 ⊢; exact (ok_inj hi29).symm
   subst hi29'
   obtain ⟨b3, hb3, hT⟩ := Library.bind_ok_inv hT
   have hb3' : b3 = TcpEffect.isSynReceived row := by
@@ -341,17 +341,17 @@ theorem take_fast_ack_state_tail_inv (mem : memory.Memory M Bf Rn Rw Ow)
   have hi31' : i31 = if off > c1.incarnation.send.max_window then off
       else c1.incarnation.send.max_window := by
     by_cases hc : off > c1.incarnation.send.max_window
-    · rw [if_pos hc] at hi31 ⊢; exact (ok_inj hi31).symm
-    · rw [if_neg hc] at hi31 ⊢; exact (ok_inj hi31).symm
+    · simp only [hc, ↓reduceIte] at hi31 ⊢; exact (ok_inj hi31).symm
+    · simp only [hc, ↓reduceIte] at hi31 ⊢; exact (ok_inj hi31).symm
   subst hi31'
   obtain ⟨z, hz, hT⟩ := Library.bind_ok_inv hT
   obtain ⟨y, hy, hT⟩ := Library.bind_ok_inv hT
   obtain ⟨⟨st, w⟩, hw, -⟩ := Library.bind_ok_inv hT
   obtain rfl := ok_inj hi30
   refine ⟨c1, off, z, y, st, w, hopen, hoff, hz, hy, hw, fun X hX => ?_⟩
-  rw [take_fast_ack_state_tail_eq mem self row_mut_back at_ row c1 z y w X row.incarnation.state
+  have e := take_fast_ack_state_tail_eq mem self row_mut_back at_ row c1 z y w X row.incarnation.state
     row.incarnation.idle row.incarnation.agreed now seg.seq seg.window ack off st seg rfl rfl rfl rfl rfl
-    hlt hopen hoff hz hy hw hX] at hT0
-  exact (ok_inj hT0).symm
+    hlt hopen hoff hz hy hw hX
+  exact ok_inj (hT0.symm.trans e)
 
 end TcpLayerTopDataTakeFastAckStateTail
