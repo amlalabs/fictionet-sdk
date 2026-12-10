@@ -19,6 +19,7 @@ open TcpLayerStepClock TcpLayerTopTimersProgress TcpLayerTopTimersBurstRows TcpL
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 set_option autoImplicit false
+set_option linter.unusedSimpArgs false
 
 namespace TcpLayerNoHangs
 
@@ -61,7 +62,7 @@ theorem offerTail_some_quiet
             exact (Prod.mk.inj (ok_inj hclk)).1.symm
         obtain ⟨_, hread⟩ := hRows.2.1 s.rows at_ row back hmut selected
         refine ⟨selected, by rw [hread at_]; simp, ?_, ?_, hclkEq⟩
-        · exact (offer_replan_facts mem s eff { row with reset := r } c0 selected s.built built
+        · exact (offer_replan_facts mem s eff { row with reset := r } c0 selected b1 built
             res flags hpr hrp).1
         · have m0 := (plan_row_readback mem { row with reset := r } c0 s.key s.built b1 eff res hpr).2.1
           have m1 : selected.incarnation.cold_mask = c0.incarnation.cold_mask := by
