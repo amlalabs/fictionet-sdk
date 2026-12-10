@@ -69,14 +69,15 @@ elab "counted_parts " id:ident ns:num* : command => do
     let (stmt, proof) ← lambdaTelescope value fun xs body => do
       let mut body := body
       for d in depths do
-        let name := twin ++ Name.mkSimple s!"after{d}"
-        body ← foldAt body d xs fun fvs cont => do
+        let partName := twin ++ Name.mkSimple ("after" ++ toString d)
+        let named : Array Expr → Expr → MetaM Expr := fun fvs cont => do
           let params ← partParams fvs cont
           let val ← instantiateMVars (← mkLambdaFVars params cont)
           let type ← inferType val
-          addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk name lps type) val
-            ReducibilityHints.abbrev DefinitionSafety.safe [name]))
-          return mkAppN (mkConst name lvls) params
+          addDecl (Declaration.defnDecl (DefinitionVal.mk (ConstantVal.mk partName lps type) val
+            ReducibilityHints.abbrev DefinitionSafety.safe [partName]))
+          return mkAppN (mkConst partName lvls) params
+        body ← foldAt body d xs named
       let lhs := mkAppN (mkConst twin lvls) xs
       let stmt ← mkForallFVars xs (← mkEq lhs body)
       let proof ← mkLambdaFVars xs (← mkEqRefl lhs)
