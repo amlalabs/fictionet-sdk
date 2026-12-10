@@ -417,7 +417,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let gs ← runTac g (← `(tactic| obtain ⟨$(mkIdent a), $(mkIdent c1), $(mkIdent c2),
         $(mkIdent h1), $(mkIdent h2), $(mkIdent hc)⟩ := $lem $h))
       let [g] := gs | throwError "explore: bind"
-      let [g] ← runTac g (← `(tactic| (try clear $h:ident); (try dsimp only at $(mkIdent h2):ident)))
+      let [g] ← runTac g (← `(tactic| ((try clear $h:ident); (try dsimp only at $(mkIdent h2):ident))))
         | throwError "explore: bind"
       walk keep g ((h1, true) :: (h2, false) :: rest) k
     | .branch =>
@@ -440,7 +440,7 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
         else mkIdent ``Counted.run_pure_ok
       let [g] ← runTac g (← `(tactic| obtain ⟨$(mkIdent hv), $(mkIdent hc)⟩ := $lem $h))
         | throwError "explore: pure"
-      let [g] ← runTac g (← `(tactic| (try clear $h:ident); (try subst $(mkIdent hv):ident)))
+      let [g] ← runTac g (← `(tactic| ((try clear $h:ident); (try subst $(mkIdent hv):ident))))
         | throwError "explore: pure"
       walk keep g rest k
     | .lift | .storage =>
