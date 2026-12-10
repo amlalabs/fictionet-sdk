@@ -2,6 +2,7 @@ import TcpLayer.Effect.Cookie.CookieOverflow
 import TcpLayer.Effect.Cookie.CookieOf
 import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Cookie.Issue
+import TcpLayer.Effect.Cookie.Encode
 import TcpLayer.Effect.Tcp.PersistentListenerSlot
 import TcpLayer.Effect.Tcp.QueueOwed
 import TcpLayer.Effect.Tcp.BoundToPeer
