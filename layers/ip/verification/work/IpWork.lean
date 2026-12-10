@@ -64,5 +64,5 @@ import IpWork.BuildGroupStorage
 import IpWork.BuildCapacity
 import IpWork.FixedMessageWork
 import IpWork.QueueSlotLength
-import IpWork.StoredWrites
 import IpWork.VersionReadWork
+import IpWork.ExpiryCapacity

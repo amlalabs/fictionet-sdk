@@ -32,7 +32,7 @@ theorem Ip.expire.work
   · apply Bounded.bind_sub (fictionet_core.Counted.layer.call_time.bounded now)
     · intro t c h
       apply Bounded.bind_sub (Ip.expire_loop_rounds_le memoryMemoryInst self t 0#usize
-        self.reasm.count.val E rfl (fun st i => hEnd st i t)
+        self.reasm.count.val E rfl (fun st i _ => hEnd st i t)
         (fun st i _ _ h => Ip.end_slot_count memoryMemoryInst st i t h))
       · intro x c hx
         bound_done

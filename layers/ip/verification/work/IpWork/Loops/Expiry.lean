@@ -42,7 +42,8 @@ theorem Ip.expire_loop_rounds_le
       Clause0_Slots Clause0_Reassembly Clause0_Messages Clause0_MessageBytes
       Clause0_PathMtu4 Clause0_PathMtu6) (now : U64) (j : Usize) (N E : Nat)
     (hCount : self.reasm.count.val = N)
-    (hEnd : ∀ st i, Bounded (Ip.end_slot memoryMemoryInst st i now) E)
+    (hEnd : ∀ st i, st.reasm.count.val = N →
+      Bounded (Ip.end_slot memoryMemoryInst st i now) E)
     (hFrame : ∀ st i st' c, (Ip.end_slot memoryMemoryInst st i now).run = ok (st', c) →
       st'.reasm.count = st.reasm.count) :
     Bounded (Ip.expire_loop memoryMemoryInst self now j)
@@ -63,6 +64,7 @@ theorem Ip.expire_loop_rounds_le
           Bounded (Ip.expire_loop memoryMemoryInst st now nxt)
             ((N - nxt.val) * (1 + reasm.Reassembly.expired.cost + E)) :=
         fun st hs => ih _ (by scalar_tac) st nxt hs rfl
+      have hCurrent := hEnd self j hCount
       clear ih
       bound_done_split
     · bound_done
