@@ -275,7 +275,7 @@ def PeerFinKeptPlusArm (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
 ticks the selected open-data row via `peerFin_due_tick_plus` (preserving `TcpTopInvPlus` and
 `RowsInvPlus`), sends a closing tick to `arrive_open_tick_closed`, and hands a state-keeping
 tick directly to `PeerFinKeptPlusArm`. -/
-theorem peerFin_due_arrive_plus [noCookie : NoCookieKey cookieKey]
+theorem peerFin_due_arrive_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -290,8 +290,6 @@ theorem peerFin_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := relPlus.toRel
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, true, selected.target, .inr ⟨openRow, rfl⟩⟩

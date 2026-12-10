@@ -100,7 +100,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Compose the selected open-data tick with the closed or kept arrival. -/
-theorem dataDue_plus_of_residuals [noCookie : NoCookieKey cookieKey]
+theorem dataDue_plus_of_residuals
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
@@ -110,8 +110,6 @@ theorem dataDue_plus_of_residuals [noCookie : NoCookieKey cookieKey]
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
       ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b H at_ row target openRow due
   have rel := H.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
@@ -127,7 +125,7 @@ theorem dataDue_plus_of_residuals [noCookie : NoCookieKey cookieKey]
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
     ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
-  have startInvPlus : TcpTopInvPlus mem laws config key none start l h := by
+  have startInvPlus : TcpTopInvPlus mem laws config key cookieKey start l h := by
     have startRel := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
     have startRowsPlus := TcpLayerTopHandshakeSynSentDuePlus.rowsInvPlus_of_rowsEquiv eqStart rowsPlus
     have startNB := TcpLayerTopHandshakeSynSentDue.notBeforeInv_of_rowsEquiv eqStart nb

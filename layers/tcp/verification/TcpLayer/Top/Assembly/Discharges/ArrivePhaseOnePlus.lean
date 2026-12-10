@@ -653,7 +653,7 @@ theorem arriveOblPlus_of_matched_leaves
 /-- Build `ArriveMatchedLeaves` from the Phase-1/2/3 `ArriveObl` producers, the carried
 unicast decode-error and ICMP arrivals and the carried `SYN-RECEIVED` arrival
 (`TcpLayerTopRowsInvPlusArriveSynRecvJoin.synRecv_matched_plus`). -/
-theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
+theorem arriveMatchedLeaves_of_producers
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
@@ -667,8 +667,6 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey) :
     ArriveMatchedLeaves mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   exact
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=
@@ -690,7 +688,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst =>
         TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus
-          ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords none)⟩ prepareTotalPlus deferredPlus quietGo
+          ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey)⟩ prepareTotalPlus deferredPlus quietGo
           peerFinGo now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8 hslot
           hst
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -732,7 +730,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
                   (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus
                     selected last).unheld_deferred)
                 target four hdef)
-            unicast).2 (@TcpLayerTopOpenGoRowRecords.openGoRowRecords none) }
+            unicast).2 (@TcpLayerTopOpenGoRowRecords.openGoRowRecords cookieKey) }
 
 /-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
