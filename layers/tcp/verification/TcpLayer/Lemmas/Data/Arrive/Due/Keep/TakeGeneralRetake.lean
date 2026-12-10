@@ -395,7 +395,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-! ## The take on the ticked host -/
 
 /-- `owe_with_ts` reads and writes only the owed ring. -/
-theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
+theorem owe_with_ts_rows (mem : memory.Memory M Bf Rn Rw Ow) (_laws : TcpStorageLaws mem)
     (T : Tcp M Bf Rn Rw Ow) (R : Rw) (ends : conn.Ends) (reply : arrive.Reply) (tos : U8)
     (hop : Option U8) (p : Bool) (v e : U32) :
     Tcp.owe_with_ts mem { T with rows := R } ends reply tos hop p v e =

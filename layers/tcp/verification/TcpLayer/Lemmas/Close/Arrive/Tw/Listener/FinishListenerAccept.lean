@@ -270,8 +270,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
-      rw [h]
-      try rfl)
+      rw [h])
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -586,8 +585,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_ck := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
-      rw [h]
-      try rfl)
+      rw [h])
     clock clock ev he arriving reply replyBytes item prior effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)

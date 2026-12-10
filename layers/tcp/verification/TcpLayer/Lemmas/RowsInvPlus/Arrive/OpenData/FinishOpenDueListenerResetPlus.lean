@@ -335,8 +335,7 @@ theorem finish_open_due_listener_reset_ack_plus
     (hs'_ck := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
-      rw [h]
-      try rfl)
+      rw [h])
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
@@ -560,8 +559,7 @@ theorem finish_open_due_listener_zero_mss_plus
     (hs'_ck := by
       obtain ⟨_, _, _, h⟩ := TcpEffect.owe_with_ts_frame mem enqueue
       show final.cookies = after.cookies
-      rw [h]
-      try rfl)
+      rw [h])
     clock clock ev he arriving reply replyBytes item prior.toRel effective
     rfl (fun _ _ impossible => by simp [he] at impossible) rfl rfl (fun _ => rfl) (fun _ => rfl)
     (fun _ _ impossible => by simp [ev] at impossible)
