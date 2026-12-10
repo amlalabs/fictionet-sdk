@@ -568,6 +568,7 @@ open Lean Meta Elab Tactic in
 (or of the recursive call, in a fixpoint induction). -/
 elab "count_hyp" : tactic => withMainContext do
   let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
   for d in (← getLCtx) do
     if d.isImplementationDetail then continue
     let ty ← instantiateMVars d.type
@@ -576,7 +577,6 @@ elab "count_hyp" : tactic => withMainContext do
         return some (b.getAppFn.constName!, b.getAppArgs[1]!.getAppFn)
       return none
     let some (rel, origHead) := head | continue
-    let tgt ← instantiateMVars (← g.getType)
     unless tgt.isAppOf rel do continue
     let goalHead := tgt.getAppArgs[1]!.getAppFn
     let sameHead := match origHead, goalHead with
@@ -650,8 +650,6 @@ elab "count_pair" : tactic => withMainContext do
   let env ← getEnv
   for d in (← getLCtx) do
     if d.isImplementationDetail then continue
-    let ty ← whnfR (← instantiateMVars d.type)
-    unless ty.isAppOfArity ``Prod 2 do continue
     let fv := mkFVar d.fvarId
     let read := tgt.find? (fun e =>
       ((e.isAppOfArity ``Function.uncurry 5 || e.isAppOfArity ``Aeneas.Std.uncurry 5) &&
@@ -660,6 +658,8 @@ elab "count_pair" : tactic => withMainContext do
        | some info => (e.getAppArgs[info.getFirstDiscrPos]?.getD e) == fv
        | none => false))
     if read.isNone then continue
+    let ty ← whnfR (← instantiateMVars d.type)
+    unless ty.isAppOfArity ``Prod 2 do continue
     let rest := (← getGoals).drop 1
     let subgoals ← (← getMainGoal).cases d.fvarId
     let mut out := []
@@ -685,9 +685,30 @@ elab "count_ite" : tactic => withMainContext do
     simp only [countedH, ↓reduceIte, ↓reduceDIte, eq_self_iff_true, Bool.true_eq_false,
       Bool.false_eq_true]))
 
+open Lean Meta Elab Tactic in
+/-- Decompose explicit binds when their first actions share a callee
+certificate. Other goals use the ordinary normalization walk. -/
+elab "count_direct_bind" : tactic => withMainContext do
+  let tgt ← instantiateMVars (← getMainTarget)
+  unless tgt.isAppOf ``Counted.Up || tgt.isAppOf ``Counted.Down do
+    throwError "count_direct_bind: not an erasure goal"
+  let orig := tgt.getAppArgs[1]!
+  let twin := tgt.getAppArgs[2]!
+  unless orig.isAppOf ``Aeneas.Std.bind && twin.isAppOf ``Counted.C.bind do
+    throwError "count_direct_bind: not explicit binds"
+  let thm := if tgt.isAppOf ``Counted.Up then ``Counted.Up.bind else ``Counted.Down.bind
+  let rest := (← getGoals).drop 1
+  let [action, cont] ← withReducible <| (← getMainGoal).apply (← mkConstWithFreshMVarLevels thm)
+    | throwError "count_direct_bind: unexpected bind premises"
+  setGoals [action]
+  evalTactic (← `(tactic| count_hyp))
+  setGoals (cont :: rest)
+  evalTactic (← `(tactic| intro; beta_reduce))
+
 /-- One step of the side-by-side walk. -/
 macro "count_step" : tactic => `(tactic| first
   | count_hyp
+  | count_direct_bind
   | count_pair
   | with_reducible apply Counted.Up.tick | with_reducible apply Counted.Down.tick
   | (with_reducible apply Counted.Up.loop; intro; beta_reduce)
