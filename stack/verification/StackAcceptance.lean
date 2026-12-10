@@ -352,7 +352,7 @@ theorem ready_owed_prepares :
     simp only [stackWithArpDue, baseStack, baseLink, Result.ok.injEq] at h
     have h2 : ¬ (1000#u64 ≥ core.num.U64.MAX) := by decide
     simp [h2] at h)
-  (pin := 1251102387735732299)
+  (pin := 12332085960715053491)
 
 /-! ### 2a. `needs_link_drain_complete_rfc_deferred` -/
 
@@ -380,7 +380,7 @@ theorem ready_owed_prepares :
       decide
     have hfalse := hiff.mpr hcap
     simp at hfalse)
-  (pin := 11129707091793410454)
+  (pin := 2235101712937405534)
 
 /-! ### 3a. `has_link_owed_iff_ready_rfc_deferred` -/
 
