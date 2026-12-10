@@ -3,7 +3,6 @@ import TcpLayer.Effect.Cookie.Validate
 import TcpLayer.Effect.Cookie.CookieOf
 import TcpSegmentRfc
 import TcpProtoSpec.Cookie
-import Mathlib.Tactic.IrreducibleDef
 
 /-! # The cookie tag of a key, and what `encode` and `validate` mean in the spec
 
@@ -60,11 +59,28 @@ theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
 over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). An irreducible
 definition (`tcpCookieTag_def` states it): statements read it as the tag
 function of the key, not as the SipHash computation. -/
-noncomputable irreducible_def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
+private noncomputable def tcpCookieTagBody (key : Std.Array U8 32#usize) : Cookie.Tag :=
   fun net lp rp isn e b =>
     UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
+
+private structure CookieTagValue where
+  tag : Std.Array U8 32#usize → Cookie.Tag
+  equation : tag = tcpCookieTagBody
+
+private noncomputable opaque tcpCookieTagValue : CookieTagValue :=
+  { tag := tcpCookieTagBody, equation := rfl }
+
+noncomputable def tcpCookieTag : Std.Array U8 32#usize → Cookie.Tag :=
+  tcpCookieTagValue.tag
+
+theorem tcpCookieTag_def (key : Std.Array U8 32#usize) :
+    tcpCookieTag key = (fun net lp rp isn e b =>
+    UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
+      (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
+        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv) :=
+  congrFun tcpCookieTagValue.equation key
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
