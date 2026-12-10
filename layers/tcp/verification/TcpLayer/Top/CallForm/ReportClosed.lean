@@ -20,6 +20,7 @@ import TcpLayer.Top.CallForm.OwedEncodes
 import TcpLayer.Top.CallForm.PseudoHeaderOnesSumSwap
 import TcpLayer.Effect.Tcp.TakeGeneral
 import TcpLayer.Effect.Tcp.Constants
+import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Tcp.TakeWithCe
 import DatagramsInterface.Effect.ErroredBytes
 import DatagramsInterface.Effect.ErroredIpv6
@@ -292,6 +293,10 @@ private theorem choose_rows_cold_closed {mem : memory.Memory M Bf Rn Rw Ow}
   exact choose_rows_cold_loop_closed hRows n now n.val s at0 0#usize
     (by simp) (by simpa using hat0) hcl
 
+/-- With a reply owed on a host whose rows are all closed, `choose_len`
+answers the owed head unless that head was deferred at this time below the
+clock's ceiling (`hfresh`: deferred at the time `prepare` reads, the time is
+at least `FAR - 1`). -/
 theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
     (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst
@@ -301,6 +306,10 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hpos : s.owed_len > 0#usize)
     (ho : Slice.index_usize (lw.view s.owed) s.owed_start = ok o)
     (hdm : s.deferred_mask = 0#u8 ∨ s.deferred_mask = DEFERRED_OWED)
+    (hfresh : s.deferred_mask = DEFERRED_OWED →
+      s.deferred_at = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock) →
+      seq.FAR.val - 1 ≤
+        (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock).val)
     (reset : o.syn_mss = 0#u16) :
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
     ∃ t' dm' da',
@@ -315,8 +324,12 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
   have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
     rewrite [DEFERRED_OWED_eq]; decide
   have hne0 : (DEFERRED_OWED != 0#u8) = true := by rewrite [DEFERRED_OWED_eq]; decide
+  have farOne : seq.FAR - 1#u64 = ok 18446744073709551614#u64 := by
+    rw [seq.FAR_eq]; rfl
+  have farOneVal : (18446744073709551614#u64 : U64).val = seq.FAR.val - 1 := by
+    rw [seq.FAR_val]; rfl
   by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
-  · simp only [hgt, ↓reduceIte]
+  · simp only [hgt, ↓reduceIte] at hfresh ⊢
     simp only [TcpEffect.Tcp.choose_len_eq]
     simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
       TcpLayerStepClock.clockAt_clockAt]
@@ -335,16 +348,24 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩
         simp [owed_wire_len_owedLen o reset, bind_ok]
-      · simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
-          hne0, lift, bind_ok]
+      · -- Deferred at this time, at the clock's ceiling: the reply goes again.
+        have hat : s.deferred_at = TcpLayerStepClock.clockAt now := by
+          by_contra hne; exact hneq (bne_iff_ne.mpr hne)
+        have hceil := hfresh hdm hat
+        have hneq' : (s.deferred_at != TcpLayerStepClock.clockAt now) = false := by simp [hat]
+        simp only [hneq', Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo, hne0, lift, bind_ok]
         obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
-          { s with deferred_mask := DEFERRED_OWED, clock := TcpLayerStepClock.clockAt now } n
-          (TcpLayerStepClock.clockAt now) hcl
-        rw [hcold, bind_ok]
-        simp only [uncurry_apply_pair, lw.as_ref, bind_ok, ho]
+          ({ s with deferred_mask := DEFERRED_OWED, clock := TcpLayerStepClock.clockAt now } :
+            Tcp M Bf Rn Rw Ow) n (TcpLayerStepClock.clockAt now) hcl
+        have hnb : ¬ (TcpLayerStepClock.clockAt now < 18446744073709551614#u64) := by
+          intro hlt
+          have : (TcpLayerStepClock.clockAt now).val < (18446744073709551614#u64 : U64).val := hlt
+          omega
         refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
-        simp [owed_wire_len_owedLen o reset, ho, bind_ok]
-  · simp only [hgt, ↓reduceIte]
+        rw [hcold, bind_ok]
+        simp only [farOne, bind_ok, hnb, ↓reduceIte, lw.as_ref, ho]
+        simp [ho, owed_wire_len_owedLen o reset, bind_ok]
+  · simp only [hgt, ↓reduceIte] at hfresh ⊢
     simp only [TcpEffect.Tcp.choose_len_eq]
     simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
       TcpLayerStepClock.clockAt_clockAt]
@@ -363,16 +384,85 @@ theorem choose_len_closed_owed {mem : memory.Memory M Bf Rn Rw Ow}
           Bool.false_eq_true, ↓reduceIte, hpos, lw.as_ref, ho]
         refine ⟨s.rows, 0#u8, seq.FAR, ?_, hcl, Or.inl rfl⟩
         simp [owed_wire_len_owedLen o reset, bind_ok]
-      · simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
-          hne0, lift, bind_ok]
-        obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
-          { s with deferred_mask := DEFERRED_OWED } n s.clock hcl
-        have hsdm : { s with deferred_mask := DEFERRED_OWED } = s := by rw [← hdm]
-        rw [hsdm] at hcold
+      · have hat : s.deferred_at = s.clock := by
+          by_contra hne; exact hneq (bne_iff_ne.mpr hne)
+        have hceil := hfresh hdm hat
+        have hneq' : (s.deferred_at != s.clock) = false := by simp [hat]
+        simp only [hneq', Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo, hne0, lift, bind_ok]
+        obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows s n s.clock hcl
+        have hnb : ¬ (s.clock < 18446744073709551614#u64) := by
+          intro hlt
+          have : s.clock.val < (18446744073709551614#u64 : U64).val := hlt
+          omega
+        refine ⟨t', s.deferred_mask, s.deferred_at, ?_, hcl', Or.inr hdm⟩
         rw [hcold, bind_ok]
-        simp only [uncurry_apply_pair, lw.as_ref, bind_ok, ho]
-        refine ⟨t', DEFERRED_OWED, s.deferred_at, ?_, hcl', Or.inr rfl⟩
-        simp [owed_wire_len_owedLen o reset, ho, bind_ok, hdm]
+        simp only [farOne, bind_ok, hnb, ↓reduceIte, lw.as_ref, ho]
+        simp [ho, owed_wire_len_owedLen o reset, bind_ok]
+
+/-- With the head owed reset deferred at this time (`DEFERRED_OWED`,
+`deferred_at` the clock `prepare` reads) below the clock's ceiling, a host
+whose rows are all closed offers nothing: the deferred reset waits for the
+time to move on or for `unblocked`. -/
+theorem choose_len_closed_owed_held {mem : memory.Memory M Bf Rn Rw Ow}
+    (hRows : RowsLaw mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
+    (s : Tcp M Bf Rn Rw Ow) (n : Usize) (now : U64)
+    (hcl : ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n s.rows)
+    (hpos : s.owed_len > 0#usize)
+    (hdm : s.deferred_mask = DEFERRED_OWED)
+    (hat : s.deferred_at =
+      (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock))
+    (hbelow : (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now
+      else s.clock).val < seq.FAR.val - 1) :
+    let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
+    ∃ t',
+      Tcp.choose_len mem s now = ok (none, { sClk with rows := t', prepared := .Nothing }) ∧
+      ClosedRows mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst n t' := by
+  have hmoo : (DEFERRED_OWED &&& DEFERRED_OWED) = DEFERRED_OWED := by
+    rewrite [DEFERRED_OWED_eq]; decide
+  have hne0 : (DEFERRED_OWED != 0#u8) = true := by rewrite [DEFERRED_OWED_eq]; decide
+  have farOne : seq.FAR - 1#u64 = ok 18446744073709551614#u64 := by
+    rw [seq.FAR_eq]; rfl
+  have farOneVal : (18446744073709551614#u64 : U64).val = seq.FAR.val - 1 := by
+    rw [seq.FAR_val]; rfl
+  by_cases hgt : TcpLayerStepClock.clockAt now > s.clock
+  · simp only [hgt, ↓reduceIte] at hat hbelow ⊢
+    simp only [TcpEffect.Tcp.choose_len_eq]
+    simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
+      TcpLayerStepClock.clockAt_clockAt]
+    have hneq : (s.deferred_at != TcpLayerStepClock.clockAt now) = false := by simp [hat]
+    simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
+      uncurry_apply_pair]
+    simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
+    simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
+      hne0, lift, bind_ok]
+    obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows
+      ({ s with deferred_mask := DEFERRED_OWED, clock := TcpLayerStepClock.clockAt now } :
+        Tcp M Bf Rn Rw Ow) n (TcpLayerStepClock.clockAt now) hcl
+    have hb : TcpLayerStepClock.clockAt now < 18446744073709551614#u64 := by
+      show (TcpLayerStepClock.clockAt now).val < (18446744073709551614#u64 : U64).val
+      omega
+    refine ⟨t', ?_, hcl'⟩
+    rw [hcold, bind_ok]
+    simp only [farOne, bind_ok, hb, ↓reduceIte]
+    rfl
+  · simp only [hgt, ↓reduceIte] at hat hbelow ⊢
+    simp only [TcpEffect.Tcp.choose_len_eq]
+    simp only [TcpLayerStepClock.clock_at_eq, bind_ok, TcpLayerStepClock.step_clock_ite,
+      TcpLayerStepClock.clockAt_clockAt]
+    have hneq : (s.deferred_at != s.clock) = false := by simp [hat]
+    simp only [hpos, hdm, hgt, hne0, decide_true, Bool.true_or, ↓reduceIte, bind_ok,
+      uncurry_apply_pair]
+    simp only [TcpEffect.Tcp.maybe_clear_deferred_eq]
+    simp only [hneq, Bool.false_eq_true, ↓reduceIte, hpos, hdm, hmoo,
+      hne0, lift, bind_ok]
+    obtain ⟨t', hcold, hcl'⟩ := choose_rows_cold_closed hRows s n s.clock hcl
+    have hb : s.clock < 18446744073709551614#u64 := by
+      show s.clock.val < (18446744073709551614#u64 : U64).val
+      omega
+    refine ⟨t', ?_, hcl'⟩
+    rw [hcold, bind_ok]
+    simp only [farOne, bind_ok, hb, ↓reduceIte]
+    simp [hdm]
 
 /-! ### Stepping `take_with_ce` on all-closed rows -/
 
@@ -435,6 +525,7 @@ private theorem take_falls_to_general {mem : memory.Memory M Bf Rn Rw Ow}
     rw [TcpLayerFlow.find_filed_none_of_find_for (at_ := 0#usize)
       (Or.inl (find_for_closed hRows sClk n hcl1 _ _ _)), bind_ok]
     simp only [TcpEffect.Tcp.take_scanned_eq]
+    simp only [hw0, hi2, hw1, hw2, hw3, hi4, hi5, hw4, hhlen, lift, bind_ok]
     rw [find_for_closed hRows sClk n hcl1, bind_ok]
     exact TcpLayerTakeGeneralLooked.looked_missing mem sClk net bytes syns false now1 0#u32
       (fun _ _ => find_for_closed hRows sClk n hcl1 _ _ _)

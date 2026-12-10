@@ -214,7 +214,7 @@ theorem tcp_meets_rfc_of_phases
         rcases hdisj with ⟨es, hr, hat, hon, hhe, hrf⟩ | h2
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
-          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, Or.inl howes, hctl, hrest⟩⟩
+          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with

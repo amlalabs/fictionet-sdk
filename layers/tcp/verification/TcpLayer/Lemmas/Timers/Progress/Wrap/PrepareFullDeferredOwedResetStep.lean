@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Inv.TopInv.TcpTopRel
+import TcpLayer.Inv.TopInv.WithPrepared
 import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Host.SendOfOwedOk
 import TcpLayer.Lemmas.Queue.ChooseLenQueue
@@ -34,6 +35,7 @@ import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Queue.QueuedBytes
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Seq.Constants
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -426,8 +428,9 @@ theorem prepare_selected_reset
 
 #print axioms prepare_selected_reset
 
-/-- The actual cold scan either selects a row or reads the owed head
-after the scan has finished. -/
+/-- The actual cold scan either selects a row, or, with no row's segment,
+leaves the deferred head waiting below the clock's ceiling and reads the
+owed head at the ceiling. -/
 theorem choose_len_of_deferred_owed_of_cold_walk
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -441,9 +444,12 @@ theorem choose_len_of_deferred_owed_of_cold_walk
     match choice with
     | some (i, len) => Tcp.choose_len mem s now = ok (some len, { after with prepared := .Row i })
     | none =>
-      ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
-        Tcp.choose_len mem s now = ok (some (TcpEffect.wireLen head),
-          { after with prepared := .Reset }) := by
+      ((effNow s now).val < seq.FAR.val - 1 ∧
+        Tcp.choose_len mem s now = ok (none, { after with prepared := .Nothing })) ∨
+      (seq.FAR.val - 1 ≤ (effNow s now).val ∧
+        ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
+          Tcp.choose_len mem s now = ok (some (TcpEffect.wireLen head),
+            { after with prepared := .Reset })) := by
   let clocked := TcpLayerStepClock.stepped s now
   have clockedEq : clocked = { s with clock := effNow s now } := by
     unfold clocked TcpLayerStepClock.stepped effNow
@@ -457,11 +463,14 @@ theorem choose_len_of_deferred_owed_of_cold_walk
       Result (Option Usize × Tcp M Bf Rn Rw Ow) := do
       match choice with
       | some (i, len) => ok (some len, { after with prepared := .Row i })
-      | none =>
-        let items ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed
-        let head ← Slice.index_usize items after.owed_start
-        let len ← Owed.wire_len head
-        ok (some len, { after with prepared := .Reset })
+      | none => do
+        let i1 ← seq.FAR - 1#u64
+        if effNow s now < i1 then ok (none, { after with prepared := .Nothing })
+        else
+          let items ← mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref after.owed
+          let head ← Slice.index_usize items after.owed_start
+          let len ← Owed.wire_len head
+          ok (some len, { after with prepared := .Reset })
   have native : Tcp.choose_len mem s now = finish choice after := by
     have pos : s.owed_len > 0#usize := positive
     simp only [TcpEffect.Tcp.choose_len_eq]
@@ -488,10 +497,21 @@ theorem choose_len_of_deferred_owed_of_cold_walk
     rcases selected with ⟨i, len⟩
     exact native
   | none =>
-    obtain ⟨head, atHead, _⟩ := ok_of_spec
-      (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterQueue.1)
-    simp only [finish, (owedLaw laws).as_ref, bind_ok, atHead, TcpEffect.owed_wire_len_eq] at native
-    exact ⟨head, atHead, native⟩
+    have farOne : seq.FAR - 1#u64 = ok 18446744073709551614#u64 := by
+      rw [seq.FAR_eq]; rfl
+    have farOneVal : (18446744073709551614#u64 : U64).val = seq.FAR.val - 1 := by
+      rw [seq.FAR_val]; rfl
+    simp only [finish, farOne, bind_ok] at native
+    by_cases below : effNow s now < 18446744073709551614#u64
+    · simp only [below, ↓reduceIte] at native
+      have belowVal : (effNow s now).val < (18446744073709551614#u64 : U64).val := below
+      exact Or.inl ⟨by omega, native⟩
+    · simp only [below, ↓reduceIte] at native
+      have aboveVal : ¬ (effNow s now).val < (18446744073709551614#u64 : U64).val := below
+      obtain ⟨head, atHead, _⟩ := ok_of_spec
+        (Slice.index_usize_spec ((owedLaw laws).view after.owed) after.owed_start afterQueue.1)
+      simp only [(owedLaw laws).as_ref, bind_ok, atHead, TcpEffect.owed_wire_len_eq] at native
+      exact Or.inr ⟨by omega, head, atHead, native⟩
 
 #print axioms choose_len_of_deferred_owed_of_cold_walk
 
@@ -515,7 +535,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
+    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
@@ -538,21 +558,25 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
         obtain ⟨prior, priorRel, priorAt, priorOnTime⟩ := sound
         obtain ⟨length, next, events, actual, kept, timed, onTime⟩ :=
           offer current prior i priorRel priorAt inside
-        refine ⟨length, next, actual, ⟨prior ++ events, ?_, ?_, ?_⟩, fun _ _ _ _ => trivial⟩
-        · simpa only [List.append_assoc] using kept
-        · intro e member
+        have kept' : TcpTopRel mem laws config key cookieKey next (l ++ (prior ++ events)) h := by
+          simpa only [List.append_assoc] using kept
+        have timed' : r.At time (prior ++ events) := by
+          intro e member
           exact (List.mem_append.1 member).elim (priorAt e) (timed e)
-        · intro recoverable
-          simpa only [List.append_assoc] using onTime (priorOnTime recoverable))
+        have onTime' : OnTime r l (prior ++ events) time time := by
+          intro recoverable
+          simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
+        exact ⟨length, next, actual, ⟨_, kept', timed', onTime'⟩,
+          fun _ _ _ => ⟨_, TcpLayerTopInv.TcpTopInv.with_prepared kept' .Nothing, timed', onTime'⟩, fun _ _ _ _ => trivial⟩)
   have selected := choose_len_of_deferred_owed_of_cold_walk mem now rel positive mask deferred scan
   have finish (len : Usize) (prepared : Prepared)
       (chosen : Tcp.choose_len mem s now = ok (some len, { scanned with prepared := prepared })) :
-      ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
+      ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
         TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         r.At time events ∧ OnTime r l events time time := by
     obtain ⟨header, run, _⟩ := prepare_some_of_choose_len mem now len rel chosen
     obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedRel.witness
-    exact ⟨header, _, events, run,
+    exact ⟨some header, _, events, run,
       { kept := scannedRel.kept
         clock_inv := { scannedRel.clock_inv with }
         host_queue := { scannedRel.host_queue with }
@@ -563,128 +587,28 @@ theorem prepare_records_of_deferred_owed_offers_at_prior
       atNow, timely⟩
   cases choice with
   | none =>
-    obtain ⟨head, _, chosen⟩ := selected
-    exact finish (TcpEffect.wireLen head) .Reset chosen
+    rcases selected with ⟨_, waits⟩ | ⟨_, head, _, chosen⟩
+    · have run : (tcpTakes mem).LayerInst.prepare s now = ok (none, { scanned with prepared := .Nothing }) := by
+        show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+        simp only [TcpEffect.Tcp.layer_prepare_eq]
+        rw [waits, bind_ok]
+        rfl
+      obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedRel.witness
+      exact ⟨none, _, events, run,
+        { kept := scannedRel.kept
+          clock_inv := { scannedRel.clock_inv with }
+          host_queue := { scannedRel.host_queue with }
+          witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
+          no_wire_close := scannedRel.no_wire_close
+          no_rtt_cleared := scannedRel.no_rtt_cleared
+          open_first := scannedRel.open_first },
+        atNow, timely⟩
+    · exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
     obtain ⟨i, len⟩ := row
     exact finish len (.Row i) selected
 
 #print axioms prepare_records_of_deferred_owed_offers_at_prior
-
-/-- With the owed head deferred at this clock, any completed native cold
-walk yields a public header: a selected row takes precedence, and a scan
-without a row falls back to the current owed-queue head. -/
-theorem owes_prepare_of_deferred_owed_of_cold_walk
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {choice : Option (Usize × Usize)} {after : Tcp M Bf Rn Rw Ow} (now : U64)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (positive : 0 < s.owed_len.val)
-    (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
-    (deferred : s.deferred_at = effNow s now)
-    (walked : Tcp.choose_rows_cold mem (TcpLayerStepClock.stepped s now) (effNow s now) =
-      ok (choice, after)) :
-    OwesPrepare (tcpTakes mem) s now := by
-  have selected := choose_len_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walked
-  cases choice with
-  | some choice =>
-    rcases choice with ⟨i, len⟩
-    obtain ⟨hd, run, _⟩ := prepare_some_of_choose_len mem now len rel selected
-    exact ⟨hd, _, run⟩
-  | none =>
-    obtain ⟨head, _, selected⟩ := selected
-    obtain ⟨hd, run, _⟩ :=
-      prepare_some_of_choose_len mem now (TcpEffect.wireLen head) rel selected
-    exact ⟨hd, _, run⟩
-
-#print axioms owes_prepare_of_deferred_owed_of_cold_walk
-
-/-- The full deferred queue runs the native cold walk before preparing its
-head. A quiet walk keeps the owed head and all three output continuations. -/
-theorem prepare_full_deferred_owed_reset_step
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
-    (mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8)
-    (deferred : s.deferred_at = effNow s now)
-    (quiet : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
-        (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
-        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey
-    ∃ hd after es, m.LayerInst.prepare s now = ok (some hd, after) ∧
-      Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
-      hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧
-      OnTime r l es (r.clock l now) (r.clock l now) ∧
-        (∀ out : Slice U8, out.length = hd.len.val →
-          ∃ after' out' es', m.LayerInst.emit after now out = ok (after', out') ∧
-            out'.length = hd.len.val ∧
-            Rel after' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
-            r.At (r.clock (l ++ es) now) es' ∧
-            OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (∀ f : Nr, ∃ after' es', m.LayerInst.unsent after now f = ok after' ∧
-          Rel after' (l ++ es ++ es') (h ++ [.down (.request hd.requested), .unsent f]) ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) ∧
-        (∃ after' es', m.LayerInst.deferred after now = ok after' ∧
-          Rel after' (l ++ es ++ es') h ∧
-          r.At (r.clock (l ++ es) now) es' ∧
-          OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
-  intro m r Rel
-  let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
-  let clocked := TcpLayerStepClock.stepped s now
-  have clockedEq : clocked = { s with clock := effNow s now } := by
-    unfold clocked TcpLayerStepClock.stepped effNow
-    split <;> rfl
-  have positive : 0 < s.owed_len.val := by
-    rw [full, Slice.len_val]
-    exact rel.clock_inv.owed_cap_pos
-  obtain ⟨walked, walkedRun, observed⟩ := cold_scan_of_full_queue_on_quiet_rows mem now rel full quiet
-  obtain ⟨head, headAt, chosenRun⟩ :=
-    choose_len_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walkedRun
-  obtain ⟨clockedRel, atClock, timed⟩ := TcpLayerTopTimersReset.step_clock_rel now rel
-  have walkedRel : Rel walked (l ++ es) h :=
-    TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed clockedRel
-  let after : Tcp M Bf Rn Rw Ow := { walked with prepared := .Reset }
-  have afterRel : Rel after (l ++ es) h := by
-    obtain ⟨cs, reads, rows, notBefore, due⟩ := walkedRel.witness
-    exact { kept := walkedRel.kept
-            clock_inv := { walkedRel.clock_inv with }
-            host_queue := { walkedRel.host_queue with }
-            witness := ⟨cs, reads, { rows with }, { notBefore with }, { due with }⟩
-            no_wire_close := walkedRel.no_wire_close
-            no_rtt_cleared := walkedRel.no_rtt_cleared
-            open_first := walkedRel.open_first }
-  have length := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
-  change after.owed_len = clocked.owed_len at length
-  have positiveAfter : 0 < after.owed_len.val := by
-    rw [length, clockedEq]
-    exact positive
-  have clock := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.clock) observed.1
-  change after.clock = clocked.clock at clock
-  rw [TcpLayerStepClock.stepped_clock s now] at clock
-  have atTime := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.deferred_at) observed.1
-  change after.deferred_at = clocked.deferred_at at atTime
-  rw [clockedEq] at atTime
-  have deferNow : after.deferred_mask ≠ 0#u8 → after.deferred_at = effNow after now := by
-    intro _
-    have notAhead : ¬ TcpLayerStepClock.clockAt now > after.clock := by
-      change ¬ after.clock.val < (TcpLayerStepClock.clockAt now).val
-      rw [clock, effNow_val, TcpLayerStepClock.clockAt_val]
-      exact Nat.not_lt_of_ge (Nat.le_max_left _ _)
-    change after.deferred_at = if TcpLayerStepClock.clockAt now > after.clock then TcpLayerStepClock.clockAt now else after.clock
-    simp only [notAhead, ↓reduceIte]
-    exact atTime.trans (deferred.trans clock.symm)
-  obtain ⟨hd, run, limit, emit, unsent, skipped⟩ :=
-    prepare_selected_reset mem now (TcpEffect.wireLen head) chosenRun afterRel
-      rfl positiveAfter deferNow head headAt rfl
-  exact ⟨hd, after, es, run, afterRel, atClock, limit, timed, emit, unsent, skipped⟩
-
-#print axioms prepare_full_deferred_owed_reset_step
 
 end OwedPrepare
 

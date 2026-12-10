@@ -62,7 +62,7 @@ theorem finish_after_tick_no_row_plus_obs {s after : Tcp M Bf Rn Rw Ow}
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := next.flows } next)
     (untaken : after.owed_len.val = ((owedLaw laws).view after.owed).length →
-      OwesPrepare (tcpTakes mem) s now ∧
+      (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by

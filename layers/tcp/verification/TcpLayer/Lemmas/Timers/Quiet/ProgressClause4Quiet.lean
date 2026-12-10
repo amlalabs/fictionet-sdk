@@ -30,6 +30,9 @@ import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Quiet.OfferNoneOwed
 import TcpLayer.Lemmas.Timers.Quiet.OfferNonePreservesDeferred
 import TcpLayer.Lemmas.Timers.Quiet.QuietRowWfOfRel
+import TcpLayer.Lemmas.Timers.Quiet.OfferNoneQuiet
+import TcpLayer.Lemmas.Timers.Quiet.ColdWalkNoneQuiet
+import TcpLayer.Lemmas.Timers.Wake.PlanClosed
 import TcpLayer.Lemmas.Timers.Quiet.TickQuietTimers
 import TcpLayer.Lemmas.Timers.Quiet.UnvisitedQuietWfStep
 import TcpLayer.Lemmas.Timers.Wake
@@ -65,122 +68,6 @@ section QuietHost
 variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
-
-/-- `Tcp.offer_after_tick` returning `none` on a non-deferred well-formed row (nothing owed
-on the host, room for it) leaves a row at `at_` that owes nothing and is quiet past `eff`,
-after its tick. -/
-private theorem offer_after_tick_none_quiet
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s0 s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now eff : U64) (row : conn.Conn Bf Rn)
-    (howed : s0.owed_len = 0#usize)
-    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s0.owed = ok sl → 0 < sl.length)
-    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows at_ = ok (some row))
-    (hnotdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hwf : QuietRowWf lwE s0.clock row)
-    (heff : s0.clock.val ≤ eff.val)
-    (hnow : callTime now ≤ eff.val)
-    (h : Tcp.offer_after_tick mem s0 at_ (TcpLayerStepClock.clockAt now) eff = ok (none, s1)) :
-    ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
-      row'.owes = false ∧
-      (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
-      (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) := by
-  obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s0.rows at_
-  rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
-  have h0 := h
-  simp only [TcpEffect.Tcp.offer_after_tick_eq] at h0
-  rw [hmut0, bind_ok] at h0; simp only [uncurry_apply_pair] at h0
-  obtain ⟨⟨⟨reported, advised⟩, row1⟩, htk, -⟩ := bind_ok_inv h0
-  rw [TcpLayerTopTimersProgress.offer_after_tick_tail mem s0 at_ _ eff _ row1 back0 reported advised
-    hmut0 htk] at h
-  set self1 := TcpLayerTopTimersProgress.afterTick s0 back0 row1 reported advised eff
-  have hto := (TcpLayerTopTimersBurstRows.tick_if_not_deferred_ticked _ _ _ _ eff row row1 _ hnotdef htk).1
-  have hq1 : TickedQuiet mem eff row1 :=
-    tick_quiet_timers _ _ _ _ lwE s0.clock eff row row1 hwf heff hto
-  obtain ⟨_, hread_t⟩ := hRows.2.1 s0.rows at_ row back0 hmut0 row1
-  have hat_t : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row1)) at_ = ok (some row1) := by
-    rw [hread_t at_]; simp
-  have hself : self1.clock = eff ∧ self1.owed_len = s0.owed_len ∧ self1.owed = s0.owed ∧
-      ∃ row2, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row self1.rows at_ = ok (some row2) ∧
-        TickedQuiet mem eff row2 := by
-    exact ⟨rfl, rfl, rfl, row1, hat_t, hq1⟩
-  obtain ⟨hclk1, hown1, howd1, row2, hr2, hq2⟩ := hself
-  obtain ⟨o2, back2, hrow2, hmut2⟩ := hRows.1 self1.rows at_
-  rw [hmut2, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  rw [hr2] at hrow2; obtain rfl := ok_inj hrow2
-  exact offerTail_none_quiet mem hRows self1 s1 at_ now eff row2 back2 (hown1.trans howed)
-    (fun sl hsl => hcap sl (by rw [← howd1]; exact hsl)) hmut2 (by rw [hclk1]; omega) hq2 h
-
-/-- Core single-slot quietness theorem: when `Tcp.offer` returns `none` on a non-deferred
-well-formed row at `at_` with `s.owed_len = 0` and `0 < cap`, the updated row has `owes = false`,
-`timers.wake > max s.clock now` (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
-private theorem offer_none_quiet
-    (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (lwE : PoolProofs.Lawful mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst)
-    (s s1 : Tcp M Bf Rn Rw Ow) (at_ : Usize) (now : U64) (row : conn.Conn Bf Rn)
-    (howed : s.owed_len = 0#usize)
-    (hcap : ∀ sl, mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s.owed = ok sl → 0 < sl.length)
-    (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
-    (hnotdef : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
-    (hwf : QuietRowWf lwE s.clock row)
-    (h : Tcp.offer mem s at_ (TcpLayerStepClock.clockAt now) = ok (none, s1)) :
-    ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
-      row'.owes = false ∧
-      (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row'.incarnation.timers.wake.val) ∧
-      (row'.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row'.incarnation.timers.ack.val) := by
-  let eff := effNow s now
-  have heff_v : eff.val = max s.clock.val (callTime now) := by rw [effNow_val, Nat.max_comm]
-  suffices hsuf : ∃ row', mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row') ∧
-      row'.owes = false ∧
-      (eff.val < seq.FAR.val → eff.val < row'.incarnation.timers.wake.val) ∧
-      (row'.incarnation.timers.ack ≠ seq.FAR → eff.val < row'.incarnation.timers.ack.val) by
-    obtain ⟨row', h1, h2, h3, h4⟩ := hsuf
-    exact ⟨row', h1, h2, fun hlt => by rw [← heff_v]; exact h3 (heff_v ▸ hlt),
-      fun hne => by rw [← heff_v]; exact h4 hne⟩
-  simp only [TcpEffect.Tcp.offer_eq] at h
-  obtain ⟨o0, back0, hrow0, hmut0⟩ := hRows.1 s.rows at_
-  rw [hrow] at hrow0; obtain rfl := ok_inj hrow0
-  rw [hmut0, bind_ok] at h; simp only [uncurry_apply_pair] at h
-  by_cases hwfar : TcpLayerTier1.offerWakeActive row = true
-  · simp only [hwfar, ↓reduceIte] at h
-    obtain ⟨eff1, heff1, h⟩ := bind_ok_inv h
-    have heff1_eq : eff1 = eff := by
-      apply UScalar.eq_of_val_eq; rw [heff_v]
-      split at heff1
-      · rename_i hlt; obtain rfl := ok_inj heff1; have : (TcpLayerStepClock.clockAt now).val < s.clock.val := hlt; have := TcpLayerStepClock.clockAt_val now; omega
-      · rename_i hge; obtain rfl := ok_inj heff1; have : ¬ (TcpLayerStepClock.clockAt now).val < s.clock.val := hge; have := TcpLayerStepClock.clockAt_val now; omega
-    subst heff1_eq
-    by_cases hle : row.incarnation.timers.wake <= eff
-    · simp only [hle, ↓reduceIte] at h
-      obtain ⟨_, hread0⟩ := hRows.2.1 s.rows at_ row back0 hmut0 row
-      exact offer_after_tick_none_quiet mem hRows lwE ({ s with rows := back0 (some row) } : Tcp M Bf Rn Rw Ow) s1 at_ now eff row howed hcap
-        (by change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back0 (some row)) at_ = _
-            rw [hread0 at_]; simp)
-        hnotdef hwf (by rw [heff_v]; exact Nat.le_max_left _ _) (by rw [heff_v]; exact Nat.le_max_right _ _) h
-    · simp only [hle, ↓reduceIte] at h
-      have hw_gt : eff.val < row.incarnation.timers.wake.val := by
-        have : ¬ row.incarnation.timers.wake.val ≤ eff.val := hle; omega
-      have hweq := hwf.wake_eq
-      exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 howed hcap hmut0 (le_of_eq heff_v)
-        ⟨fun _ => by omega, fun _ => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
-          fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-          fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
-  · simp only [hwfar, ↓reduceIte] at h
-    have hw_far : row.incarnation.timers.wake.val = seq.FAR.val := by
-      have hle : row.incarnation.timers.wake.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
-      have : ¬ row.incarnation.timers.wake.val < seq.FAR.val :=
-        fun finite => hwfar (TcpLayerTier1.offerWakeActive_of_finite finite)
-      omega
-    have hweq := hwf.wake_eq
-    have hack_far : row.incarnation.timers.ack = seq.FAR := by
-      have hle : row.incarnation.timers.ack.val ≤ seq.FAR.val := by rw [seq.FAR_val]; scalar_tac
-      exact UScalar.eq_of_val_eq (by omega)
-    exact offerTail_none_quiet mem hRows s s1 at_ now eff row back0 howed hcap hmut0 (le_of_eq heff_v)
-      ⟨fun hne => absurd hack_far hne, fun hlt => ⟨by omega, by omega, by omega, by omega, Or.inl (by omega)⟩,
-        fun hft => (hwf.burst.ft hft).2.2.2.2.2.2.2.2.2.1,
-        fun hft hns _ => hwf.send_mss_le hft hns, hwf.live_no_reset, hweq⟩ h
 
 /-- Every slot in the unvisited window `cycDist count at_ j < chooseLenRem count start at_` whose final row
 has `COLD_DEFERRED = 0` becomes quiet after `choose_len_loop0` returns `none`. -/
@@ -259,11 +146,17 @@ private theorem choose_len_loop0_none_quiet
           have hnd0 : (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
             rcases hnd_row with hnd_f | hnd_i
             · by_contra hne
-              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row howed hcap hrow0 hrow2 hne hoff hnd_f
+              exact offer_none_preserves_deferred mem hRows s s2 j now r0 row hrow0 hrow2 hne hoff hnd_f
             · exact hnd_i r0 hrow0
-          obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 howed hcap hrow0 hnd0 hwf0 hoff
+          obtain ⟨row', hrow', how', hw', ha'⟩ := offer_none_quiet mem hRows lwE s s2 j now r0 hrow0 hnd0 hwf0 hoff
           rw [hrow'] at hrow2; obtain rfl := Option.some.inj (ok_inj hrow2)
-          exact ⟨how', hw', ha'⟩
+          -- With no reply owed and a place in the ring, no abort reset waits.
+          have how'' : row'.owes = false := how'.resolve_right (fun ⟨_, _, sl, hsl, hlen⟩ => by
+            have hpos := hcap sl hsl
+            have h0 : (0#usize).val = 0 := rfl
+            rw [howed, h0] at hlen
+            omega)
+          exact ⟨how'', hw', ha'⟩
       by_cases hdone : nextAt = start
       · simp only [hdone, ↓reduceIte] at hloop
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hloop)
@@ -390,8 +283,9 @@ private theorem choose_len_loop1_none_quiet
 
 /-- Master post-`none` quietness theorem for `Layer.prepare`:
 when `prepare s now = ok (none, s')` from a `TcpTopRel` state `s`, every non-deferred row
-in `s'` has `owes = false` (so `¬ Hot row p` for every `p`), `timers.wake > max s.clock now`
-(when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
+in `s'` owes nothing (`owes = false`) or owes only its abort reset (`reset ≠ None`), which
+waits for a free place of the owed ring behind the deferred head; its
+`timers.wake > max s.clock now` (when `< FAR`), and `timers.ack ≠ FAR → timers.ack > max s.clock now`. -/
 theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
@@ -400,7 +294,9 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
     ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row →
       ¬ isDefRow ((s'.deferred_mask &&& DEFERRED_ROWS) != 0#u8) row →
-      row.owes = false ∧
+      (row.owes = false ∨
+        (row.reset ≠ conn.Reset.None ∧ row.incarnation.state = .Closed ∧ 0 < s'.owed_len.val ∧
+          (s'.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 ∧ FullRing mem s')) ∧
       (max s.clock.val (callTime now) < seq.FAR.val → max s.clock.val (callTime now) < row.incarnation.timers.wake.val) ∧
       (row.incarnation.timers.ack ≠ seq.FAR → max s.clock.val (callTime now) < row.incarnation.timers.ack.val) := by
   obtain ⟨cs, _, hRows, _, _⟩ := hRel.witness
@@ -489,15 +385,93 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
         exact hnd_of_zero (by rw [h0]; apply UScalar.eq_of_val_eq; rw [UScalar.val_and]; change (0 &&& DEFERRED_ROWS.val) = 0; simp) i r hi hr
     obtain ⟨hcnt2, hclk2, how2, hwf2, hnd2_z, hnd2_nz⟩ := hs2_props
     split at hcl
-    · -- `s2.owed_len > 0` ALWAYS returns `some`, contradicting `none`!
+    · -- `s2.owed_len > 0` returns `some`, unless the head reply waits below the ceiling.
+      rename_i hpos2
       simp only [lift, bind_ok] at hcl
       split at hcl
-      · obtain ⟨⟨o3, _⟩, _, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
+      · rename_i hbit
+        obtain ⟨⟨o3, s3⟩, hcold, hcl⟩ := bind_ok_inv hcl; simp only [uncurry_apply_pair] at hcl
         cases o3 with
         | none =>
           obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
-          obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
+          split at hcl
+          · -- The deferred head waits; the cold walk offered every row and answered nothing
+            -- (`ColdWalkNoneQuiet`).
+            obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj hcl)
+            have hEfar : (effNow s now).val < seq.FAR.val :=
+              TcpLayerStepClock.effNow_lt_far s now hRel.clock_inv.clock_lt_far
+            have hcold0 := hcold
+            simp only [TcpEffect.Tcp.choose_rows_cold_eq] at hcold0
+            rw [hcnt2, bind_ok] at hcold0
+            obtain ⟨at0, hat0, hcold0⟩ := bind_ok_inv hcold0
+            have hat0_lt : 0 < count.val → at0.val < count.val := by
+              intro hpos
+              split at hat0
+              · rename_i hlt; obtain rfl := ok_inj hat0; exact hlt
+              · obtain rfl := ok_inj hat0; exact hpos
+            have hcold' : Tcp.choose_rows_cold_loop mem s2 (TcpLayerStepClock.clockAt (effNow s now)) count at0
+                0#usize = ok (none, s3) := by
+              have hmax : U64.max = 18446744073709551615 := U64.max_eq
+              have hf : seq.FAR.val = 18446744073709551615 := seq.FAR_val
+              rw [TcpLayerStepClock.clockAt_of_lt _ (by omega)]; exact hcold0
+            have heffE : effNow s2 (effNow s now) = effNow s now :=
+              (TcpLayerStepClock.effNow_of_le s2 (effNow s now)
+                (by rw [hclk2]; exact TcpLayerStepClock.callTime_le _)).trans hclk2
+            obtain ⟨_, hcnt3, _⟩ := choose_rows_cold_loop_facts mem laws.rows count.val s2 s3 (effNow s now)
+              count at0 0#usize none (by simp) hcold'
+            have hframe : TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt (effNow s now)) s2 s3 :=
+              (TcpLayerColdWalk.keeps mem
+                (fun t => TcpLayerColdWalk.OfferFrame (TcpLayerStepClock.clockAt (effNow s now)) s2 t)
+                (TcpLayerStepClock.clockAt (effNow s now)) count
+                (fun t at' o t' ht hoff => ht.trans (TcpLayerColdWalk.offer_frame mem t at' _ o t' hoff))
+                (fun t ht => ht.nothing) count.val s2 s3 at0 0#usize none (by simp)
+                (TcpLayerColdWalk.OfferFrame.refl _ s2) hcold').1
+            obtain ⟨_, _, hquiet⟩ := cold_walk_none_quiet mem laws.rows (runsLaw laws) (effNow s now)
+              count.val s2 s3 count at0 0#usize (by simp) (fun h0 => hat0_lt (by omega))
+              (by rw [heffE]; exact hEfar) hcnt2 (fun j r hj _ hr => hwf2 j r hj hr) hcold'
+            have hcnt'_eq : n' = count := by
+              change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s3.rows = ok n' at hn'
+              rw [hcnt3.trans hcnt2] at hn'; exact (ok_inj hn').symm
+            have hj_lt : j.val < count.val := by rw [← hcnt'_eq]; exact hj'
+            have hdm'_eq : s3.deferred_mask = s2.deferred_mask := hframe.mask
+            have hnd_row : (row.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 ∨
+                ∀ r0, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows j = ok (some r0) →
+                  (r0.incarnation.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0 := by
+              by_cases hdm_r : ((s3.deferred_mask &&& DEFERRED_ROWS) != 0#u8) = true
+              · left; by_contra hne; exact hnotdef ⟨hdm_r, hne⟩
+              · right
+                have hdm_r0 : (s2.deferred_mask &&& DEFERRED_ROWS) = 0#u8 := by
+                  rw [← hdm'_eq]; exact bne_eq_false_iff_eq.mp (Bool.eq_false_iff.mpr hdm_r)
+                by_cases hdm2 : s2.deferred_mask = 0#u8
+                · exact fun r0 hr0 => hnd2_z hdm2 j r0 hj_lt hr0
+                · have hs2_eq := hnd2_nz hdm2
+                  intro r0 hr0; rw [hs2_eq, hst_rows] at hr0
+                  rw [hs2_eq, hst_dm] at hdm_r0
+                  exact hnd_of_zero hdm_r0 j r0 hj_lt hr0
+            have hdist : cycDist count.val at0.val j.val < count.val - (0#usize).val := by
+              have hat0' := hat0_lt (by omega)
+              have h0 : (0#usize : Usize).val = 0 := rfl
+              rw [h0]; unfold cycDist; split <;> omega
+            have hq := hquiet j row hj_lt hdist hrow' hnd_row
+            rw [heffE] at hq
+            obtain ⟨hq1, hq2, hq3⟩ := hq
+            have hEv : (effNow s now).val = max s.clock.val (callTime now) := by
+              rw [effNow_val, Nat.max_comm]
+            rw [hEv] at hq2 hq3
+            refine ⟨?_, hq2, hq3⟩
+            rcases hq1 with h1 | ⟨hres, hcl0, hfull⟩
+            · exact Or.inl h1
+            · refine Or.inr ⟨hres, hcl0, ?_, ?_, hfull⟩
+              · show 0 < s3.owed_len.val
+                have hge := hframe.owed_ge
+                have hp2 : (0#usize : Usize).val < s2.owed_len.val := hpos2
+                have h0 : (0#usize : Usize).val = 0 := rfl
+                omega
+              · show (s3.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8
+                rw [hdm'_eq]; exact bne_iff_ne.mp hbit
+          · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
+            obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl; cases (Prod.mk.inj (ok_inj hcl)).1
         | some _ => cases (Prod.mk.inj (ok_inj hcl)).1
       · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
         obtain ⟨o1, _, hcl⟩ := bind_ok_inv hcl
@@ -540,7 +514,7 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
           (fun i r hi _ hr => hwf2 i r hi hr) hcl j row hj_lt hdist_j hrow' hnd_row
         have hmax2 : max s2.clock.val (callTime now) = max s.clock.val (callTime now) := by rw [hclk2, heff_v]; omega
         rw [hmax2] at hres
-        exact hres
+        exact ⟨Or.inl hres.1, hres.2⟩
       · rename_i hnpos
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
         have hzero : ¬ (0 < count.val) := hnpos
@@ -575,10 +549,11 @@ theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
       have hdist_j : cycDist count.val at_.val j.val < TcpEffect.Tcp.chooseLenRem count at_ at_ := by
         rw [TcpEffect.Tcp.chooseLenRem_self hslt]
         unfold cycDist; split <;> omega
-      exact choose_len_loop1_none_quiet mem laws.rows (runsLaw laws) count.val s s' now count at_ at_
+      have hres := choose_len_loop1_none_quiet mem laws.rows (runsLaw laws) count.val s s' now count at_ at_
         hslt hslt (Nat.le_of_eq (TcpEffect.Tcp.chooseLenRem_self hslt)) hcnt howed0 hcap
         (fun i r hi _ hr => hwf_all i r hi hr) (fun i r hi _ hr => hnd_of_zero hdm_r0 i r hi hr)
         hcl j row hj_lt hdist_j hrow'
+      exact ⟨Or.inl hres.1, hres.2⟩
     · rename_i hnpos
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hcl)
       have hzero : ¬ (0 < count.val) := hnpos
@@ -617,9 +592,19 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     have : U64.max = 18446744073709551615 := by simp [U64.max, UScalar.max, U64.numBits]
     omega
   exact progress_clause4_advance now w hRel hprep hwake hw_ne hclk_lt hplan_s'
-    (fun j row p hslot hnd _ => by
+    (fun j row p hslot hnd hp => by
       obtain ⟨how, hw, _⟩ := prepare_none_quiet mem now hRel hprep j row hslot hnd
-      exact ⟨fun hhot => (by have h1 := hhot.1; rw [how] at h1; cases h1), hw hmax_lt⟩)
+      refine ⟨?_, hw hmax_lt⟩
+      rcases how with how | ⟨hres, hcl, _, hm, hfull⟩
+      · exact Or.inl fun hhot => by have h1 := hhot.1; rw [how] at h1; cases h1
+      · -- A CLOSED row whose abort reset waits on the full ring behind the held head reply:
+        -- it plans nothing.
+        by_cases ho : row.owes = true
+        · have hpn : p = output.Planned.Nothing := by
+            have hpc := TcpLayerTopTimersWake.planOf_closed mem hcl
+            rw [hp] at hpc; exact ok_inj hpc
+          exact Or.inr ⟨ho, hres, hpn, hm, hfull⟩
+        · exact Or.inl fun hhot => ho hhot.1)
 
 #print axioms prepare_none_quiet
 #print axioms progress_clause4_quiet

@@ -685,7 +685,7 @@ composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
 theorem peerFin_arrival_plus_of_residuals
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (finRes : PeerFinGoInputsResidual cookieKey)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))

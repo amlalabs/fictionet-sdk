@@ -11,6 +11,7 @@ import TcpProtoSpec.SackRecovery
 import CodecMeaning.Copy
 import TcpProtoSpec.SendStream
 import Sockets.Spec.Core
+import TcpLayer.Lemmas.Flow.FlowsObs
 import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
@@ -120,7 +121,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -153,14 +154,14 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, hr⟩ := hslot; exact hr
   -- The take leaves the segment `Untaken` with host `s2`.
   obtain ⟨present, ecr, hmarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists sg
-  have htk := (F.take_spec hsr true present ecr hmarks (fun _ => hwould)).1 ⟨hfull, rfl⟩
-  have harr := htake_arr .Untaken s2 htk
+  obtain ⟨sfT, htk, hobsT⟩ := (F.take_spec hsr true present ecr hmarks (fun _ => hwould)).1 ⟨hfull, rfl⟩
+  have harr := htake_arr .Untaken sfT htk
   -- The host owes resets.
   have hlen_eq : s.owed_len.val = ((owedLaw laws).view s.owed).length := by
     have hv := congrArg UScalar.val hfull
     rw [Slice.len_val, F.owed_len, F.owed] at hv
     exact hv
-  have howes_prep : OwesPrepare (tcpTakes mem) s now :=
+  have howes_prep : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     hprep (by rw [hlen_eq]; exact hRel.clock_inv.owed_cap_pos)
   -- Only the control path reads the segment.
   have hwould_s : Tcp.row_would_owe_reset mem s at_ sg = ok true := by
@@ -223,8 +224,9 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
       cookies := F.cookies2 }
   obtain ⟨hRel2, rows2, nb2, due2⟩ := TcpLayerTopHandshakeSynRecvFrontNow.rel_row_now_bump_with
     hRel1 reads1 rows1 nb1 due1 hslot hup F.reports_owed F.advice_owed hle (Nat.le_refl _)
-  exact ⟨.Done, s2, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
-    ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩,
+  exact ⟨.Done, sfT, harr, trivial, Or.inr ⟨rfl, howes_prep, hctrl, [ev],
+    TcpLayerFlow.rowBumpAt_of_flowsObs hobsT
+      ⟨hRel2, reads1, rows2, nb2, due2, F.count2, at_, row, eff, hslot, hle, F.other2, F.at2⟩,
     hAt, hOT⟩⟩
 
 
@@ -243,7 +245,7 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))

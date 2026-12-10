@@ -128,10 +128,10 @@ theorem arrive_synRecv_due_selected_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
       TcpTopInvPlus mem laws config key cookieKey after l' h →
-      0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now))
+      0 < after.owed_len.val → (OwesPrepare (tcpTakes mem) after (effNow s now) ∨ HeldBack (tcpTakes mem) after (effNow s now)))
     (condition : conn.Conn Bf Rn → Prop)
     (tickSelected : SelectedSynRecvDueTick mem laws config key cookieKey s l h now condition) :
     SynRecvRoute mem laws config key cookieKey s l h now
@@ -173,6 +173,7 @@ theorem arrive_synRecv_due_selected_plus
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         rw [hsr]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (fun _ => ⟨hwake_le, hwake_lt⟩))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now
@@ -500,7 +501,7 @@ theorem arrive_synRecv_due_sent_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (inputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now) :
     SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.iss.val < row.send.max.val ∧
@@ -526,7 +527,7 @@ theorem synRecv_due_arrive_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (unsent : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)))
