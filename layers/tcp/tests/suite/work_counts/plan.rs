@@ -7,7 +7,7 @@
 use fictionet_core::layer::{Holds, Layer, Takes};
 
 use super::counting::{
-    Bytes, CountRows, Counting, Host, OwedRing, Runs, Sizes, check, counted, host,
+    Bytes, CountRows, Host, OwedRing, Runs, Sizes, check, counted, host,
 };
 use crate::common::Opens;
 use crate::{Arenas, Bound, Conn, DEFERRED_ROWS, FAR, NO_RESET, Run, Tcp, layout};
@@ -147,15 +147,15 @@ fn fixed_calls_take_a_fixed_number_of_steps() {
         let (c1, _) = counted(|| h.single_row_idle_wake());
         assert!(c1 <= SINGLE_ROW_IDLE_WAKE_BOUND);
         let (c2, _) = counted(|| {
-            let _ = Layer::header(&h, &fictionet_core::layer::NoUnit);
-            Layer::want(&mut h, 1, &fictionet_core::layer::NoUnit);
             Holds::release(&mut h, 1, None);
             let _ = Takes::held(&h);
             Takes::held_refused(&h, crate::TcpError::ConnectionDoesNotExist);
             Takes::refused(&mut h, 1, crate::TcpError::ConnectionDoesNotExist);
         });
-        assert!(c2 <= 6 * ANSWER_BOUND);
-        (c + c1 + c2, DEFERRED_BOUND + SINGLE_ROW_IDLE_WAKE_BOUND + 6 * ANSWER_BOUND)
+        // `header`, `want` and `wrap` take a `NoUnit`, which has no value: no
+        // caller can make them.
+        assert!(c2 <= 4 * ANSWER_BOUND);
+        (c + c1 + c2, DEFERRED_BOUND + SINGLE_ROW_IDLE_WAKE_BOUND + 4 * ANSWER_BOUND)
     };
     check("deferred, single_row_idle_wake, answers", one(small().0), one(large().0));
 }
