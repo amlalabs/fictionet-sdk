@@ -446,7 +446,8 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : RowRecovery row inc)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery { row with now := eff, owes := ow } inc' := by
   have hne : x.d.action ≠ .process := TcpLayerTopHandshakeSynSentDropSpec.ne_process_of_drop hact
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
@@ -559,7 +560,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
   case karn_unsampled =>
-    exact TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
+    exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
   case rto_est_sync =>
     exact TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl

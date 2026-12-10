@@ -83,7 +83,8 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
     (hshape : row' = { row with changed := ch, incarnation.soft_error := se, reports := rp })
     (he : (∃ t ie, e = .icmp t ie) ∨ (∃ t r, e = .report t r) ∨ (∃ t c, e = .congestion t c))
     (hag : inc'.agreed = inc.agreed) (hlog : entries inc'.log = entries inc.log ++ [e])
-    (hcong : ∀ t c, e = .congestion t c → row.state ≠ .SynSent ∧ row.state ≠ .SynReceived) :
+    (hcong : ∀ t c, e = .congestion t c → row.state ≠ .SynSent ∧ row.state ≠ .SynReceived)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   subst hshape
   have hproto : inc'.proto = inc.proto := by
@@ -129,7 +130,7 @@ theorem rowRecords_of_icmp_note {Bf Rn : Type}
       (by rw [hproto]; exact id))
     (fun old => TcpLayerTopRowReads.crossingAwaited_of_same old rfl rfl (by rw [hproto])
       (by rw [hproto]; exact id))
-    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc old id rfl rfl rfl rfl hag hlog notSent)
+    (fun old => TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old id rfl rfl rfl rfl hag hlog notSent)
     (fun old => TcpLayerTopRowRecovery.rtoEst_of_same old id rfl hrto)
     rfl rfl hag hlog quiet notPath (fun hm => by rw [hproto]; exact hm)
     rfl rfl rfl rfl rfl rfl id rfl rfl rfl rfl id rfl rfl rfl rfl rfl rfl

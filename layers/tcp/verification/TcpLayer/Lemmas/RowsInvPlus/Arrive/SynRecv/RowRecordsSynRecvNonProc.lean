@@ -497,9 +497,10 @@ theorem rowRecords_synRecv_nonProc
           TcpLayerTopDataRfcRx.challengeCountSince (tcpLocalConfigOf rb k) inc.agreed
             (entries inc.log ++ [.received x m]) ch.window_ms.val))
     (hlim : (cm.val &&& conn.COLD_LIMITED.val) = (row.cold_mask.val &&& conn.COLD_LIMITED.val))
-    (hnest : established inc.agreed inc.proto = false) :
+    (hnest : established inc.agreed inc.proto = false)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) (owing { row with now := eff } ak ow ch ece cm invAt) inc' :=
-  ⟨rowRecovery_synRecv_nonProc eff ak ow ch ece cm invAt old.1 hne keep hag hlog hlim hnest,
+  ⟨rowRecovery_synRecv_nonProc (flag := flag) eff ak ow ch ece cm invAt old.1 hne keep hag hlog hlim hnest,
    rowReads_synRecv_nonProc eff ak ow ch ece cm invAt old.2.1 hsr hle hne hnc hag hlog hece hpeer ordinary hak_mono flagSource hchal,
    old.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
