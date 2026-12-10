@@ -31,3 +31,5 @@ import IpWork.Loops.NestedAddress
 import IpWork.Loops.SourceScan
 import IpWork.ReassemblyScans
 import IpWork.NestedAddressCalls
+import IpWork.Loops.VariableScan
+import IpWork.ClockFrame

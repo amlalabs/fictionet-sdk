@@ -1,4 +1,5 @@
 import IpWork.RouteCalls
+import IpWork.ClockFrame
 import IpWork.FixedWrites
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 import FictionetLayerIpCounted.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
@@ -34,6 +35,12 @@ theorem Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap.
     Bounded (Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap memoryMemoryInst self now request out)
       (200 + 20 * (self.host.v4_len.val + self.host.v6_len.val +
         self.host.routes4_len.val + self.host.routes6_len.val)) := by
+  have hv : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
+      result.v6_len = h.v6_len :=
+    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).1
+  have hr : ∀ h n result c, (Host.set_now memoryMemoryInst h n).run = ok (result, c) →
+      result.routes6_len = h.routes6_len :=
+    fun h n result c eq => (Host.set_now_sizes memoryMemoryInst h n eq).2
   unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wrap
   bound_done_split
 
