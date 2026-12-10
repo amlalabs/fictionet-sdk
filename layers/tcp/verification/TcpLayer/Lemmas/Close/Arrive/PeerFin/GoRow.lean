@@ -21,7 +21,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow.Walk
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Frames
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify

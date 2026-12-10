@@ -385,9 +385,12 @@ private theorem time_wait_due_control
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched

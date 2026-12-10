@@ -134,7 +134,7 @@ open TcpLayerTopCloseArrivePeerFin
    take_general_open_ticked take_general_open_ticked_closed arrivalClock_val)
 open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 open TcpLayerTopDataArriveQuiet
-  (DataQuietGoStep DataQuietGoInputs arrivalClock_eq_effNow effNow_route_eq
+  ((DataQuietGoStep cookieKey) (DataQuietGoInputs cookieKey) arrivalClock_eq_effNow effNow_route_eq
    una_ne_iss_of_not_finWait1 fin_bit_u8_false_of_nat flags_fin_false_of_u8
    arrive_open_with_open_data_reduce_and_total dataQuietEst_live dataQuietOther_live
    dataArrive_of_due_and_go)
@@ -818,7 +818,7 @@ theorem dataQuietOther_of_inputsResidual
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : DataQuietGoInputsResidual)
+    (res : (DataQuietGoInputsResidual cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
@@ -863,7 +863,7 @@ theorem dataArrive_of_due_and_inputsResidual
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : DataQuietGoInputsResidual)
+    (res : (DataQuietGoInputsResidual cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     DataArrive mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq

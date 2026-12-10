@@ -65,9 +65,9 @@ namespace TcpLayerTopRowsInvPlusArriveSynRecvGoRows
 variable {cookieKey : Option TcpCookieKey}
 
 /-- The premises of `GoRowRecords`, concluding the loss-recovery record. -/
-def GoRowRecovery : Prop :=
+def GoRowRecovery (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -156,9 +156,9 @@ def GoRowRecovery : Prop :=
     TcpLayerTopRowRecovery.RowRecovery c' inc'
 
 /-- The premises of `GoRowRecords`, concluding the row reads. -/
-def GoRowReads : Prop :=
+def GoRowReads (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -259,9 +259,9 @@ theorem peerSyn_of_synReceived {a : Agreed} {p : List Event} (h : phase a p = .s
 
 /-- **The records of the processed SYN-RECEIVED row** (see the module comment), from the
 loss-recovery record and the row reads. -/
-theorem goRowRecords_of (recovery : GoRowRecovery) (reads : GoRowReads) :
-    TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords := by
-  unfold TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords
+theorem goRowRecords_of (recovery : (GoRowRecovery cookieKey)) (reads : (GoRowReads cookieKey)) :
+    (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords cookieKey) := by
+  unfold (TcpLayerTopRowsInvPlusArriveSynRecvSentQuiet.GoRowRecords cookieKey)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc hret hce_eq hbelow hnet_pair htake

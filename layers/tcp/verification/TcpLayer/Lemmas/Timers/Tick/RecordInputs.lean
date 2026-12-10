@@ -587,8 +587,11 @@ theorem tickRecordInputsCs_of_rowsInvPlus
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (slot : SlotSome mem s i r) :
+    (slot : SlotSome mem s i r)
+    [noCookie : NoCookieKey cookieKey] :
     TickRecordInputsCs laws config key cookieKey cs i r clk := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine ⟨?_, ?_, ecnRelease_no_rto_of_rowsInvPlus rowsPlus slot,
     ecnRelease_reads_of_rowsInvPlus rowsPlus slot⟩
   · intro branch init inc hcs
@@ -644,9 +647,12 @@ theorem timerTickRecordInputsCs_of_rowsInvPlus
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
-    (slot : SlotSome mem s i row) :
-    TickRecordInputsCs laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) :=
-  tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot
+    (slot : SlotSome mem s i row)
+    [noCookie : NoCookieKey cookieKey] :
+    TickRecordInputsCs laws config key cookieKey cs i row (TcpLayerStepClock.effNow s now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (tickRecordInputsCs_of_rowsInvPlus rel reads rowsPlus slot)
 
 #print axioms ecnRelease_no_rto_of_rowsInvPlus
 #print axioms ecnRelease_reads_of_rowsInvPlus

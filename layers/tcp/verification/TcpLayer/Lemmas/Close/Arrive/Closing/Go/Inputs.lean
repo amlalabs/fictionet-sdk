@@ -204,7 +204,7 @@ end Classes
 /-! ## `CloseGoInputs` -/
 
 /-- **`CloseGoInputs`** by ACK class (`out_holds`). -/
-theorem closeGoInputs_holds : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs := by
+theorem closeGoInputs_holds : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRowsP hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hnc hce

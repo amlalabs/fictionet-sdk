@@ -107,7 +107,7 @@ the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the 
 -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
-theorem crossingRowOk_of_records : TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk :=
+theorem crossingRowOk_of_records : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) :=
   TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
     TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records

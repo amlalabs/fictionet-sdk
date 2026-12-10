@@ -111,9 +111,9 @@ def SynSentSynAckTextGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 
 /-- The SYN,ACK with URG, text or FIN as an
 arrival step, in the shape of `arrive_synSent_synAck_bare`. -/
-def SynAckTextArriveOk : Prop :=
+def SynAckTextArriveOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
@@ -142,8 +142,11 @@ def PathRoomOk (mem : memory.Memory M Bf Rn Rw Ow)
 log (`RowPathCong.path_floor12`; native accepts no path MTU below the IP minimum,
 so a learned raw MSS is at least 28, and before any it is `FAR`). -/
 theorem pathRoomOk_of_plus {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize} :
-    PathRoomOk mem laws config key := by
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
+    [noCookie : NoCookieKey cookieKey] :
+    PathRoomOk (cookieKey := cookieKey) mem laws config key := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h slot row H selected state
   obtain ⟨cs, _, rowsPlus, _, _⟩ := H.witness
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -158,11 +161,14 @@ theorem stampsOff_of_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {at_ : Usize} {row : conn.Conn Bf Rn} (facts : SynSentFactsOk)
+    {at_ : Usize} {row : conn.Conn Bf Rn} (facts : (SynSentFactsOk cookieKey))
     (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s at_ row) (state : row.state = .SynSent)
-    (sent : row.send.iss.val < row.send.max.val) :
+    (sent : row.send.iss.val < row.send.max.val)
+    [noCookie : NoCookieKey cookieKey] :
     row.agreed.stamps = .Off := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _, records⟩ := H.witness_records
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four
@@ -173,14 +179,17 @@ theorem stampsOff_of_plus
 row's `SynSentFacts` against its record's last log carry `agreed.stamps = Off`. -/
 theorem synSentStampsOff_of_records
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk)
+    {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey))
     (records : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       {cs : Nat → List (Inc Msg)},
       TcpTopRel mem laws config key cookieKey s l h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l →
-      TcpLayerTopRowsInvPlus.RecordsInv laws s cs) :
+      TcpLayerTopRowsInvPlus.RecordsInv laws s cs)
+    [noCookie : NoCookieKey cookieKey] :
     SynSentStampsOff mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro base l h cs at_ row rel reads rows slot state sent
   have four : HasFourTuple row.state := by rw [state]; trivial
   obtain ⟨inc, last, matched, _⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows slot four

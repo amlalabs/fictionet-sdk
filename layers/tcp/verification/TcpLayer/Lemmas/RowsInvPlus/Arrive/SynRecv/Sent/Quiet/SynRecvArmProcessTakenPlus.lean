@@ -89,9 +89,9 @@ relation (`TakenArriveOblPlus`).
 
 /-- The statement of `TcpLayerTopRowsInvPlusArriveSynRecvJoin.SynRecvGoRowRecords` (the Join
 module imports this one and passes its own): the records of the processed SYN-RECEIVED row. -/
-def GoRowRecords : Prop :=
+def GoRowRecords (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -199,7 +199,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool}
-    (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep)
+    (go : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey))
     (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -264,7 +264,7 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (step = .Go → reply = .None))
     (hseg : SegRel sg seg)
     -- The processed row's records.
-    (goRecords : GoRowRecords)
+    (goRecords : (GoRowRecords cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq

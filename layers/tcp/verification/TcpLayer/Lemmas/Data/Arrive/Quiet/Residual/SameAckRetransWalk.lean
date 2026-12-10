@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Close.Arrive.Ack.Spec.IngestSackBlocksTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -407,11 +407,11 @@ end DischargedSubObligations
 def OtherGoKeptStepOf
     (slice : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop)
-    (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop :=
+    (finOk : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop (cookieKey : Option TcpCookieKey) :=
       fun _ _ => FinOk) :
     Prop :=
     ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-      {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+      {config : memory.Config} {key : Std.Array U8 32#usize}
       {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
       {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
       {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -483,7 +483,7 @@ def OtherGoKeptStepOf
 theorem OtherGoKeptStepOf.of_keptStep
     {S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
-    (h : OtherGoKeptStepOf S (fun _ _ => KeptFinStepOk)) : OtherGoKeptStepOf S := by
+    (h : (OtherGoKeptStepOf cookieKey) S (fun _ _ => KeptFinStepOk)) : (OtherGoKeptStepOf cookieKey) S := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l hh now at_ c c2 c' init inc rs0 net bts arv m
     sg bytes netR decoded sack sack_len ce ack hS
   intros
@@ -723,8 +723,8 @@ theorem otherGoKeptStepOf_or3
     {P Q R : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) → TcpStorageLaws mem →
       conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival → arrive.Seg → U64 → Prop}
     {F : (Bf Rn : Type) → conn.Conn Bf Rn → conn.Conn Bf Rn → arrive.Seg → Arrival → Prop}
-    (hp : OtherGoKeptStepOf P F) (hq : OtherGoKeptStepOf Q F) (hr : OtherGoKeptStepOf R F) :
-    OtherGoKeptStepOf (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
+    (hp : (OtherGoKeptStepOf cookieKey) P F) (hq : (OtherGoKeptStepOf cookieKey) Q F) (hr : (OtherGoKeptStepOf cookieKey) R F) :
+    (OtherGoKeptStepOf cookieKey) (fun M Bf Rn Rw Ow mem laws c c2 c' arv sg ack =>
       P M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨ Q M Bf Rn Rw Ow mem laws c c2 c' arv sg ack ∨
         R M Bf Rn Rw Ow mem laws c c2 c' arv sg ack) F := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

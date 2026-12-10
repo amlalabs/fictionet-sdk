@@ -148,7 +148,7 @@ theorem synSentFacts_of_rowsInvPlus {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynSentFactsOk` holds: the named row facts at the witness are its row
 records' (`synSentFacts_of_rowsInvPlus`). -/
-theorem synSentFactsOk_of_records : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk :=
+theorem synSentFactsOk_of_records : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey) :=
   fun _ _ rows records slot state _ list _ => synSentFacts_of_rowsInvPlus ⟨rows, records⟩ slot state list
 
 /-- The SMSS of the ESTABLISHED row a bare `<SYN,ACK>` leaves is within the

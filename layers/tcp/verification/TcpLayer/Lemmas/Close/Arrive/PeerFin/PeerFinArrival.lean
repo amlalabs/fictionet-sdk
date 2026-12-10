@@ -30,7 +30,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -123,7 +123,7 @@ theorem peerFin_arrival_quiet
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (go : PeerFinGoStep)
+    (go : (PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
@@ -692,7 +692,7 @@ theorem peerFin_arrival
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (go : PeerFinGoStep)
+    (go : (PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }

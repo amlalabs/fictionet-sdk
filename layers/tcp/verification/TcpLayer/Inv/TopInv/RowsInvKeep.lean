@@ -109,11 +109,14 @@ theorem RowsInv.fresh_name_handoff_frame {mem : memory.Memory M Bf Rn Rw Ow}
     (same : ∀ n ∈ names (toHostLog l), cs' n = cs n)
     (activeBack : ∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc →
       (slotRecordId j row = nm ∧ row.reopen.from_tw = false) ∨
-      ActiveRowInc mem laws s cs l j row inc) :
+      ActiveRowInc mem laws s cs l j row inc)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l') ∧
     (∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc → row.reopen.from_tw = true →
       hostHandedOff (toHostLog l') cs' (slotRecordId j row) inc = true) ∧
     HandoffIsnFloor mem laws s' cs' l' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have noHandoff : ∀ n x t, HostEv.conn n x ∈ ([.conn nm tg] : List (HostEv Msg)) →
       x.ev ≠ .entry (.wire (.closed t .handOff)) := by
     intro n x t listed

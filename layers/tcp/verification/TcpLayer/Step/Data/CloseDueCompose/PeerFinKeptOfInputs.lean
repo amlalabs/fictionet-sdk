@@ -32,7 +32,7 @@ import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStepOfInputs
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
@@ -129,7 +129,7 @@ theorem peerFinKept_of_inputs
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (peerFinGoInputs : TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs)
+    (peerFinGoInputs : (TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs cookieKey))
     (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
       (row.state = .Closing ∨ row.state = .FinWait1) →
@@ -654,7 +654,7 @@ theorem peerFinKept_of_inputs
     have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
       change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
       rw [eread']; simp
-    let go : PeerFinGoStep := peerFinGoStep_of_inputs peerFinGoInputs
+    let go : (PeerFinGoStep cookieKey) := peerFinGoStep_of_inputs peerFinGoInputs
     obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
       go (m := m) rel1 reads1 rows1 nb1 due1 curSlot
         hopen1 hcs_eq hmatch env hco hnow0 hrecv hdec hseg rfl hrep hdisc hnc hnet_pair hloc_a.symm

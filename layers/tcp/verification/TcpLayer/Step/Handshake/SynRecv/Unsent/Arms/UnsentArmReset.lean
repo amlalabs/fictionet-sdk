@@ -118,12 +118,15 @@ theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
               (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
-        else row.incarnation.recv_cold.invalid_ack_at) :
-    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
-    (@unsent_arm_nonProc_taken M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
+        else row.incarnation.recv_cold.invalid_ack_at)
+    [noCookie : NoCookieKey cookieKey] :
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact ((@unsent_arm_nonProc_taken M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc F hRel hR hRows hNB
     hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot c'
-    rs uenv hopen act throttled hact hchallenge hrecvN hrow hece hreply hinv_at).toArriveObl
+    rs uenv hopen act throttled hact hchallenge hrecvN hrow hece hreply hinv_at).toArriveObl)
 
 /-- The taken step supplies the public arrival obligation. -/
 theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}

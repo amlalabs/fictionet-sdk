@@ -40,8 +40,8 @@ import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.OpenAfterClosingTickLookup
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -199,8 +199,8 @@ theorem arrive_openData_plus
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (deferred : TickDeferredPlusReceipt laws config key cookieKey)
-    (quietGo : DataQuietGoPlusStep)
-    (peerFinGo : PeerFinGoPlusStep)
+    (quietGo : (DataQuietGoPlusStep cookieKey))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey))
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)

@@ -31,8 +31,8 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Common.CannotReopen
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -149,7 +149,7 @@ theorem peerFin_arrival_quiet_plus
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (goPlus : PeerFinGoPlusStep)
+    (goPlus : (PeerFinGoPlusStep cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
@@ -662,7 +662,7 @@ theorem peerFin_arrival_plus
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (goPlus : PeerFinGoPlusStep)
+    (goPlus : (PeerFinGoPlusStep cookieKey))
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
       ArriveObl mem laws config key cookieKey s l h now b)
     [noCookie : NoCookieKey cookieKey] :

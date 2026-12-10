@@ -28,8 +28,8 @@ import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.InitRecoveryBudgetValueSpec
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Text.Steps
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.DupCaps.ClearLimitedTransmitTotal
@@ -1193,7 +1193,7 @@ theorem dataQuietGoPlusStep_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
     (finWaitKept : OtherGoKeptJoinFw1QuietStep)
     (finWait2Kept : OtherGoKeptJoinFw2Step) (finWaitIss : OtherGoKeptJoinFw1IssStep)
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
-    (fw1IssJoinGeom : Fw1IssJoinGeomCase) : DataQuietGoPlusStep := by
+    (fw1IssJoinGeom : Fw1IssJoinGeomCase) : (DataQuietGoPlusStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep

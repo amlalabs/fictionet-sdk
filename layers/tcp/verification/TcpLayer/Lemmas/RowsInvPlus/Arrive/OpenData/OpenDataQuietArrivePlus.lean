@@ -40,8 +40,8 @@ import TcpLayer.Lemmas.Close.Arrive.DuePlus.SelectedTickPlusReceipt
 import TcpLayer.Lemmas.Close.Arrive.Open.DueClose.OpenAfterClosingTickLookup
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Tw.Listener.ListenerDispatch
@@ -201,9 +201,9 @@ theorem openData_quiet_arrive_plus
     (target : TargetsRow mem s b at_ row hasFin)
     (openRow : IsOpenDataState row.state)
     (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
-    (quietGo : DataQuietGoPlusStep)
-    (peerFinGo : PeerFinGoPlusStep)
-    (goRecords : OpenGoRowRecords)
+    (quietGo : (DataQuietGoPlusStep cookieKey))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey))
+    (goRecords : (OpenGoRowRecords cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq

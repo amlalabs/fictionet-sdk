@@ -114,7 +114,7 @@ open TcpLayerTopDataGeneralProcRow
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentCrossingStep (crossingInc crossingInc_entries crossingInc_proto)
 open TcpLayerTopHandshakeSynSentCrossingArrive (SynSentCrossingGuard crossingRx crossingAgreed
-  CrossingRowOk)
+  (CrossingRowOk cookieKey))
 open TcpLayerArrive (bind_ok_inv ok_inj)
 
 set_option autoImplicit false
@@ -337,8 +337,8 @@ theorem crossing_issGuard {B E : Type}
 /-- `CrossingRowOk` from the SYN-SENT row facts: the match of the SYN-RECEIVED
 row through the generic producer, then the other clauses. -/
 theorem crossingRowOk_of
-    (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (extra : CrossingSynSentExtra) : CrossingRowOk := by
+    (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
+    (extra : (CrossingSynSentExtra cookieKey)) : (CrossingRowOk cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row after init inc net bytes decoded sg
     clock x m rowsFinal rel reads rows notBefore due records slot state sent list matched baseClock oldClock
     callTime _ decode segment _ header optionsRep hx route ports harr guard netMatch

@@ -86,10 +86,13 @@ theorem retained_offer_read
     (network : network_of src dst = ok (some net))
     (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
     (syn : ((seg.flags &&& arrive.SYN) != 0#u8) = true)
-    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss 0#u32 = ok (offers, none)) :
+    (retained : Tcp.time_wait_handoff mem host donor net sp dp seg mss 0#u32 = ok (offers, none))
+    [noCookie : NoCookieKey cookieKey] :
     offers = ((firstMatchingListener cs (toHostLog l)
         ⟨⟨tcpToAddr dst, UInt16.ofNat dp.val⟩, ⟨tcpToAddr src, UInt16.ofNat sp.val⟩⟩).map
       (tsForNewAt cs (toHostLog l))).getD previous.settings.offer_timestamps := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, _, _, donorRead⟩ := donorSlot
   have donorState : previous.incarnation.state = .TimeWait := timeWait
   rw [TcpEffect.time_wait_handoff_eq] at retained

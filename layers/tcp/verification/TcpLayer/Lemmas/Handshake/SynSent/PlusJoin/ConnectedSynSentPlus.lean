@@ -1018,8 +1018,8 @@ theorem synSentRemainder_plus
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row (effNow s now))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
+    (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     SynSentRemainder mem laws config key cookieKey s l h now := by
   have noCookieEq := noCookie.eq
@@ -1072,8 +1072,8 @@ theorem connected_synSent_plus
       SlotSome mem s slot row → row.state = .SynSent →
       TcpLayerTopTimersTickRtoOk.TickRecordInputsCs laws config key cookieKey cs slot row (effNow s now))
     (pathRoom : TcpLayerTopHandshakeSynSentProcess.PathRoomOk mem laws config key)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk)
-    (text : TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk)
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey))
+    (text : (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)

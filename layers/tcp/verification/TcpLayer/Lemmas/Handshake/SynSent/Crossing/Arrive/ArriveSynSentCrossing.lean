@@ -97,7 +97,7 @@ theorem arrive_synSent_crossing
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded)
-    (rowOk : CrossingRowOk)
+    (rowOk : (CrossingRowOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq

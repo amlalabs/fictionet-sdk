@@ -62,8 +62,11 @@ theorem arriveOblPlus_of_records_at
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlus.ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact TcpLayerTopArriveOver.ArriveOblOver.mono
     (fun _ _ _ hr => TcpLayerTopRowsInvPlus.TcpTopInvPlus.of_step hr.1 hr.2 records)

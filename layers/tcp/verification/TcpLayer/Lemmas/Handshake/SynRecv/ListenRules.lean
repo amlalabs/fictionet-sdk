@@ -194,13 +194,16 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey host cs log)
     (netRead : network_of source destination = ok (some net))
-    (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
+    (find : Tcp.find_for_with true mem host net sp dp = ok (some i))
+    [noCookie : NoCookieKey cookieKey] :
     let pair : Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
     ∃ row, SlotSome mem host i row ∧ row.state = .Listen ∧
       (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
         Lookup.Awaits AddressesRoutes.Address).takes pair ∧
       firstMatchingListener cs (toHostLog log) pair = some (slotRecordId i row) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let pair : Lookup.Pair AddressesRoutes.Address :=
     ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
   have matching (row : conn.Conn Bf Rn) :

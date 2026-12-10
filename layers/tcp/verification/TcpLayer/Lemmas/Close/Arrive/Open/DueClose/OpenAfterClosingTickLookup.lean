@@ -217,9 +217,12 @@ theorem open_due_controlOnly
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have hiss_le_una := ((rows.slot_wf i row selected).connected four).iss_le_una
   have huna_le_nxt := ((rows.slot_wf i row selected).connected four).una_le_next

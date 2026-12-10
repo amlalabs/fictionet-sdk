@@ -89,7 +89,7 @@ structure SynRecvDuePlusInputs
     TcpTopInvPlus mem laws config key cookieKey after l' h →
     0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now)
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row over `TcpTopInvPlus`. -/
-  hprocTaken : SynRecvProcArmTakenPlus
+  hprocTaken : (SynRecvProcArmTakenPlus cookieKey)
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -128,6 +128,6 @@ def SelectedSynRecvDueTick
       SynRecvDueTickOutcome row (effNow s now) closed current ∧
       (row.send.iss.val < row.send.max.val ∨
         (row.send.una = row.send.max ∧ row.retrans.first_handoff = .Deferred)) ∧
-      (current.state = .SynReceived → SynRecvProcArmTakenPlus)
+      (current.state = .SynReceived → (SynRecvProcArmTakenPlus cookieKey))
 
 end TcpLayerTopHandshakeSynRecvDuePlus

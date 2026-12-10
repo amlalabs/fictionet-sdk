@@ -145,8 +145,11 @@ from `RowPathCong.path_floor12`, discharging `PathRoomOk` automatically. -/
 theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
     (rows : RowsInv mem laws config key cookieKey s cs l) (records : RecordsInv laws s cs)
-    (hslot : SlotSome mem s slot row) (hst : row.state = .SynSent) :
+    (hslot : SlotSome mem s slot row) (hst : row.state = .SynSent)
+    [noCookie : NoCookieKey cookieKey] :
     12 < row.send_cold.path_mss.val := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have four : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨inc, hlast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot four
   have hpath : RowPathCong row inc := ((records slot row hslot).last inc hlast).2.2.1

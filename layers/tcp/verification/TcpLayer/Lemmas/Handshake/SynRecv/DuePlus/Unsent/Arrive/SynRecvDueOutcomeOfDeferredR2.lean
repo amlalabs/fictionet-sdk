@@ -24,7 +24,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsEquivSteps
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Steps
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
@@ -161,7 +161,7 @@ theorem synRecv_due_outcome_of_deferred_r2
     (installed : TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row
       clock closed) :
     ∃ current, SlotSome mem after slot current ∧ SynRecvDueTickOutcome row clock closed current ∧
-      (current.state = .SynReceived → SynRecvProcArmTakenPlus) := by
+      (current.state = .SynReceived → (SynRecvProcArmTakenPlus cookieKey)) := by
   cases installed with
   | closed selected state =>
     exact ⟨_, selected, .closed _ state, fun stay => conn.State.noConfusion (state.symm.trans stay)⟩

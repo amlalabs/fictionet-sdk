@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Stages.AckStall
 import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.CcSpec.CubicKMsTotalSpec
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.SlotRows
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaTimers
@@ -113,9 +113,12 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (hclk : s.clock.val ≤ s'.clock.val) (hnow_le : c.now.val ≤ s'.clock.val)
     (howes' : c'.owes = true)
     (hecn_hold : c'.state ≠ .TimeWait → c'.ecn.timer_hold = c2.ecn.timer_hold)
-    (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit) :
+    (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit)
+    [noCookie : NoCookieKey cookieKey] :
     c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hntw hlt
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1

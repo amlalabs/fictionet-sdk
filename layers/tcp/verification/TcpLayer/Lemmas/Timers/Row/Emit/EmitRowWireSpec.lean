@@ -341,13 +341,16 @@ theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built len)
     (span : TcpLayerSegmentFin.PlanTextSpan row s.built.plan)
-    (flight : RowFlightWf (runsLaw laws) row) :
+    (flight : RowFlightWf (runsLaw laws) row)
+    [noCookie : NoCookieKey cookieKey] :
     ∃ after, output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.built s.clock = ok after ∧
       SentCorePreserved row after ∧
       SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst row after s.built.plan := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨records, _, rows, _, _⟩ := rel.witness
   have rowWf := rows.slot_wf i row present
   have connected := rowWf.connected ready.live
@@ -373,10 +376,13 @@ theorem prepared_sent_post_of_run {mem : memory.Memory M Bf Rn Rw Ow}
     (actual : output.Conn.sent mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst (rowAtClock (effNow s' now) row) s'.built
-      (effNow s' now) = ok after) :
+      (effNow s' now) = ok after)
+    [noCookie : NoCookieKey cookieKey] :
     SentCorePreserved (rowAtClock (effNow s' now) row) after ∧
     SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst (rowAtClock (effNow s' now) row) after s'.built.plan := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨selectedRow, selectedSlot, ready, _, span, _, effective, clock, _⟩ :=
     prepare_row_origin_spec now hd i rel prep selected nextRel
   have same : selectedRow = row := by
@@ -404,7 +410,8 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (hout : out.length = hd.len.val) :
+    (hout : out.length = hd.len.val)
+    [noCookie : NoCookieKey cookieKey] :
     ∃ (s'' : Tcp M Bf Rn Rw Ow) (out' : Slice U8) (row row' : conn.Conn Bf Rn),
       (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out') ∧
       out'.length = hd.len.val ∧
@@ -436,6 +443,8 @@ theorem emit_row_exec_spec {mem : memory.Memory M Bf Rn Rw Ow}
       s''.cookies = s'.cookies ∧
       (∀ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s''.rows = ok n →
         0 < n.val → s''.turn.val < n.val) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨row, hslot, ready, _, hspan, _, heff_eq, hrow_now, _⟩ :=
     prepare_row_origin_spec now hd at_ rel prep selected rel'
   obtain ⟨_, _, rows, _, _⟩ := rel'.witness

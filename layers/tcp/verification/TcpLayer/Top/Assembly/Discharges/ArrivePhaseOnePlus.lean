@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Step
 import TcpLayer.Lemmas.Close.Arrive.Common.OwedRepliesHeadSynAckOfIssNone
 import TcpLayer.Lemmas.Close.Arrive.DeferredControl
 import TcpLayer.Lemmas.Close.Arrive.DuePlus.LastRecordsCloseOpenRtoBackoff
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.Arrive.Prep.TargetsRowDispatchTcb
 import TcpLayer.Lemmas.Data.Arrive.Quiet.Inputs.EstAdvCubicSync
@@ -51,7 +51,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.SynRecvGoStepOf
 import TcpLayer.Lemmas.Handshake.SynRecv.KeepsAwaited.GeneralKeepsAwaited
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
-import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk cookieKey)
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckRttOff
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ConnectedSynSentPlus
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
@@ -92,8 +92,8 @@ import TcpLayer.Step.Handshake.ArrivalRoute
 import TcpLayer.Step.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvProcArmTakenPlusOfGo
 import TcpLayer.Step.Handshake.SynRecv.DuePlus.Unsent.Arrive.ArriveSynRecvUnsentCalmOwedPlus
 import TcpLayer.Step.Handshake.SynRecv.ProcGo.SynRecvProcArmOfGo
-import TcpLayer.Step.Handshake.SynSent.Est.Text.ProcRow.SynAckTextArriveOk
-import TcpLayer.Step.OpenGo.RowRecords.OpenGoRowRecords
+import (TcpLayer.Step.Handshake.SynSent.Est.Text.ProcRow.SynAckTextArriveOk cookieKey)
+import (TcpLayer.Step.OpenGo.RowRecords.OpenGoRowRecords cookieKey)
 import TcpLayer.Step.RowsInvPlus.Arrive.ArriveListenResetFullRecords
 import TcpLayer.Step.RowsInvPlus.Arrive.Closing.LastAckDueArrivePlus
 import TcpLayer.Step.RowsInvPlus.Arrive.Matched
@@ -171,8 +171,8 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Direct export of `TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs`. -/
 theorem closeGoStep_of_inputs_live :
-    TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs →
-      TcpLayerTopCloseArriveClosingGo.CloseGoStep :=
+    (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey) →
+      (TcpLayerTopCloseArriveClosingGo.CloseGoStep cookieKey) :=
   TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs
 
 end SharedHelpers
@@ -248,7 +248,7 @@ theorem connected_synRecv_crossing_plus_joined
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotalPlus now H)
-  have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
+  have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep none) :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
   have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
@@ -677,8 +677,8 @@ theorem arriveMatchedLeaves_of_producers
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
     (deferredPlus : TickDeferredPlusReceipt laws config key cookieKey)
-    (quietGo : TcpLayerTopDataArriveQuietInputs.DataQuietGoPlusStep)
-    (peerFinGo : TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoPlusStep)
+    (quietGo : (TcpLayerTopDataArriveQuietInputs.DataQuietGoPlusStep cookieKey))
+    (peerFinGo : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinGoPlusStep cookieKey))
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))

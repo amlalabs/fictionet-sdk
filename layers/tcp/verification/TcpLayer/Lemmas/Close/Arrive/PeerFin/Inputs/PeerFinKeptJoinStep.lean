@@ -26,7 +26,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Rfc.SnocReceivedCloseReads
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Data.General.Classify
@@ -268,9 +268,9 @@ theorem peerFin_closeWait_dup_step
 end ConcreteFin
 
 /-- `PeerFinGoStep` strengthened with `RowRecords (runsLaw laws) c inc`. -/
-def PeerFinGoPlusStep : Prop :=
+def PeerFinGoPlusStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -337,9 +337,9 @@ def PeerFinGoPlusStep : Prop :=
 /-- `PeerFinGoPlusStep` on a peer `<FIN>` the run leaves untaken (`PeerFinUntakenCase`): proved in
 `TcpLayerTopCloseArrivePeerFinUntaken.peerFinUntakenStep_holds` through the `other_go` slices
 widened to `FinUntaken`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
-def PeerFinUntakenStep : Prop :=
+def PeerFinUntakenStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -408,9 +408,9 @@ def PeerFinUntakenStep : Prop :=
 /-- `PeerFinGoPlusStep` on a peer `<FIN>` past the kept one (`PeerFinKeptJoinCase`): proved in
 `TcpLayerTopCloseArrivePeerFinKeptJoinStep.peerFinKeptJoinStep_holds` through the kept-join
 `other_go` steps widened to `KeptFinOk`, and passed to `peerFinGoPlusStep_of_inputsResidual`. -/
-def PeerFinKeptJoinStep : Prop :=
+def PeerFinKeptJoinStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}

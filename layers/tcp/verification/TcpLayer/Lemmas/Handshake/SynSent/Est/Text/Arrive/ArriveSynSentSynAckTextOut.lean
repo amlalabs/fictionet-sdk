@@ -18,7 +18,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Data.PhaseSelect.Plus
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.ArriveSynSentSynAckPast
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk cookieKey)
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
@@ -76,8 +76,8 @@ theorem arrive_synSent_synAck_textOut
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckTextOutGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckTextProcRowOk)
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq

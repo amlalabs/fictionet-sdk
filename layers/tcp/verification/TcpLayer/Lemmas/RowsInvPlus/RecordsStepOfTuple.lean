@@ -171,7 +171,10 @@ def RecordsStep (mem : memory.Memory M Bf Rn Rw Ow)
 theorem TcpTopInvPlus.of_step {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l' : List (CallsEv Msg)} {h' : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s' l' h') (step : RecordsStep mem laws config key cookieKey s cs s' l')
-    (hrec : RecordsInv laws s cs) : TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
+    (hrec : RecordsInv laws s cs)
+    [noCookie : NoCookieKey cookieKey] : TcpTopInvPlus mem laws config key cookieKey s' l' h' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, records⟩ := step
   exact ⟨rel.kept, rel.clock_inv, rel.host_queue,
     ⟨cs', reads, ⟨rows, records hrec⟩, notBefore, due⟩, rel.no_wire_close, rel.no_rtt_cleared, rel.open_first⟩
@@ -223,8 +226,11 @@ theorem callOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      CallOblRecords mem laws config key cookieKey s cs l h now q) :
+      CallOblRecords mem laws config key cookieKey s cs l h now q)
+    [noCookie : NoCookieKey cookieKey] :
     CallOblPlus mem laws config key cookieKey s l h now q := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   obtain ⟨x, s', es, call, rel, at_, on, recs⟩ := step cs reads rows notBefore due
   exact ⟨x, s', es, call, TcpTopInvPlus.of_step rel recs records, at_, on⟩
@@ -273,8 +279,11 @@ theorem arriveOblPlus_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
+      ArriveOblRecords mem laws config key cookieKey s cs l h now b)
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
     (step cs reads rows notBefore due)
@@ -544,8 +553,11 @@ theorem recordsStep_of_tuple {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
       DueInv mem laws s' cs' l' ∧ Q cs')
-    (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs') :
+    (records : ∀ cs', Q cs' → RecordsInv laws s cs → RecordsInv laws s' cs')
+    [noCookie : NoCookieKey cookieKey] :
     RecordsStep mem laws config key cookieKey s cs s' l' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs', reads, rows, notBefore, due, q⟩ := H
   exact ⟨cs', reads, rows, notBefore, due, records cs' q⟩
 

@@ -20,7 +20,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Challenge.Count
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Cookie.Tag
 
@@ -108,7 +108,7 @@ structure SynRecvDueInputs
       (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
       current.incarnation.challenge.window_ms.val
   /-- Open `Outcome.process` arm (taken) for a ticked quiet `SYN-RECEIVED` row. -/
-  hprocTaken : SynRecvProcArmTaken
+  hprocTaken : (SynRecvProcArmTaken cookieKey)
   /-- The selected row still has only its SYN,ACK in flight after the tick. -/
   sendMax : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)}
     {slot : Usize} {current : conn.Conn Bf Rn},

@@ -66,7 +66,8 @@ private theorem fourTuple_deferred_controlOnly_core
     (four : HasFourTuple row.state)
     (rtoPos : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
-      (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true) :
+      (earliestRtoPosition inc.agreed (entries inc.log)).isSome = true)
+    [noCookie : NoCookieKey cookieKey] :
     ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -75,6 +76,8 @@ private theorem fourTuple_deferred_controlOnly_core
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg net bytes decoded seg hb hdata hdec hseg hnoRst
   obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, _, hb0, haddr0, hnet0, hdata0,
     hdec0, _, _, hfind0, hslot0, _⟩ := target
@@ -199,7 +202,8 @@ theorem fourTuple_deferred_controlOnly_of_plus
       row.retrans.first_handoff = .Deferred)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
-    (defDue : ClosingDeferredDue row eff) :
+    (defDue : ClosingDeferredDue row eff)
+    [noCookie : NoCookieKey cookieKey] :
     ∀ proto dg net bytes decoded seg,
       b = .Upward (.Transport proto dg) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
@@ -208,6 +212,8 @@ theorem fourTuple_deferred_controlOnly_of_plus
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
     exact slot

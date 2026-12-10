@@ -176,7 +176,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       (ourSyns inc.proto).any (·.isInitialSyn) = true →
       (peerSyns inc.proto).any (·.isSynAck) = true)
-    (hproc : SynRecvProcArm)
+    (hproc : (SynRecvProcArm cookieKey))
     -- A row awaiting the crossing SYN,ACK (see the module comment).
     (hagree : row.incarnation.send_cold.crossing = .Awaited → ∀ inc : Inc Msg,
       (cs (slotRecordId at_ row)).getLast? = some inc →

@@ -36,7 +36,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst
 import TcpLayer.Lemmas.Handshake.SynRecv.Connected
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.ArriveSynRecvDueSentCs
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.RowsInvOfRowsEquiv
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Unsent.Due
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Defs

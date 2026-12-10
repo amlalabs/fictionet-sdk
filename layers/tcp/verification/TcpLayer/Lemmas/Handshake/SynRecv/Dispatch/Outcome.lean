@@ -144,7 +144,7 @@ theorem synRecv_of_outcome {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
     -- Not yet available (see `SynRecvProcArm`, and the restore arm).
-    (hproc : SynRecvProcArm)
+    (hproc : (SynRecvProcArm cookieKey))
     (hchallenge : row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
       row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince

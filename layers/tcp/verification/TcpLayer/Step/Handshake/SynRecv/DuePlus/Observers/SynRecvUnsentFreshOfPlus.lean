@@ -147,7 +147,7 @@ continuations:
 - `TcpLayerTopHandshakeSynRecvDuePlusSentDue`: the five-branch sent SYN-RECEIVED due-tick dispatcher
 - `TcpLayerTopHandshakeSynRecvDuePlusUnsentSteps`: the unsent SYN-RECEIVED native ticks: quiet, ECN release, deferred retry
 - `TcpLayerTopHandshakeSynRecvDuePlusUnsentDue`: the unsent SYN-RECEIVED due-tick dispatcher
-- `TcpLayerTopHandshakeSynRecvDuePlusArmTaken`: SynRecvProcArmTakenPlus and its discharge from the go step
+- `TcpLayerTopHandshakeSynRecvDuePlusArmTaken`: (SynRecvProcArmTakenPlus cookieKey) and its discharge from the go step
 - `TcpLayerTopHandshakeSynRecvDuePlusOutcomeTaken`: SYN-RECEIVED from a taken outcome
 - `TcpLayerTopHandshakeSynRecvDuePlusInputs`: SynRecvDuePlusInputs and the selected due tick
 - `TcpLayerTopHandshakeSynRecvDuePlusSelected`: arrive_synRecv_due_sent_plus and the due arrival

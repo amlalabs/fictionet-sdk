@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Close.Arrive.AckSyncSpec.Sync
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.TailAny.ArriveTextClosingAny
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.AckDataKept
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.RecvFields
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
@@ -175,10 +175,13 @@ theorem peerFin_closeWait_dup_ts_and_probes {s : Tcp M Bf Rn Rw Ow} {cs : Nat �
     (hnext_ge : c.recv.next.val ≤ c'.recv.next.val)
     (hnss' : c'.state ≠ .SynSent)
     (ceHon : Bool) (q : List UInt32) (samp : Option UInt32)
-    (hes : ∀ e ∈ es, ReactEntry e) :
+    (hes : ∀ e ∈ es, ReactEntry e)
+    [noCookie : NoCookieKey cookieKey] :
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m :: es)) ∧
     (c.idle = .Off → c'.probes_unanswered = c.probes_unanswered) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hcw]
   have hfl : arv.segment.header.flags = Flags.ofNat sg.flags.val := hseg.flags
   have hr' : (Flags.ofNat sg.flags.val).rst = false := by rw [← hfl]; exact hrst

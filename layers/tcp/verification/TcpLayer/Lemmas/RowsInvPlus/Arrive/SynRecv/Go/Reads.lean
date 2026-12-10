@@ -81,8 +81,8 @@ set_option autoImplicit false
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoReads
 
 /-- **The row reads of the processed SYN-RECEIVED row.** -/
-theorem goRowReads : GoRowReads := by
-  unfold GoRowReads
+theorem goRowReads : (GoRowReads cookieKey) := by
+  unfold (GoRowReads cookieKey)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'
     F hRel hR hRowsPlus hNB hDue hslot hsr hcs_nm hm hloc hret hce_eq hbelow hnet_pair htake

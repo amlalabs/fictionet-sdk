@@ -359,7 +359,8 @@ theorem accepted_handoff_of_selected
     (donorSlot : SlotSome mem host donor previous)
     (timeWait : previous.state = .TimeWait)
     (selected : Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
-      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener)) :
+      decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, some listener))
+    [noCookie : NoCookieKey cookieKey] :
     let pair : TcpProtoSpec.Lookup.Pair AddressesRoutes.Address :=
       ⟨⟨tcpToAddr dst, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr src, UInt16.ofNat decoded.fields.source_port.val⟩⟩
@@ -372,6 +373,8 @@ theorem accepted_handoff_of_selected
       HandoffListenerPrepared mem next prepared initial host.key decoded seg net ends clock offset ∧
       AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
         previous next closed prepared accepted := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro pair
   obtain ⟨_, _, _, donorRead⟩ := donorSlot
   obtain ⟨next, found, nextRead, offer, fresh, room⟩ :=
@@ -422,10 +425,13 @@ theorem time_wait_handoff_decision {laws : TcpStorageLaws mem}
     (rows : RowsInv mem laws config key cookieKey host cs l)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (network : network_of src dst = ok (some net))
-    (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait) :
+    (donorSlot : SlotSome mem host donor previous) (timeWait : previous.state = .TimeWait)
+    [noCookie : NoCookieKey cookieKey] :
     ∃ offers recipient,
       Tcp.time_wait_handoff mem host donor net decoded.fields.source_port
         decoded.fields.destination_port seg decoded.options.mss 0#u32 = ok (offers, recipient) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, counted, _, donorRead⟩ := donorSlot
   simp only [TcpEffect.time_wait_handoff_eq]
   split

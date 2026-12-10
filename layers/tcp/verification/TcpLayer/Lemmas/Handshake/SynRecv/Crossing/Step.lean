@@ -250,8 +250,8 @@ theorem synRecvCrossing_step {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `SynRecvCrossingStepOk`: every run of the marked arm, with the row's reads
 against its last log. -/
-theorem synRecvCrossingStepOk : SynRecvCrossingStepOk := by
-  unfold SynRecvCrossingStepOk
+theorem synRecvCrossingStepOk : (SynRecvCrossingStepOk cookieKey) := by
+  unfold (SynRecvCrossingStepOk cookieKey)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads _ _ _ _ _ _ hunicast

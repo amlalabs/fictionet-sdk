@@ -39,7 +39,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Arm.Rst.Room
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Ack
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Rfc
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.ArmTaken.SynRecvGoStepSynDischarge
 import TcpLayer.Lemmas.Handshake.SynRecv.DuePlus.Observers.SynRecvEstablishedFalse
 import TcpLayer.Lemmas.Handshake.SynRecv.EndNext.Listen.ListenRowMatch
@@ -163,7 +163,7 @@ theorem synRecv_of_outcome_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst config.receive_bytes key (netSwap (netOf net))
       { row with now := eff } c' inc.agreed inc.proto rs eff.val segIn.bytes
       (arrOf srcA dstA segIn seg).arrival sg sack sack_len reply)
-    (hprocTaken : SynRecvProcArmTakenPlus)
+    (hprocTaken : (SynRecvProcArmTakenPlus cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq

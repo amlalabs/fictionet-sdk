@@ -22,7 +22,7 @@ import TcpLayer.Lemmas.Data.General.OpenBranch.TimestampTimerFrame
 import TcpLayer.Lemmas.Data.General.Rx
 import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Handshake.SynRecv.Classify.Env
-import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken
+import (TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvProcArmTaken cookieKey)
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Step.GoNoPendingSynRecv
 import TcpLayer.Lemmas.Handshake.SynRecv.Open
@@ -64,9 +64,9 @@ variable {cookieKey : Option TcpCookieKey}
 
 /-- Carried (`TcpTopInvPlus` / `RowsInvPlus`) counterpart of `SynRecvProcArmTaken`
 for the `Outcome.process` arm on a post-tick quiet `SYN-RECEIVED` row. -/
-def SynRecvProcArmTakenPlus : Prop :=
+def SynRecvProcArmTakenPlus (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -147,7 +147,7 @@ def SynRecvProcArmTakenPlus : Prop :=
 /-- `TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn` is impossible: RFC 5961 SYN check
 (`TcpLayerTopHandshakeSynRecvSynCheck.actionOk_synRecv_syn_ne_process`) forbids `.process`
 for any non-RST segment with `SYN = true` in `.SynReceived`. -/
-theorem synRecvGoStepSyn_discharge : TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn := by
+theorem synRecvGoStepSyn_discharge : (TcpLayerTopHandshakeSynRecvGoStep.SynRecvGoStepSyn cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce' twOffers
     _ _ _ _ _ _ _ hsr _ hm _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ hflags hact _ _ hsyn

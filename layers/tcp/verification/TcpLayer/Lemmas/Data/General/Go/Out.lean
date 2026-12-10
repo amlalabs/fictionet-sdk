@@ -110,7 +110,7 @@ goes:
 
 /-! The parts, each its own module:
 
-- `TcpLayerTopDataGeneralGoOut`: the statement: ProcOut, the arrival step from it, SegRel from the decode, GoStep
+- `TcpLayerTopDataGeneralGoOut`: the statement: ProcOut, the arrival step from it, SegRel from the decode, (GoStep cookieKey)
 - `TcpLayerTopDataGeneralGoStage`: the ESTABLISHED accepted pre-FIN slice: the decision, the receive stage and the mask
 - `TcpLayerTopDataGeneralGoText`: the text stage of the slice
 - `TcpLayerTopDataGeneralGoRecv`: the receive tail of the slice (open and zero window)
@@ -119,7 +119,7 @@ goes:
 - `TcpLayerTopDataGeneralGoDuplicate`: the third duplicate ACK: history, recovery, loss trigger and fast retransmit
 - `TcpLayerTopDataGeneralGoKarn`: Karn's state on the slice: third duplicate, write-back and RTT reactions
 - `TcpLayerTopDataGeneralGoAcks`: the ACK deadlines of the slice's record
-- `TcpLayerTopDataGeneralGoSliceOut`: the slice's endpoint log and host reading with SEG.ACK = SND.UNA, and GoStep on the slice for ProcRowOk (one module: the urgent steps restate the reads' match)
+- `TcpLayerTopDataGeneralGoSliceOut`: the slice's endpoint log and host reading with SEG.ACK = SND.UNA, and (GoStep cookieKey) on the slice for ProcRowOk (one module: the urgent steps restate the reads' match)
 - `TcpLayerTopDataGeneralGoTake`: the slice with the ports and the dispatch proved
 - `TcpLayerTopDataGeneralGoTsFrame`: the Timestamps frame through the text stage (tsKeep)
 - `TcpLayerTopDataGeneralGoTsSync`: ts_sync on the slice
@@ -579,9 +579,9 @@ the row `c'`. The host `s'` holds `c'` at `at_` at clock `t`, owing reports
 as the host sets it. Then the decision `.process` (with the CE mark taken,
 the queue left and the RTT sample of the run) meets `RecvOk`, and the
 processed row meets `ProcOut`. -/
-def GoStep : Prop :=
+def GoStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}

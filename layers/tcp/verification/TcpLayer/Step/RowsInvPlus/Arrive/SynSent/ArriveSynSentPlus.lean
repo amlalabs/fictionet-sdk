@@ -34,9 +34,9 @@ import TcpLayer.Lemmas.Handshake.SynSent.Due.SynSentSentControlOnly
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.RowsInvPlusOfRowsEquiv
 import TcpLayer.Lemmas.Handshake.SynSent.DuePlus.SynSentRemainderOfPlus
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
-import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckReactOk cookieKey)
 import TcpLayer.Lemmas.Handshake.SynSent.Est.React.SynAckRttOff
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk cookieKey)
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Folded.ArriveSynSentQuietOfStampsOff
 import TcpLayer.Lemmas.Handshake.SynSent.PlusJoin.ConnectedSynSentPlus

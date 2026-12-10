@@ -79,7 +79,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.PreLog
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Records.RowRecordsSynAck
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Records.SynAckEcnMayMark
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Row.TakeGeneralSynSentSynAckBare
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Arrive.SynAckTextProcRowOk cookieKey)
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Row.SynAckUnackedRxLe
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Run.SynAckFinRunRowMatchesInc
@@ -200,9 +200,9 @@ theorem toHostLog_synAckUrgRest (nm t : Nat) (rtt : Option Nat) (cg : Congestion
 
 /-- Named: `SynAckTextProcRowOk` for the record that also takes the urgent
 report `urg` the run queued (`hrepNone`, `hrepSome`). -/
-def SynAckUrgProcRowOk : Prop :=
+def SynAckUrgProcRowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}
@@ -458,8 +458,8 @@ theorem arrive_synSent_synAck_urgPast
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgPastLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckUrgProcRowOk)
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckUrgProcRowOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq
@@ -1138,8 +1138,8 @@ theorem arrive_synSent_synAck_urgFinIn
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (urgFinInLeaf (min ((bufLaw laws).view row.recv_buffer.storage).length 65535)))
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckUrgProcRowOk)
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckUrgProcRowOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq

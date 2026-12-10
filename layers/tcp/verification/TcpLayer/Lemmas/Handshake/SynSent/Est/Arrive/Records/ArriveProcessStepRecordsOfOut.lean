@@ -277,8 +277,11 @@ theorem arriveObl_of_records_at
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TcpLayerTopRowsInvPlus.RecordsInv laws s cs →
-      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
+      TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b)
+    [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact (step cs reads rows notBefore due records).toArriveObl
 
@@ -296,7 +299,7 @@ variable {M Bf Rn Rw Ow : Type}
 `SynSentFactsAt` with the row records for `R`. -/
 theorem synSentFactsAt_of_ok
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Array U8 32#usize} (facts : SynSentFactsOk) :
+    {config : memory.Config} {key : Array U8 32#usize} (facts : (SynSentFactsOk cookieKey)) :
     SynSentFactsAt mem laws config key cookieKey
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc) :=
   fun {_} {_} {_} {_} {at_} {row} {_} {inc} rel reads rows recs slot st sn list matched =>

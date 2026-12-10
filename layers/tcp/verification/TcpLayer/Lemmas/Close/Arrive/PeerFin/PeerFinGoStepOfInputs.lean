@@ -20,7 +20,7 @@ import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.MatchesRowOk
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
@@ -182,9 +182,9 @@ structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
 /-- Factored Phase 2 Go inputs for `PeerFinGoStep` (mirroring
 `TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs`), supporting out-of-order
 receive queues `q` and urgent reports `optUrg` on all four open data states. -/
-def PeerFinGoInputs : Prop :=
+def PeerFinGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -246,7 +246,7 @@ def PeerFinGoInputs : Prop :=
 
 /-- Build `PeerFinGoStep` from `PeerFinGoInputs` through `go_slice_reads_open_compatible` and
 `procOut_of_adv`. -/
-theorem peerFinGoStep_of_inputs (inputs : PeerFinGoInputs) : PeerFinGoStep := by
+theorem peerFinGoStep_of_inputs (inputs : (PeerFinGoInputs cookieKey)) : (PeerFinGoStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc

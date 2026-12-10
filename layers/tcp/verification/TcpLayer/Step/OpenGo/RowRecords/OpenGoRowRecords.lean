@@ -48,8 +48,8 @@ set_option autoImplicit false
 namespace TcpLayerTopOpenGoRowRecords
 
 /-- **`OpenGoRowRecords`**, composed from the lemmas above. -/
-theorem openGoRowRecords : OpenGoRowRecords := by
-  unfold OpenGoRowRecords
+theorem openGoRowRecords : (OpenGoRowRecords cookieKey) := by
+  unfold (OpenGoRowRecords cookieKey)
   intro _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
     hrel hR hRows hNB hDue hslot hst hcs hm hrec hfar henv hack hrun hseg hflags hverd hact hbytes
     hrepD hsackD hout

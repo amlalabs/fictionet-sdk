@@ -174,9 +174,9 @@ action is the right one for it (`ActionOk`, the shared classifier's
 check from an unacceptable segment's return. The processed row `c'` meets `ProcOut` for the received entry
 `openRx c c.now.val bts arv .process ceHon q samp`. This is the Phase 2 Go
 machinery (`GoStep`) for CLOSING and LAST-ACK rows. -/
-def CloseGoStep : Prop :=
+def CloseGoStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}

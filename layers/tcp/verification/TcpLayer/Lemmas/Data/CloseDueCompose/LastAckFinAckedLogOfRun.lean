@@ -35,7 +35,7 @@ import TcpLayer.Lemmas.Close.Arrive.LastAck.FinLog.RepOfDecodeReceived
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseTakeGeneralFromSource
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Row
 import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Total
 import TcpLayer.Lemmas.Close.Arrive.Una.Spec.Inner.AdvanceUnaInnerTimerFrame
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags

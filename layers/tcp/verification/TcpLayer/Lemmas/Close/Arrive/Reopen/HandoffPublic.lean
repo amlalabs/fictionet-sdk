@@ -245,7 +245,8 @@ theorem public_handoff_of_accepted
     (below : tcpReading.below (downs h) (.record input) =
       .host (.segment (endsToPair accepted.ends).remoteSocket.address
         (endsToPair accepted.ends).localSocket.address (rx.input more)))
-    (noKey : start.cookies = none := by cookie_none) :
+    (noKey : start.cookies = none := by cookie_none)
+    [noCookie : NoCookieKey cookieKey] :
     let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := (l ++ beforeEvents) ++ events
@@ -260,6 +261,8 @@ theorem public_handoff_of_accepted
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ beforeEvents) events rx.t rx.t →
     (RecordsInv laws original cs → RecordsInv laws final after) →
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   intro reads afterClock queue rows notBefore due atBefore onTimeBefore onTime carryRecords
   have taken := take_general_accepted_handoff mem clockRead decode segment keep findDonor tick run
@@ -268,11 +271,11 @@ theorem public_handoff_of_accepted
     reads afterClock queue rows notBefore due
   let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
     (endsToPair accepted.ends) rx more
-  have records : RecordsStep mem laws config key cookieKey original cs final ((l ++ beforeEvents) ++ events) :=
+  have records : RecordsStep mem laws config key none original cs final ((l ++ beforeEvents) ++ events) :=
     ⟨after, reads, rows, notBefore, due, carryRecords⟩
-  have atEvents : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At rx.t events := handoff_at rx.t rfl
+  have atEvents : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At rx.t events := handoff_at rx.t rfl
   have atAll := at_append atBefore atEvents
-  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (beforeEvents ++ events) rx.t rx.t := by
+  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (beforeEvents ++ events) rx.t rx.t := by
     intro recovery
     rw [← List.append_assoc]
     exact onTime (onTimeBefore recovery)

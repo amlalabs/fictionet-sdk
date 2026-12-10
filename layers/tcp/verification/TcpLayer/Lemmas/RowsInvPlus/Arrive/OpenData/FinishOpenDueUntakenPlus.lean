@@ -646,9 +646,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- `RowRecords` preservation predicate for `.Go` steps on an open-data, CLOSING or LAST-ACK
 row (`hasFin = false` or `true`): the row stays open, so its records are those of the row the
 processed arrival leaves against the log it makes. -/
-def OpenGoRowRecords : Prop :=
+def OpenGoRowRecords (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {rs0 : ReceiveState}
@@ -822,7 +822,7 @@ deferred tick receipt and the quiet / peer-FIN Go steps are parameters of
 `arrive_openData_plus`, supplied by the top theorem's own inputs. -/
 structure OpenDataArriveResidual (mem : memory.Memory M Bf Rn Rw Ow)
     (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
-  goRecords : OpenGoRowRecords
+  goRecords : (OpenGoRowRecords cookieKey)
 
 end ResidualsAndEntry
 

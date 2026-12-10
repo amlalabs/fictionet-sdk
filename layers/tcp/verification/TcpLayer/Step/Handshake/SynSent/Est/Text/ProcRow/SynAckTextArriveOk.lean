@@ -16,7 +16,7 @@ import TcpLayer.Inv.TopInv.OfFrame
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Arrive
 import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.Compose
-import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk
+import (TcpLayer.Lemmas.Handshake.SynSent.Est.Text.ProcRow.SynAckTextTakenOk cookieKey)
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 
 open Aeneas Aeneas.Std Result
@@ -38,9 +38,9 @@ set_option linter.unusedSimpArgs false
 namespace TcpLayerTopHandshakeSynSentEstTextProcRow
 
 /-- `SynAckTextArriveOk`: the plain arrival of `synAckTextTakenOk`. -/
-theorem synAckTextArriveOk (facts : TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk)
-    (react : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk) :
-    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+theorem synAckTextArriveOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
+    (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
   TcpLayerTopHandshakeSynSentEstTextCompose.synAckTextArriveOk_of_taken
     (synAckTextTakenOk facts react)
 

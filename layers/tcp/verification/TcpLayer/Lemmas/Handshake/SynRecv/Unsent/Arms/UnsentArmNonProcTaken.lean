@@ -145,8 +145,11 @@ theorem unsent_arm_nonProc_taken {mem : memory.Memory M Bf Rn Rw Ow}
               (arrOf srcA dstA segIn seg).arrival act false rs.queued none throttled) &&
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
-        else row.incarnation.recv_cold.invalid_ack_at) :
+        else row.incarnation.recv_cold.invalid_ack_at)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : act ≠ .process := by rcases hact with rfl | rfl <;> decide
   have hle : row.now.val ≤ eff.val := by

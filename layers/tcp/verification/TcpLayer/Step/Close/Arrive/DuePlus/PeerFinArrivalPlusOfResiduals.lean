@@ -38,8 +38,8 @@ import TcpLayer.Lemmas.Close.Arrive.Open.FinRfc.StalledSinceSnocReceived
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Due.PeerFinKeptArm
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinArrivalPlus
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinGoPlusStepOfInputsResidual
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveResetSyncSpec
@@ -147,7 +147,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 uses `rowsPlus1 : RowsInvPlus` on the post-tick host to discharge `challengeCountOk`,
 `unaIssCrossingOffers`, and the `RowRecords` premise of `PeerFinGoPlusStep` directly. -/
 theorem peerFinKeptPlus_of_goPlus
-    (goPlus : PeerFinGoPlusStep)
+    (goPlus : (PeerFinGoPlusStep cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     PeerFinKeptPlusArm mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
@@ -675,8 +675,8 @@ theorem peerFinKeptPlus_of_goPlus
 zero `challengeCountOk`, zero `unaIssCrossingOffers`, zero full `PeerFinGoInputs`. -/
 theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual)
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
-    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     PeerFinKeptPlusArm mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
@@ -693,8 +693,8 @@ theorem peerFin_arrival_plus_of_residuals
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (finRes : PeerFinGoInputsResidual)
-    (untaken : TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep)
-    (keptJoin : TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep)
+    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
     (deferredControl : PeerFinDeferredControl mem laws config key)
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)

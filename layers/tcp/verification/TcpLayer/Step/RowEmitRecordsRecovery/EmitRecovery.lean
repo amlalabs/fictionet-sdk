@@ -95,8 +95,11 @@ and HighRxt moves to the end of its text (`sent_rxt_frame`); the FIN it carries 
 end, or at SND.UNA when it goes alone. A position at or past the old SND.MAX was never resent
 (`not_resent_past_nxt`). -/
 theorem emit_rxt_high (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
-    (h : RowRecovery row inc) :
+    (h : RowRecovery row inc)
+    [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopRowRecovery.RxtHigh row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hent : entries (Inc.appendOwn inc [.entry (.sent tx more)]).log =
       entries inc.log ++ [.sent tx more] := by rw [TcpLayerTopFrame.appendOwn_entries]; rfl
   have htxseg : tx.seg = seg := by rw [C.htx]

@@ -328,8 +328,11 @@ private theorem finish_time_wait_due_listener_records
       TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix) (h ++ .below b :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key cookieKey after middle final (l ++ events ++ suffix)) :
+      RecordsStep mem laws config key cookieKey after middle final (l ++ events ++ suffix))
+    [noCookie : NoCookieKey cookieKey] :
     ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨next, suffix, arrived, related, atTime, onTime, finalRecords⟩ := listenerRun
   obtain ⟨final, reads, rows, notBefore, due, records⟩ := finalRecords
   refine ⟨.Done, next, arrived, trivial, .inl ⟨events ++ suffix,
@@ -732,10 +735,13 @@ theorem lastAck_close_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List 
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
-      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey s cs s' l' :=
-  recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_lastAck_closed hold count other hslot at_row hclose off)
+      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId i row → cs' n = cs n)
+    [noCookie : NoCookieKey cookieKey] :
+    RecordsStep mem laws config key cookieKey s cs s' l' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (recordsStep_of_tuple H (fun _ off hold =>
+    recordsInv_lastAck_closed hold count other hslot at_row hclose off))
 
 /-! ### 5b. `CLOSING` / `LAST-ACK` reset & due-tick close -> `CLOSED` -/
 
@@ -768,10 +774,13 @@ theorem arrive_reset_recordsStep {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (H : ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' l' ∧ NotBeforeInv mem laws s' cs' l' ∧
-      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
-    RecordsStep mem laws config key cookieKey s cs s' l' :=
-  recordsStep_of_tuple H (fun _ off hold =>
-    recordsInv_arrive_reset hold count other hslot at_row hstate off)
+      DueInv mem laws s' cs' l' ∧ ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
+    [noCookie : NoCookieKey cookieKey] :
+    RecordsStep mem laws config key cookieKey s cs s' l' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (recordsStep_of_tuple H (fun _ off hold =>
+    recordsInv_arrive_reset hold count other hslot at_row hstate off))
 
 end ClosingLastAck
 

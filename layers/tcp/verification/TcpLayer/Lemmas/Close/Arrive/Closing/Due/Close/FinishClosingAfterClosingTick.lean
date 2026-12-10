@@ -282,9 +282,12 @@ theorem closing_due_controlOnly_of_timerCloseCond
     (segment : arrive.seg_of decoded (Slice.len bytes) = ok seg)
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
-    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
+    (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false)
+    [noCookie : NoCookieKey cookieKey] :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine closing_due_controlOnly_of_log rel state (fun cs reads _ inc last _ => ?_)
     addr network data decode segment find selected noReset
   obtain ⟨_, ⟨episode⟩, _⟩ := r2Cond cs reads inc last

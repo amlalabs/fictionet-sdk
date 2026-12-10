@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Assembly.Phase3Close
 import TcpLayer.Lemmas.Calls.TakeSegSpec
 import TcpLayer.Lemmas.Challenge.Wire.ConnectedSynRecvOfRoutesOfTcpTopInvPlus
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Cubic.Sync
 import TcpLayer.Lemmas.Data.Arrive.Quiet.ArriveOpenTotalOfSync
 import TcpLayer.Lemmas.Data.General.Classify
@@ -581,9 +581,9 @@ end EstablishedProcOut
 /-- Strengthened `DataQuietGoStep` furnished on the `TcpTopInvPlus` take path:
 additionally carries `RowRecords (runsLaw laws) c inc`, `arv.segment = takeSeg hdec`,
 `arv.ce = true → c.agreed.ecn = .On → ce = true`, and `arv.returnRoute = none`. -/
-def DataQuietGoPlusStep : Prop :=
+def DataQuietGoPlusStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}

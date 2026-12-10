@@ -89,7 +89,7 @@ theorem connected_synRecv_plus
     (dueInputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
     (awaited : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (hproc : SynRecvProcArm)
+    (hproc : (SynRecvProcArm cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)

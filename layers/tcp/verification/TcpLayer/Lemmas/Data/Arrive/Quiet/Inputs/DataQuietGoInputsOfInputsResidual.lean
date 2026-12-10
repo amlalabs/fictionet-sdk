@@ -1261,9 +1261,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `open_go_ack_lift`, `open_go_rtt_bundle` (`sampOf`, `rttOf`, timestamp witness,
 `ReceiveRttWitness`, `w_rtt_native`), and `open_go_settled_of_not_finWait1` are
 already discharged and supplied to the caller. -/
-def DataQuietGoInputsResidual : Prop :=
+def DataQuietGoInputsResidual (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -1375,8 +1375,8 @@ def DataQuietGoInputsResidual : Prop :=
 
 /-- Drop-in adapter discharging `DataQuietGoInputs` from `DataQuietGoInputsResidual` via
 `open_go_ack_lift`, `open_rtt_inputs`, and `open_go_settled_of_not_finWait1`. -/
-theorem dataQuietGoInputs_of_inputsResidual (res : DataQuietGoInputsResidual) :
-    DataQuietGoInputs := by
+theorem dataQuietGoInputs_of_inputsResidual (res : (DataQuietGoInputsResidual cookieKey)) :
+    (DataQuietGoInputs cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env hnow hrecv hdec hsg hbts hrep hdisc hce

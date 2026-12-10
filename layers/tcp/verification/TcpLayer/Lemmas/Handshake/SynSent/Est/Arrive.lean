@@ -202,9 +202,9 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
 /-- Named: `SynSentFacts` and the SACK scoreboard of every quiet SYN-SENT row
 whose SYN was sent, against its record's last log, from the records of the
 witness. -/
-def SynSentFactsOk : Prop :=
+def SynSentFactsOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
@@ -508,9 +508,9 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Named: `SynAckBareReact` from the row records (`RowRecords`), for every
 memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
-def SynAckReactOk : Prop :=
+def SynAckReactOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey},
+    {config : memory.Config} {key : Std.Array U8 32#usize},
     SynAckBareReact mem laws config key cookieKey
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
 

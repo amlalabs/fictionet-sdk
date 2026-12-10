@@ -92,7 +92,7 @@ theorem dataKeptArm_of_quiet_and_open_go
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (openDataGoInputs : OpenDataGoInputs)
+    (openDataGoInputs : (OpenDataGoInputs cookieKey))
     (unaIssCrossingOffers : ∀ {s : Tcp M Bf Rn Rw Ow} (now : U64) (row : conn.Conn Bf Rn)
       (L : List (CallsEv Msg)) (nm : Nat) (inc : Inc Msg),
       (row.state = .Closing ∨ row.state = .FinWait1) →

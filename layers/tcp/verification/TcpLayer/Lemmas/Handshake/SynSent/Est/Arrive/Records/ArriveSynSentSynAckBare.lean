@@ -67,7 +67,7 @@ theorem arrive_synSent_synAck_bare
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
-    (facts : SynSentFactsOk) (react : SynAckReactOk)
+    (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b := by
   have noCookieEq := noCookie.eq

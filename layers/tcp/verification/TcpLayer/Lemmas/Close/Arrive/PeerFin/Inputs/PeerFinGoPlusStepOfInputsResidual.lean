@@ -24,9 +24,9 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.CloseRun
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinKeptJoinStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.OtherUnkept
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
@@ -601,7 +601,7 @@ structure PeerFinGoInputsResidual : Prop where
 simultaneous open whose SYN is not yet acknowledged reads its send shift from the row
 reads (`RowReads.shift_off`). -/
 theorem peerFinGoPlusStep_of_inputsResidual (res : PeerFinGoInputsResidual)
-    (untaken : PeerFinUntakenStep) (keptJoin : PeerFinKeptJoinStep) : PeerFinGoPlusStep := by
+    (untaken : (PeerFinUntakenStep cookieKey)) (keptJoin : (PeerFinKeptJoinStep cookieKey)) : (PeerFinGoPlusStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv hrep hdisc

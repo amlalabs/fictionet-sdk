@@ -35,7 +35,7 @@ import TcpLayer.Lemmas.Close.Arrive.LastAck.Burst
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Finish.LastAckCloseStep
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Log
 import TcpLayer.Lemmas.Close.Arrive.LastAck.Row
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveOpenWithReopenZeroMss
 import TcpLayer.Lemmas.Close.Arrive.SyncSpec.ArriveOpenGeneralWithSyncSpec
 import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
@@ -562,9 +562,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- Row-level processed-segment interface for Phase 2 (`hasFin = false`) open
 data rows (`Established`, `FinWait1`, `FinWait2`, `CloseWait`), mirroring
 `TcpLayerTopCloseArrivePeerFin.PeerFinGoStep`. -/
-def OpenDataGoStep : Prop :=
+def OpenDataGoStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}
@@ -629,9 +629,9 @@ def OpenDataGoStep : Prop :=
 
 /-- Factored `OpenDataGoInputs` for Phase 2 (`hasFin = false`) open data rows,
 mirroring `TcpLayerTopCloseArrivePeerFin.PeerFinGoInputs`. -/
-def OpenDataGoInputs : Prop :=
+def OpenDataGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -750,7 +750,7 @@ def OpenDataGoInputs : Prop :=
 
 /-- Build `OpenDataGoStep` from `OpenDataGoInputs` through
 `go_slice_reads_open_compatible` and `procOut_of_adv`. -/
-theorem openDataGoStep_of_inputs (inputs : OpenDataGoInputs) : OpenDataGoStep := by
+theorem openDataGoStep_of_inputs (inputs : (OpenDataGoInputs cookieKey)) : (OpenDataGoStep cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 env offers hnow hrecv hdec hsg hbts hrep hdisc hnc

@@ -31,7 +31,7 @@ import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Fields.GenMonoProc
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Match.CloseGoRecvFields
 import TcpLayer.Lemmas.Close.Arrive.Fin.Step.ActiveCloseOfCloseRequested
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BareFields
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.BurstLists
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Residual.CongSync.PeerFinReactionStepPinned
@@ -739,7 +739,7 @@ theorem fw1_iss_kept_quiet_procRowOk
 
 /-- **FIN-WAIT-1 at SND.UNA = ISS, an ACK of nothing new, text reaching a retained FIN**: the
 `ProcOut` of the receive, the row in CLOSING. -/
-theorem otherGoKeptJoinFw1IssNonAdv_kept : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1IssNonAdv_kept : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val)
@@ -852,7 +852,7 @@ theorem otherGoKeptJoinFw1IssNonAdv_kept : OtherGoKeptStepOf
       (by rw [hs0, hr0]; exact hestR)⟩
 
 /-- `otherGoKeptJoinFw1IssNonAdv_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1IssNonAdv : OtherGoKeptStepOf
+theorem otherGoKeptJoinFw1IssNonAdv : (OtherGoKeptStepOf cookieKey)
     (fun _ _ _ _ _ _ laws c _ _ arv sg ack =>
       (c.state = .FinWait1 ∧ c.send.una = c.send.iss ∧ KeptJoinTextFw laws c arv sg) ∧
         ¬ c.send.una.val < ack.val) :=

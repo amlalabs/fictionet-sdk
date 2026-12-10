@@ -162,8 +162,8 @@ theorem rxUrgentOffset_synSent {a' : Agreed} {p : List Event} {x : Rx} (hnp : No
 holds and where it does not: the segment the guard reads is the one `b`
 carries. -/
 theorem leafArriveOk_split {P Q : Nat → arrive.Seg → Prop}
-    (yes : SynAckLeafArriveOk (fun win sg => P win sg ∧ Q win sg))
-    (no : SynAckLeafArriveOk (fun win sg => P win sg ∧ ¬ Q win sg)) : SynAckLeafArriveOk P := by
+    (yes : (SynAckLeafArriveOk cookieKey) (fun win sg => P win sg ∧ Q win sg))
+    (no : (SynAckLeafArriveOk cookieKey) (fun win sg => P win sg ∧ ¬ Q win sg)) : (SynAckLeafArriveOk cookieKey) P := by
   intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,

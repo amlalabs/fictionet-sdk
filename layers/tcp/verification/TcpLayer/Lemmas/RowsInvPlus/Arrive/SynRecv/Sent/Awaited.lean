@@ -133,8 +133,8 @@ theorem synRecv_sent_awaited_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hsent : row.send.iss.val < row.send.max.val)
     (_sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (hawaited : row.incarnation.send_cold.crossing = .Awaited)
-    (outcomeTaken : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus)
-    (crossingTaken : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus)
+    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey))
+    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have noCookieEq := noCookie.eq
@@ -298,8 +298,8 @@ theorem synRecv_sent_awaited_route {mem : memory.Memory M Bf Rn Rw Ow}
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (outcomeTaken : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus)
-    (crossingTaken : TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus)
+    (outcomeTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.OutcomeTakenPlus cookieKey))
+    (crossingTaken : (TcpLayerTopRowsInvPlusArriveSynRecvDueBackoff.CrossingTakenPlus cookieKey))
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)

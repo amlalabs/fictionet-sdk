@@ -29,7 +29,7 @@ import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.InOrder
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Rfc.ActiveCloseOfOurFinSeqSomePeerFinSeqNone
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec

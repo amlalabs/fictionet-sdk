@@ -162,8 +162,11 @@ theorem TakenOver.plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Lis
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
       TakenOver mem config key cookieKey
         (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
-          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b) :
+          RecordsStep mem laws config key cookieKey s cs s' l') s l h now b)
+    [noCookie : NoCookieKey cookieKey] :
     TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
   exact (step cs reads rows notBefore due).mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 records)
 

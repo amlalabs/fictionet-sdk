@@ -215,10 +215,10 @@ theorem closing_due_kept_plus
     (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     ArriveObl mem laws config key cookieKey s l h now b ∧
-      (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
+      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
@@ -692,7 +692,7 @@ theorem closing_due_kept_plus
       have hat' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows i = ok (some final) := by
         change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (back' (some final)) i = _
         rw [eread']; simp
-      let go : CloseGoStep := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
+      let go : (CloseGoStep none) := TcpLayerTopCloseArriveClosingGoStep.closeGoStep_of_inputs closeGoInputs
       obtain ⟨ceHon, q, samp, rest, inc', urg, hout⟩ :=
         go (m := m) rel1 reads1 rowsPlus1 nb1 due1 curSlot
           state1 hcs_eq hmatch env hnow0 hrecv hdec hseg rfl hrep hdisc hnc hce' hce_back hnet_pair

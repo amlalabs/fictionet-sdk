@@ -174,9 +174,9 @@ def SynSentSynAckFinInGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 /-- Our last SYN offered min(C, 65535), C the receive buffer of every
 quiet SYN-SENT row whose SYN was sent (output.rs `window_field` on a SYN: the
 room of the empty buffer, unscaled, RFC 7323 section 2.2). -/
-def SynWindowOk : Prop :=
+def SynWindowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
@@ -192,7 +192,7 @@ def SynWindowOk : Prop :=
 /-- `SynWindowOk` holds: the row's match gives the window of every SYN of ours
 (`RowMatchesInc.syn_sent_syns`), and a SYN-SENT row whose SYN was sent
 (ISS < SND.MAX, phase `synSent`) has one in its log. -/
-theorem synWindowOk : SynWindowOk := by
+theorem synWindowOk : (SynWindowOk cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _rel _reads _rows _slot
     hst hsent _hcs hm
   have hph : phase inc.agreed inc.proto = .synSent := by
@@ -218,9 +218,9 @@ theorem synWindowOk : SynWindowOk := by
 /-- Named: `TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk` for a
 `<SYN,ACK>` with URG, text or FIN (`Textual seg = true` in place of
 `Textual seg = false`). -/
-def SynAckTextProcRowOk : Prop :=
+def SynAckTextProcRowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row after : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {clock : U64} {a' : Agreed} {x : Rx} {m : RecvMore} {rtt : Option Nat}

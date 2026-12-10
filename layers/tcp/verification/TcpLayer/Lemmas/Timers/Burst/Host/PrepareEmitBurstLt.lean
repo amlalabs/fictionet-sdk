@@ -59,8 +59,11 @@ theorem prepare_emit_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hlen : out.length = hd.len.val)
-    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out')) :
+    (hemit : (tcpTakes mem).LayerInst.emit s' now out = ok (s'', out'))
+    [noCookie : NoCookieKey cookieKey] :
     retryBurst mem s'' < retryBurst mem s := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change Tcp.write_chosen mem s' now out = ok (s'', out') at hemit
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩
@@ -85,8 +88,11 @@ theorem prepare_unsent_burst_lt {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (nextRel : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'') :
+    (hunsent : (tcpTakes mem).LayerInst.unsent s' now f = ok s'')
+    [noCookie : NoCookieKey cookieKey] :
     retryBurst mem s'' < retryBurst mem s := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   change Tcp.unsent_chosen mem s' now = ok s'' at hunsent
   obtain ⟨_, bound, chosen⟩ := prepare_retry_flight_spec now hRel hprep
   rcases chosen hd rfl with reset | ⟨at_, row, selected, present, ready⟩

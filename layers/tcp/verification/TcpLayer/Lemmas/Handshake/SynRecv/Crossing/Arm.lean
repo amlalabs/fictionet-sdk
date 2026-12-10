@@ -251,9 +251,9 @@ the crossing SYN,ACK's options complete, RFC 7323 sections 2.2 and 3.2) reads
 the record's last log with the decision appended (`SynRecvCrossingLog`), and
 the row `crossing_syn_ack` leaves meets every per-slot clause at its slot
 against that log (`ProcRowOk`) in the host state the take leaves. -/
-def SynRecvCrossingStepOk : Prop :=
+def SynRecvCrossingStepOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
@@ -340,13 +340,13 @@ def SynRecvCrossingStepOk : Prop :=
 /-- The marked arm meets `ArriveObl` by its first disjunct: the host takes the
 row `crossing_syn_ack` leaves, and the record's log takes the crossing
 decision under the `Agreed` `SynRecvCrossingStepOk` names. -/
-theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk)
+theorem synRecv_crossing_arm_taken (stepOk : (SynRecvCrossingStepOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
+    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith none)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast
@@ -411,13 +411,13 @@ theorem synRecv_crossing_arm_taken (stepOk : SynRecvCrossingStepOk)
       hok
   exact ⟨_, _, harr, hR1, hAt, hOT⟩
 
-theorem synRecv_crossing_arm (stepOk : SynRecvCrossingStepOk)
+theorem synRecv_crossing_arm (stepOk : (SynRecvCrossingStepOk cookieKey))
     [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   unfold TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm
-    TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith
+    (TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArmWith none)
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn decoded
     seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c1 c' sack sack_len ce'
     F hRel hR hRows hNB hDue hslot hsr hcs_nm hm hreads haddr hnet_of hbytes hsyns hce hce_eq hunicast

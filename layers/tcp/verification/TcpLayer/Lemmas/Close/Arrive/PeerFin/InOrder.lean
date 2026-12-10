@@ -27,7 +27,7 @@ import TcpLayer.Lemmas.Close.Arrive.Fin.Take.ArriveFinOpenUnack
 import TcpLayer.Lemmas.Close.Arrive.Fin.Take.Kept
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.GoRow
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.Inputs.PeerFinCloseWaitDupOutsideEcn
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Arrive.Spec.ArriveFinSpec
 import TcpLayer.Lemmas.Close.Arrive.Spec.StampBytes
 import TcpLayer.Lemmas.Close.Arrive.TextSpec.Fin.Split

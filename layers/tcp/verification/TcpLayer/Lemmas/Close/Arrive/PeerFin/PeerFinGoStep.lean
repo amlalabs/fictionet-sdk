@@ -736,9 +736,9 @@ structure PeerFinProcessed {M Bf Rn Rw Ow : Type}
 `FinWait1`, `FinWait2`, `CloseWait`) that passed the ACK check (`arrive_ack_with`
 answered `Go`): exact mirror of `TcpLayerTopCloseArriveClosingGo.CloseGoStep`
 with `IsOpenDataState c.state` and `arv.segment.header.flags.fin = true`. -/
-def PeerFinGoStep : Prop :=
+def PeerFinGoStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
-    {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs : ReceiveState}

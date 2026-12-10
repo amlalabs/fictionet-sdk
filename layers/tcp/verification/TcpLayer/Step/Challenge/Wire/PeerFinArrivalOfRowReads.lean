@@ -23,7 +23,7 @@ import TcpLayer.Lemmas.Challenge.Wire.SynRecvDueHchallengeOfChallengeCountFour
 import TcpLayer.Lemmas.Close.Arrival.Route.ArriveCloseTransport
 import TcpLayer.Lemmas.Close.Arrive.Closing.LastAck.DecodeReceivedSegFacts
 import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinArrival
-import TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep
+import (TcpLayer.Lemmas.Close.Arrive.PeerFin.PeerFinGoStep cookieKey)
 import TcpLayer.Lemmas.Close.Tw.Facts.TwRowFactsOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Facts.TimeWaitChallengeOfRowReads
 import TcpLayer.Lemmas.Close.Tw.Stay
@@ -162,7 +162,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
@@ -184,7 +184,7 @@ theorem peerFin_arrival_quiet_of_rowReads
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
@@ -205,7 +205,7 @@ theorem peerFin_arrival_of_challengeCountFour
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
@@ -229,7 +229,7 @@ theorem peerFin_arrival_of_rowReads
     {i : Usize} {row : conn.Conn Bf Rn}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }

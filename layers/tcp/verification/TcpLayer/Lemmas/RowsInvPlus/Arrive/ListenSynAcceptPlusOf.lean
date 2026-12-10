@@ -42,8 +42,11 @@ theorem recordsStep_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
+    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded)
+    [noCookie : NoCookieKey cookieKey] :
     RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨reads', rows', nb', due'⟩ := witness
   refine ⟨cs', reads', rows', nb', due', fun records => ?_⟩
   obtain ⟨accepted, sg, ends, eff, tsOff, init, inc, inc', rx, more, run, count, other,
@@ -63,8 +66,11 @@ theorem tcpTopInvPlus_of_listenSynAccept {s s' : Tcp M Bf Rn Rw Ow}
         (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es))
-    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded) :
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' :=
-  TcpTopInvPlus.of_step rel (recordsStep_of_listenSynAccept rows.1 selected listens witness facts) rows.2
+    (facts : ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded)
+    [noCookie : NoCookieKey cookieKey] :
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (TcpTopInvPlus.of_step rel (recordsStep_of_listenSynAccept rows.1 selected listens witness facts) rows.2)
 
 end TcpLayerTopRowsInvPlusArrive

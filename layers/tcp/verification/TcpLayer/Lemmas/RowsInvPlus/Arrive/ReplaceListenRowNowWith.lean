@@ -93,10 +93,13 @@ theorem arriveOblPlus_of_rowsSame {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
-  arriveOblPlus_of_records H fun cs reads rows notBefore due =>
-    arriveOblRecords_of_rowsSame (step cs reads rows notBefore due)
+      ArriveOblOver mem config key cookieKey (RowsSameAt mem laws config key cookieKey s cs) s l h now b)
+    [noCookie : NoCookieKey cookieKey] :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (arriveOblPlus_of_records H fun cs reads rows notBefore due =>
+    arriveOblRecords_of_rowsSame (step cs reads rows notBefore due))
 
 /-- **The carried arrival over one row's clock bump.** An arrival whose `_with` form bumps
 one row's clock at every witness holds over the carried relation. -/
@@ -105,10 +108,13 @@ theorem arriveOblPlus_of_rowBump {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)
     (step : ∀ cs,
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now b) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
-  arriveOblPlus_of_records H fun cs reads rows notBefore due =>
-    arriveOblRecords_of_rowBump (step cs reads rows notBefore due)
+      ArriveOblOver mem config key cookieKey (RowBumpAt mem laws config key cookieKey s cs) s l h now b)
+    [noCookie : NoCookieKey cookieKey] :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact (arriveOblPlus_of_records H fun cs reads rows notBefore due =>
+    arriveOblRecords_of_rowBump (step cs reads rows notBefore due))
 
 /-- `recordsInv_gone` when `cs'` agrees with `cs` on every named record `n ∈ names (toHostLog l)`
 other than `slotRecordId at_ row`. -/

@@ -62,9 +62,9 @@ namespace TcpLayerTopHandshakeSynRecvDispatchProc
 variable {cookieKey : Option TcpCookieKey}
 
 /-- The process arm of the SYN-RECEIVED arrival (see the module comment). -/
-def SynRecvProcArm : Prop :=
+def SynRecvProcArm (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
+    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {srcA dstA : fictionet_core.addresses.Address}
