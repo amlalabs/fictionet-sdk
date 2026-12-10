@@ -253,6 +253,18 @@ impl Eq for Owed {}
 /// ([`Config::resets`]).
 pub const RESETS: usize = 4;
 
+/// The row lookup made before the general path: the row `find_for`
+/// names, that it names none, or no lookup yet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Lookup {
+    /// `find_for` names this row.
+    Found(usize),
+    /// `find_for` names no row.
+    Missing,
+    /// No lookup was made.
+    Unlooked,
+}
+
 /// What became of a segment from IP.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Arrived {
@@ -990,7 +1002,10 @@ impl<M: Memory> Tcp<M> {
     /// The row of such a segment is looked for first at place 0 and in the
     /// flow table (`find_filed`); only when neither holds its connection
     /// does the scan (`find_for`) run, in `take_scanned`, which files the
-    /// row it found. Either way it is the row `find_for` names.
+    /// row it found. Either way it is the row `find_for` names. A segment
+    /// the header-predicted branch declines goes to the general path with
+    /// that lookup (`Lookup`) and the clock already stepped, so neither is
+    /// done twice.
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -1035,6 +1050,15 @@ impl<M: Memory> Tcp<M> {
                         ) {
                             return taken;
                         }
+                        return self.take_general_looked(
+                            network,
+                            bytes,
+                            syns,
+                            false,
+                            now,
+                            0,
+                            Lookup::Found(at),
+                        );
                     }
                     None => {
                         return self.take_scanned(
@@ -1057,7 +1081,7 @@ impl<M: Memory> Tcp<M> {
                 }
             }
         }
-        self.take_general(network, bytes, syns, false, now)
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Unlooked)
     }
 
     /// The header-predicted branch on the row at `at`, for a segment whose
@@ -1253,27 +1277,28 @@ impl<M: Memory> Tcp<M> {
         window: u16,
         now: u64,
     ) -> Arrived {
-        if let Some(at) = self.find_for(network, source_port, destination_port)
-            && let Some(taken) = self.take_fast(
-                at,
-                bytes,
-                seq_wire,
-                ack_wire,
-                w3,
-                w4,
-                data_offset,
-                header_len,
-                flags,
-                window,
-                now,
-            )
-        {
+        let Some(at) = self.find_for(network, source_port, destination_port) else {
+            return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
+        };
+        if let Some(taken) = self.take_fast(
+            at,
+            bytes,
+            seq_wire,
+            ack_wire,
+            w3,
+            w4,
+            data_offset,
+            header_len,
+            flags,
+            window,
+            now,
+        ) {
             if matches!(taken, Arrived::Row(_)) {
                 self.file(at, flow_of(destination_port, source_port));
             }
             return taken;
         }
-        self.take_general(network, bytes, syns, false, now)
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Found(at))
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
@@ -1342,7 +1367,6 @@ impl<M: Memory> Tcp<M> {
     /// MTU for the local MSS (`0` for the standalone defaults).
     #[cold]
     #[inline(never)]
-    #[allow(clippy::too_many_lines)]
     fn take_general_with_mtu(
         &mut self,
         network: &Network,
@@ -1353,6 +1377,24 @@ impl<M: Memory> Tcp<M> {
         mtu: u32,
     ) -> Arrived {
         let now = self.step_clock(now);
+        self.take_general_looked(network, bytes, syns, ce, now, mtu, Lookup::Unlooked)
+    }
+
+    /// The general path on the host clock `now`, already stepped, with
+    /// the row lookup the caller made (`looked`).
+    #[cold]
+    #[inline(never)]
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    fn take_general_looked(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+        looked: Lookup,
+    ) -> Arrived {
         // Borrowed where `decode_received` left it: the summary of the
         // options is not moved again.
         let received = segment::decode_received(network, bytes);
@@ -1369,7 +1411,12 @@ impl<M: Memory> Tcp<M> {
         };
         let source_port = decoded.fields.source_port;
         let destination_port = decoded.fields.destination_port;
-        let Some(at) = self.find_for(network, source_port, destination_port) else {
+        let found = match looked {
+            Lookup::Found(at) => Some(at),
+            Lookup::Missing => None,
+            Lookup::Unlooked => self.find_for(network, source_port, destination_port),
+        };
+        let Some(at) = found else {
             if self.owed_len == self.owed.as_ref().len() {
                 return Arrived::Untaken;
             }
