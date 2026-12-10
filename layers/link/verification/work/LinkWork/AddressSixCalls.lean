@@ -119,17 +119,22 @@ theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
   rw [outRun] at dropRun
   have e := Library.ok_inj dropRun
   subst mid
-  have ndEq : out.nd = self.nd := congrArg (fun (s : ArrayLink) => s.nd) frame
+  have ndEq : out.nd = self.nd := by
+    have projected := congrArg (fun (s : ArrayLink) => s.nd) frame
+    exact projected
   have outLen : out.nd.own_len.val ≤ 4 := by rw [ndEq]; exact ownLen
   obtain ⟨idx, place⟩ := LinkLayerNdCore.own_place_spec out.nd own.address outLen
-  have indexBound : at_.val < (4#usize).val := by scalar_tac
+  have indexBound : at_.val < self.nd.own.length := by
+    change at_.val < self.nd.own.val.length
+    rw [self.nd.own.property]
+    omega
   obtain ⟨actual, read, value⟩ := Library.ok_of_spec
     (Array.index_usize_spec self.nd.own at_ indexBound)
   rw [read] at held
   have same := Library.ok_inj held
   subst actual
   have row : self.nd.own.val[at_.val]? = some own := by
-    rw [List.getElem?_eq_getElem (by rw [self.nd.own.property]; scalar_tac)]
+    rw [List.getElem?_eq_getElem (by rw [self.nd.own.property]; omega)]
     rw [← value]
   have beforeEnd : idx ≠ out.nd.own_len := by
     intro eq
@@ -147,9 +152,10 @@ theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
   have final := Library.ok_inj native
   subst next
   dsimp only
+  have one : (1#usize).val = 1 := rfl
   refine ⟨start, by omega, ?_, ?_⟩
-  · scalar_tac
+  · omega
   · rw [← ndEq]
-    scalar_tac
+    omega
 
 end fictionet_layer_link.Counted
