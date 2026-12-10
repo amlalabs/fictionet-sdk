@@ -115,8 +115,7 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := clock } mss ws sack seg bytes
       shift = ok (rep, after))
     (htextual : TcpLayerTopHandshakeSynSentEstText.Textual seg = true)
-    -- the estimator
-    (noCookie : cookieKey = none := by first | rfl | assumption) : `begin_data` (RFC 6298 section 5.7), then the ACK's sample if any
+    -- the estimator: `begin_data` (RFC 6298 section 5.7), then the ACK's sample if any
     (hdata : fictionet_core.rtt.Tcp.begin_data row.incarnation.rtt = ok dataRtt)
     (hobs : (rtt = none ∧ after.rtt = dataRtt) ∨
       ∃ (r : Nat) (obs : RttSpec.Tcp.Sample)
@@ -133,7 +132,8 @@ theorem synAck_text_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (_hrest : ∀ n ∈ names (toHostLog rest), n = slotRecordId at_ row)
     (hmatch' : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
-      (slotRecordId at_ row) after inc') :
+      (slotRecordId at_ row) after inc')
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m :: rest)
       at_ after inc' := by

@@ -116,8 +116,7 @@ theorem take_general_go_slice_urgent
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
+    -- the arrival: its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hdisc : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false)
@@ -158,7 +157,8 @@ theorem take_general_go_slice_urgent
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) samp)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
-    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true) :
+    (hkeep : c'.agreed.stamps = .Off → c.karn.active = true → c'.karn.active = true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ rows' c5 c6, arrive.Conn.arrive_text mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧

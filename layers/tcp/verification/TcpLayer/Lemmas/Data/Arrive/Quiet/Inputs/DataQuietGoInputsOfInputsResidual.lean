@@ -731,8 +731,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hrecKept : c2.congestion.recovery = c.congestion.recovery)
     (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining quiet same-ACK sub-obligations
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Remaining quiet same-ACK sub-obligations:
     (hstep : ∀ q (optUrg : Option Nat),
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++
@@ -757,7 +756,8 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
@@ -998,8 +998,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining third-duplicate-ACK sub-obligations
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Remaining third-duplicate-ACK sub-obligations:
     (hbudget :
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -1016,7 +1015,8 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       ∀ t0 r0, lastSend tcpEndpointConfig.rto inc.agreed (entries inc.log)
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
-          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
+          ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := lossSuffix c c' c.now.val (ecnOn c)

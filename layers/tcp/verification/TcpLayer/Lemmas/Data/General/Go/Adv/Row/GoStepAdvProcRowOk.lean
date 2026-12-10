@@ -171,8 +171,7 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
         sample = (tcpLocalConfigOf config.receive_bytes key).tsValue net arv.segment.header.dstPort
           arv.segment.header.srcPort c.now.val - v.2)
     (m : RecvMore)
-    -- the record's new last log
-    (noCookie : cookieKey = none := by first | rfl | assumption) : the arrival and its reaction
+    -- the record's new last log: the arrival and its reaction
     (hx : x = openRx c c.now.val bts arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
           (keptPeerFin c').toList) samp)
@@ -235,7 +234,8 @@ theorem goStep_adv_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     -- at SND.UNA = ISS, the fields the ACK of our SYN reads off the log it establishes
     (hissRow : TcpLayerTopDataGeneralGoTakesText.IssAdv c sg →
-      IssAdvRow (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x) :
+      IssAdvRow (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c c' inc inc' x)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by

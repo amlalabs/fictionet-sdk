@@ -84,8 +84,7 @@ theorem synSent_reset_step_rel
     (hreset : arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := n', owes := true } = ok row')
-    -- The decision `x`
-    (noCookie : cookieKey = none := by first | rfl | assumption) : a reset, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`: a reset, with the fields of an unprocessed segment before the peer's SYN.
     (hrst : x.d.action = .reset)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -128,7 +127,8 @@ theorem synSent_reset_step_rel
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some row'))
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

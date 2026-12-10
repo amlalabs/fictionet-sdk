@@ -174,8 +174,7 @@ theorem synSent_drop_step_rel_of_tcb
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (openTcb : phase inc.agreed inc.proto ≠ .start ∨
       listens inc.log = false ∧ activeOpen inc.log = true)
-    -- The decision `x`
-    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -220,7 +219,8 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -276,8 +276,7 @@ theorem synSent_drop_step_rel
     (hsent : row.send.iss.val < row.send.max.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`
-    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -322,7 +321,8 @@ theorem synSent_drop_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

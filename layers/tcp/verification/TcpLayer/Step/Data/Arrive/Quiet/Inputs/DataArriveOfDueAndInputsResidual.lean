@@ -449,8 +449,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining slice sub-obligations
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Remaining slice sub-obligations:
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -458,7 +457,8 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         false)
     (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
-      c.now.val + c'.rtt.rto.val < seq.FAR.val) :
+      c.now.val + c'.rtt.rto.val < seq.FAR.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
       let samp := sampOf c sg.stamps ack tv

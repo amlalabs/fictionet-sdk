@@ -74,8 +74,7 @@ theorem arrive_reset_step_rel
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    -- Host-state update on `s'`
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
@@ -130,7 +129,8 @@ theorem arrive_reset_step_rel
     (hka_intvl : row'.settings.keep_alive_intvl_ms = row.settings.keep_alive_intvl_ms := by first | rfl | assumption)
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
-    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
+    (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

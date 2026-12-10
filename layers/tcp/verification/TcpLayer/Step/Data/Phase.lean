@@ -210,8 +210,7 @@ theorem arrive_data_quiet_same_ack_marked
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
+    -- the arrival: its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hingress : Lookup.discardsIngress arv = false)
     (hdisc : (discardsSyn arv ||
@@ -287,7 +286,8 @@ theorem arrive_data_quiet_same_ack_marked
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
-    (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
+    (contained : TcpLayerTopRowRecovery.RtoEst c inc)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   subst noCookie
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn

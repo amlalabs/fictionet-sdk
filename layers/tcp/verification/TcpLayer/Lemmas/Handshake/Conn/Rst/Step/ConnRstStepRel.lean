@@ -80,8 +80,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
     (hnet : network inc.pair = some net)
-    -- The arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The arrival:
     (hact : x.d.action = .replyRst)
     (htsStart : phase inc.agreed inc.proto = .start → x.seg.isInitialSyn = true →
       x.d.timestampOffer = tsOfferSetting inc.agreed (entries inc.log) inc.start.isReopened)
@@ -148,7 +147,8 @@ theorem connRst_step_rel_rstTx_of_tcb
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
@@ -459,8 +459,7 @@ theorem connRst_step_rel_rstTx
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hnet : network inc.pair = some net)
-    -- The arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The arrival:
     (hact : x.d.action = .replyRst)
     (hstamp : x.seg.header.flags.ack = false → ∀ e, stamp = some e → e ∈ x.seg.tsValues.map (·.1))
     (htsval : stamp.isSome = true →
@@ -525,7 +524,8 @@ theorem connRst_step_rel_rstTx
       (rstInc inc x m (rstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
@@ -565,8 +565,7 @@ theorem connRst_step_rel_of_tcb
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (tcb : phase inc.agreed inc.proto ≠ .start ∨ listens inc.log = false ∧ activeOpen inc.log = true)
     (hnet : network inc.pair = some net)
-    -- The arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The arrival:
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
@@ -626,7 +625,8 @@ theorem connRst_step_rel_of_tcb
       (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
@@ -664,8 +664,7 @@ theorem connRst_step_rel
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hph : phase inc.agreed inc.proto ≠ .start)
     (hnet : network inc.pair = some net)
-    -- The arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The arrival:
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (hoff : stamp.isSome = true → tsOkNow inc.agreed inc.proto = false)
@@ -725,7 +724,8 @@ theorem connRst_step_rel
       (rstInc inc x m (replyRstTx net x.seg ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold

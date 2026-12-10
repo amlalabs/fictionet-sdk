@@ -735,8 +735,7 @@ theorem take_general_go_slice_react
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
+    -- the arrival: its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hingress : Lookup.discardsIngress arv = false)
     (hdisc : (discardsSyn arv ||
@@ -818,7 +817,8 @@ theorem take_general_go_slice_react
     (contained : TcpLayerTopRowRecovery.RtoEst c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ rows',
       let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now

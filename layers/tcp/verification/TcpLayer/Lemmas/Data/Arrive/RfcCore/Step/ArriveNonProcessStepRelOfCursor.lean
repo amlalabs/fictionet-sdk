@@ -120,8 +120,7 @@ theorem arrive_nonProcess_step_rel_of_cursor
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    -- Host-state update on `s'`
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Host-state update on `s'`:
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
@@ -223,7 +222,8 @@ theorem arrive_nonProcess_step_rel_of_cursor
     (hdrop_ack : x.d.action = .dropSilent → row.state = .SynReceived →
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
-    (hflight : row'.flight = row.flight := by first | rfl | assumption) :
+    (hflight : row'.flight = row.flight := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row

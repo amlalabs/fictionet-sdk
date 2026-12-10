@@ -448,8 +448,7 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       eff s0 s2 back2 sg ends)
     (hsr : row.state = .SynReceived)
     (hslot : SlotSome mem s at_ row)
-    -- The datagram (`TargetsRow`) and what the host reads of it
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The datagram (`TargetsRow`) and what the host reads of it:
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (srcA, dstA))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -484,7 +483,8 @@ theorem synRecv_arm_replyRst_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hack : seg.header.flags.ack = true)
     (hnc : crossingSynAck inc.proto
       (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .replyRst false rs.queued none) = false) :
+        .replyRst false rs.queued none) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   subst noCookie
   have hRows := hRowsPlus.1

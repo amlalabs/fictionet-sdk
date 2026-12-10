@@ -84,8 +84,7 @@ theorem arrive_replyRst_synRecv_step_rel
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hnet : network inc.pair = some net)
-    -- The arrival
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The arrival:
     (hact : x.d.action = .replyRst)
     (hack : x.seg.header.flags.ack = true)
     (htsval : stamp.isSome = true →
@@ -153,7 +152,8 @@ theorem arrive_replyRst_synRecv_step_rel
     (hs'_at : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ =
       ok (some { row with now := n', owes := row.ack_owed || row.owes }))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp (rstHeld inc.agreed (inc.proto ++ [.received x]))

@@ -86,8 +86,7 @@ theorem arrive_process_step_rel_with
     (hurgent_events : ∀ n, urg = some n →
       (rest.filter fun e => match e with | .queueReport .. => true | _ => false) =
         [.queueReport (slotRecordId at_ row) x.t (.urgent n)])
-    -- The record's logs after the events
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The record's logs after the events:
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -143,7 +142,8 @@ theorem arrive_process_step_rel_with
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
@@ -922,8 +922,7 @@ theorem arrive_process_step_rel
     (hurgent_events : ∀ n, urg = some n →
       (rest.filter fun e => match e with | .queueReport .. => true | _ => false) =
         [.queueReport (slotRecordId at_ row) x.t (.urgent n)])
-    -- The record's logs after the events
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- The record's logs after the events:
     (hcs'_nm : cs' (slotRecordId at_ row) = init ++ [inc'])
     (hcs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n)
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -979,7 +978,8 @@ theorem arrive_process_step_rel
       (l ++ procEv (slotRecordId at_ row) inc.pair x m :: rest) at_ row' inc')
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest

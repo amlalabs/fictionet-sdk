@@ -444,8 +444,7 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       mem.coreconvertAsMutSelf_RunsSliceRunInst c sg sack sackLen = ok (.Go, c2))
     (htk : FinTailKeep c2 c')
     (_hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
-    -- Row / timer / recv / match facts already proved per slice
-    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    -- Row / timer / recv / match facts already proved per slice:
     (hgen : c'.generation = c.generation)
     (hst'3 : c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .TimeWait)
     (hack_owed' : c'.ack_owed = true) (howes' : c'.owes = true)
@@ -520,7 +519,8 @@ theorem peerFin_procRowOk_of_match {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc')
     (hecn_hold_clock : EcnHoldClock c' s'.clock)
     (hrtx : c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
-      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock) :
+      c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)

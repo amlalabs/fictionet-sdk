@@ -196,8 +196,7 @@ theorem take_general_synSent_drop_step_rel
     (hsent : row.send.iss.val < row.send.max.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`
-    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -234,7 +233,8 @@ theorem take_general_synSent_drop_step_rel
     (htw : ¬ (row.now = seq.FAR ∧ row.tw_at_far = true))
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
-    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
+    (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
@@ -294,8 +294,7 @@ theorem arrive_transport_synSent_no_controls_ce
     (hsent : row.send.iss.val < row.send.max.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`
-    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -340,7 +339,8 @@ theorem arrive_transport_synSent_no_controls_ce
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
     (hsy : syns_of dg = ok sy)
-    (hce_wire : ce_of net dg = ok true) :
+    (hce_wire : ce_of net dg = ok true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   subst noCookie
   obtain ⟨s', htake, hrel', hat, htime⟩ := take_general_synSent_drop_step_rel

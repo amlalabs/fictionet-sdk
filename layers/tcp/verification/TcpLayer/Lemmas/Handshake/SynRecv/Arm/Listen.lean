@@ -165,8 +165,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring
-    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
+    -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -188,7 +187,8 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
@@ -305,8 +305,7 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring
-    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
+    -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -328,7 +327,8 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
       TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
@@ -374,8 +374,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring
-    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
+    -- The reset ring: when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -397,7 +396,8 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       (seg.header.flags.rst = true →
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
-          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
+          (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
   subst noCookie
   obtain ⟨final, es, run, rel, atClock, onTime⟩ :=

@@ -296,7 +296,7 @@ theorem hostReads_append_tick {L : List (HostEv Message)} {cs : Nat → List (In
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c))
     (hre : IncReopens cfgOf secret tolPpm (pre ++ [extendMany c (E.map Ev.entry)])) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
+      (csAppend cs nm pre c (E.map Ev.entry)) := by
   subst hp
   -- the protocol events of `E` send and receive no segment
   have hEnt := nonTxRx_of_quiet hok hEq
@@ -483,7 +483,7 @@ theorem hostReads_append_tick_reopens {L : List (HostEv TcpLayerTopInv.Msg)}
     (hok : (extendMany c (E.map Ev.entry)).Ok cfgOf secret tolPpm cfg
       (hostStaleOffer L cs nm c) (hostHandedOff L cs nm c)) :
     HostReads cfgOf secret tolPpm cfg (L ++ (E.map (tickTag p)).map (HostEv.conn nm))
-      (csAppend cs nm pre c (E.map Ev.entry)) cookies := by
+      (csAppend cs nm pre c (E.map Ev.entry)) := by
   have hrec_nm := hR.1 nm hnm
   have hre_orig : IncReopens cfgOf secret tolPpm (pre ++ [c]) := by
     rw [← hcs]; exact hrec_nm.2.2.2.1
@@ -534,7 +534,7 @@ theorem hostReads_append_firstDeferred {L : List (HostEv TcpLayerTopInv.Msg)}
     let after := extendMany c [.entry entry]
     HostReads cfgOf secret tolPpm cfg
       (L ++ [.conn nm ⟨some c.pair, none, .entry entry⟩])
-      (csAppend cs nm pre c [.entry entry]) cookies ∧
+      (csAppend cs nm pre c [.entry entry]) ∧
     NoPendingEndpointObligations cfg after.agreed (entries after.log) after.start.isReopened ∧
     after.proto = c.proto := by
   dsimp only

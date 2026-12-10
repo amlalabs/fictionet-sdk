@@ -215,8 +215,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
             (sampOf c sg.stamps ack tv)) m ::
           burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit)
         rs)
-    -- the fields whose proof depends on the reactions
-    (noCookie : cookieKey = none := by first | rfl | assumption) : `cong_sync`, `ecn_sync` and `cubic_sync`,
+    -- the fields whose proof depends on the reactions: `cong_sync`, `ecn_sync` and `cubic_sync`,
     -- given SND.UNA and the established log after the receive and the processed `rto_sync`
     (hfields : ∀ q (optUrg : Option Nat),
       (sndState inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
@@ -286,7 +285,8 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
             advRest (slotRecordId at_ c) c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit rs)
           (slotRecordId at_ c') c'
           (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
-            (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))) :
+            (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs))))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList
