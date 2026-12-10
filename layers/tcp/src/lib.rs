@@ -195,7 +195,7 @@ pub(crate) const fn syn_ignored(flags: u8, syns: Syns, network: &Network) -> boo
 
 /// `syn_ignored` of a SYN. Out of line: a SYN is rare, and the test on
 /// every other segment stays one instruction where it is made.
-const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
+pub(crate) const fn syn_ignored_at(syns: Syns, network: &Network) -> bool {
     if matches!(syns, Syns::Ignored) {
         return true;
     }
@@ -1510,7 +1510,7 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        self.open_cookie_listener(at, network, decoded, &seg, now, mtu);
+        self.open_cookie_listener(at, network, decoded, &seg, syns, now, mtu);
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
         // the TIME-WAIT record ends. When no listener can take the SYN,

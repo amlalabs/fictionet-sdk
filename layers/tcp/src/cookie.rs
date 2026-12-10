@@ -6,7 +6,7 @@ use fictionet_proto_tcp::segment::{Decoded, Network, Outgoing, Permitted, Summar
 
 use crate::arrive::{ACK, FIN, RST, SYN, Seg};
 use crate::conn::{DEFAULT_MSS_V4, DEFAULT_MSS_V6, State, device_mss};
-use crate::{Arrived, Ends, Memory, NO_RESET, Owed, Tcp, ends_of};
+use crate::{Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, syn_ignored_at};
 use fictionet_core::layer::Rows;
 
 const EPOCH_MS: u64 = 60_000;
@@ -220,14 +220,18 @@ impl<M: Memory> Tcp<M> {
     /// ordinary SYN-RECEIVED path processes the real ACK. The cookie
     /// offered window 0, so whatever the confirmation carries (text, FIN)
     /// is left untaken by the zero-window allowance; the row then owes an
-    /// ACK with its real window and the peer resends.
+    /// ACK with its real window and the peer resends. A confirmation whose
+    /// rebuilt SYN TCP would ignore (`syn_ignored_at` with IP's verdicts
+    /// `syns`) opens nothing.
     #[cold]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn open_cookie_listener(
         &mut self,
         at: usize,
         network: &Network,
         decoded: &Decoded,
         seg: &Seg,
+        syns: Syns,
         now: u64,
         mtu: u32,
     ) {
@@ -249,6 +253,12 @@ impl<M: Memory> Tcp<M> {
             return;
         };
         if device_mss(&ends.network, mtu) == 0 {
+            return;
+        }
+        // The SYN the cookie stood for is rebuilt from this ACK and arrives
+        // as the ACK did. One TCP ignores (RFC 9293 section 3.9.2.3, MUST-57
+        // and MUST-63) opens nothing.
+        if syn_ignored_at(syns, network) {
             return;
         }
         let Some(row) = self.rows.row_mut(at) else {
