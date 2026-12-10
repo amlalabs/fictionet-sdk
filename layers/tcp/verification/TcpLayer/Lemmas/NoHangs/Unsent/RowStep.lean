@@ -47,32 +47,12 @@ theorem tickingAt_le_of {e : Nat} {cold : Bool} {c a : conn.Conn B E} (k : Nat)
   unfold tickingAt
   cases cold
   · simp only [Bool.false_eq_true, ↓reduceIte]
-    have htw : (match a.incarnation.state with
-        | conn.State.TimeWait =>
-          if a.incarnation.timers.time_wait = seq.FAR ∧ a.incarnation.tw_at_far = true ∧
-            e = seq.FAR.val then 1 else 0
-        | _ => 0) ≤
-        (match c.incarnation.state with
-        | conn.State.TimeWait =>
-          if c.incarnation.timers.time_wait = seq.FAR ∧ c.incarnation.tw_at_far = true ∧
-            e = seq.FAR.val then 1 else 0
-        | _ => 0) := by
-      rw [tw, far]
-      rcases st with h | ⟨_, h2⟩ | ⟨_, h2⟩ | ⟨_, h2⟩
-      · rw [h]
-      · rw [h2]; exact Nat.zero_le _
-      · rw [h2]; exact Nat.zero_le _
-      · rw [h2]; exact Nat.zero_le _
-    have hlive : (match a.incarnation.state with | conn.State.Closed => 0 | _ => 1) ≤
-        (match c.incarnation.state with | conn.State.Closed => 0 | _ => 1) := by
-      rcases st with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
-      · rw [h]
-      · rw [h1, h2]
-      · rw [h1, h2]
-      · rw [h1, h2]
-    have h0 : reachedAt a.incarnation.timers.time_wait e =
-        reachedAt c.incarnation.timers.time_wait e := by rw [tw]
-    omega
+    rw [tw, far]
+    rcases st with h | ⟨h1, h2⟩ | ⟨h1, h2⟩ | ⟨h1, h2⟩
+    · rw [h]; omega
+    · rw [h1, h2]; dsimp only; omega
+    · rw [h1, h2]; dsimp only; omega
+    · rw [h1, h2]; dsimp only; omega
   · simp
 
 theorem reachedAt_eq_timerReached (t clk : U64) : reachedAt t clk.val = timerReached t clk := rfl
