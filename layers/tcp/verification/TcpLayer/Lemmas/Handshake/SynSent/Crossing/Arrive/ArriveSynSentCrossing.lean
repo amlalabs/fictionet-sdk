@@ -80,7 +80,7 @@ variable {M Bf Rn Rw Ow : Type}
 section 3.10.7.3, fourth check): the row moves to SYN-RECEIVED owing the
 SYN,ACK, and the record's log takes the processed arrival, read from then on
 under the `Agreed` the SYN fixes. `rowOk` names the row clauses of the new row. -/
-theorem arrive_synSent_crossing [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_crossing
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -99,8 +99,6 @@ theorem arrive_synSent_crossing [noCookie : NoCookieKey cookieKey]
       SynSentCrossingGuard mem row decoded)
     (rowOk : (CrossingRowOk cookieKey)) :
     ArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseH clock selected

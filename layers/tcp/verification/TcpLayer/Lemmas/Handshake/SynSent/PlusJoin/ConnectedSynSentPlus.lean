@@ -324,7 +324,7 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
       selected, rowLe, fun j other => (update.other j other).trans (startRows j), update.at_row⟩,
     timing, onTime⟩⟩
 
-private theorem arrive_synSent_unsent_quiet_plus [noCookie : NoCookieKey cookieKey]
+private theorem arrive_synSent_unsent_quiet_plus
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -350,8 +350,6 @@ private theorem arrive_synSent_unsent_quiet_plus [noCookie : NoCookieKey cookieK
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   by_cases full : s.owed_len.val = ((owedLaw laws).view s.owed).length
   · let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
     have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
@@ -384,7 +382,7 @@ private theorem arrive_synSent_unsent_quiet_plus [noCookie : NoCookieKey cookieK
     · exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
         (TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
           (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row
+            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
               dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
             ⟨.inr rst, fun _ ack _ => by rw [invalidAck ack, Bool.true_or, rst]⟩))
     have noRst := Bool.eq_false_iff.mpr rst
@@ -416,7 +414,7 @@ private theorem arrive_synSent_unsent_quiet_plus [noCookie : NoCookieKey cookieK
     · exact TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
         (TcpLayerTopRowsInvPlusArriveSynSent.arrive_synSent_quiet_taken_plus H target state
           (Or.inr (Or.inr rfl)) quiet (sameDecoded (P := fun dec =>
-            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row
+            SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
               dec.fields.flags dec.fields.acknowledgment (decodedStamps dec) .dropSilent)
             ⟨.inl (Bool.eq_false_iff.mpr syn), fun ackSet => absurd ackSet ack⟩))
   · have room := lt_of_le_of_ne H.toRel.clock_inv.owed_len_le full

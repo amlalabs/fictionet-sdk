@@ -58,7 +58,7 @@ window our SYN offered (the FIN is then outside it and not taken) (RFC 9293 sect
 check): the row moves to ESTABLISHED with the text queued and no reply, and
 the record's log takes the processed arrival and its reactions. `facts`,
 `react`, `synw` and `procRow` are the named inputs. -/
-theorem arrive_synSent_synAck_textOut [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_synAck_textOut
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -194,7 +194,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Second-lookup listener usable-MSS SYN accept arm over `TcpTopInvPlus`. -/
-theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_open_due_listener_accept_plus
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -230,8 +230,6 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
       ∃ sf, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, sf) ∧
         TcpObsEq mem { sf with flows := final.flows } final) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -473,7 +471,7 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr2')
   have obsTotal :=
     tcpObsEq_trans obs (tcpObsEq_trans (tcpObsEq_symm hobs_sg2_final) (tcpObsEq_symm obsSf2))
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) clock = clock.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) clock = clock.val := by
     unfold Rfc.clock; rw [← prior.clock_inv.clock_eq, clockAfter]; clock_max
   rw [suffixClock] at atTime onTime
   exact compose_arriveOblPlus_after_events now clock _ clockBefore priorAt priorOnTime

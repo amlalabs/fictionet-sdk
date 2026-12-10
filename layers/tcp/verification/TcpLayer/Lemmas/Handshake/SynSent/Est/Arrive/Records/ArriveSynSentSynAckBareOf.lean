@@ -149,7 +149,7 @@ reactions, read from then on under the `Agreed` the `<SYN,ACK>` fixes
 (`synAckSpecAgreed`). `facts` gives the SYN-SENT row facts with the further
 facts `R` (kept as the row's clock moves, `Rbump`), and `react` the reactions
 from them. -/
-theorem arrive_synSent_synAck_bare_records_of [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_synAck_bare_records_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -175,8 +175,6 @@ theorem arrive_synSent_synAck_bare_records_of [noCookie : NoCookieKey cookieKey]
       R { r with now := t } inc)
     (facts : SynSentFactsAt mem laws config key cookieKey R) (react : SynAckBareReact mem laws config key cookieKey R) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records rel reads0
     rows0 notBefore0 due0 target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
@@ -786,7 +784,7 @@ theorem arrive_synSent_synAck_bare_records_of [noCookie : NoCookieKey cookieKey]
 
 /-- **The bare `<SYN,ACK>` arrival.** `arrive_synSent_synAck_bare_records_of` at the
 carried relation's witness. -/
-theorem arrive_synSent_synAck_bare_of [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_synAck_bare_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

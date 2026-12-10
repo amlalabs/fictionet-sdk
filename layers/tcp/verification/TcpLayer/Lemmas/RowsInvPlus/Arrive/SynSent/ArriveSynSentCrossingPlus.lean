@@ -118,7 +118,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- Quiet `SYN-SENT` simultaneous-open `<SYN>` (`SYN-SENT` -> `SYN-RECEIVED`),
 as `TakenArriveOblPlus`, completely discharging host step, `RowRecovery`, `RowReads`,
 `SavedEst`, `RowPathCong`, and `RowSackCong` with zero residual. -/
-theorem arrive_synSent_crossing_taken_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_crossing_taken_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)
@@ -133,8 +133,6 @@ theorem arrive_synSent_crossing_taken_plus [noCookie : NoCookieKey cookieKey]
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentCrossingGuard mem row decoded) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -442,7 +440,7 @@ theorem arrive_synSent_crossing_taken_plus [noCookie : NoCookieKey cookieKey]
   rw [clock] at atTime onTime
   exact ⟨at_, afterHost, _, take, related, atTime, onTime, recStep⟩
 
-theorem arrive_synSent_crossing_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_crossing_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) (target : TargetsRow mem s b at_ row hasFin)

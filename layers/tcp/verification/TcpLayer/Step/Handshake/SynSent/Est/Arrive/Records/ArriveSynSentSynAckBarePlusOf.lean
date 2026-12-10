@@ -81,7 +81,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- **The bare `<SYN,ACK>` arrival, carried.** `arrive_synSent_synAck_bare_records_of` at
 the carried relation's witness, its records step carrying the relation. -/
-theorem arrive_synSent_synAck_bare_plus_of [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_synAck_bare_plus_of
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

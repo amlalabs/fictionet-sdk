@@ -383,7 +383,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey))
 
 /-- **End-to-end `DataArrivePlus` producer over `TcpTopInvPlus`** from `dataDuePlus` and
 the proved arms. -/
-theorem dataArrive_plus_of_due_and_arms [noCookie : NoCookieKey cookieKey]
+theorem dataArrive_plus_of_due_and_arms
     (dataDuePlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
@@ -404,8 +404,6 @@ theorem dataArrive_plus_of_due_and_arms [noCookie : NoCookieKey cookieKey]
     (estJoinGeom : EstJoinGeomCase) (fw1JoinGeom : Fw1JoinGeomCase) (fw2JoinGeom : Fw2JoinGeomCase)
     (fw1IssJoinGeom : Fw1IssJoinGeomCase) :
     DataArrivePlus mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b relPlus phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
   by_cases hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val
@@ -427,8 +425,8 @@ theorem dataArrive_plus_of_due_and_arms [noCookie : NoCookieKey cookieKey]
         row.timers.wake.val < seq.FAR.val) := by
       rw [effNow_route_eq mem s base now effective ce hroute]
       exact hdue
-    have relPlusB : TcpTopInvPlus mem laws config key none base
-        (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)]))
+    have relPlusB : TcpTopInvPlus mem laws config key cookieKey base
+        (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
         h := by
       cases ce with
       | true =>

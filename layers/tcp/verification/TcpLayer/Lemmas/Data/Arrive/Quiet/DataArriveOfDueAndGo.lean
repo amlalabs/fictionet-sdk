@@ -136,7 +136,7 @@ theorem dataQuietOther_live
 (at `effNow s now`) with `arrive_selected_of_general_step_unicast`,
 `dataQuietEst_live`, and `dataQuietOther_live` (threading `DestinationUnicast b`
 and `effNow base effective = effNow s now` internally). -/
-theorem dataArrive_of_due_and_go [noCookie : NoCookieKey cookieKey]
+theorem dataArrive_of_due_and_go
     (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
@@ -157,8 +157,6 @@ theorem dataArrive_of_due_and_go [noCookie : NoCookieKey cookieKey]
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
     DataArrive mem laws config key cookieKey := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b rel phase
   obtain ⟨at_, row, htarg, hopen⟩ := phase
   by_cases hdue : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val

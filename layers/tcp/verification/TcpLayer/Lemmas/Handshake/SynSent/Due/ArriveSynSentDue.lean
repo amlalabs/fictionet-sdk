@@ -1285,7 +1285,7 @@ theorem finish_synSent_due_closed_case [noCookie : NoCookieKey cookieKey]
 
 /-- `TakenArriveObl` counterpart of `TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast`
 when `b = .Upward (.Transport proto dg)` is already known to be unicast. -/
-theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey cookieKey]
+theorem takenArrive_selected_of_general_step_unicast
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1314,8 +1314,6 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t) :
     TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have selected := target
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addr, network, datagram, decode,
     syns, _, _, _, _⟩ := selected
@@ -1331,7 +1329,7 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
   by_cases group : input.facts.broadcastDestination = true
   · obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
     have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-        time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+        time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
       intro event member time recorded
       have before := rel.clock_inv.host_time_le event member time recorded
       rw [rel.clock_inv.clock_eq] at before
@@ -1340,7 +1338,7 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
     have received : Received (TcpSegmentRfc.netOf net) (tcpOcts bytes.val) (.accept seg) := by
       cases net <;> exact wire
     let arriving : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let event : HostEv Msg := .ignored t arriving
     have accepted : arriving.Accepted :=
       ⟨TcpLayerTopHandshakeArriveBase.netSwap (netOf net), pairNet _ _, by
@@ -1360,12 +1358,12 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
   have unicast := broadcast.symm.trans (Bool.eq_false_iff.mpr group)
   have done : ∀ {i ce after es}, ce_of net dg = ok ce →
       Tcp.take_with_ce mem s net bytes sy ce now = ok (.Row i, after) →
-      TcpTopRel mem laws config key none after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) →
-      TakenArriveObl mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
+      TcpTopRel mem laws config key cookieKey after (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
+      TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
     intro i ce after es hce ht hrel hat htime
     have harr := TcpLayerTopCloseArriveUntaken.takes_arrive_of_take_with_ce
       mem s after now proto dg addr network datagram syns hce ht unicast
@@ -1385,14 +1383,14 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
     obtain ⟨_, _, rows, notBefore, _⟩ := rel.witness
     obtain ⟨base, baseObs, fold⟩ := TcpLayerTopDataTakeFast.take_route rows notBefore rel.host_queue
       net bytes sy now decoded decode
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let clockEvents : List (CallsEv Msg) := [.clockTick t]
     let effective := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     obtain ⟨clockRel, clockAt, clockOnTime⟩ :=
       TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now [] (by simp [tookBelow])
         (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
-    have baseRel : TcpTopRel mem laws config key none base (l ++ clockEvents) h :=
+    have baseRel : TcpTopRel mem laws config key cookieKey base (l ++ clockEvents) h :=
       tcpTopRel_of_obsEq baseObs (by simpa only [List.append_nil, TcpLayerStepClock.stepped] using clockRel)
     have baseTarget : TargetsRow mem base (.Upward (.Transport proto dg)) at_ row hasFin := by
       have sameRows : (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s).rows = s.rows := by
@@ -1436,7 +1434,7 @@ theorem takenArrive_selected_of_general_step_unicast [noCookie : NoCookieKey coo
         onTime (clockOnTime recover)
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet_of_stampsOff`. -/
-theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_taken_of_stampsOff
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -1455,8 +1453,6 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
         decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
     (stampsOff : row.agreed.stamps = .Off) :
     TakenArriveObl mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   refine takenArrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel clock selected
@@ -1818,7 +1814,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -1869,7 +1865,7 @@ theorem arrive_synSent_quiet_taken_of_stampsOff [noCookie : NoCookieKey cookieKe
     exact ⟨at_, after, _, take, related, atTime, onTime⟩
 
 /-- `TakenArriveObl` version of `TcpLayerTopHandshakeSynSentFolded.arrive_synSent_quiet`. -/
-theorem arrive_synSent_quiet_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_quiet_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

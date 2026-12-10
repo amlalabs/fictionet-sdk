@@ -91,7 +91,7 @@ theorem synAckUrgProcRowOk : (TcpLayerTopHandshakeSynSentEstTextUrg.SynAckUrgPro
 leaf of the `<SYN,ACK>` with URG, text or FIN
 (`TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves`), with
 the window of our SYN (`synWindowOk`) and the two `ProcRowOk` inputs above. -/
-theorem synAckTextTakenOk [noCookie : NoCookieKey cookieKey] (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
+theorem synAckTextTakenOk (facts : (TcpLayerTopHandshakeSynSentEstArrive.SynSentFactsOk cookieKey))
     (react : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey)) :
     (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
   TcpLayerTopHandshakeSynSentEstTextUrg.synAckTextArriveOk_of_leaves facts react

@@ -418,7 +418,7 @@ private theorem crossing_hrest_unsent {Bf Rn Secret : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_synSent_unsent_crossing_taken [noCookie : NoCookieKey cookieKey]
+theorem arrive_synSent_unsent_crossing_taken
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -437,8 +437,6 @@ theorem arrive_synSent_unsent_crossing_taken [noCookie : NoCookieKey cookieKey]
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentCrossingArrive.SynSentCrossingGuard mem row decoded) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot0, _⟩ := target
   have hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
@@ -1137,7 +1135,7 @@ theorem arrive_synSent_unsent_crossing_taken [noCookie : NoCookieKey cookieKey]
       rows := rowsFinal
       reports_owed := after.reports.pending || (row.reports.pending || base.reports_owed)
       advice_owed := row.retrans.negative_advice_owed || base.advice_owed }
-  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key none afterHost
+  have rowClauses : TcpLayerTopDataGeneralProcRow.ProcRowOk mem laws config key cookieKey afterHost
       ((l ++ prelude) ++ es) at_ after
       (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m) :=
     crossing_procRowOk_unsent sb.rows sb.notBefore sb.slot listSeat matchedSeat sb.state_eq

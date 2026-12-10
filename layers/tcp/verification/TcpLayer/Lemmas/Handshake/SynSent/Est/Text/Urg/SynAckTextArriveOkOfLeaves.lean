@@ -57,7 +57,7 @@ open TcpLayerTopHandshakeSynSentEstTextCompose (SynSentSynAckLeafGuard SynAckLea
 
 /-- `arrive_synSent_synAck_urgPast` as the arrival of a leaf inside
 `urgPastLeaf`. -/
-theorem urgPast_arriveOk_of [noCookie : NoCookieKey cookieKey] {P : Nat → arrive.Seg → Prop}
+theorem urgPast_arriveOk_of {P : Nat → arrive.Seg → Prop}
     (sub : ∀ win sg, P win sg → urgPastLeaf win sg)
     (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
     (procRow : (SynAckUrgProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) P :=
@@ -69,25 +69,25 @@ theorem urgPast_arriveOk_of [noCookie : NoCookieKey cookieKey] {P : Nat → arri
       facts react synw procRow
 
 /-- The `<SYN,ACK>` with URG, text and no FIN. -/
-theorem urgText_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+theorem urgText_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
     (procRow : (SynAckUrgProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) urgTextLeaf :=
   urgPast_arriveOk_of (fun _ _ h => ⟨h.1, Or.inl h.2.1⟩) facts react synw procRow
 
 /-- The `<SYN,ACK>` with URG, no text and no FIN. -/
-theorem urgZero_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+theorem urgZero_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
     (procRow : (SynAckUrgProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) urgZeroLeaf :=
   urgPast_arriveOk_of (fun _ _ h => ⟨h.1, Or.inl h.2.1⟩) facts react synw procRow
 
 /-- The `<SYN,ACK>` with URG and a FIN at or past the window: the FIN is not
 taken. -/
-theorem urgFinPast_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+theorem urgFinPast_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (synw : (SynWindowOk cookieKey)) (procRow : (SynAckUrgProcRowOk cookieKey)) :
     (SynAckLeafArriveOk cookieKey) (fun win sg => urgFinLeaf win sg ∧ win ≤ sg.text.val) :=
   urgPast_arriveOk_of (P := fun win sg => urgFinLeaf win sg ∧ win ≤ sg.text.val)
     (fun _ _ h => ⟨h.1.1, Or.inr h.2⟩) facts react synw procRow
 
 /-- `arrive_synSent_synAck_urgFinIn` as the arrival of its leaf. -/
-theorem urgFinIn_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+theorem urgFinIn_arriveOk (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
     (procRow : (SynAckUrgProcRowOk cookieKey)) :
     (SynAckLeafArriveOk cookieKey) (fun win sg => urgFinLeaf win sg ∧ sg.text.val < win) :=
   fun rel target state sent quiet controls =>
@@ -101,7 +101,7 @@ theorem urgFinIn_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFa
 
 /-- `SynAckTextArriveOk` with the leaves proved so far: only the URG and FIN
 leaf remains an input. -/
-theorem synAckTextArriveOk_of_urgFin [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+theorem synAckTextArriveOk_of_urgFin (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (synw : (SynWindowOk cookieKey)) (procRow : (SynAckTextProcRowOk cookieKey)) (urgProcRow : (SynAckUrgProcRowOk cookieKey))
     (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf) :
     (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
@@ -112,7 +112,7 @@ theorem synAckTextArriveOk_of_urgFin [noCookie : NoCookieKey cookieKey] (facts :
 
 /-- `SynAckTextArriveOk` with the one leaf not yet proved as its input: URG and
 a FIN inside the window (`text < win`, the row to CLOSE-WAIT). -/
-theorem synAckTextArriveOk_of_urgFinIn [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+theorem synAckTextArriveOk_of_urgFinIn (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (synw : (SynWindowOk cookieKey)) (procRow : (SynAckTextProcRowOk cookieKey)) (urgProcRow : (SynAckUrgProcRowOk cookieKey))
     (urgFinIn : (SynAckLeafArriveOk cookieKey) (fun win sg => urgFinLeaf win sg ∧ sg.text.val < win)) :
     (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
@@ -128,7 +128,7 @@ theorem synAckTextArriveOk_of_urgFinIn [noCookie : NoCookieKey cookieKey] (facts
 
 /-- `SynAckTextArriveOk` from the arrivals of all six leaves, the named inputs
 `facts`, `react`, `synw`, `procRow` (no URG) and `urgProcRow` (URG). -/
-theorem synAckTextArriveOk_of_leaves [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+theorem synAckTextArriveOk_of_leaves (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
     (synw : (SynWindowOk cookieKey)) (procRow : (SynAckTextProcRowOk cookieKey)) (urgProcRow : (SynAckUrgProcRowOk cookieKey)) :
     (TcpLayerTopHandshakeSynSentEstTextCompose.SynAckTextTakenOk cookieKey) :=
   synAckTextArriveOk_of_urgFinIn facts react synw procRow urgProcRow
