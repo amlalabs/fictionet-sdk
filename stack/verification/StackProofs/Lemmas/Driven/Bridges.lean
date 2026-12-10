@@ -26,8 +26,11 @@ Calls outside `MeetsRfc`, hypotheses here:
   (56019 plans, 30358 with notices pulled first), and
   `driven_step_tests.rs`.
 * `PullsEnd`: from a related link, `pull`s that hand notices up at one
-  time come to an end (the link's `owed_up` queue is finite and a `pull`
-  takes one notice from it).
+  time come to an end. A pull's timers and ARP failure pass may queue
+  notices before it takes one, but only the first two pulls at a time
+  find anything to do there, and the owed-up ring holds at most 32
+  (`LinkDriven.pullsLeft_lowers`; `Plugged.link_bridges` gives it for the
+  link the stack holds). Native: `layers/link/src/pulls_end_tests.rs`.
 
 Facts of the native code, proved here for every relation:
 * `prepare_pads_nothing`: the link's `prepare` asks no padding (every
