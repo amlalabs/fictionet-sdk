@@ -114,8 +114,9 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
       have hnd1 : ¬ DeferredNow s₁ now := fun hdn => by cases P.deferred_none hdn
       have hnd : ¬ DeferredNow s now := fun hdn => hnd1 (P.deferredNow_iff.mpr hdn)
       obtain ⟨dd, hdd, hddv⟩ := ip_deferred_effect mem s₁ now
-      rw [hdd, ok.injEq] at d
-      subst d
+      obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        have e2 := d.symm.trans hdd
+        rwa [ok.injEq] at e2
       have hdn' : DeferredNow { s₁ with deferred_at := dd } now := by
         unfold DeferredNow; rw [Machines.callNow_val]; exact hddv
       have hbe : ipBurst mem { s₁ with deferred_at := dd } = ipBurst mem s₁ := rfl
@@ -139,8 +140,9 @@ theorem ip_rel_no_hangs (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     | @deferred s₁ _ hd e d =>
       obtain ⟨q', q1, ag, ds, es, P⟩ := post rel e
       obtain ⟨dd, hdd, -⟩ := ip_deferred_effect mem s₁ now
-      rw [hdd, ok.injEq] at d
-      subst d
+      obtain rfl : s' = { s₁ with deferred_at := dd } := by
+        have e2 := d.symm.trans hdd
+        rwa [ok.injEq] at e2
       exact P.rank_le
   · -- a due IP's rest does not raise the rank
     intro now s s' w early ⟨l, h, rel⟩ hw hle ⟨s₁, e, pl⟩
