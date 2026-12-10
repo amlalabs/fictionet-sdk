@@ -76,3 +76,5 @@ import IpWork.ReleaseCapacity
 import IpWork.RefusedDecode
 import IpWork.VersionArriveWork
 import IpWork.ArriveCapacity
+import IpWork.ReassemblyAllocate
+import IpWork.ReassemblyWork
