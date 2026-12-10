@@ -212,7 +212,9 @@ theorem cookie_queued_step {mem : memory.Memory M Bf Rn Rw Ow}
   -- The host the stepper reads: the queued host with the relation's rows.
   let s2b : Tcp M Bf Rn Rw Ow := { s2 with rows := s.rows }
   have hstart_s : s.owed_start.val < ((owedLaw laws).view s.owed).length := hRel.clock_inv.owed_start_lt
-  rw [ho, hos, hol] at hent hlen hcap
+  rw [ho, hos, hol] at hent
+  rw [hol] at hlen
+  rw [ho] at hcap
   rw [hol] at hroom
   rw [ho] at hroom
   let t := form.clock l now
