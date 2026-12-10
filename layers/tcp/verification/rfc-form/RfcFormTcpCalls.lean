@@ -1064,9 +1064,9 @@ private theorem drainAborts_own (t : Nat) (ab : List (Nat × QueuedReply)) :
     · cases item <;> exact ⟨rfl, rfl⟩
     · exact ih e hr
 
-theorem drainAll_own (t : Nat) (st : OwedState) (prs : List (Nat × Report)) :
+theorem drainAll_own {cookies : Option Cookie.Tag} (t : Nat) (st : OwedState) (prs : List (Nat × Report)) :
     ∀ e ∈ drainAll (Message := Message) t st prs,
-      (form Message cfgOf secret tolPpm cfg).Own e := by
+      (form Message cfgOf secret tolPpm cfg cookies).Own e := by
   intro e he
   unfold drainAll at he
   rcases List.mem_append.mp he with h1 | h3
