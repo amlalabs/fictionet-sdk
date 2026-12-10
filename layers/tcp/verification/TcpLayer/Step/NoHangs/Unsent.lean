@@ -1,5 +1,7 @@
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.Timers.Burst.Host.PrepareEmitBurstLt
+import TcpLayer.Lemmas.NoHangs.PrepareSilent
+import TcpLayer.Lemmas.NoHangs.UnsentMove
 
 /-! # `unsent` lowers `nhWork` and `nhSilent`
 
@@ -54,8 +56,9 @@ theorem unsent_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv M
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s₁))
     (nextRel : TcpTopInvPlus mem laws config key cookieKey s₁ (l ++ es) h)
     (hunsent : (tcpTakes mem).LayerInst.unsent s₁ now f = ok s') :
-    nhSilent mem now s' < nhSilent mem now s := by
-  sorry
+    nhSilent mem now s' < nhSilent mem now s :=
+  Nat.lt_of_lt_of_le (unsent_move_silent_lt now early rel hprep nextRel hunsent)
+    (prepare_silent_le now early rel hprep)
 
 #print axioms unsent_work_lt
 #print axioms unsent_silent_lt
