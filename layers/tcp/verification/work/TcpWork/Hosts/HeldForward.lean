@@ -1,4 +1,5 @@
 import Lean
+import CoreProofs.Lemmas.CountedBound
 
 /-! # Forward chaining over a counted run's facts
 
@@ -83,5 +84,44 @@ elab "held_forward " "[" rs:ident,* "]" : tactic => withMainContext do
         added := true
     unless added do break
   replaceMainGoal [g]
+
+/-- `bound_bind_match` only for a match on an `Option` variable: the table a
+step writes back, or the row it read, is then known in each branch. -/
+elab "bound_bind_match_option" : tactic => withMainContext do
+  let g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  unless tgt.isAppOfArity ``Counted.Bounded 3 do throwError "not a bound"
+  let t := tgt.getArg! 1
+  let m ← if t.isAppOfArity ``Counted.C.bind 4 then pure (t.getArg! 2)
+    else if t.isAppOfArity ``Bind.bind 6 then pure (t.getArg! 4)
+    else throwError "not a bind"
+  let some info := isMatcherAppCore? (← getEnv) m | throwError "not a match"
+  let d := m.getAppArgs[info.getFirstDiscrPos]!
+  unless d.isFVar do throwError "not on a variable"
+  let dty ← whnfR (← inferType d)
+  unless dty.isAppOf ``Option do throwError "not an option"
+  evalTactic (← `(tactic| bound_bind_match))
+
+/-- `bound_walk`, casing first on the `Option` variable a bound `match` reads. -/
+elab "bound_walk_option" : tactic => do
+  let mut todo ← getGoals
+  let mut stuck : Array MVarId := #[]
+  while true do
+    match todo with
+    | [] => break
+    | g :: rest =>
+      if ← g.isAssigned then
+        todo := rest
+        continue
+      setGoals [g]
+      let s ← saveState
+      try
+        evalTactic (← `(tactic| first | bound_bind_match_option | bound_step))
+        todo := (← getGoals) ++ rest
+      catch _ =>
+        s.restore
+        stuck := stuck.push g
+        todo := rest
+  setGoals stuck.toList
 
 end TcpWork
