@@ -44,6 +44,7 @@ theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
   bound_walk
   all_goals (try held_forward [r_tick, r_open, r_wend, r_row])
   all_goals (try held_close rw)
+  all_goals (try unfold fictionet_proto_tcp.Counted.segment.decodeWork)
   bound_prep
   all_goals scalar_tac
 
