@@ -132,7 +132,7 @@ private theorem slot_row_eq {s : Tcp M Bf Rn Rw Ow} {i : Usize} {a b : conn.Conn
 /-- A LISTEN arrival with room in the reset ring, or carrying `<RST>`, is taken over the
 carried relation: the usable SYN accept, the zero-MSS SYN reset, and the non-SYN arms
 (ignored, ACK reset). -/
-theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
+theorem listen_room_or_rst_taken_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -155,8 +155,6 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
       (Flags.ofNat decoded.fields.flags.val).rst = true) :
     TakenOver mem config key cookieKey (TcpTopInvPlus mem laws config key cookieKey) host log events now
       (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _,
@@ -189,8 +187,8 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
         roomOrRst.resolve_right (fun reset => by rw [pure.1] at reset; cases reset)
       have port := (selected_listener_dispatch_arrive src dst net _ _ slot row network find selected
         state reads rows).1
-      exact TakenOver.plus (cookieKey := none) H fun _ reads0 rows0 nb0 due0 =>
-        arrive_transport_listener_zero_mss_records (cookieKey := none) now proto dg src dst net bytes sy ce input decoded
+      exact TakenOver.plus (cookieKey := cookieKey) H fun _ reads0 rows0 nb0 due0 =>
+        arrive_transport_listener_zero_mss_records (cookieKey := cookieKey) now proto dg src dst net bytes sy ce input decoded
           slot row rel network decode ignored find selected state port room usable syns inputBytes
           (broadcast.trans unicast) broadcast sourceValid
           (fun _ incoming r0 w0 => (selected_listener_dispatch_arrive src dst net _ _ slot row
@@ -212,8 +210,8 @@ theorem listen_room_or_rst_taken_plus [noCookie : NoCookieKey cookieKey]
     have notFull : (seg.header.flags.rst = false ∧ seg.header.flags.ack = true) →
         host.owed_len.val < ((owedLaw laws).view host.owed).length := fun ⟨noRst, _⟩ =>
       roomOrRst.resolve_right (fun reset => by rw [flags] at noRst; rw [noRst] at reset; cases reset)
-    exact TakenOver.plus (cookieKey := none) H fun _ reads0 rows0 nb0 due0 =>
-      (arrive_transport_listen_non_syn_with (cookieKey := none) now proto dg src dst net bytes sy ce input decoded seg
+    exact TakenOver.plus (cookieKey := cookieKey) H fun _ reads0 rows0 nb0 due0 =>
+      (arrive_transport_listen_non_syn_with (cookieKey := cookieKey) now proto dg src dst net bytes sy ce input decoded seg
         slot row rel network decode syns ignored find selected state nonSyn notFull receivedWire
         header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet below
         finishUnicast reads0 rows0 nb0 due0)

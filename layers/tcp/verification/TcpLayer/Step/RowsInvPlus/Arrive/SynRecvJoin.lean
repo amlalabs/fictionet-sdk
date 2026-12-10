@@ -334,7 +334,7 @@ theorem synRecv_unsent_r2_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M 
 
 /-- Route 5 (unsent, deferred waiting): a retry below the limit
 (`synRecv_unsent_deferred_waiting_carried_of`). -/
-theorem synRecv_unsent_deferred_waiting_carried [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow}
+theorem synRecv_unsent_deferred_waiting_carried {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
@@ -349,8 +349,6 @@ theorem synRecv_unsent_deferred_waiting_carried [noCookie : NoCookieKey cookieKe
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun positive =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel positive
       (prepareTotal now H)

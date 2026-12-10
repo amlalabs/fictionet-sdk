@@ -624,7 +624,7 @@ structure ArriveMatchedLeaves (mem : memory.Memory M Bf Rn Rw Ow)
 discharging `ProbeDue`, group decoded/decode-error, ignored SYN, closed-port stateless RST,
 `LISTEN` non-SYN / RST / ACK / full-queue / zero-MSS, and `listenerTimestamp` unconditionally
 and leaving only `ArriveMatchedLeaves`. -/
-theorem arriveOblPlus_of_matched_leaves [noCookie : NoCookieKey cookieKey]
+theorem arriveOblPlus_of_matched_leaves
     (prepareTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s'))
@@ -633,8 +633,6 @@ theorem arriveOblPlus_of_matched_leaves [noCookie : NoCookieKey cookieKey]
     (now : U64) (b : Bl)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   cases b with
   | ProbeDue p pn => exact arrive_probe_due_plus now p pn H
   | Upward up =>

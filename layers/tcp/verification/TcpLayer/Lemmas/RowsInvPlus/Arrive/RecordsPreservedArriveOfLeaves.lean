@@ -1523,7 +1523,7 @@ theorem arrive_listen_syn_usable_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 `.closedPort` with room or full queue, `.listen` non-SYN with room or full queue, `.listen`
 rejected zero-MSS SYN with room or full queue) and hand the active connection arms
 (`listen` usable-MSS SYN accept, `synSent`, `synReceived`, `openData`, `closing`) to their leaves. -/
-theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_transport_decoded_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -1578,8 +1578,6 @@ theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
       SlotSome mem host slot row → IsClosingState row.state →
       ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg))) :
     ArriveOblPlus mem laws config key cookieKey host log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have rel := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, sy, ce, input, addrRead, netRead, dataRead,
     synsRead, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, finish⟩ :=
@@ -1597,7 +1595,7 @@ theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
     cases net <;> exact received
   have flags : seg.header.flags = Flags.ofNat decoded.fields.flags.val := by rw [header]
   have hostTime : ∀ event ∈ toHostLog log, ∀ time, event.time = some time →
-      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock log now := by
+      time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock log now := by
     intro event member time recorded
     have before := rel.clock_inv.host_time_le event member time recorded
     rw [rel.clock_inv.clock_eq] at before
@@ -1756,7 +1754,7 @@ theorem arrive_transport_of_decoded_plus
 `RecordsPreserved.arrive` (`TcpLayer/Top/Assembly/Discharges/`), routing every
 arrival input `b : Bl` across all non-active arms and leaving only the active connection/ICMP
 leaves parameterized. -/
-theorem recordsPreserved_arrive_of_leaves [noCookie : NoCookieKey cookieKey]
+theorem recordsPreserved_arrive_of_leaves
     (prepare : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -1901,8 +1899,6 @@ theorem recordsPreserved_arrive_of_leaves [noCookie : NoCookieKey cookieKey]
           DueInv mem laws s' cs' l' ∧
           RecordsInv laws s' cs') →
       ArriveOblPlus mem laws config key cookieKey s l h now b := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s l h now b H hnotProbe _
   cases b with
   | ProbeDue p pn => exact False.elim (hnotProbe p pn rfl)

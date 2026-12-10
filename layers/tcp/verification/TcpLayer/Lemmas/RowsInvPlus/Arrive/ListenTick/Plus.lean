@@ -62,7 +62,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, carried.** -/
-theorem listen_tick_plus [noCookie : NoCookieKey cookieKey]
+theorem listen_tick_plus
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -100,8 +100,6 @@ theorem listen_tick_plus [noCookie : NoCookieKey cookieKey]
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads0, rows0, nb0, due0, records0⟩ := hPlus_after.witness_records
   exact ArriveOblOver.mono (fun _ _ _ related => TcpTopInvPlus.of_step related.1 related.2 records0)
     (listen_tick_records hprepare haddr hnet hbytes hdec hseg hsy hign hign_seg hunicast hcontrol

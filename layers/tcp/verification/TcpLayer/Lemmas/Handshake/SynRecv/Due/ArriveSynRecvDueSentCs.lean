@@ -951,7 +951,7 @@ return keeps slot `slot` in `LISTEN`, the listener takes the segment
 (`listen_tick_records` at the witness of `after`, through all five listener outcomes).
 The relation before the tick, the Timestamp-offer reading and the ring before the tick are
 not needed: `after` carries the ring length and its rows' readings. -/
-theorem finish_synRecv_due_listen_case_of_control [noCookie : NoCookieKey cookieKey]
+theorem finish_synRecv_due_listen_case_of_control
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
@@ -992,8 +992,6 @@ theorem finish_synRecv_due_listen_case_of_control [noCookie : NoCookieKey cookie
     (hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads0, rows0, nb0, due0⟩ := hRel_after.witness
   exact TcpLayerTopArriveOver.ArriveOblOver.mono (fun _ _ _ related => related.1)
     (TcpLayerTopRowsInvPlusArriveListenTick.listen_tick_records hprepare haddr hnet hbytes hdec hseg
