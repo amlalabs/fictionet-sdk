@@ -16,12 +16,13 @@ private theorem passed_work (next : U8) : Bounded (ndwire.passed next) 1 := by
   bound_done
 
 theorem ndwire.envelope_loop_work (p : Slice U8) (limit : Usize)
-    (next : U8) (at_ : Usize) (rank : U8 → Usize → Nat) (S : Nat)
+    (next : U8) (at_ : Usize) (valid : U8 → Usize → Prop)
+    (rank : U8 → Usize → Nat) (S : Nat)
     (skipCost : ∀ next at_, Bounded (ndwire.skip p limit next at_) S)
-    (decreases : ∀ next at_ n a c d,
+    (decreases : ∀ next at_ n a c d, valid next at_ →
       (ndwire.passed next).run = ok (true, c) →
       (ndwire.skip p limit next at_).run = ok ((n, a), d) →
-      rank n a < rank next at_) :
+      valid n a ∧ rank n a < rank next at_) (holds : valid next at_) :
     Bounded (ndwire.envelope_loop p next limit at_) ((rank next at_ + 1) * (2 + S)) := by
   generalize hk : rank next at_ = k
   induction k using Nat.strong_induction_on generalizing next at_ with
@@ -42,8 +43,8 @@ theorem ndwire.envelope_loop_work (p : Slice U8) (limit : Usize)
       apply Bounded.bind_dep (skipCost next at_)
       intro pair d run
       rcases pair with ⟨n, a⟩
-      have dec := decreases next at_ n a c d check run
-      apply (ih _ dec n a rfl).mono
+      obtain ⟨held, dec⟩ := decreases next at_ n a c d holds check run
+      apply (ih _ dec n a held rfl).mono
       exact Nat.mul_le_mul_right _ (by omega)
 
 private abbrev Parser := fictionet_proto_link.ndp.Message ndwire.View
