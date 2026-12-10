@@ -417,6 +417,7 @@ public import FictionetLayerTcp.Groups.addresses_of
 public import FictionetLayerTcp.Groups.syn_source_unspecified
 public import FictionetLayerTcp.Groups.Owed
 public import FictionetLayerTcp.Groups.RESETS
+public import FictionetLayerTcp.Groups.Lookup
 public import FictionetLayerTcp.Groups.Arrived
 public import FictionetLayerTcp.Groups.Prepared
 public import FictionetLayerTcp.Groups.DEFERRED_ROWS
@@ -458,6 +459,7 @@ public import FictionetLayerTcp.Groups.Tcp_listen_syn_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_row_would_owe_reset
 public import FictionetLayerTcp.Groups.Tcp_tick_row_for_take
 public import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+public import FictionetLayerTcp.Groups.Tcp_take_general_with_mtu
 public import FictionetLayerTcp.Groups.output_Built_length
 public import FictionetLayerTcp.Groups.output_SWS_OVERRIDE_MS
 public import FictionetLayerTcp.Groups.output_Conn_ts_byte_room
