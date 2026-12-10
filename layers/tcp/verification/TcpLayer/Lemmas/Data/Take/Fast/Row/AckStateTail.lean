@@ -363,9 +363,9 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
       dsimp only
       cases w.incarnation.send.fin <;> cases w.incarnation.resend <;>
         cases w.incarnation.keep_alive_owed <;>
-        (try simp only [bind_ok, uncurry_apply_pair, ite_ok, Bool.or_false, Bool.or_true, Bool.false_or,
+        simp only [bind_ok, uncurry_apply_pair, ite_ok, Bool.or_false, Bool.or_true, Bool.false_or,
           Bool.true_or, Bool.not_true, Bool.not_false, Bool.not_eq_true', decide_true, decide_false,
-          not_true_eq_false, not_false_eq_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]) <;> rfl
+          not_true_eq_false, not_false_eq_true, Bool.false_eq_true, ↓reduceIte, Bool.or_assoc]
     · cases w.reports.pending <;> rfl
   · refine bind_ok_of false rfl ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
@@ -377,3 +377,5 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
     · cases w.reports.pending <;> rfl
 
 end TcpLayerTopDataTakeFastAckStateTail
+
+#print axioms TcpLayerTopDataTakeFastAckStateTail.take_fast_ack_state_tail
