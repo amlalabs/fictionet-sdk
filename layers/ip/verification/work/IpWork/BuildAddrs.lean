@@ -43,6 +43,14 @@ private theorem update4_len (s t : Slice Cidr4) (i : Usize) (x : Cidr4)
     subst t
     simp [Slice.length, Slice.from_val, List.length_set]
 
+private theorem validation_prefix_cost (s : Slice Cidr4) (t : Slice Cidr6) (n : Nat)
+    (hs : s.length ≤ n) (ht : t.length = 0) :
+    1 + ((s.length - (0#usize).val) * (2 + s.length * 2) + (t.length - (0#usize).val)) ≤
+      3 + n * (2 + n * 2) - 1 - 1 := by
+  have mulBound : s.length * (2 + s.length * 2) ≤ n * (2 + n * 2) :=
+    Nat.mul_le_mul hs (by omega)
+  scalar_tac
+
 theorem Host.add4.work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
     (self : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (cidr : Cidr4) (n : Nat)
@@ -55,7 +63,8 @@ theorem Host.add4.work
   unfold Host.add4
   bound_walk_split
   bound_prep
-  all_goals first | scalar_tac | omega | (simp only [Slice.len_val] at *; nlinarith)
+  all_goals first | scalar_tac | omega |
+    (simp only [Slice.len_val] at *; apply validation_prefix_cost <;> omega)
 
 theorem Host.add6.work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
