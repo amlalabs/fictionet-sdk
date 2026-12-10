@@ -347,9 +347,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
     rw [hx] at hts hu
     rw [hx]
     have hX : owedAfter ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u =
-        { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv,
-          owes := if TcpEffect.moreOwed ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u
-            then true else w.owes } := by
+        { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv, owes := if TcpEffect.moreOwed ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u then true else w.owes } := by
       unfold owedAfter; split <;> rfl
     rw [hX]
     simp only [↓reduceIte]
