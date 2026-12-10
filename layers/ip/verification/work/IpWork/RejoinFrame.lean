@@ -13,8 +13,7 @@ private theorem update_length {T : Type _} (s : Slice T) (j : Usize) (x : T)
   unfold Slice.update at h
   split at h <;> simp_all [Slice.length]
   subst out
-  change (s.val.set j.val x).length = s.val.length
-  simp
+  simp only [Slice.from_val, List.length_set]
 
 theorem ipv4.rejoin_length (unit : Slice U8) (hl : Usize) (ecn : U8)
     (out : Bool × Slice U8) (cost : Nat)
