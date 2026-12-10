@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 
 /-! # `Tcp::take_unmarked_with_mtu`, the one place proofs read it
 
@@ -66,9 +66,7 @@ theorem Tcp.take_unmarked_with_mtu_eq
               destination_port
           match o with
           | none =>
-            Tcp.take_scanned memoryMemoryInst self1 network bytes syns source_port
-              destination_port seq_wire ack_wire w3 w4 data_offset header_len flags
-              window now1 mtu
+            Tcp.take_scanned memoryMemoryInst self1 network bytes syns now1 mtu
           | some «at» =>
             let (o1, self2) ←
               Tcp.take_fast memoryMemoryInst self1 «at» bytes seq_wire ack_wire

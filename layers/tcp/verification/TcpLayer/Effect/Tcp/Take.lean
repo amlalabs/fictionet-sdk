@@ -1,3 +1,4 @@
+import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 import TcpLayer.Effect.Tcp.TakeUnmarkedWithMtu
 
 /-! # `Tcp::take`, the one place proofs read it
@@ -73,10 +74,7 @@ theorem Tcp.take_eq
             Tcp.find_filed memoryMemoryInst self1 network source_port
               destination_port
           match o with
-          | none =>
-            Tcp.take_scanned memoryMemoryInst self1 network bytes syns source_port
-              destination_port seq_wire ack_wire w3 w4 data_offset header_len flags
-              window now1 0#u32
+          | none => Tcp.take_scanned memoryMemoryInst self1 network bytes syns now1 0#u32
           | some «at» =>
             let (o1, self2) ←
               Tcp.take_fast memoryMemoryInst self1 «at» bytes seq_wire ack_wire

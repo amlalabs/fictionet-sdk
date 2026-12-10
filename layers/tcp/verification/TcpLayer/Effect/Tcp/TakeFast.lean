@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.ring_Ring_copy_into_free
+import FictionetLayerTcp.Groups.Tcp_take_fast_ack_state
 
 /-! # The translated take_fast equation -/
 
@@ -612,22 +612,54 @@ theorem Tcp.take_fast_eq
                 })
             ok (none, { self with rows := t })
         else
-          let t :=
-            row_mut_back (some
-              {
-                row
-                  with
-                  incarnation :=
-                    {
-                      row.incarnation
-                        with
-                        state := s,
-                        idle := i2,
-                        send := { row.incarnation.send with fin := f }
-                    }
-              })
-          ok (none, { self with rows := t })
-    ) : Result ((Option Arrived) × (Tcp M Clause0_Buffer Clause0_Runs Clause0_Rows
-    Clause0_Owed))) := rfl
+          let b4 ←
+            match s with
+            | conn.State.Closed => ok false
+            | conn.State.Listen => ok false
+            | conn.State.SynSent => ok false
+            | conn.State.SynReceived => ok true
+            | conn.State.Established => ok false
+            | conn.State.FinWait1 => ok true
+            | conn.State.FinWait2 => ok false
+            | conn.State.CloseWait => ok true
+            | conn.State.Closing => ok true
+            | conn.State.LastAck => ok true
+            | conn.State.TimeWait => ok false
+          if b4
+          then
+            let t :=
+              row_mut_back (some
+                {
+                  row
+                    with
+                    incarnation :=
+                      {
+                        row.incarnation
+                          with
+                          state := s,
+                          idle := i2,
+                          send := { row.incarnation.send with fin := f }
+                      }
+                })
+            Tcp.take_fast_ack_state memoryMemoryInst { self with rows := t } «at»
+              bytes now
+          else
+            let t :=
+              row_mut_back (some
+                {
+                  row
+                    with
+                    incarnation :=
+                      {
+                        row.incarnation
+                          with
+                          state := s,
+                          idle := i2,
+                          send := { row.incarnation.send with fin := f }
+                      }
+                })
+            ok (none, { self with rows := t })
+    ) : Result ((Option Arrived) × (Tcp M Clause0_Buffer Clause0_Runs
+    Clause0_Rows Clause0_Owed))) := rfl
 
 end TcpEffect
