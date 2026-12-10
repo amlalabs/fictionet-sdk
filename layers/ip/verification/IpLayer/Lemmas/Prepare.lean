@@ -73,7 +73,9 @@ theorem PrepareWantWakePost.late {ww now hnow ww1 : U64} (P : PrepareWantWakePos
         have : ¬ ww.val ≤ E.val := hl
         omega
   · simp only [hne, ↓reduceIte, ok.injEq, Bool.false_eq_true] at hrun
-    have hmx : ww = core.num.U64.MAX := by simpa [bne] using hne
+    have hmx : ww = core.num.U64.MAX := by
+      by_contra h
+      exact hne (bne_iff_ne.mpr h)
     subst hrun
     rw [hmx, hmax64]; omega
 
