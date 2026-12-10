@@ -156,8 +156,8 @@ theorem arrive_synSent_process_plus [noCookie : NoCookieKey cookieKey]
       · obtain ⟨_, _, _, dataFits, _⟩ := TcpLayerTopDataTake.decode_received_ok_bounds net bytes decoded decode
         obtain ⟨sg, segRun, _⟩ := TcpLayerTopCloseArriveUntaken.seg_of_spec decoded bytes dataFits
         by_cases text : TcpLayerTopHandshakeSynSentEstText.Textual sg = true
-        · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk
-            synSentFactsOk_of_records synAckReactOk H target state sent quiet
+        · exact arriveOblPlus_of_takenArriveOblPlus (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextTakenOk (cookieKey := none)
+            (synSentFactsOk_of_records (cookieKey := none)) (synAckReactOk (cookieKey := none)) H target state sent quiet
             (controls (fun bs d => SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row d bs)
               ⟨ackSet, noRst, synSet, acceptable ackSet, ⟨v, mssRead, zero⟩,
                 fun sg' hsg' => by rw [ok_inj (hsg'.symm.trans segRun)]; exact text⟩))

@@ -232,7 +232,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The conclusion of `CloseGoInputs` at the witnesses `optRtt`, `optCong`, `emit`, `rr`. -/
 def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) (s' : Tcp M Bf Rn Rw Ow)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (s' : Tcp M Bf Rn Rw Ow)
     (l : List (CallsEv Msg)) (at_ : Usize) (c c' : conn.Conn Bf Rn) (inc : Inc Msg)
     (net : Network) (bts : Bytes) (arv : Arrival) (m : RecvMore) (sg : arrive.Seg) (ack : U64)
     (tv : U32) (optRtt : Option Nat) (optCong : Option CongestionVars) (emit : Bool)
@@ -385,7 +385,7 @@ local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c 
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv

@@ -395,7 +395,7 @@ theorem synRecv_unsent_r2_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf 
   obtain ⟨out, keep, installed, marker⟩ := result
   obtain ⟨_, _, _, _, hframe, _, _, _, _, _⟩ := out
   rw [hs0_clk_eq] at installed
-  obtain ⟨current, hslot_after, outcome, _⟩ := synRecv_due_outcome_of_deferred_r2 installed
+  obtain ⟨current, hslot_after, outcome, _⟩ := synRecv_due_outcome_of_deferred_r2 (cookieKey := cookieKey) installed
   obtain ⟨tickEvents, kept, atTick, _, cs', afterReads, afterPlus, afterNB, afterDue, _, timed⟩ :=
     keep
   rw [hs0_clk_eq] at atTick timed

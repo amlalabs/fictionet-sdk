@@ -94,6 +94,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveOtherGoFw1IssQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **The FIN-WAIT-1 arms of `other_go` at SND.UNA = ISS on an ACK of nothing new**
 (`Fw1IssQuietSlice`): accepted with `TailGeometry` or outside the window under the zero-window
 allowance (the run with `ce = false`, `run_of_verdict_case`). The row keeps its state and the

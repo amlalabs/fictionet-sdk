@@ -91,6 +91,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoFw1FinAcked
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- **FIN-WAIT-1, an advancing ACK past our SYN that covers our FIN, with a SACK entry or an
 ECN-Echo cut** (`Fw1FinAckedMarkSlice`): the SACK entry stops below SND.MAX, so it is not taken
 (`adv_entry_row`); the ECN-Echo cut is `est_adv_procOut_cut` on the `AdvKept` row (the ACK
