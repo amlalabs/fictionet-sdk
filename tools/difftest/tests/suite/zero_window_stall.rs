@@ -76,6 +76,51 @@ fn a_peer_that_stops_probing_is_the_peers_failure() {
     assert!(scenarios::verdict(&s, &outcome).is_empty());
 }
 
+/// #430, a timestamp variant: link seed 300000519300 of
+/// `cfg:duplex-all-impairments buf4096 ts1 nagle0 ackdefault reno ka0
+/// hldefault v4`. smoltcp takes the reordered win=0 ACK although its TSval
+/// is older than TS.Recent (it has no PAWS, RFC 7323 5.3), so the window it
+/// holds is the last one offered, not the one RFC 9293 3.10.7.4 with PAWS
+/// keeps: the stall is still the peer's.
+#[test]
+fn a_peer_without_paws_that_stops_probing_is_the_peers_failure() {
+    use fictionet_difftest::configs::{apply, every_setting};
+    let wanted = [
+        "duplex-all-impairments",
+        "duplex-gap-in",
+        "half-close-subject-first",
+        "zero-window-sim",
+    ];
+    let list: Vec<Scenario> = scenarios::all()
+        .into_iter()
+        .filter(|s| wanted.contains(&s.name.as_str()))
+        .flat_map(|b| every_setting().into_iter().map(move |s| apply(&b, &s)))
+        .collect();
+    let name = "cfg:duplex-all-impairments buf4096 ts1 nagle0 ackdefault reno ka0 hldefault v4";
+    let (index, s) = list
+        .iter()
+        .enumerate()
+        .find(|(_, s)| s.name == name)
+        .expect("the setting");
+    let seed = 300_000_519_300;
+    let plan = s.plan_round(index, seed, 0);
+    let mut subject = ours::Host::new(&subject_host(seed + index as u64), 0);
+    let mut peer = SimPeer::new(Box::new(smol::Host::new(
+        &peer_host(seed + 1000 + index as u64),
+        0,
+    )));
+    let outcome = run::run(&plan, &mut subject, &mut peer);
+    assert!(outcome.timed_out, "the run hangs");
+    assert_eq!(
+        stalls(&outcome, Direction::In),
+        1,
+        "{:?}",
+        outcome.violations
+    );
+    assert_eq!(stalls(&outcome, Direction::Out), 0);
+    assert!(scenarios::verdict(s, &outcome).is_empty());
+}
+
 /// A mutant of our stack: once a segment offering a zero window reaches
 /// it, it sends nothing more and asks never to be polled. It stops probing
 /// the zero window.
