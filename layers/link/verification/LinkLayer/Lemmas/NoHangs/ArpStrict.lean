@@ -90,7 +90,7 @@ theorem pureExactArpDue_floor {c : _root_.Link.Calls.Config} {s : ArrayLink}
   · simp only [pureExactArpDue, noAddress, ↓reduceIte]
     apply foldl_arp_due_ge' s.neighbours.val (min (s.now.val + 1) (U64.max - 1)) (by omega)
     intro n hn unresolved wanted
-    have spacing : s.now.val < arpRetryAt n := by
+    have spacing : min (s.now.val + 1) (U64.max - 1) ≤ arpRetryAt n := by
       unfold arpRetryAt
       by_cases spent : n.sent = ARP_ATTEMPTS
       · by_contra ready
@@ -148,7 +148,7 @@ theorem request_header_none_strict {c : _root_.Link.Calls.Config} {s s' : ArrayL
   have floor := pureExactArpDue_floor inv hreq hge' empty
   have flag : arpFlag s = 1 := by
     unfold arpFlag
-    rw [if_pos (by omega)]
+    split <;> omega
   have zero := request_header_none_arpFlag hge' hreq
   have quiet := (request_header_none_exact inv hreq).quiet empty
   have core : coreWakeRank s' = coreWakeRank s :=

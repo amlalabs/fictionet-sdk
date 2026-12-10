@@ -45,10 +45,10 @@ theorem countP_add_arps (p : Owed → Bool) (ha : ∀ a, p (.Arp a) = false)
     have ih := countP_add_arps p ha hn xs
     cases x with
     | Arp a =>
-      simp [List.countP_cons, ha, owedArps] at ih ⊢
+      simp [ha, owedArps] at ih ⊢
       omega
     | Nd m =>
-      simp [List.countP_cons, hn, owedArps] at ih ⊢
+      simp [hn, owedArps] at ih ⊢
       omega
 
 /-- **The ND messages and the ARP replies owed make up the ring.** -/
@@ -58,7 +58,7 @@ theorem knownNd_add_arps (s : ArrayLink) : knownNdCount s + arpOwedCount s = s.o
   have len : (ringElems s.owed.val s.owed_start.val s.owed_len.val 8).length = s.owed_len.val := by
     simp [ringElems]
   unfold knownNdCount arpOwedCount
-  rw [← len]
+  rw [len] at h
   exact h
 
 /-- **No silent event changes the ARP replies owed.** -/
