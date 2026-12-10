@@ -23,7 +23,7 @@ open scoped Classical
 
 theorem heldThen_v4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
@@ -35,7 +35,7 @@ theorem heldThen_v4
     Machines.Calls.HeldThen
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
-      (IpRelCore mem c e4 e6 g4 g6) s l h now := by
+      (IpRelCore mem c e4 e6 g4 g6 ct) s l h now := by
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, ← hnow_eq]; omega
@@ -342,7 +342,7 @@ private theorem accepted6_cfg6 (cfg : HostConfig) (q : Whole.State) (p : Bytes)
 
 theorem heldThen_v6_entries
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     (zeroOk : FictionetSpec.Ip.Host.Zero → Prop)
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
@@ -355,7 +355,7 @@ theorem heldThen_v6_entries
     Machines.Calls.HeldThen
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
-      (IpRelEntries mem c e4 e6 g4 g6 zeroOk) s l h now := by
+      (IpRelEntries mem c e4 e6 g4 g6 ct zeroOk) s l h now := by
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
   have hclk_eq : r.clock l now = s.host.now.val := by
     simp only [Machines.Rfc.clock, Machines.callTime, r, ← hnow_eq]; omega
@@ -630,7 +630,7 @@ theorem heldThen_v6_entries
 The run and current host invariant are supplied by the actual caller. -/
 theorem heldThen_v6_stored
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
@@ -641,12 +641,12 @@ theorem heldThen_v6_stored
     Machines.Calls.HeldThen
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
-      (IpRelEntries mem c e4 e6 g4 g6 (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))) s l h now :=
+      (IpRelEntries mem c e4 e6 g4 g6 ct (V6ZeroStored (protocolConfig6 (hostOf c e4 e6 g4 g6)))) s l h now :=
   heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd hd.reasm6Stored
 
 theorem heldThen_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q : Whole.State} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (hrun : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q)
@@ -657,7 +657,7 @@ theorem heldThen_v6
     Machines.Calls.HeldThen
       (Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused mem)
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) RfcFormIpReading.ipBackUp
-      (IpRelCore mem c e4 e6 g4 g6) s l h now :=
+      (IpRelCore mem c e4 e6 g4 g6 ct) s l h now :=
   heldThen_v6_entries mem c e4 e6 g4 g6 _ now hrun hkept hnow_eq hnow_ge hd.toV6HeldStoredData hd.reasm6Inv
 
 

@@ -1,7 +1,7 @@
 import IpLayer.Top.Rfc.IpRelCore
 import IpLayer.Inv.IpInv.FrameTactic
 
-/-! # The relation does not read the deferral
+/-! # The relation ct does not read the deferral
 
 `IpInv` and `IpRelAt` read no `deferred_at`: setting it (`deferred`,
 `unblocked`) keeps them. -/
@@ -28,19 +28,19 @@ theorem ipInv_with_deferred
 
 theorem IpRelAt.with_deferred
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} {q : Whole.State}
-    (r : IpRelAt mem c e4 e6 g4 g6 zeroOk s l h q) (d : U64) :
-    IpRelAt mem c e4 e6 g4 g6 zeroOk { s with deferred_at := d } l h q :=
+    (r : IpRelAt mem c e4 e6 g4 g6 ct zeroOk s l h q) (d : U64) :
+    IpRelAt mem c e4 e6 g4 g6 ct zeroOk { s with deferred_at := d } l h q :=
   { r with inv := ipInv_with_deferred r.inv d }
 
 theorem IpRelCore.with_deferred
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
-    (r : IpRelCore mem c e4 e6 g4 g6 s l h) (d : U64) :
-    IpRelCore mem c e4 e6 g4 g6 { s with deferred_at := d } l h :=
+    (r : IpRelCore mem c e4 e6 g4 g6 ct s l h) (d : U64) :
+    IpRelCore mem c e4 e6 g4 g6 ct { s with deferred_at := d } l h :=
   let ⟨q, hq⟩ := r; ⟨q, hq.with_deferred d⟩
 
 end IpLayerTop

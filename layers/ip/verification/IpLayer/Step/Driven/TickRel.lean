@@ -21,12 +21,12 @@ variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 events at the call's clock that take nothing, and on time. -/
 theorem ip_tick_keeps
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv} (now : U64)
     {host' : Host M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    (hrel : IpRelCore mem c e4 e6 g4 g6 s l h)
+    (hrel : IpRelCore mem c e4 e6 g4 g6 ct s l h)
     (run : Host.path_mtu_clock mem s.host now = ok host') :
-    ∃ es, IpRelCore mem c e4 e6 g4 g6 { s with host := host' } (l ++ es) h ∧
+    ∃ es, IpRelCore mem c e4 e6 g4 g6 ct { s with host := host' } (l ++ es) h ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At
         ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) es ∧
       Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es

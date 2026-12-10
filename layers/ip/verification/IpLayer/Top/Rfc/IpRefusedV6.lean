@@ -101,7 +101,7 @@ structure RefusedPost
     (s'' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (es' : List Whole.Ev) : Prop where
   refused_eq : Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
     mem s now why = ok s''
-  rel : IpRelCore mem c e4 e6 g4 g6 s'' (l ++ es') (h ++ [.above (.refusal why)])
+  rel : IpRelCore mem c e4 e6 g4 g6 ct s'' (l ++ es') (h ++ [.above (.refusal why)])
   at_clock : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At
     ((Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).clock l now) es'
   on_time : Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es'
@@ -110,13 +110,13 @@ structure RefusedPost
 
 theorem ip_refused_v4
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (u : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)))
-    (hrel : IpRelCore mem c e4 e6 g4 g6 s l h)
+    (hrel : IpRelCore mem c e4 e6 g4 g6 ct s l h)
     (htr : ∀ pr d, u = .Upward (.Transport pr d) → 0 < d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 4)
     (herr_now : ∀ pr e, u = .Upward (.Error pr e) → min now.val (U64.max - 1) ≤ s.host.now.val)
     (hupward : ∃ up, u = .Upward up)
@@ -269,13 +269,13 @@ theorem ip_refused_v4
 
 theorem ip_refused_v6
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
-    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128)
+    (c : Config) (e4 : List Cidr4) (e6 : List Cidr6) (g4 : List U32) (g6 : List U128) {ct : Whole.State → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {l : List Whole.Ev} {h : List IpEv}
     (now : U64)
     (u : fictionet_interface_datagrams.Up
       (fictionet_interface_datagrams.Datagram (Slice U8))
       (fictionet_interface_datagrams.Errored (Slice U8)))
-    (hrel : IpRelCore mem c e4 e6 g4 g6 s l h)
+    (hrel : IpRelCore mem c e4 e6 g4 g6 ct s l h)
     (htr : ∀ pr d, u = .Upward (.Transport pr d) →
       40 ≤ d.packet.length ∧ byteAt (wire d.packet.val) 0 / 16 = 6 ∧
       (∃ pos, Accepted6 (hostOf c e4 e6 g4 g6) (wire d.packet.val) pr.val pos) ∧

@@ -46,7 +46,7 @@ theorem ip_meets_rfc_aux
       RfcFormIpReading.ipMaxPacketLen
       RfcFormIpReading.ipBack
       RfcFormIpReading.ipBackUp
-      (IpRelCore mem c e4 e6 g4 g6)
+      (IpRelCore mem c e4 e6 g4 g6 ct)
       (fun rq n => n = rq.payload.val)
       (fun rd n => n = rd.bytes.val) := by
   set r := Whole.whole (hostOf c e4 e6 g4 g6) ipChoices
@@ -162,7 +162,7 @@ theorem ip_meets_rfc_aux
             hat_c, hon_c⟩
         · left
           rw [← hclk_pre] at htm hbody
-          refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6) s' a
+          refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6 ct) s' a
             (.Packet (.Ipv4 p link)) now l pre h hclk_pre hat_pre hont_pre ?_).elim
             fun es hg => ⟨es, hg.rel, hg.at_clock, hg.on_time, hg.held_then, hg.refused⟩
           -- from here on, the state the `pre` events leave plays the part of the state before the arrival
@@ -285,7 +285,7 @@ theorem ip_meets_rfc_aux
               { runs := hrun1, inv := hinv', v6_entries := hinv6_1, kept := hkept', now_eq := hnow1 } hat_ev
               (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                 (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
-            have hrel_core' : IpRelCore mem c e4 e6 g4 g6 s' (l ++ es_c)
+            have hrel_core' : IpRelCore mem c e4 e6 g4 g6 ct s' (l ++ es_c)
                 (h ++ .below (.Packet (.Ipv4 p link)) :: Machines.Calls.answer (.Up u)) := ⟨q_c, hrel_c⟩
             refine ⟨es_c,
                 { rel := fun _ => hrel_core',
@@ -364,7 +364,7 @@ theorem ip_meets_rfc_aux
             clear hC
             omega
           rw [← hclk_pre] at htm hbody
-          refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6) s' a
+          refine (arrive_goal_of_pre m r RfcFormIpReading.ipBackUp (IpRelCore mem c e4 e6 g4 g6 ct) s' a
             (.Packet (.Ipv6 p mc)) now l pre h hclk_pre hat_pre hont_pre ?_).elim
             fun es hg => ⟨es, hg.rel, hg.at_clock, hg.on_time, hg.held_then, hg.refused⟩
           -- from here on, the state the `pre` events leave plays the part of the state before the arrival
@@ -490,7 +490,7 @@ theorem ip_meets_rfc_aux
               { runs := hrun1, inv := hinv', v6_entries := hinv6', kept := hkept', now_eq := hnow1 } hat_ev
               (hmove_pre _ _ hinv'.agedLe (IpLayerRuns.step_aged_at hstep (htm.imp (·.1) (·.1)))
                 (htm.imp (fun h => by rw [h.2]) (fun h => h.2)))
-            have hrel_core' : IpRelCore mem c e4 e6 g4 g6 s' (l ++ es_c)
+            have hrel_core' : IpRelCore mem c e4 e6 g4 g6 ct s' (l ++ es_c)
                 (h ++ .below (.Packet (.Ipv6 p mc)) :: Machines.Calls.answer (.Up u)) := ⟨q_c, hrel_c⟩
             refine ⟨es_c,
                 { rel := fun _ => hrel_core',
@@ -709,7 +709,7 @@ theorem ip_meets_rfc_aux
       have hv6P : ReasmV6Entries (V6ZeroOk (hostOf c e4 e6 g4 g6)) q'.reasm := by
         rw [hreasm', hstate]; exact hinv6
       have hagedP : q'.aged = s'.host.now.val := by rw [haged', A.aged_eq, hnow']
-      have hrelP : IpRelAt mem c e4 e6 g4 g6 (V6ZeroOk (hostOf c e4 e6 g4 g6)) s' (l ++ [eva, evp])
+      have hrelP : IpRelAt mem c e4 e6 g4 g6 ct (V6ZeroOk (hostOf c e4 e6 g4 g6)) s' (l ++ [eva, evp])
           (h ++ [.above (.call (.pathTooBig t)), .up (.answer .taken)]) q' :=
         { runs := hrun', inv := hinv', v6_entries := hv6P, kept := hkept', now_eq := hnowP, aged := hagedP }
       refine ⟨.taken, s', [eva, evp], by show (do let s' ← Ip.path_too_big mem s now t; ok (_, s')) = _; rw [hsame, hrunT, bind_tc_ok],

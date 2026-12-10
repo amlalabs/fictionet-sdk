@@ -1,7 +1,7 @@
 import IpLayer.Top.Rfc.IpRelCore
 import IpLayer.Lemmas.Age
 
-/-! # A call ends with the learned estimates aged to the clock (`IpRelPre.close`)
+/-! # A call ct ends with the learned estimates aged to the clock (`IpRelPre.close`)
 
 A call whose events leave `IpRelPre` ends related (`IpRelAt`): if the call moved the host clock to
 its time `t` and the estimates were last aged earlier, one silent `age` event at `t` follows its
@@ -24,16 +24,16 @@ reassemblies are sound) leave `IpRelPre`; if the estimates are not aged to the h
 `qa` that differs from `q` only in the learned estimates and when they were aged. -/
 theorem IpRelPre.close_with_quiet
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
     {l es : List Whole.Ev} {h : List IpEv} {t : Nat}
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (pre : IpRelPre mem c e4 e6 g4 g6 zeroOk s (l ++ es) h q)
+    (pre : IpRelPre mem c e4 e6 g4 g6 ct zeroOk s (l ++ es) h q)
     (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es)
     (hmove : q.aged = s.host.now.val ∨ s.host.now.val = t) :
-    ∃ es' qa, IpRelAt mem c e4 e6 g4 g6 zeroOk s (l ++ es') h qa ∧
+    ∃ es' qa, IpRelAt mem c e4 e6 g4 g6 ct zeroOk s (l ++ es') h qa ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es' ∧
       Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es' t t ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
@@ -88,16 +88,16 @@ theorem IpRelPre.close_with_quiet
 /-- Closing the pre-relation preserves its original public result. -/
 theorem IpRelPre.close
     {mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6}
-    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128}
+    {c : Config} {e4 : List Cidr4} {e6 : List Cidr6} {g4 : List U32} {g6 : List U128} {ct : Whole.State → Prop}
     {zeroOk : FictionetSpec.Ip.Host.Zero → Prop}
     {s : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6} {q0 q : Whole.State}
     {l es : List Whole.Ev} {h : List IpEv} {t : Nat}
     (hrun0 : Machines.Rfc.Runs Whole.State.Initial (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices) l q0)
     (hsound0 : ∀ k r, (k, r) ∈ q0.reasm → (¬ ∃ n z, Finished r n z) → IpLayerRuns.Sound r)
-    (pre : IpRelPre mem c e4 e6 g4 g6 zeroOk s (l ++ es) h q)
+    (pre : IpRelPre mem c e4 e6 g4 g6 ct zeroOk s (l ++ es) h q)
     (hat : (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es)
     (hmove : q.aged = s.host.now.val ∨ s.host.now.val = t) :
-    ∃ es' qa, IpRelAt mem c e4 e6 g4 g6 zeroOk s (l ++ es') h qa ∧
+    ∃ es' qa, IpRelAt mem c e4 e6 g4 g6 ct zeroOk s (l ++ es') h qa ∧
       (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).At t es' ∧
       Machines.Calls.OnTime (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices) l es' t t ∧
       qa = { q with pmtu4 := qa.pmtu4, paths := { q.paths with paths := qa.paths.paths },
