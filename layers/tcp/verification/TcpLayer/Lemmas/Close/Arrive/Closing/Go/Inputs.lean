@@ -118,21 +118,21 @@ theorem classS_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c
   TcpLayerTopCloseArriveClosingGoClassS.classS_any_out H hS
 
 /-- Class B, an ACK of nothing new (SEG.ACK ≤ SND.UNA) in fast recovery. -/
-theorem classB_nonadv_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem classB_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hf : c.congestion.recovery = .Fast) (hle : ack.val ≤ c.send.una.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassBNonadv.classB_nonadv_out H hiu hf hle
 
 /-- An advancing ACK that takes the SACK entry (`advEntered`: from outside fast recovery, class C,
 or after a full ACK in it, class B); `rr` is the entry's loss reaction `entryReaction`. -/
-theorem entry_out (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem entry_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hsack : SackArg c decoded sack sack_len) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoEntry.entry_out H hiu hadv hent hsack
 
 /-- Class C: an advancing ACK entering fast recovery (the SACK entry). -/
-theorem classC_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
+theorem classC_out (H : CTX) (hC : ClassC c c2 sg ack) (hsack : SackArg c decoded sack sack_len) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   entry_out H hC.1 hC.2.2.2 ⟨hC.2.2.1, fun h0 => hC.2.1 h0.1⟩ hsack
 
@@ -158,7 +158,7 @@ theorem classE3_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hE3 : ClassE3 
   · exact classE3_sack_out H hE3 hT hsack (close_go_retransmit_armed H)
 
 /-- Class D: the ECN-Echo cut outside fast recovery. -/
-theorem classD_out (H : CTX) (hD : ClassD c c2 sg ack) :
+theorem classD_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassD.classD_out H hD
 
