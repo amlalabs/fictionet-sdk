@@ -148,12 +148,14 @@ fn a_row_is_filed_by_its_first_fast_segment() {
     q.connect(0, ends(10000, 80), 1).unwrap();
     settle(&mut q, &mut h, 1);
     assert_eq!(state(&h, 5), State::Established);
-    assert_eq!(h.find_filed(&A_TO_B, 10000, 80), None);
-    let got = send(&mut q, 0, b"first", &mut h, 2);
-    assert!(all_row(&got, 5), "{got:?}");
+    // The ACK that ends the handshake, on the SYN-RECEIVED row, is the
+    // first segment the header-predicted branch takes: it files the row.
     assert_eq!(h.find_filed(&A_TO_B, 10000, 80), Some(5), "not filed");
     let bucket = flow_of(80, 10000);
     assert_eq!(named(&h, bucket, 5), 1);
+    let got = send(&mut q, 0, b"first", &mut h, 2);
+    assert!(all_row(&got, 5), "{got:?}");
+    assert_eq!(named(&h, bucket, 5), 1, "filed twice");
     let got = send(&mut q, 0, b"second", &mut h, 3);
     assert!(all_row(&got, 5), "{got:?}");
     assert_eq!(named(&h, bucket, 5), 1, "filed twice");

@@ -1061,22 +1061,7 @@ impl<M: Memory> Tcp<M> {
                         );
                     }
                     None => {
-                        return self.take_scanned(
-                            network,
-                            bytes,
-                            syns,
-                            source_port,
-                            destination_port,
-                            seq_wire,
-                            ack_wire,
-                            w3,
-                            w4,
-                            data_offset,
-                            header_len,
-                            flags,
-                            window,
-                            now,
-                        );
+                        return self.take_scanned(network, bytes, syns, now);
                     }
                 }
             }
@@ -1122,6 +1107,16 @@ impl<M: Memory> Tcp<M> {
             & (window > 0)
             & !reached(row.incarnation.timers.wake, now))
         {
+            if matches!(
+                row.incarnation.state,
+                State::SynReceived
+                    | State::FinWait1
+                    | State::CloseWait
+                    | State::Closing
+                    | State::LastAck
+            ) {
+                return self.take_fast_ack_state(at, bytes, now);
+            }
             return None;
         }
         let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
@@ -1253,30 +1248,163 @@ impl<M: Memory> Tcp<M> {
         None
     }
 
+    /// The header-predicted branch for a pure ACK (no text, no SYN, RST,
+    /// FIN, URG, ECE or CWR, at RCV.NXT) on the row at `at` in SYN-RECEIVED
+    /// or in FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK, whose header `take`
+    /// checked (`bytes`, at least 20 octets): `None` when the segment is not
+    /// what it predicts, and
+    /// nothing was written. It makes the general path's steps for such an
+    /// ACK (section 3.10.7.4, fifth check), in its order: the ACK of our
+    /// SYN (`ack_of_syn`), SND.UNA and the send window as on an ESTABLISHED
+    /// row, then the state's own step (`after_ack`): FIN-WAIT-1 to
+    /// FIN-WAIT-2, CLOSING to TIME-WAIT, LAST-ACK to CLOSED.
+    #[cold]
+    #[inline(never)]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the predicted ACK and the state's own steps, in one body"
+    )]
+    fn take_fast_ack_state(&mut self, at: usize, bytes: &[u8], now: u64) -> Option<Arrived> {
+        if bytes.len() < segment::FIXED_LEN {
+            return None;
+        }
+        let seq_wire = be32(bytes, 4);
+        let ack_wire = be32(bytes, 8);
+        let w3 = be32(bytes, 12);
+        let data_offset = (w3 >> 28) as usize;
+        let flags = ((w3 >> 16) & 0xff) as u8;
+        let window = (w3 & 0xffff) as u16;
+        let w4 = be32(bytes, 16);
+        let header_len = data_offset * 4;
+        let Some(row) = self.rows.row_mut(at) else {
+            return None;
+        };
+        if !(matches!(
+            row.incarnation.state,
+            State::SynReceived
+                | State::FinWait1
+                | State::CloseWait
+                | State::Closing
+                | State::LastAck
+        ) & ((data_offset == 5) | (data_offset == 8))
+            & (bytes.len() == header_len)
+            & ((flags & (SYN | RST | FIN | URG | ECE | CWR | ACK)) == ACK)
+            & (bytes.len() <= row.incarnation.tx_max_len)
+            & (seq_wire == wire(row.incarnation.recv.next))
+            & (row.early.len == 0)
+            & matches!(row.incarnation.idle, Idle::Off)
+            & (row.incarnation.last_keep_alive == FAR)
+            & (row.incarnation.send.window > 0)
+            & (window > 0)
+            & !reached(row.incarnation.timers.wake, now)
+            & !row.incarnation.tw_at_far)
+        {
+            return None;
+        }
+        let (opt_ok, opt_sum, stamps) = if data_offset == 8 {
+            let o0 = be32(bytes, 20);
+            let o1 = be32(bytes, 24);
+            let o2 = be32(bytes, 28);
+            let sum = u64::from(o0) + u64::from(o1) + u64::from(o2);
+            let (ok_ts, ts) = if o0 == 0x0101_080a {
+                (true, Some((o1, o2)))
+            } else if ((o0 >> 16) == 0x080a) & ((o2 as u16) == 0) {
+                (
+                    true,
+                    Some(((o0 << 16) | (o1 >> 16), (o1 << 16) | (o2 >> 16))),
+                )
+            } else {
+                (false, None)
+            };
+            let opt_ok = matches!((ok_ts, row.paws_rejects_fields(flags, ts)), (true, false));
+            (opt_ok, sum, ts)
+        } else {
+            (
+                matches!(row.incarnation.agreed.stamps, Stamps::Off),
+                0,
+                None,
+            )
+        };
+        if !opt_ok {
+            return None;
+        }
+        let ack = lift_seq(row.incarnation.send.una, ack_wire);
+        if !((row.incarnation.send.una < ack) & (ack <= row.incarnation.send.max)) {
+            return None;
+        }
+        let hdr_total = row.incarnation.tx_base_sum
+            + (bytes.len() as u64)
+            + u64::from(seq_wire)
+            + u64::from(ack_wire)
+            + u64::from(w3)
+            + u64::from(w4)
+            + opt_sum;
+        if Internet::of_total(hdr_total).value() != 0 {
+            return Some(Arrived::Dropped);
+        }
+        if now > row.now {
+            row.now = now;
+        }
+        if matches!(row.incarnation.state, State::SynReceived)
+            | (row.incarnation.send.una == row.incarnation.send.iss)
+        {
+            row.ack_of_syn(seq_wire, window, ack);
+        }
+        row.incarnation.has_rx_ack_window = true;
+        row.incarnation.last_rx_ack_window = window;
+        let offered = u64::from(window) << row.incarnation.agreed.send_shift;
+        if offered > row.incarnation.send.max_window {
+            row.incarnation.send.max_window = offered;
+        }
+        let una = row.incarnation.send.una;
+        row.advance_una(ack, stamps);
+        row.take_window(row.incarnation.recv.next, una, ack, offered);
+        if matches!(row.after_ack(), arrive::Step::Go) {
+            if matches!(row.incarnation.agreed.stamps, Stamps::On)
+                && let Some((value, _)) = stamps
+                && row.incarnation.recv.next <= row.incarnation.last_ack_sent
+                && (seq::le32(row.incarnation.ts_recent, value)
+                    || sub0(row.now, row.incarnation.recv_cold.ts_recent_at)
+                        > arrive::TS_IDLE_LIMIT_MS)
+            {
+                row.incarnation.ts_recent = value;
+                row.incarnation.recv_cold.ts_recent_at = row.now;
+            }
+            if row.incarnation.ack_owed
+                | (row.unsent() > 0)
+                | !matches!(row.incarnation.send.fin, Fin::None)
+                | !matches!(row.incarnation.resend, congestion::Resend::No)
+                | matches!(row.incarnation.keep_alive_owed, KeepAlive::Owed)
+                | (row.incarnation.send.next == row.incarnation.send.iss)
+            {
+                row.owes = true;
+            }
+        } else if row.incarnation.ack_owed {
+            row.owes = true;
+        }
+        if row.reports.pending {
+            self.reports_owed = true;
+        }
+        Some(Arrived::Row(at))
+    }
+
     /// The branch for a segment no filed row holds: the scan, then the
     /// header-predicted branch on the row it names, which is then filed.
-    #[allow(
-        clippy::too_many_arguments,
-        reason = "the header words `take` read, passed on as scalars: no struct is built for them"
-    )]
+    /// It reads the header words again from `bytes`, which `take` checked
+    /// (at least 20 octets): passing them would keep them live in `take`.
     #[inline(never)]
-    fn take_scanned(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        source_port: u16,
-        destination_port: u16,
-        seq_wire: u32,
-        ack_wire: u32,
-        w3: u32,
-        w4: u32,
-        data_offset: usize,
-        header_len: usize,
-        flags: u8,
-        window: u16,
-        now: u64,
-    ) -> Arrived {
+    fn take_scanned(&mut self, network: &Network, bytes: &[u8], syns: Syns, now: u64) -> Arrived {
+        let w0 = be32(bytes, 0);
+        let source_port = (w0 >> 16) as u16;
+        let destination_port = (w0 & 0xffff) as u16;
+        let seq_wire = be32(bytes, 4);
+        let ack_wire = be32(bytes, 8);
+        let w3 = be32(bytes, 12);
+        let data_offset = (w3 >> 28) as usize;
+        let flags = ((w3 >> 16) & 0xff) as u8;
+        let window = (w3 & 0xffff) as u16;
+        let w4 = be32(bytes, 16);
+        let header_len = data_offset * 4;
         let Some(at) = self.find_for(network, source_port, destination_port) else {
             return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
         };
