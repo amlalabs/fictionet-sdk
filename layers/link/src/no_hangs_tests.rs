@@ -19,7 +19,7 @@
 //! And the measures the Lean proof uses, built on what the link's
 //! `MeetsRfc.progress` proof already has:
 //! * `proof_rank = 4 * (coreWakeRank + unresolved ARP rows) +
-//!   2 * [arp_due < next_arp] + [due < next_due]`: no silent move and no
+//!   2 * [arp_due < min(next_arp, u64::MAX - 1)] + [due < next_due]`: no silent move and no
 //!   rest of a due link raises it, and a quiet due rest with a later finite
 //!   wake lowers it;
 //! * the work, in order: `burst` (`linkBurst * 2^67 + dadRetryRank`),
@@ -159,30 +159,21 @@ fn core_wake_rank(l: &Link<Arrays>) -> u128 {
 
 /// The rank `link_no_hangs` uses, built on the measures the link's
 /// `MeetsRfc.progress` proof already has: `4 * (coreWakeRank + unresolved
-/// ARP rows) + 2 * [arp_due < next_arp] + [due < next_due]`.
+/// ARP rows) + 2 * [arp_due < min(next_arp, u64::MAX - 1)] + [due <
+/// next_due]`. The ARP flag reads `next_arp` short of the never-deadline,
+/// as `request_header` stores it at the clock's end with every place held
+/// (`witness_rest_at_the_clocks_end_called_early`).
 fn proof_rank(l: &Link<Arrays>) -> u128 {
-    let unresolved = l
-        .neighbours
-        .iter()
-        .filter(|n| matches!(n.kept, Kept::Unresolved))
-        .count() as u128;
-    4 * (core_wake_rank(l) + unresolved)
-        + 2 * u128::from(l.arp_due < l.next_arp())
+    4 * (core_wake_rank(l) + unresolved(l))
+        + 2 * u128::from(l.arp_due < l.next_arp().min(u64::MAX - 1))
         + u128::from(l.due < l.next_due())
 }
 
-/// `proof_rank` with the ARP flag read against `min(next_arp, u64::MAX - 1)`:
-/// `request_header` at the clock's end stores `u64::MAX - 1` for "never"
-/// while every place is held.
-fn proof_rank_capped(l: &Link<Arrays>) -> u128 {
-    let unresolved = l
-        .neighbours
+fn unresolved(l: &Link<Arrays>) -> u128 {
+    l.neighbours
         .iter()
         .filter(|n| matches!(n.kept, Kept::Unresolved))
-        .count() as u128;
-    4 * (core_wake_rank(l) + unresolved)
-        + 2 * u128::from(l.arp_due < l.next_arp().min(u64::MAX - 1))
-        + u128::from(l.due < l.next_due())
+        .count() as u128
 }
 
 /// `linkBurst * 2^67 + dadRetryRank`, the burst `MeetsRfc.progress` proves
@@ -302,14 +293,6 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         }
     };
     proof_mark(l, &mut proof_starts);
-    let mut capped_starts: Option<u128> = None;
-    let capped_mark = |l: &Link<Arrays>, ps: &mut Option<u128>| {
-        if l.wake() <= now {
-            let r = proof_rank_capped(l);
-            *ps = Some(ps.map_or(r, |p| p.min(r)));
-        }
-    };
-    capped_mark(l, &mut capped_starts);
     let mut silent = 0u64;
     seen.at_end += u64::from(checked && l.now >= u64::MAX - 1);
     loop {
@@ -320,7 +303,6 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
         let (burst_before, deferred_before, proof_rank_before) =
             (burst(l), deferred_at_clock(l, now), proof_rank(l));
-        let capped_before = proof_rank_capped(l);
         let m = if let Some(h) = l.prepare(now) {
             match if takes_all { 2 } else { rng.below(4) } {
                 0 => {
@@ -363,14 +345,6 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                     checked,
                     String::from("a due rest raised the proof rank"),
                 );
-            }
-            if due_here && proof_rank_capped(l) > capped_before {
-                note(seen, checked, String::from("a due rest raised the capped rank"));
-            }
-            if let (Some(r0), true) = (capped_starts, w != u64::MAX)
-                && proof_rank_capped(l) >= r0
-            {
-                note(seen, checked, String::from("due, quiet, rested with capped rank not lower"));
             }
             if let (Some(r0), true) = (proof_starts, w != u64::MAX)
                 && proof_rank(l) >= r0
@@ -451,11 +425,9 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         if m != Move::Taken {
             starts = None;
             proof_starts = None;
-            capped_starts = None;
         }
         mark(l, &mut starts);
         proof_mark(l, &mut proof_starts);
-        capped_mark(l, &mut capped_starts);
         if matches!(m, Move::Emitted | Move::Up) {
             silent = 0;
         } else {
@@ -473,9 +445,6 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                     checked,
                     String::from("a due silent move raised the proof rank"),
                 );
-            }
-            if due_here && proof_rank_capped(l) > capped_before {
-                note(seen, checked, String::from("a due silent move raised the capped rank"));
             }
         }
         if checked {
@@ -671,12 +640,23 @@ fn arp_reply(k: u8) -> vec::Vec<u8> {
     f
 }
 
-/// A witness for `rank_wake` (`NoHangs.wakes`, third clause) at the
-/// clock's end: eight hops wanted at 3, resolved by replies at the clock's
-/// end, then a poll at 5. The ARP deadline 0 is due, the rest moves it to
-/// `u64::MAX - 1` (every place held), and the wake is later and finite.
+/// The rank with the ARP flag read against `next_arp` itself, as
+/// `proof_rank` read it first.
+fn uncapped_rank(l: &Link<Arrays>) -> u128 {
+    4 * (core_wake_rank(l) + unresolved(l))
+        + 2 * u128::from(l.arp_due < l.next_arp())
+        + u128::from(l.due < l.next_due())
+}
+
+/// A quiet due rest at the clock's end, called before `u64::MAX / 2`: eight
+/// hops wanted at 3 (the ARP deadline 0), resolved by replies at the
+/// clock's end, then a poll at 5. The rest stores `u64::MAX - 1` for the
+/// ARP deadline (every place held, none wanted) and the wake is later and
+/// finite. With the ARP flag read against `next_arp` the rank stays (2 to
+/// 2), so `NoHangs.wakes` fails for it; read against `min(next_arp,
+/// u64::MAX - 1)` it falls (2 to 0).
 #[test]
-fn witness_rest_at_the_clocks_end_called_early() {
+fn a_quiet_due_rest_at_the_clocks_end_lowers_the_proof_rank() {
     let mut l = Link::new(
         &Config::DEFAULT,
         Arenas::arrays(),
@@ -695,20 +675,19 @@ fn witness_rest_at_the_clocks_end_called_early() {
         };
         l.want(3, &f);
     }
-    std::println!("after wants: now {} arp_due {} wake {}", l.now, l.arp_due, l.wake());
     for k in 2..10u8 {
         let f = arp_reply(k);
         let _ = l.arrive(u64::MAX - 1, Wire { bytes: &f });
     }
-    let kept: vec::Vec<_> = l.neighbours.iter().map(|n| (n.kept, n.until)).collect();
-    std::println!("after replies: now {} arp_due {} due {} wake {} owed {} up {} rows {:?}",
-        l.now, l.arp_due, l.due, l.wake(), l.owed_len, l.owed_up_len, kept);
-    let now = 5u64;
-    let (w0, r0) = (l.wake(), proof_rank(&l));
-    let p = l.prepare(now);
-    let pulled = matches!(l.pull(now), Pulled::Nothing);
-    let (w1, r1) = (l.wake(), proof_rank(&l));
-    std::println!("capped rank {} (before: see r0 with flag)", proof_rank_capped(&l));
-    std::println!("wake {w0} <= {now}; prepare {:?}, pull nothing {pulled}; wake after {w1}, arp_due {}, next_arp {}; proof rank {r0} -> {r1}",
-        p.map(|h| h.len), l.arp_due, l.next_arp());
+    let now = 5;
+    assert_eq!(l.now, u64::MAX - 1);
+    assert!(l.wake() <= now);
+    let (rank0, uncapped0) = (proof_rank(&l), uncapped_rank(&l));
+    assert!(l.prepare(now).is_none());
+    assert!(matches!(l.pull(now), Pulled::Nothing));
+    let w = l.wake();
+    assert!(now < w && w != u64::MAX);
+    assert_eq!((l.arp_due, l.next_arp()), (u64::MAX - 1, u64::MAX));
+    assert_eq!((uncapped0, uncapped_rank(&l)), (2, 2));
+    assert_eq!((rank0, proof_rank(&l)), (2, 0));
 }
