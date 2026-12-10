@@ -26,6 +26,7 @@ import TcpLayer.Effect.Seq.Wire
 import TcpLayer.Effect.Tcp.CeOf
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Effect.Tcp.TakeFastAckStateDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,6 +78,11 @@ theorem take_with_ce_phase3_to_general
     (hslot : SlotSome mem s i row)
     (hfin : hasFin = ((decoded.fields.flags.val &&& arrive.FIN.val) != 0))
     (hp3 : IsClosingState row.state ∨ (IsOpenDataState row.state ∧ hasFin = true))
+    (hack_due : row.state = .Closing ∨ row.state = .LastAck →
+      (decoded.fields.flags &&& ((((((arrive.SYN ||| arrive.RST) ||| arrive.FIN) ||| arrive.URG) |||
+        arrive.ECE) ||| arrive.CWR) ||| arrive.ACK)) = arrive.ACK →
+      row.timers.wake.val ≤ (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now
+        else s.clock).val ∧ row.timers.wake.val < seq.FAR.val)
     (one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection) :
     let now1 : U64 := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
     let sClk : Tcp M Bf Rn Rw Ow := { s with clock := now1 }
@@ -135,13 +141,44 @@ theorem take_with_ce_phase3_to_general
           by_cases hji : j = i
           · subst hji; simp [hrow]
           · simp [hji, sClk]
-        refine ⟨back (some row), hsame_t, ?_⟩
+        -- a pure ACK on a CLOSING or LAST-ACK row goes on to `take_fast_ack_state`, which
+        -- declines it when the row's timer is due (`hack_due`) and puts the row back
+        have hfive_take : row.state = .Closing ∨ row.state = .LastAck →
+            ∃ back2 : Option (conn.Conn Bf Rn) → Rw,
+              SameRows mem (back2 (some row)) s.rows ∧
+              Tcp.take_fast_ack_state mem { sClk with rows := back (some row) } i bytes now1 =
+                ok (none, { sClk with rows := back2 (some row) }) := by
+          intro hfive
+          have hflg : (decoded.fields.flags &&& mask) = arrive.ACK := by
+            simp only [Bool.and_eq_true, decide_eq_true_eq] at hfast; exact hfast.2
+          have hdue := hack_due hfive hflg
+          obtain ⟨hcnt', hrow'⟩ := (laws.rows).2.1 sClk.rows i row back hmut row
+          obtain ⟨o2, back2, hrd2, hmut2⟩ := laws.rows.1 (back (some row)) i
+          rw [hrow' i] at hrd2
+          simp only [↓reduceIte] at hrd2
+          obtain rfl := (ok_inj hrd2).symm
+          obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) i row back2 hmut2 row
+          have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
+            unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr hge20
+          refine ⟨back2, ⟨hcnt2.trans hcnt', fun j => ?_⟩,
+            TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1
+              row back2 w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2
+              (TcpLayerTier1.reached_true hdue.1 hdue.2)⟩
+          rw [hget2 j, hrow' j]
+          by_cases hji : j = i
+          · subst hji; simp [hrow]
+          · simp [hji, sClk]
         cases hs : row.state <;> simp only [IsClosingState, hs] at hcl
-        -- false as typed: `take` sends a pure ACK on a CLOSING or LAST-ACK row to
-        -- `take_fast_ack_state`, whose host equals `take_general`'s only up to `TcpObsEq`
-        case Closing => sorry
-        case LastAck => sorry
+        case Closing | LastAck =>
+          obtain ⟨back2, hsame2, htf⟩ := hfive_take (by simp [hs])
+          refine ⟨back2 (some row), hsame2, ?_⟩
+          cases hfn : row.send.fin <;> cases hid : row.idle <;>
+            (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
+              Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+             rw [← hs, ← hfn, ← hid, htf]
+             simp only [bind_ok, uncurry_apply_pair])
         all_goals
+          refine ⟨back (some row), hsame_t, ?_⟩
           cases hfn : row.send.fin <;> cases hid : row.idle <;>
             (simp only [hs, hfn, hid, bind_ok, uncurry_apply_pair, hwr, hbr,
               Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte];
