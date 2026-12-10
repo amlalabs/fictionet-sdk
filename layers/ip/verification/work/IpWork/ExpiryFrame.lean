@@ -63,7 +63,6 @@ theorem reasm.Reassembly.free_count
     obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases p with ⟨_, _⟩
     rw [(Counted.run_pure_ok h).1]
-    rfl
   · simp only [Counted.c_pure_bind_value] at h
     obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases p with ⟨_, _⟩
