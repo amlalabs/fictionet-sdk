@@ -80,3 +80,5 @@ import IpWork.ReassemblyAllocate
 import IpWork.ReassemblyWork
 import IpWork.ExpireKeyCapacity
 import IpWork.VersionOtherReads
+import IpWork.QueueRerouteCalls
+import IpWork.ReplyWork
