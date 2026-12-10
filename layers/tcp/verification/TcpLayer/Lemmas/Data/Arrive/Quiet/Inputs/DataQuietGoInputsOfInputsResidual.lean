@@ -1353,7 +1353,7 @@ def DataQuietGoInputsResidual (cookieKey : Option TcpCookieKey) : Prop :=
                decide (v < uOff)) = true →
           ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m optRtt optUrg optCong emitCwndRed ∧
+        x m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt optUrg optCong emitCwndRed)

@@ -308,7 +308,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept [noCookie : NoCookieKey cookieKey] : O
   -- SMSS after a lost SYN or SYN,ACK (RFC 5681 section 3.1), no `cwndReduced`
   -- (`synRecv_adv_reaction_none`)
   have hreact0 : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) x m (rttOf c sg.stamps ack tv) u (some cv) false := by
+      (entries inc.log) x m (rttOf c sg.stamps ack tv) u (some cv) false (inc.own.any Ev.isRebuilt) := by
     obtain ⟨-, hrtt⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
       (key := key) hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv
     have hsynx : x.seg.header.flags.syn = false := hsyn
@@ -353,7 +353,7 @@ theorem otherGoKeptJoinFw1IssAdvPart_kept [noCookie : NoCookieKey cookieKey] : O
       (fun r hr => hrtt bts (ce && ecnOn c) [] r hr) honce
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
-      (pinCwndRed c c2 ack sg) := by
+      (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     rw [hpinC, hpinR, decide_eq_false hnc]; exact hreact0
   have hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m ::

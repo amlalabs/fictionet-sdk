@@ -387,7 +387,7 @@ theorem otherGoFw1IssAdvStep_holds [noCookie : NoCookieKey cookieKey] : (OtherGo
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg (some cv) false := by
+        m (rttOf c sg.stamps ack tv) optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
     intro q optUrg
     obtain ⟨-, hrtt⟩ := TcpLayerTopDataGeneralGoRttInputs.open_rtt_inputs (config := config)
       (key := key) hRows hslot hmatch0 env hseg hrst hsyn hack hnet hdst hsrc hgo hlift htv

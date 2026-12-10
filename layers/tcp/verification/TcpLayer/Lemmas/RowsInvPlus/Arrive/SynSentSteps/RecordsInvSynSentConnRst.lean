@@ -185,9 +185,10 @@ private theorem retransmissionTimeouts_snoc_sent (a : Agreed) (tr : List (Entry 
 private theorem karnUnsampled_snoc_quiet {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     {tx : Tx} {more : SendMore} (old : KarnUnsampled row inc)
     (hq : QuietRst tx) (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     KarnUnsampled row inc' :=
-  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty old id rfl rfl rfl rfl hag hlog
+  TcpLayerTopRowRecovery.karnUnsampled_snoc_empty (flag := flag) old id rfl rfl rfl rfl hag hlog
     (TcpLayerTopHandshakeSynRecvRstObs.segLen_quiet tx hq)
 
 private theorem lastTextSendAt_snoc_quiet (tr : List (Entry Msg)) (tx : Tx) (more : SendMore)
@@ -220,7 +221,8 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery { row with now := eff, owes := ow } inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have hproto1 : proj (entries inc.log ++ [.received x m]) = proj (entries inc.log) ++ [.received x] :=
@@ -430,6 +432,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
   case karn_unsampled =>
     exact karnUnsampled_snoc_quiet hkMid hq hag hlogFromMid
+      (flag := (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans flag)
   case rto_est_sync =>
     exact TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by
@@ -631,11 +634,12 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc' := by
   have hlog' : entries inc'.log = entries inc.log ++ [.received x m, .sent tx more] := by
     rw [hlog, List.append_assoc]; rfl
-  exact ⟨rowRecovery_synSent_connRst eff ow h.1 hss hpeer hact hq howed hag hlog,
+  exact ⟨rowRecovery_synSent_connRst (flag := flag) eff ow h.1 hss hpeer hact hq howed hag hlog,
     rowReads_synSent_connRst eff ow h.2.1 hss hle hq howed hag hlog,
     h.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog'
       (fun e he _ _ => by
@@ -672,14 +676,15 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RecordsInv laws s' cs' := by
   refine recordsInv_step_named hold hrows count other hcs'_other hslot at_row (fun old => ?_)
   have hid : slotRecordId at_ ({ row with now := eff, owes := ow } : conn.Conn Bf Rn) =
       slotRecordId at_ row := rfl
   rw [hid, hcs'_nm]; rw [hcs_nm] at old
   exact old.of_snoc (row' := { row with now := eff, owes := ow }) (inc' := inc')
-    (fun hr => rowRecords_synSent_connRst eff ow hr hss hpeer hle hact hq howed hag hlog)
+    (fun hr => rowRecords_synSent_connRst (flag := flag) eff ow hr hss hpeer hle hact hq howed hag hlog)
     (fun _ _ waiting => conn.State.noConfusion (hss.symm.trans waiting))
     (fun r => r.of_inert_snd (es := [.received x m, .sent tx more]) rfl rfl rfl rfl rfl id hag
       (by rw [hlog, List.append_assoc]; simp)

@@ -322,7 +322,7 @@ theorem classS_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : Cla
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hS)
   -- `AdvReactionOk`: no RTT sample, no congestion record, no `cwndReduced`
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) X m (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) := by
+      (entries inc.log) X m (rttOf c sg.stamps ack tv) none none (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
     have base := TcpLayerTopCloseArrivePeerFinResidual.peerFin_nonAdv_advReactionOk (config := config)
       (key := key) (net := net) (bts := bts) (m := m)
       (ceHon := arv.ce && rxInWin c arv.segment && ecnOn c) (q := [])

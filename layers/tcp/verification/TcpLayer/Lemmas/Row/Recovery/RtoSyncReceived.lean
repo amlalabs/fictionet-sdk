@@ -624,9 +624,10 @@ theorem karnUnsampled_snoc {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     (stamps : row'.agreed.stamps = row.agreed.stamps) (karn : row'.karn = row.karn)
     (una : row'.send.una = row.send.una) (smax : row'.send.max = row.send.max)
     (agreed : inc'.agreed = inc.agreed) (log : entries inc'.log = entries inc.log ++ [e])
-    (he : ∀ z m, e ≠ .sent z m) : KarnUnsampled row' inc' :=
+    (he : ∀ z m, e ≠ .sent z m)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) : KarnUnsampled row' inc' :=
   karnUnsampled_frame old four stamps (fun _ => karn) (Nat.le_of_eq (by rw [una]))
-    (Nat.le_of_eq (by rw [smax])) agreed log (fun e' he' => by
+    (Nat.le_of_eq (by rw [smax])) agreed log (flag := flag) (fun e' he' => by
       rw [List.mem_singleton] at he'
       rw [he']
       exact he)
@@ -658,9 +659,10 @@ theorem karnUnsampled_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
             occupies tx.seg (UInt32.ofNat y) = true → row.send.max.val ≤ y)) ∨
         (row.karn.active = false ∧ row'.karn.active = true ∧
           occupies tx.seg (UInt32.ofNat (row'.karn.seq.val - 1)) = true))
-    (markEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val) :
+    (markEnd : row.karn.active = true → row.karn.seq.val ≤ row.send.max.val)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     KarnUnsampled row' inc' := by
-  intro f off i s n his hss hsoi hlen hne
+  intro f off i s n his hck hss hsoi hlen hne
   have hcase := karn off
   rw [stamps] at off
   rw [log] at his hss hsoi hne
@@ -674,7 +676,7 @@ theorem karnUnsampled_sent {Bf Rn : Type} {row row' : conn.Conn Bf Rn} {inc inc'
     rw [List.take_append_of_le_length (Nat.le_of_lt hilt)] at hss
     have hsoi' := sentOnce_of_snoc hilt hsoi
     have hne' : ¬ KarnEv inc.agreed (entries inc.log) i := fun e => hne (e.append _)
-    obtain ⟨act, hy⟩ := old (four f) off i s n his hss hsoi' hlen hne'
+    obtain ⟨act, hy⟩ := old (four f) off i s n his (by rw [flag]; exact hck) hss hsoi' hlen hne'
     rcases hcase with ⟨_, ⟨y', hy'⟩, _⟩ | ⟨kept, _⟩ | ⟨idle, _⟩
     · exfalso
       apply hne

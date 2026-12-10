@@ -374,7 +374,7 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
         (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes
           (arrOf srcA dstA segIn seg).arrival .process
           (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)
-        segIn.ip optRtt optUrg optCong emitCwndRed := by
+        segIn.ip optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) := by
       have nat := TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_native
         (c := ({ row with now := eff } : conn.Conn Bf Rn)) (c' := c') hsr timedSlot hlo
         env.recv_win hwfR.early_runs hroomR
@@ -596,7 +596,8 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
       ⟨hout.time, hout.rest_internal, hout.rest_reports, hout.rest_urgent, hout.reads,
         hout.carried, hout.agreed, hout.syns, hout.acks, hout.gen, hout.ends, hout.not_closed,
         hout.not_listen, hout.now_le, hout.deferred, hout.reports_none, hout.reports_some,
-        hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una⟩⟩
+        hout.advice, hout.ok, hout.burst, hout.rto_est, hout.karn_settle, hout.loss_una,
+        hout.own_rebuilt⟩⟩
 
 #print axioms synRecvGoStep_of
 

@@ -161,7 +161,7 @@ theorem goStep_adv_react_reads [noCookie : NoCookieKey cookieKey] {mem : memory.
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
-        emitCwndRed)
+        emitCwndRed (inc.own.any Ev.isRebuilt))
     -- further reactions after them
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ∀ q (optUrg : Option Nat),
@@ -334,7 +334,7 @@ theorem goStep_adv_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
-        emitCwndRed)
+        emitCwndRed (inc.own.any Ev.isRebuilt))
     -- further reactions after them
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ∀ q (optUrg : Option Nat),
@@ -500,7 +500,7 @@ theorem goStep_adv [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf 
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q samp) m optRtt optUrg optCong
-        emitCwndRed)
+        emitCwndRed (inc.own.any Ev.isRebuilt))
     -- further reactions after them
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ∀ q (optUrg : Option Nat),

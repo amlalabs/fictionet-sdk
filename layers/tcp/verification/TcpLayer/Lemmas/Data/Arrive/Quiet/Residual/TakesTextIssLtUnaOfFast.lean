@@ -340,6 +340,7 @@ theorem adv_cubic_reaction_ok_frame
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1))
     (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -352,7 +353,7 @@ theorem adv_cubic_reaction_ok_frame
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      false := by
+      false (inc.own.any Ev.isRebuilt) := by
   have hcub : cubicOn (entries inc.log) = true := by
     have h := hmatch0.settings_sync.2.1
     rw [hcub_alg] at h
@@ -414,6 +415,7 @@ theorem adv_cubic_reaction_ok_core
         c'.congestion.cwnd.val ≤ (cubicCaBounds inc.agreed
           (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg)).1))
     (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -426,7 +428,7 @@ theorem adv_cubic_reaction_ok_core
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      false := by
+      false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hms, hss, hre⟩ := ccAck_frame hcc
   exact adv_cubic_reaction_ok_frame hmatch0 env hft hiu hestL hcub_alg hnf hms
     hss hre hnew hcap hrtt hcw_bound honce

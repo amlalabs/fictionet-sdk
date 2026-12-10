@@ -415,6 +415,7 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       ∃ n, optUrg = some n ∧ n = uOff - (receivedStream tr).length)
     (hrep_new : repairs a tr x = true → ∃ c, optCong = some c ∧ c.cwnd ≤ c.ssthresh)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
@@ -713,8 +714,8 @@ theorem proc_rx_react_burst_ok {Secret : Type}
       x.t, c, by simp [hc_opt]; omega, ?_, hcw_le⟩
     rw [List.append_assoc, List.getElem?_append_right (Nat.le_refl _), Nat.sub_self]
     simp [hc_opt]
-  · intro i s n hilt hi hss hso hocc sampling
-    rcases hrtt_new i s n hilt hi hss hso hocc sampling with hold | ⟨r, hr_opt⟩
+  · intro i s n hilt hi hck hss hso hocc sampling
+    rcases hrtt_new i s n hilt hi hck hss hso hocc sampling with hold | ⟨r, hr_opt⟩
     · exact Or.inl hold
     · refine Or.inr ⟨0, x.t, r, by simp [hr_opt], ?_⟩
       simp [hr_opt]

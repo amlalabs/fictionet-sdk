@@ -355,9 +355,10 @@ theorem witnessOptRtt_ok (a : Agreed) (tr : List (Entry Msg)) (x : Rx) :
   · obtain rfl := Option.some.inj hr
     exact Classical.choose_spec h
 
-theorem witnessOptRtt_new (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
+theorem witnessOptRtt_new {cookie : Bool} (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : RecvMore)
     (hacks : acksNew a (proj tr) x = true) :
     ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
@@ -365,7 +366,7 @@ theorem witnessOptRtt_new (a : Agreed) (tr : List (Entry Msg)) (x : Rx) (m : Rec
       (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨
         ∃ r, witnessOptRtt a tr x = some r := by
   classical
-  intro i s n hi hget hss hso hy _
+  intro i s n hi hget _ hss hso hy _
   right
   have hex : ∃ r, ReceiveRttWitness a tr x r :=
     ⟨x.t - s.t, hacks, Or.inl ⟨i, s, n, hi, hget, hss, hy, rfl, hso⟩⟩

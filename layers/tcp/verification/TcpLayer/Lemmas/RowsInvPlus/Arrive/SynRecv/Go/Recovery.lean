@@ -582,7 +582,7 @@ theorem goRowRecovery : (GoRowRecovery cookieKey) := by
       · rcases hes e he with ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, rfl⟩ | ⟨_, _, rfl⟩ <;>
           intro h <;> cases h
     by_cases act2 : c'.karn.active = true
-    · intro _ _ _ _ _ _ _ _ _ _
+    · intro _ _ _ _ _ _ _ _ _ _ _
       exact ⟨act2, fun y h1 h2 => absurd (Nat.lt_of_le_of_lt h1 h2) (by omega)⟩
     · have cleared : c'.karn.active = false := by simpa using act2
       have stampsEq : c'.agreed.stamps = row.agreed.stamps := by rw [k.agreed]
@@ -596,7 +596,7 @@ theorem goRowRecovery : (GoRowRecovery cookieKey) := by
         rcases hsettled with ⟨t, r, rfl⟩ | ⟨t, y, rfl⟩
         · exact Or.inl ⟨t, r, rfl⟩
         · exact Or.inr (Or.inl ⟨t, y, rfl⟩)
-      · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle oldRec.karn_unsampled
+      · exact TcpLayerTopRowRecovery.karnUnsampled_of_old_idle (flag := hout.own_rebuilt) oldRec.karn_unsampled
           (fun _ => hft) stampsEq (fun _ _ => by simpa using act) hag (by rw [hlog]) nosend
   · refine TcpLayerTopRowRecovery.lastSendLe_of_same oldRec.last_send_sync (fun _ => hft) lastN ?_
     rw [hlog', TcpLayerTopRowRecovery.lastTextSendAt_append_reaction _ _ react]

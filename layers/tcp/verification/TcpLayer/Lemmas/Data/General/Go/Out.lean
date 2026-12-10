@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Close.Arrive.Untaken.Be32HdrPortsFlags
 import TcpLayer.Lemmas.Data.General.Classify
 import TcpLayer.Lemmas.Data.General.Go.Ack.Obs
 import TcpLayer.Lemmas.Data.General.Go.Log
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.Data.General.Proc.Evs
 import TcpLayer.Lemmas.Data.General.Proc.Host.ArriveProcessStepRel
 import TcpLayer.Lemmas.Data.General.Proc.Host.HandoffIssued
@@ -224,6 +225,8 @@ structure ProcOut (mem : memory.Memory M Bf Rn Rw Ow)
   step (`arrive.rs`: the fast retransmit and the SACK loss entry both report `send.una`). -/
   loss_una : ∀ es, entries inc'.log = entries inc.log ++ .received x m :: es →
     ∀ t y, Entry.lossDetected t y ∈ es → y = UInt32.ofNat row'.send.una.val
+  /-- The step appends no rebuilt event: the record's cookie flag stays. -/
+  own_rebuilt : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag
 
 /-- `ProcOut.loss_una` for a log built as `procInc`. -/
 theorem loss_una_of_procInc {inc : Inc Msg} {x : Rx} {m : RecvMore} {es0 : List (Entry Msg)}

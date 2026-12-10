@@ -114,6 +114,7 @@ theorem synAck_rtt_on
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧
@@ -184,7 +185,7 @@ theorem synAck_rtt_on
       refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
         fun _ hoff => by rw [hon] at hoff; cases hoff⟩
       dsimp only
-      intro _ _ _ _ _ _ _ hposs _
+      intro _ _ _ _ _ _ _ _ hposs _
       have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
           entries inc.log ++ [Entry.received x m] :=
         List.take_of_length_le (by simp)
@@ -254,6 +255,7 @@ theorem synAck_rtt
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧

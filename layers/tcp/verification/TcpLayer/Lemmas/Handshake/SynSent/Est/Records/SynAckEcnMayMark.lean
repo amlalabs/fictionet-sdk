@@ -305,14 +305,14 @@ agreement the `<SYN,ACK>` brings. -/
 theorem karnUnsampled_agreed_noProc {B E : Type} {row : conn.Conn B E} {inc : Inc Msg}
     (a : Agreed) (old : TcpLayerTopRowRecovery.KarnUnsampled row inc) (noProc : NoProc inc.proto) :
     TcpLayerTopRowRecovery.KarnUnsampled row { inc with agreed := a } := by
-  intro four off i s n hi stream onceI len unsettled
+  intro four off i s n hi hck stream onceI len unsettled
   change sentOnce a (entries inc.log) i s at onceI
   change streamSend a (proj ((entries inc.log).take i)) s.seg = true at stream
   change ¬ TcpLayerTopRowRecovery.KarnEv a (entries inc.log) i at unsettled
   rw [← TcpLayerTopHandshakeSynSentAgreedUserTimers.sentOnce_noProc inc.agreed a noProc] at onceI
   rw [← TcpLayerTopHandshakeSynSentAgreedUserCommon.streamSend_noProc inc.agreed a
     (TcpLayerTopHandshakeSynSentAgreedUserCommon.noProc_take noProc i)] at stream
-  refine old four off i s n hi stream onceI len fun settled => unsettled ?_
+  refine old four off i s n hi hck stream onceI len fun settled => unsettled ?_
   rcases settled with sampled | ⟨k, e, later, length, entry, reason⟩
   · exact Or.inl sampled
   · refine Or.inr ⟨k, e, later, length, entry, ?_⟩

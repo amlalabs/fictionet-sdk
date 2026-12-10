@@ -241,7 +241,7 @@ theorem fw1_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
       (entries inc.log)
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv))
       m (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
-      (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
+      (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt))
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m ::
@@ -964,7 +964,7 @@ theorem otherGoKeptJoinFw1AdvPart_kept [noCookie : NoCookieKey cookieKey] : Othe
   have hpins := (pin_facts (c := c) (c2 := c2) (c' := c') (ack := ack) (sg := sg) (t := c.now.val))
   have hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) x m (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
-      (pinCwndRed c c2 ack sg) := by
+      (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
     by_cases hent : advEntered c c2 ack
     · obtain ⟨hcg, hcr, -⟩ := hpins.2.2.1 hent
       rw [hcg hadv, hcr]
