@@ -723,6 +723,8 @@ theorem arrive_synSent_crossing_taken
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+  have startNoKey : start.cookies = none :=
+    (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -768,7 +770,7 @@ theorem arrive_synSent_crossing_taken
     exact room0
   obtain ⟨afterRow, rowsFinal, hArrRow, htg, hcnt, hatRow, -⟩ :=
     TcpLayerTopHandshakeSynSentCrossingRow.take_general_synSent_crossing
-      (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
+      (noKey := startNoKey)
       mem laws start net bytes sy ce eff decode segRead (by rw [flags]; exact admitted)
       startFind startSelected state sent (by rw [startClock]; clock_max) rowLe wake
       (by rw [twFar]; simp) unaLimit (by rw [flags]; exact noAck)
@@ -857,6 +859,8 @@ private theorem synAck_native_after_est
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+  have startNoKey : start.cookies = none :=
+    (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -960,7 +964,7 @@ private theorem synAck_native_after_est
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row start.rows j := by
     by_cases htex : Textual sg = true
     · exact TcpLayerTopHandshakeSynSentEstText.take_general_synSent_synAck_text
-        (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
+        (noKey := startNoKey)
         mem laws (bufLaw laws) (runsLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit
@@ -968,7 +972,7 @@ private theorem synAck_native_after_est
         (by rw [flags]; exact synSet) roomAt pos hshift rttValid rttBounded rfin0 early0
         far hwfRing textBound hfit htex
     · exact TcpLayerTopHandshakeSynSentEstRow.take_general_synSent_synAck_bare
-        (noKey := (equiv.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2).trans rel.clock_inv.cookies_none)
+        (noKey := startNoKey)
         mem laws (bufLaw laws) start net bytes sy ce eff decode segRead
         (by rw [flags]; exact admitted) startFind startSelected state sent
         (by rw [startClock]; clock_max) rowLe wake (by rw [twFar]; simp) unaLimit

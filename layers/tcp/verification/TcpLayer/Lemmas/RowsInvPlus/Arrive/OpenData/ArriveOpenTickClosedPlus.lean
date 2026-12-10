@@ -133,6 +133,7 @@ import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueClosedPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueListenerResetPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.FinishOpenDueListenerAcceptPlus
+import TcpLayer.Lemmas.Cookie.NoKey
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -272,7 +273,10 @@ theorem finish_after_closing_tick_listener_plus
       obtain ⟨present, echo, stamps⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
       obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
       rw [readRow] at readAgain; obtain rfl := ok_inj readAgain
-      have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
+      have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec
+        (noKey := ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
+          (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none)
+        mem laws
         starting net bytes sy ce startNow clock decoded seg initial index clocked after
         listener back ends present echo advance decode segment admitted stamps find tick next
         mutate (fun tw => by cases listens.symm.trans tw) readEnds
