@@ -87,7 +87,6 @@ theorem Ip.unreachable_capacity_work
   bound_walk_split
   bound_prep
   all_goals
-    try cost_norm
     scalar_tac
 
 end fictionet_layer_ip.Counted
