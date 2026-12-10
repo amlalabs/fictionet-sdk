@@ -227,6 +227,39 @@ theorem tagged_routeFree {l : List (CallsEv Msg)} {h : List LayerEv}
       subst he; cases hu
     | rebuilt en => exact absurd hev (notRebuilt en)
 
+/-- **Rebuilt entries too.** A rebuilt <SYN> arrives as the cookie <ACK> after it did
+(`CookieOpensOk`), and that <ACK> is an input the reading read; a rebuilt <SYN,ACK> is no
+arrival and no OPEN. So every event of a record is route free, with or without a cookie tag. -/
+theorem tagged_routeFree_keyed {l : List (CallsEv Msg)} {h : List LayerEv}
+    (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
+    (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
+    {tag : Option Cookie.Tag} {cs : Nat → List (Inc Msg)}
+    (opens : CookieOpensOk tag (toHostLog l) cs)
+    {nm : Nat} {x0 : Tagged Msg} (hmem : HostEv.conn nm x0 ∈ toHostLog l)
+    (htag : x0.ev.addressed = true → ∃ p, x0.pair = some p) :
+    ∀ e ∈ entries [x0.ev], RouteFreeEntry e := by
+  cases hev : x0.ev with
+  | rebuilt en =>
+    intro e he
+    simp only [entries, List.mem_singleton] at he
+    subst he
+    obtain ⟨k, hk⟩ := List.mem_iff_getElem?.mp hmem
+    rcases opens.2 k nm x0 e hk hev with ⟨r, m, rfl⟩ | ⟨s, sm, rfl, -⟩
+    · obtain ⟨p, tag', net, s, sm, y, my, pm, lm, l', -, -, -, -, hack, -, -, -, -, -, -, -, -, -, -,
+          harr, -⟩ := opens.1 k nm x0 r m hk hev
+      have ackMem : HostEv.conn nm ⟨some p, none, .entry (.received y my)⟩ ∈ toHostLog l :=
+        List.mem_of_getElem? hack
+      have ackFree := tagged_routeFree below above ackMem (fun _ => ⟨p, rfl⟩)
+        (fun en' h' => by cases h') (.received y my) (by simp [entries])
+      refine ⟨fun x m' hx => ?_, fun t la rb r' hu => by cases hu⟩
+      cases hx
+      rw [harr]
+      exact ackFree.1 y my rfl
+    · exact ⟨fun x m hx => (by cases hx), fun t la rb r hu => (by cases hu)⟩
+  | _ =>
+    rw [← hev]
+    exact tagged_routeFree below above hmem htag (fun en' h' => by rw [hev] at h'; cases h')
+
 /-! ## Across a record's connection logs -/
 
 private theorem entries_of_each {evs : List (Ev Msg)}
@@ -387,10 +420,10 @@ theorem routes_of_routeFree {tr : List (Entry Msg)} (h : ∀ e ∈ tr, RouteFree
 free (`RouteFreeEntry`). -/
 theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {cs : Nat → List (Inc Msg)}
+    {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ y ∈ entries c.log, RouteFreeEntry y := by
   obtain ⟨⟨c0, rest, hcs, _, hcar0⟩, hlink, _, hreop, _, hflat, _, htag, hok⟩ := hreads.1 nm hnm
@@ -405,9 +438,8 @@ theorem routeFreeEntries_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig
     obtain ⟨k, hk⟩ := List.getElem?_of_mem hx0
     obtain ⟨d, _, hok_tag⟩ := htag k x0 hk
     rw [← hx0ev]
-    exact tagged_routeFree below above (TcpLayerTopRecoverable.mem_subLog hx0)
-      (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
-      (TcpLayerCookie.not_rebuilt_of_reads hreads hx0)
+    exact tagged_routeFree_keyed below above hreads.2.cookieOpensOk
+      (TcpLayerTopRecoverable.mem_subLog hx0) (fun haddr => ⟨d.pair, hok_tag.2.1 haddr⟩)
   refine linked_routeFree (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm) (cfg := cfg)
     (cs nm) none hlink hreop hok hown ?_
   intro c' r' heq
@@ -423,10 +455,10 @@ connection log of every record saves no return route and gives an active
 OPEN no route. -/
 theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {cs : Nat → List (Inc Msg)}
+    {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, returnRoutes (entries c.log) = [] ∧ userRoute (entries c.log) = none := by
   intro c hc
@@ -436,16 +468,17 @@ theorem routeFree_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
 OPEN the TCP reading reads names a local address. -/
 theorem noWildOpen_of_kept {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {cs : Nat → List (Inc Msg)}
+    {cs : Nat → List (Inc Msg)} {cookies : Option Cookie.Tag}
     (below : l.flatMap CallsEv.below = tookBelow tcpReading [] h)
     (above : l.flatMap CallsEv.above = tookAbove tcpReading [] h)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs) {nm : Nat}
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs cookies) {nm : Nat}
     (hnm : nm ∈ names (toHostLog l)) :
     ∀ c ∈ cs nm, ∀ t b r, Entry.user t (.openActive none b r) ∉ entries c.log := by
   intro c hc t b r hm
   have hsome := ((routeFreeEntries_of_kept below above hreads hnm c hc _ hm).2 t none b r rfl).1
   cases hsome
 
+#print axioms tagged_routeFree_keyed
 #print axioms routes_of_routeFree
 #print axioms routeFreeEntries_of_kept
 #print axioms routeFree_of_kept
