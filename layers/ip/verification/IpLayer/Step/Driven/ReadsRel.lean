@@ -2,7 +2,7 @@ import IpLayer.Step.Driven.Reads
 import IpLayer.Top.Rfc.IpRelCore
 
 open Aeneas Aeneas.Std Result
-open fictionet_layer_ip ct IpLayerTop
+open fictionet_layer_ip IpLayerTop
 open FictionetSpec.Ip FictionetSpec.Ip.Host FictionetSpec.Ip.Host.Whole
 set_option autoImplicit false
 
