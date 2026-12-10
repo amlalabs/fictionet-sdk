@@ -37,14 +37,19 @@ theorem Ip.end_slot_table_sizes
   split at h <;> simp only [Counted.c_pure_bind_value] at h
   all_goals simp only [Counted.c_bind_ite] at h
   all_goals split at h
+  all_goals obtain ⟨host', _, _, hHost, h, -⟩ := Counted.run_bind_inv_explicit h
   all_goals run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
   all_goals
     first
-    | exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
-    | have hf := v4.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ (by assumption)
-      exact hf
-    | have hf := v6.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ (by assumption)
-      exact hf
+    | rw [(Counted.run_pure_value_ok hHost).1]
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+    | split at hHost
+      all_goals
+        first
+        | have hf := v4.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ hHost
+          exact hf
+        | have hf := v6.timed_out_table_sizes memoryMemoryInst _ _ _ _ _ _ hHost
+          exact hf
 
 end fictionet_layer_ip.Counted
