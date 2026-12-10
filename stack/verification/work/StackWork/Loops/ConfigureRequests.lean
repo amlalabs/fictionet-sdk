@@ -79,17 +79,18 @@ theorem Stack.configure_loop0_work
 
 theorem Stack.configure_loop3_work
     (addrs : Array fictionet_layer_ip.Cidr6 8#usize) (now : U64)
-    (limit : Usize) (link : ArrayLink) (at_ : Usize) (requestWork : Nat)
-    (withdrawCost : ∀ (link : ArrayLink) (address : U128), Bounded
+    (limit : Usize) (link : ArrayLink) (at_ : Usize)
+    (valid : ArrayLink → Prop) (requestWork : Nat)
+    (withdrawCost : ∀ (link : ArrayLink) (address : U128), valid link → Bounded
       (fictionet_layer_link.Counted.discovery.Link.request Mem link now
         (fictionet_interface_packets.AddressRequest.Withdraw address)) requestWork)
     (decreases : ∀ (link : ArrayLink) (at_ : Usize) (own : fictionet_layer_link.nd.Own)
-      (next : ArrayLink) (c : Nat),
+      (next : ArrayLink) (c : Nat), valid link →
       at_.val < link.nd.own_len.val →
       Array.index_usize link.nd.own at_ = ok own →
       (fictionet_layer_link.Counted.discovery.Link.request Mem link now
         (fictionet_interface_packets.AddressRequest.Withdraw own.address)).run = ok (next, c) →
-      next.nd.own_len.val < link.nd.own_len.val) :
+      valid next ∧ next.nd.own_len.val < link.nd.own_len.val) (holds : valid link) :
     Bounded (Stack.configure_loop3 addrs now limit link at_)
       ((link.nd.own_len.val - at_.val) * (3 + limit.val + requestWork)) := by
   generalize hk : link.nd.own_len.val - at_.val = k
@@ -123,15 +124,15 @@ theorem Stack.configure_loop3_work
         have e := Result.ok_injective hnxt
         subst nxt
         have dec : link.nd.own_len.val - expected.val < link.nd.own_len.val - at_.val := by omega
-        apply (ih _ dec link expected rfl).mono
+        apply (ih _ dec link expected holds rfl).mono
         have le := Nat.mul_le_mul_right (3 + limit.val + requestWork)
           (show link.nd.own_len.val - expected.val ≤ link.nd.own_len.val - at_.val - 1 by omega)
         omega
-      · apply Bounded.bind_dep (withdrawCost link own.address)
+      · apply Bounded.bind_dep (withdrawCost link own.address holds)
         intro next c run
-        have dec0 := decreases link at_ own next c hp held run
+        obtain ⟨heldNext, dec0⟩ := decreases link at_ own next c holds hp held run
         have dec : next.nd.own_len.val - at_.val < link.nd.own_len.val - at_.val := by omega
-        apply (ih _ dec next at_ rfl).mono
+        apply (ih _ dec next at_ heldNext rfl).mono
         exact Nat.mul_le_mul_right _ (by omega)
     · bound_done
 
