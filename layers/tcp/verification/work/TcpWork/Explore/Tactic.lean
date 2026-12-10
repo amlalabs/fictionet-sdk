@@ -163,16 +163,36 @@ partial def isArith (ty : Expr) : MetaM Bool := do
 /-- Simplify the arithmetic hypotheses and the goal (projections of the
 records the run built), then `omega` (or `scalar_tac`, which also reads the
 machine integers' literals and bounds). -/
+/-- A comparison of machine integers (what `scalar_tac` reads beyond `omega`). -/
+partial def isScalarCmp (ty : Expr) : MetaM Bool := do
+  let ty ← instantiateMVars ty
+  if ty.isAppOfArity ``And 2 || ty.isAppOfArity ``Or 2 then
+    return (← isScalarCmp (ty.getArg! 0)) || (← isScalarCmp (ty.getArg! 1))
+  if ty.isAppOfArity ``Not 1 then return ← isScalarCmp (ty.getArg! 0)
+  if ty.isAppOfArity ``LE.le 4 || ty.isAppOfArity ``LT.lt 4 || ty.isAppOfArity ``Eq 3 then
+    let α ← whnfR (ty.getArg! 0)
+    return α.isAppOf ``Aeneas.Std.UScalar || α.isAppOf ``Aeneas.Std.IScalar
+  if ty.isAppOfArity ``GE.ge 4 || ty.isAppOfArity ``GT.gt 4 then
+    let α ← whnfR (ty.getArg! 0)
+    return α.isAppOf ``Aeneas.Std.UScalar || α.isAppOf ``Aeneas.Std.IScalar
+  return false
+
 def omegaGoal (g : MVarId) : TacticM Bool := do
   let g ← g.withContext do
     let mut g := g
+    let mut drop := #[]
     for d in (← getLCtx) do
       if d.isImplementationDetail then continue
       if ← isArith d.type then
         let t ← dsimpType (← unfoldFacts (← instantiateMVars d.type))
         g ← g.replaceLocalDeclDefEq d.fvarId t
+      else if (← isProp d.type) && !(← isScalarCmp d.type) then
+        drop := drop.push d.fvarId
     let tgt ← dsimpType (← unfoldFacts (← instantiateMVars (← g.getType)))
-    g.replaceTargetDefEq tgt
+    let g ← g.replaceTargetDefEq tgt
+    -- Only the arithmetic: the runs and the twins' texts are large, and
+    -- `scalar_tac` would simplify each of them.
+    g.tryClearMany drop
   try
     let gs ← runTac g (← `(tactic| first | omega | scalar_tac))
     return gs.isEmpty
