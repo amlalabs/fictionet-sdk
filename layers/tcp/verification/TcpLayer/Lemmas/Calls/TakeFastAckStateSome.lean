@@ -122,7 +122,8 @@ theorem take_fast_ack_state_some (mem : memory.Memory M Bf Rn Rw Ow)
       row.incarnation.state ≠ .Listen := by
     clear h
     cases hx : row.incarnation.state <;> simp only [hx] at hsb <;>
-      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb <;> simp_all
+      obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj hsb <;>
+      first | exact absurd hb Bool.false_ne_true | exact ⟨rfl, nofun, nofun⟩
   obtain ⟨rfl, hcl, hli⟩ := hst5
   have hi14 : i14 = row.incarnation.idle := by
     clear h
