@@ -31,7 +31,7 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
     (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])

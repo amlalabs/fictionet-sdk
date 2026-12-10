@@ -49,9 +49,9 @@ open TcpLayerTopHandshakeUserTrace TcpLayerTopHandshakeReclaim
 /-- Monotonicity of `Recoverable` in the lower time bound: `t₁ ≤ t₂ → Recoverable l t₂ → Recoverable l t₁`. -/
 theorem recoverable_mono_le {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    {l : List (CallsEv Msg)} {t₁ t₂ : Nat} (hle : t₁ ≤ t₂)
-    (hrec : (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t₂) :
-    (HostCalls.form Msg cfgOf secret tolPpm cfg).Recoverable l t₁ := by
+    {l : List (CallsEv Msg)} {t₁ t₂ : Nat} {cookies : Option Cookie.Tag} (hle : t₁ ≤ t₂)
+    (hrec : (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t₂) :
+    (HostCalls.form Msg cfgOf secret tolPpm cfg cookies).Recoverable l t₁ := by
   obtain ⟨ext, hown, hfrom, hfin⟩ := hrec
   exact ⟨ext, hown, fun e he ta hta => Nat.le_trans hle (hfrom e he ta hta), hfin⟩
 

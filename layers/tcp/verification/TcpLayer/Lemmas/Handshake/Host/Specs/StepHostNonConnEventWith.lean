@@ -480,7 +480,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     · exact ⟨(handOffsOk_insert_non_conn_iff _ post cs' he hnc hrows.handOffs_complete).mp hho.1,
         (TcpLayerCookie.cookieOpensOk_none_insert_iff hnc).mp hho.2⟩
   have icmpAppend : ∀ {pre : List (CallsEv Msg)},
-      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre none →
+      UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pre (tcpCookieTags none) →
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (pre ++ [.host he]) none :=
     fun prior => unmatchedIcmpOk_append prior (by simp)
@@ -488,7 +488,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       (postTime : ∀ b ∈ toHostLog post, ∀ tb, b.time = some tb → t ≤ tb) :
       UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           ((l ++ [.host he]) ++ post) none ↔
-        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) none := by
+        UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ post) (tcpCookieTags none) := by
     have takeTime (i : Nat) : ∀ b ∈ toHostLog (post.take i), ∀ tb, b.time = some tb → t ≤ tb := by
       intro b member tb time
       apply postTime b _ tb time

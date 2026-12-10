@@ -86,9 +86,9 @@ theorem incFinishedCalls_append_right {Secret : Type} {cfgOf : Secret → LocalC
 
 theorem hostChallengeThrottleOk_without_host_limit
     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
-    {cfg : EndpointConfig} {l : List (CallsEv Msg)}
+    {cfg : EndpointConfig} {l : List (CallsEv Msg)} {cookies : Option Cookie.Tag}
     (limit : (cfgOf secret).hostChallengeLimit = none) :
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg l := by
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg l cookies := by
   intro cs reads i nm tag r more atTag event throttled
   have member := List.mem_of_getElem? atTag
   have inNames : nm ∈ names (toHostLog l) := by
