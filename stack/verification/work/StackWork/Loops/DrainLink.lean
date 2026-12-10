@@ -1,6 +1,7 @@
 import FictionetStackCounted.Stack_drain_link_up_loop
 import StackProofs.Top.Driven.Call
 import LinkLayer.Inv.State.Memory
+import LinkLayer.Top.Driven.PullsEnd
 import CoreProofs.Lemmas.CountedBound
 
 /-! # Work composition for draining link notices
@@ -80,5 +81,41 @@ theorem Stack.drain_link_up_work (self : Stack)
   have loop := Stack.drain_link_up_loop_work self.link self.ip self.link_failed self.last_now false
     valid rank pullWork deliveryWork pullCost deliveryCost decreases holds
   bound_done
+
+/-- A successful upward pull preserves the related Ethernet states and lowers
+    their established notice rank. -/
+private theorem top_pull_decreases (now : U64) (l : ArrayLink)
+    (record : fictionet_interface_packets.ToIp (Slice U8)) (l' : ArrayLink) (c : Nat)
+    (holds : LinkDriven.TopLinks l) (run : (pullLink l now).run = ok ((.Up record, l'), c)) :
+    LinkDriven.TopLinks l' ∧ LinkDriven.pullsLeft now l' < LinkDriven.pullsLeft now l := by
+  have native := (Counted.okThen_iff _ _).mp
+    ((Counted.down_iff_okThen _ _).mp
+      (fictionet_layer_link.Counted.Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.pull.down Mem l now))
+    ((.Up record, l'), c) run
+  have ordinary : linkTakes.pull l now = ok (.Up record, l') := native
+  have next := LinkDriven.topLinks_pull holds ordinary
+  obtain ⟨_, _, _, rel⟩ := holds
+  exact ⟨next, LinkDriven.top_pulls_end rel ordinary⟩
+
+theorem Stack.drain_link_up_top_loop_work (l : ArrayLink) (ip : StackDriven.IpState)
+    (b : Bool) (now : U64) (done : Bool) (pullWork deliveryWork : Nat)
+    (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l now) pullWork)
+    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip now record) deliveryWork)
+    (holds : LinkDriven.TopLinks l) :
+    Bounded (Stack.drain_link_up_loop l ip b now done)
+      ((LinkDriven.pullsLeft now l + 1) *
+        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork)) :=
+  Stack.drain_link_up_loop_work l ip b now done LinkDriven.TopLinks (LinkDriven.pullsLeft now)
+    pullWork deliveryWork pullCost deliveryCost (top_pull_decreases now) holds
+
+theorem Stack.drain_link_up_top_work (self : Stack) (pullWork deliveryWork : Nat)
+    (pullCost : ∀ l, LinkDriven.TopLinks l → Bounded (pullLink l self.last_now) pullWork)
+    (deliveryCost : ∀ ip record, Bounded (deliver_link_up_notice ip self.last_now record) deliveryWork)
+    (holds : LinkDriven.TopLinks self.link) :
+    Bounded (Stack.drain_link_up self)
+      (1 + ((LinkDriven.pullsLeft self.last_now self.link + 1) *
+        (1 + pullWork + link_notice_is_unreachable.cost + deliveryWork) + Stack.sync_link_due.cost)) :=
+  Stack.drain_link_up_work self LinkDriven.TopLinks (LinkDriven.pullsLeft self.last_now)
+    pullWork deliveryWork pullCost deliveryCost (top_pull_decreases self.last_now) holds
 
 end fictionet_stack.Counted
