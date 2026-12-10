@@ -56,6 +56,7 @@ impl Memory for Counting {
 fn make_link(size: usize) -> Link<Counting> {
     let config = Config {
         addresses: size,
+        neighbours: size,
         ..Config::DEFAULT
     };
     let need = layout(&config);
@@ -95,5 +96,9 @@ fn address_table_work_at_two_sizes() {
         let address = *addresses.last().expect("nonempty table");
         assert_eq!(count(|| link.ours(address)), (true, 1, 0));
         assert_eq!(count(|| link.place4(address)), (size - 1, 1, 0));
+        assert_eq!(count(|| link.neighbours_len()), (size, 1, 0));
+        assert_eq!(count(|| link.first_empty()), (0, 1, 0));
+        assert_eq!(count(|| link.advance(1)), ((), 0, 0));
+        assert_eq!(count(|| link.set_receive_limit(1400)), ((), 0, 0));
     }
 }
