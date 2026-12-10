@@ -201,7 +201,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 (ignored, full-queue untaken, ACK reset, zero-MSS SYN reset, usable-MSS SYN accept).
 `starting` / `clocked` / `startNow` are the host the closing tick ran on, so it serves any
 four-tuple row whose tick closed it (open-data, `SYN-SENT`). -/
-theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKey]
+theorem finish_after_closing_tick_listener_plus
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {listener : conn.Conn Bf Rn}
     (now clock startNow : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
@@ -243,8 +243,6 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   have seat : TcpLayerCookieListenSplit.CookieSeatStep cookieKey := TcpLayerCookieCompose.cookieSeatStep
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   -- The confirm hook on the listener the second lookup named, before any arm
   -- (`lib.rs` runs it before the owed-ring check): seated, or quiet.
   rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
@@ -260,12 +258,12 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]; exact full
-  have atNow : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by
+  have atNow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
     rw [← clockBefore]; exact priorAt
-  have onNow : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+  have onNow : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
     rw [← clockBefore]; exact priorOnTime
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
