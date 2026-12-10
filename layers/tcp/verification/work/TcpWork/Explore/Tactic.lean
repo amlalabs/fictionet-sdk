@@ -424,6 +424,9 @@ def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
         let r1 ← runEq? lt
         let r2 ← runEq? (← inferType (mkFVar h))
         out := out.push m!"{d.userName}: last {lt}; runEq {r1.isSome} {r2.isSome}"
+      let ds := (← getLCtx).decls.toList.filterMap id
+      for d in ds.drop (ds.length - 3) do
+        out := out.push m!"last decl {d.userName} : {d.type}"
       return out
     throwError "explore: DEBUG call {n}: {dbg}"
   if (← getEnv).contains (n ++ `keeps) then
