@@ -508,7 +508,7 @@ theorem arrive_icmp_records {mem : memory.Memory M Bf Rn Rw Ow}
                             all_goals first
                               | exact written.clock | exact written.owed | exact written.owed_start
                               | exact written.owed_len | exact written.key_eq | exact written.generation | exact written.turn
-                              | exact written.deferred_mask | exact written.deferred_at | exact written.cookies
+                              | exact written.deferred_mask | exact written.deferred_at | exact written.cookies | exact written.cookie_ack_mtu
                               | exact written.count | exact written.other | exact written.at_row
                           have reportFlag : s1.reports_owed = true → final.reports_owed = true := by
                             intro owed
