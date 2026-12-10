@@ -35,7 +35,7 @@ theorem endpointTraceUntimed_snoc_received {Secret : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htsTw : (timeWait a (proj tr) = true ∨
       (phase a (proj tr) = .start ∧ x.seg.isInitialSyn = true ∧ x.d.action = .replyRst)) →
       x.d.timestampOffer = tsOfferSetting a tr reopened)

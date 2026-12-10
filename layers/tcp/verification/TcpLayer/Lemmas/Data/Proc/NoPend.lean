@@ -213,11 +213,11 @@ private theorem pendingRtt_snoc_process_react
 `isReaction = true`), parameterized ONLY by the 3 potential reaction obligations
 of `x` itself (`hurg_new`, `hrep_new`, `hrtt_new`). -/
 theorem noPendingEndpointObligations_snoc_process_react
-    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
+{cookie : Bool}    {cfg : EndpointConfig} {a : Agreed} {tr : List (Entry Message)} {reopened : Bool}
     {x : Rx} {m : RecvMore} {rs : List (Entry Message)}
     (hact : x.d.action = .process)
     (hreact : ∀ e ∈ rs, e.isReaction = true)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hurg_new :
       let p := proj tr
       phase a (p ++ [.received x]) = .synchronized → (peerFinSeq a p).isNone = true →
@@ -236,7 +236,7 @@ theorem noPendingEndpointObligations_snoc_process_react
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t' r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t' r)) ∨
       ∃ k' t' r, k' < rs.length ∧ rs[k']? = some (.rtt t' r)) :
-    NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ (.received x m :: rs)) reopened (cookie := cookie) := by
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl
   have hne_rst : x.d.action ≠ .reset := by rw [hact]; decide
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
