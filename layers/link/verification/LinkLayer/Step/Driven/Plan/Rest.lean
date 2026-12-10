@@ -1,0 +1,254 @@
+import LinkLayer.Lemmas.Nd.Bridge.Base.TimersNoop
+import LinkLayer.Lemmas.Nd.Core.ExpireAnycastOwed
+import LinkLayer.Lemmas.Nd.Wire.NextDue
+import LinkLayer.Effect.Prepare
+import LinkLayer.Inv.State.Ring
+
+/-! # A link at rest at its clock
+
+`prepare` and `pull` both start by running the link's timers when they are
+due, and `prepare` prunes the owed frames when there are any. A link is at
+rest (`AtRest`) when that second pass changes nothing: the timers are calm
+(`TimersCalm`) whenever they are due, and no anycast advertisement in the
+owed ring is past its window. Then `prepare`'s shared prefix is the identity
+(`settle_rest`). Being at rest reads only the clock, Neighbor Discovery's
+state, `due` and the owed ring, so it survives the ARP failure pass and the
+owed-up pops (`AtRest.frame`); the one clause that reads the owed-up ring,
+an exhausted `Incomplete` row held while the ring is full, never applies to
+a link with room reserved for every live resolution
+(`liveRowQuiet_of_capacity`). -/
+
+open Aeneas Aeneas.Std Result fictionet_layer_link
+open LinkLayerState LinkLayerNdBridge LinkLayerNdCore Machines
+
+set_option autoImplicit false
+
+namespace LinkDriven
+
+/-- The link at rest at its clock: the timers are calm whenever they are
+due, and no queued anycast advertisement is past its window. -/
+structure AtRest (s : ArrayLink) : Prop where
+  calm : s.now ≥ s.due → TimersCalm s
+  fresh : AnycastOwedFresh s
+
+/-- `advance` at the link's own clock changes nothing. -/
+theorem advance_self (s : ArrayLink) : Link.advance Mem s s.now = ok s := by
+  rw [advance_spec]
+  have h : ¬ (callNow s.now > s.now) := not_callNow_gt (Nat.min_le_left _ _)
+  simp only [h, ↓reduceIte]
+
+/-- `advance` at a time not past the link's clock changes nothing. -/
+theorem advance_noop (s : ArrayLink) {now : U64} (le : min now.val (U64.max - 1) ≤ s.now.val) :
+    Link.advance Mem s now = ok s := by
+  rw [advance_spec]
+  have h : ¬ (callNow now > s.now) := not_callNow_gt le
+  simp only [h, ↓reduceIte]
+
+/-- At rest, the timers due at the clock change nothing. -/
+theorem timers_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (rest : AtRest s) (due : s.now ≥ s.due) :
+    discovery.Link.timers Mem s s.now = ok s :=
+  timers_noop inv (rest.calm due)
+
+/-- At rest, the prune changes nothing. -/
+theorem prune_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (rest : AtRest s) :
+    discovery.Link.prune_owed Mem s s.now = ok s := by
+  rw [LinkEffect.prune_owed_eq]
+  have settled : (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s := by
+    by_cases due : s.now ≥ s.due
+    · rw [ite_eq_left due]; exact timers_rest inv rest due
+    · rw [ite_eq_right due]
+  rw [settled, Std.bind_ok]
+  obtain ⟨s', _, _, post⟩ := expire_anycast_owed_spec inv
+  rw [post.run, post.kept (Or.inl rest.fresh)]
+
+/-- **At rest, `prepare`'s prefix is the identity**: the clock at its own
+time, the due timers and the prune change nothing. -/
+theorem settle_rest {c : _root_.Link.Calls.Config} {s : ArrayLink} {q : _root_.Link.Calls.State}
+    (inv : StateInv c s q) (rest : AtRest s) {now : U64} (le : min now.val (U64.max - 1) ≤ s.now.val) :
+    LinkEffect.PrepareSettle Mem s now s s s where
+  advance := advance_noop s le
+  timers := by
+    by_cases due : s.now ≥ s.due
+    · exact .due due (timers_rest inv rest due)
+    · exact .early due
+  prune := by
+    by_cases owed : s.owed_len > 0#usize
+    · exact .owed owed (prune_rest inv rest)
+    · exact .empty owed
+
+/-- `dueBound` reads only `due` and Neighbor Discovery's state. -/
+theorem dueBound_congr {s s' : ArrayLink} (d : U64) (nd : s'.nd = s.nd) :
+    dueBound { s' with due := d } ↔ dueBound { s with due := d } := by
+  unfold dueBound
+  dsimp only
+  rw [nd]
+
+/-- **`next_due` reads only Neighbor Discovery's state.** -/
+theorem next_due_congr {s s' : ArrayLink} {d : U64} (nd : s'.nd = s.nd) (own : s.nd.own_len.val ≤ 4)
+    (h : discovery.Link.next_due Mem s = ok d) : discovery.Link.next_due Mem s' = ok d := by
+  obtain ⟨d1, hd1, hdb1, hw1⟩ := next_due_spec s' (by rw [nd]; exact own)
+  obtain ⟨d2, hd2, hdb2, hw2⟩ := next_due_spec s own
+  rw [h, ok.injEq] at hd2
+  subst hd2
+  have b1 := (dueBound_congr d1 nd).mp hdb1
+  rw [nd] at hw1
+  have le1 : d1.val ≤ d.val := by
+    rcases hw2 with e | ⟨i, hi, o, ho, htent, e⟩ | ⟨nb, hnb, hnbz, e | ⟨hwn, e⟩⟩ | ⟨r, hr, hnz, e⟩
+    · rw [e]; exact b1.1
+    · rw [e]; exact b1.2.1 i hi o ho htent
+    · rw [e]; exact (b1.2.2.1 nb hnb hnbz).1
+    · rw [e]; exact (b1.2.2.1 nb hnb hnbz).2 hwn
+    · rw [e]; exact b1.2.2.2 r hr hnz
+  have le2 : d.val ≤ d1.val := by
+    rcases hw1 with e | ⟨i, hi, o, ho, htent, e⟩ | ⟨nb, hnb, hnbz, e | ⟨hwn, e⟩⟩ | ⟨r, hr, hnz, e⟩
+    · rw [e]; exact hdb2.1
+    · rw [e]; exact hdb2.2.1 i hi o ho htent
+    · rw [e]; exact (hdb2.2.2.1 nb hnb hnbz).1
+    · rw [e]; exact (hdb2.2.2.1 nb hnb hnbz).2 hwn
+    · rw [e]; exact hdb2.2.2.2 r hr hnz
+  rw [hd1, UScalar.eq_of_val_eq (show d1.val = d.val by omega)]
+
+/-- A live row with room reserved for its failure notice is quiet whatever
+the owed-up ring holds. -/
+theorem liveRowQuiet_of_capacity {s s' : ArrayLink} {n : nd.Neighbour6}
+    (cap : ResolutionCapacity s) (mem : n ∈ s.nd.cache.val) (nz : n.address ≠ 0#u128)
+    (live : n.failed = false) (quiet : LiveRowQuiet s n) (now : s'.now = s.now)
+    (ret : s'.nd.retrans_ms = s.nd.retrans_ms) (rch : s'.nd.reachable_ms = s.nd.reachable_ms) :
+    LiveRowQuiet s' n := by
+  refine ⟨fun h => by rw [now, rch]; exact quiet.1 h, fun h => by rw [now]; exact quiet.2.1 h, ?_⟩
+  intro h
+  rw [now, ret]
+  rcases h with ⟨inc, -⟩ | probe
+  · have pending : isPendingNd n = true := by simp [isPendingNd, nz, live, inc]
+    exact quiet.2.2 (Or.inl ⟨inc, Or.inr (cap.room_for_nd mem pending)⟩)
+  · exact quiet.2.2 (Or.inr probe)
+
+/-- Calm timers stay calm while the clock, Neighbor Discovery's state and
+`due` stay, and every live row stays quiet. -/
+theorem _root_.LinkLayerNdBridge.TimersCalm.frame {s s' : ArrayLink} (calm : TimersCalm s) (now : s'.now = s.now)
+    (nd : s'.nd = s.nd) (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
+      LiveRowQuiet s' n) :
+    TimersCalm s' where
+  quiescent := by
+    obtain ⟨d, c, r⟩ := calm.quiescent
+    refine ⟨?_, ?_, ?_⟩
+    · intro i hi o ho ht hs
+      rw [now, nd]; rw [nd] at hi ho; exact d i hi o ho ht hs
+    · intro n hn hnz hl hw
+      rw [nd] at hn; exact rows n hn hnz hl hw
+    · intro rt hrt hnz
+      rw [now]; rw [nd] at hrt; exact r rt hrt hnz
+  failed := by
+    intro nb hnb hnz hf
+    rw [now]; rw [nd] at hnb; exact calm.failed nb hnb hnz hf
+  want := by
+    intro has nb hnb hnz
+    rw [nd] at has hnb; exact calm.want has nb hnb hnz
+  solicit := by
+    intro h
+    rw [now, nd] at h
+    rw [nd]; exact calm.solicit h
+  due := by
+    rw [due]; exact next_due_congr nd own calm.due
+
+/-- No queued anycast advertisement is late while the clock and the owed
+ring stay. -/
+theorem AnycastOwedFresh.frame {s s' : ArrayLink} (fresh : AnycastOwedFresh s)
+    (now : s'.now = s.now) (owed : s'.owed = s.owed) (start : s'.owed_start = s.owed_start)
+    (len : s'.owed_len = s.owed_len) : AnycastOwedFresh s' := by
+  unfold AnycastOwedFresh at *
+  rw [now, owed, start, len]; exact fresh
+
+/-- **At rest stays at rest** while the clock, Neighbor Discovery's state,
+`due` and the owed ring stay, and the owed-up ring only grows or has room
+reserved for every live resolution. -/
+theorem AtRest.frame {s s' : ArrayLink} (rest : AtRest s) (now : s'.now = s.now)
+    (nd : s'.nd = s.nd) (due : s'.due = s.due) (owed : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
+    (own : s.nd.own_len.val ≤ 4)
+    (up : s.owed_up_len.val ≤ s'.owed_up_len.val ∨ ResolutionCapacity s) : AtRest s' where
+  calm := by
+    intro hdue
+    have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
+    have calm := rest.calm hdue'
+    refine calm.frame now nd due own ?_
+    intro n hn hnz hl hw
+    have quiet := calm.quiescent.2.1 n hn hnz hl hw
+    rcases up with grow | cap
+    · exact liveRowQuiet_mono quiet now (by rw [nd]) (by rw [nd]) grow
+    · exact liveRowQuiet_of_capacity cap hn hnz hl quiet now (by rw [nd]) (by rw [nd])
+  fresh := AnycastOwedFresh.frame rest.fresh now owed start len
+
+/-- Everything `timers` reads is settled at the link's clock but the failed
+holds, which may still run out there: what a pass of `timers` leaves. -/
+structure TimersAlmost (s : ArrayLink) : Prop where
+  quiescent : TimersQuiescentFull s
+  want : nd.Nd.assigned_source Mem s.nd = ok 0#u128 →
+    ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing
+  solicit : SolicitSettled s
+  due : discovery.Link.next_due Mem s = ok s.due
+
+theorem _root_.LinkLayerNdBridge.TimersCalm.almost {s : ArrayLink} (calm : TimersCalm s) :
+    TimersAlmost s :=
+  ⟨calm.quiescent, calm.want, calm.solicit, calm.due⟩
+
+/-- `timers` almost calm, and failed holds not due, is calm. -/
+theorem TimersAlmost.calm {s : ArrayLink} (almost : TimersAlmost s)
+    (failed : ∀ nb ∈ s.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true →
+      s.now.val < nb.deadline.val) : TimersCalm s :=
+  ⟨almost.quiescent, failed, almost.want, almost.solicit, almost.due⟩
+
+/-- The link as a pass of the timers and the prune leave it: the timers
+almost calm whenever they are due, and no queued anycast advertisement late. -/
+structure AlmostRest (s : ArrayLink) : Prop where
+  calm : s.now ≥ s.due → TimersAlmost s
+  fresh : AnycastOwedFresh s
+
+theorem AtRest.almost {s : ArrayLink} (rest : AtRest s) : AlmostRest s :=
+  ⟨fun due => (rest.calm due).almost, rest.fresh⟩
+
+/-- Almost calm timers stay almost calm while the clock, Neighbor
+Discovery's state and `due` stay, and every live row stays quiet. -/
+theorem TimersAlmost.frame {s s' : ArrayLink} (almost : TimersAlmost s) (now : s'.now = s.now)
+    (nd : s'.nd = s.nd) (due : s'.due = s.due) (own : s.nd.own_len.val ≤ 4)
+    (rows : ∀ n ∈ s.nd.cache.val, n.address ≠ 0#u128 → n.failed = false → n.want_ns = .Nothing →
+      LiveRowQuiet s' n) :
+    TimersAlmost s' where
+  quiescent := by
+    obtain ⟨d, c, r⟩ := almost.quiescent
+    refine ⟨?_, ?_, ?_⟩
+    · intro i hi o ho ht hs
+      rw [now, nd]; rw [nd] at hi ho; exact d i hi o ho ht hs
+    · intro n hn hnz hl hw
+      rw [nd] at hn; exact rows n hn hnz hl hw
+    · intro rt hrt hnz
+      rw [now]; rw [nd] at hrt; exact r rt hrt hnz
+  want := by
+    intro has nb hnb hnz
+    rw [nd] at has hnb; exact almost.want has nb hnb hnz
+  solicit := by
+    intro h
+    rw [now, nd] at h
+    rw [nd]; exact almost.solicit h
+  due := by
+    rw [due]; exact next_due_congr nd own almost.due
+
+/-- Almost at rest stays so while the clock, Neighbor Discovery's state,
+`due` and the owed ring stay, and the owed-up ring only grows. -/
+theorem AlmostRest.frame {s s' : ArrayLink} (rest : AlmostRest s) (now : s'.now = s.now)
+    (nd : s'.nd = s.nd) (due : s'.due = s.due) (owed : s'.owed = s.owed)
+    (start : s'.owed_start = s.owed_start) (len : s'.owed_len = s.owed_len)
+    (own : s.nd.own_len.val ≤ 4) (up : s.owed_up_len.val ≤ s'.owed_up_len.val) : AlmostRest s' where
+  calm := by
+    intro hdue
+    have hdue' : s.now ≥ s.due := by rw [← now, ← due]; exact hdue
+    have almost := rest.calm hdue'
+    refine almost.frame now nd due own ?_
+    intro n hn hnz hl hw
+    exact liveRowQuiet_mono (almost.quiescent.2.1 n hn hnz hl hw) now (by rw [nd]) (by rw [nd]) up
+  fresh := AnycastOwedFresh.frame rest.fresh now owed start len
+
+end LinkDriven

@@ -8,7 +8,9 @@ the stack's time, pulls the link's notices into IP when the link owes any
 (`drain_link_up`), sets the stack's link deadline, and answers the plan of
 the frame the link prepared. Both `Call.link` and `Call.linkEmit` start
 with it. `prepare_link_keeps` follows it one layer call at a time; the
-frame the link planned is carried through the pulls (`PullKeepsPlan`),
+frame the link planned is the one its `emit` writes: with no pull the link
+as `prepare` left it, and after the pulls a link where it is settled
+(`PullKeepsPlan`),
 and the plan asks no padding (`prepare_pads_nothing`). -/
 
 open Aeneas Aeneas.Std Result
@@ -43,7 +45,7 @@ link deadline the link's earliest; and a plan is of a frame the link's
 theorem prepare_link_keeps
     (hl : Machines.Calls.MeetsRfc linkTakes linkApi r₁ rd₁ b₁ back bk₁ Rel₁ sz₁ sz₀)
     (hi : Machines.Calls.MeetsRfc ipTakes ipApi r₂ rd₂ b₂ bk₁ (pairBack bk₂) Rel₂ sz₂ sz₁)
-    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan r₁ Rel₁)
+    (lo : LinkOwn r₁ Rel₁) (io : IpOwn r₂ Rel₂) (keep : PullKeepsPlan Rel₁)
     {st st₁ : Stack} {plan : Option tx.LinkPlan} (run : tx.Stack.prepare_link st = ok (plan, st₁))
     {g₁ : List E₁} {g₂ : List E₂} {l₁ : List E₁} {l₂ : List E₂} {h₁ : List LinkH}
     {h₂ : List (IpEv Q₂ A₂)} {hp : List (TransEv Q₃ X₃ Q₄ X₄)} {h₃ : List (TcpEv Q₃ X₃)}
@@ -65,31 +67,41 @@ theorem prepare_link_keeps
   obtain ⟨out, s', es, e, o₁', hsome⟩ := holds_prepare hl o₁
   obtain ⟨rfl, rfl⟩ := Library.ok_pair_inj (hprep.symm.trans e)
   have lk₀ := lo.holds o₁ o₁'
-  -- What the link planned, carried through the pulls.
-  let P : LinkState → List E₁ → List LinkH → Prop := fun s l h =>
-    ∀ hd, next = some hd → Emits r₁ Rel₁ s l h hd st.last_now
+  -- What the link planned: the link as `prepare` left it, owing notices,
+  -- or, after the first pull, settled through the pulls.
+  let P : LinkState → List E₁ → List LinkH → Prop := fun s m k =>
+    ∀ hd, next = some hd → linkTakes.LayerInst.prepare s st.last_now = ok (some hd, s) ∨
+      (s = l ∧ m = l₁ ++ es ∧ k = h₁ ∧ 0 < l.owed_up_len.val)
   have hP : ∀ {s l h p s' es}, P s l h → Rel₁ s l h → linkTakes.pull s st.last_now = ok (p, s') →
       Rel₁ s' (l ++ es) (h ++ pulled p) → r₁.At (r₁.clock l st.last_now) es →
-      P s' (l ++ es) (h ++ pulled p) :=
-    fun pP rel pull rel' at' hd hd' => keep st.last_now rel (pP hd hd') pull rel' at'
-  have p₀ : P l (l₁ ++ es) h₁ := fun hd hd' => (hsome hd hd').2.2.1
+      P s' (l ++ es) (h ++ pulled p) := by
+    intro s m k p s' es' pP rel pull _ _ hd hd'
+    rcases pP hd hd' with settled | ⟨rfl, -, -, owes⟩
+    · exact Or.inl (keep.pulled st.last_now rel settled pull)
+    · exact Or.inl (keep.first st.last_now o₁.1 (hd' ▸ e) owes pull)
   -- The notices, then the deadline.
   have mid : ∃ (m₁ : List E₁) (m₂ : List E₂) (k₁ : List LinkH) (k₂ : List (IpEv Q₂ A₂)),
       Holds Rel₁ r₁ g₁ st.last_now self1.link m₁ k₁ ∧ Holds Rel₂ r₂ g₂ st.last_now self1.ip m₂ k₂ ∧
       Joins upRouted fictionet_layer_tcp.PROTOCOL fictionet_layer_udp.PROTOCOL k₁ k₂ hp h₃ h₄ H ∧
-      P self1.link m₁ k₁ ∧ LinkKeeps st.link self1.link st.last_now ∧
+      (∀ hd, next = some hd →
+        linkTakes.LayerInst.prepare self1.link st.last_now = ok (some hd, self1.link) ∨
+          (self1.link = l ∧ m₁ = l₁ ++ es ∧ k₁ = h₁)) ∧
+      LinkKeeps st.link self1.link st.last_now ∧
       IpKeeps st.ip self1.ip st.last_now ∧ self1.last_now = st.last_now := by
     split at h1
-    · obtain ⟨r, drun, est, -⟩ := drain_link_up_run h1
+    · rename_i owes
+      have p₀ : P l (l₁ ++ es) h₁ := fun hd hd' => Or.inr ⟨rfl, rfl, rfl, owes⟩
+      obtain ⟨r, drun, est, -⟩ := drain_link_up_run h1
       obtain ⟨m₁, m₂, k₁, k₂, q₁, q₂, j', p', lk, ik⟩ :=
         drain_run_keeps hl hi lo io P hP drun o₁' o₂ j p₀
       have e₁ : self1.link = r.1 := by rw [est]
       have e₂ : self1.ip = r.2.1 := by rw [est]
       have e₃ : self1.last_now = st.last_now := by rw [est]
       rw [e₁, e₂]
-      exact ⟨m₁, m₂, k₁, k₂, q₁, q₂, j', p', lk₀.trans lk, ik, e₃⟩
+      exact ⟨m₁, m₂, k₁, k₂, q₁, q₂, j',
+        fun hd hd' => (p' hd hd').imp id fun h => ⟨h.1, h.2.1, h.2.2.1⟩, lk₀.trans lk, ik, e₃⟩
     · obtain rfl := Library.ok_inj h1
-      exact ⟨_, _, _, _, o₁', o₂, j, p₀, lk₀, IpKeeps.refl _ _, rfl⟩
+      exact ⟨_, _, _, _, o₁', o₂, j, fun hd hd' => Or.inr ⟨rfl, rfl, rfl⟩, lk₀, IpKeeps.refl _ _, rfl⟩
   obtain ⟨m₁, m₂, k₁, k₂, q₁, q₂, j', pP, lk, ik, last⟩ := mid
   obtain ⟨est₂, due⟩ := sync_link_due_spec h2
   have f₁ : self2.link = self1.link := by rw [est₂]
@@ -102,7 +114,7 @@ theorem prepare_link_keeps
     intro p hp'
     cases hp'
   | some hd =>
-    obtain ⟨len, -, -, -⟩ := hsome hd rfl
+    obtain ⟨len, -, emit₀, -⟩ := hsome hd rfl
     have least : hd.least.val ≤ hd.len.val := prepare_pads_nothing st.last_now o₁.1 e
     have nlt : ¬ hd.len < hd.least := by
       intro hlt
@@ -113,7 +125,11 @@ theorem prepare_link_keeps
     refine ⟨m₁, m₂, k₁, k₂, f₁ ▸ q₁, f₂ ▸ q₂, j', f₁ ▸ lk, f₂ ▸ ik, f₃.trans last, by rw [f₁]; exact due, ?_⟩
     intro p hp'
     obtain rfl := Option.some.inj hp'
-    exact ⟨hd, rfl, rfl, len, f₁ ▸ pP hd rfl⟩
+    have emits : Emits r₁ Rel₁ self1.link m₁ k₁ hd st.last_now := by
+      rcases pP hd rfl with settled | ⟨eq, em, ek⟩
+      · exact emits_of_settled hl q₁.1 settled
+      · rw [eq, em, ek]; exact emit₀
+    exact ⟨hd, rfl, rfl, len, f₁ ▸ emits⟩
 
 /-- **`prepare_link` returns** from a related link and IP. -/
 theorem prepare_link_returns
