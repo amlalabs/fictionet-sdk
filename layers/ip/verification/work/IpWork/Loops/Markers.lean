@@ -27,19 +27,23 @@ theorem reasm.all_marked_tail_loop_rounds_le (blocks : Slice U8) (j : Usize) :
       bound_done
     · bound_done
 
+theorem reasm.all_marked_tail.work (blocks : Slice U8) (j : Usize) :
+    Bounded (reasm.all_marked_tail blocks j) (1 + ((Slice.len blocks).val - j.val)) := by
+  unfold reasm.all_marked_tail
+  bound_done
+
 theorem reasm.all_marked_loop_rounds_le (blocks : Slice U8) (j : Usize) :
-    Bounded (reasm.all_marked_loop blocks j) ((Slice.len blocks).val - j.val) := by
+    Bounded (reasm.all_marked_loop blocks j) (1 + ((Slice.len blocks).val - j.val)) := by
   generalize hk : (Slice.len blocks).val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
   | _ k ih =>
     subst hk
     rw [reasm.all_marked_loop]
     have IH : ∀ nxt, j + 8#usize = ok nxt → nxt ≤ Slice.len blocks →
-        Bounded (reasm.all_marked_loop blocks nxt) ((Slice.len blocks).val - nxt.val) := by
+        Bounded (reasm.all_marked_loop blocks nxt) (1 + ((Slice.len blocks).val - nxt.val)) := by
       intro nxt hnxt hle
       have hv := Counted.uscalar_add_ok hnxt
       exact ih _ (by scalar_tac) nxt rfl
-    have ht := reasm.all_marked_tail_loop_rounds_le blocks
     clear ih
     bound_done
 
@@ -59,19 +63,23 @@ theorem reasm.any_marked_tail_loop_rounds_le (blocks : Slice U8) (j : Usize) :
       bound_done
     · bound_done
 
+theorem reasm.any_marked_tail.work (blocks : Slice U8) (j : Usize) :
+    Bounded (reasm.any_marked_tail blocks j) (1 + ((Slice.len blocks).val - j.val)) := by
+  unfold reasm.any_marked_tail
+  bound_done
+
 theorem reasm.any_marked_loop_rounds_le (blocks : Slice U8) (j : Usize) :
-    Bounded (reasm.any_marked_loop blocks j) ((Slice.len blocks).val - j.val) := by
+    Bounded (reasm.any_marked_loop blocks j) (1 + ((Slice.len blocks).val - j.val)) := by
   generalize hk : (Slice.len blocks).val - j.val = k
   induction k using Nat.strong_induction_on generalizing j with
   | _ k ih =>
     subst hk
     rw [reasm.any_marked_loop]
     have IH : ∀ nxt, j + 8#usize = ok nxt → nxt ≤ Slice.len blocks →
-        Bounded (reasm.any_marked_loop blocks nxt) ((Slice.len blocks).val - nxt.val) := by
+        Bounded (reasm.any_marked_loop blocks nxt) (1 + ((Slice.len blocks).val - nxt.val)) := by
       intro nxt hnxt hle
       have hv := Counted.uscalar_add_ok hnxt
       exact ih _ (by scalar_tac) nxt rfl
-    have ht := reasm.any_marked_tail_loop_rounds_le blocks
     clear ih
     bound_done
 
