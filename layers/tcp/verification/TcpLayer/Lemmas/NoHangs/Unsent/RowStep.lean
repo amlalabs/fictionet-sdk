@@ -70,7 +70,8 @@ theorem tickingAt_le_of {e : Nat} {cold : Bool} {c a : conn.Conn B E} (k : Nat)
       · rw [h1, h2]
       · rw [h1, h2]
       · rw [h1, h2]
-    rw [tw]
+    have h0 : reachedAt a.incarnation.timers.time_wait e =
+        reachedAt c.incarnation.timers.time_wait e := by rw [tw]
     omega
   · simp
 
@@ -85,7 +86,6 @@ theorem unsentAfterSent_next {occ : Bool} {a : conn.Conn B E}
   dsimp only
   split
   · exact ⟨bound, le_refl _⟩
-  · exact ⟨le_refl _, bound⟩
   · exact ⟨le_refl _, bound⟩
 
 theorem cursorP_le_of {c a : conn.Conn B E}
