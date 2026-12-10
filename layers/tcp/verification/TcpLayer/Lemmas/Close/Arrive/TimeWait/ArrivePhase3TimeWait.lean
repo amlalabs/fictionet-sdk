@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type}
 listener that takes it (`public_time_wait_handoff_or_donor`), and otherwise the
 TIME-WAIT row processes the segment itself (`retained_time_wait_taken`). Each exit
 carries the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_taken
+theorem arrive_phase3_timeWait_live_taken [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -89,6 +89,8 @@ theorem arrive_phase3_timeWait_live_taken
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
     exact slot
@@ -104,7 +106,7 @@ theorem arrive_phase3_timeWait_live_taken
 
 /-- A live TIME-WAIT arrival is handed to a listener that takes its fresh SYN, or is
 processed by the TIME-WAIT row itself. -/
-theorem arrive_phase3_timeWait_live
+theorem arrive_phase3_timeWait_live [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -133,13 +135,15 @@ theorem arrive_phase3_timeWait_live
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
       ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   exact (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toTaken.toArriveObl
 
 /-- A selected live TIME-WAIT arrival before its deadline, at a named witness `cs`, with
 the records step from `cs`. -/
-theorem arrive_phase3_timeWait_live_records
+theorem arrive_phase3_timeWait_live_records [noCookie : NoCookieKey cookieKey]
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
