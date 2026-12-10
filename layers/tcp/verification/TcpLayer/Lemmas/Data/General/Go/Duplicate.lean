@@ -514,7 +514,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     let rest := Entry.lossDetected x.t (UInt32.ofNat c.send.una.val) ::
       TcpLayerTopDataProcBurst.optEntry (some cv) (Entry.congestion x.t) ++
       TcpLayerTopDataProcBurst.optCwnd reduced x.t
-    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie →
+    EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) →
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) →
     (∀ y ∈ tr, y.time ≤ x.t) →
     ended (proj tr) = false →
@@ -523,7 +523,7 @@ theorem go_slice_third_duplicate_loss (rb : Usize) (key : Std.Array U8 32#usize)
     (lastAck inc.agreed (proj tr) = true → ourFinAcked inc.agreed (proj tr) = false) →
     timeWait inc.agreed (proj tr) = false →
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (tr ++ rest) inc.start.isReopened offer handed cookie ∧
+      (tr ++ rest) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (tr ++ rest) inc.start.isReopened (cookie := cookie) := by
   dsimp only
   intro htr hnp htime hend hrst hab hla htw

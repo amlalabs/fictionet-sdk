@@ -130,7 +130,7 @@ theorem listenCarried_snoc_user_of_ne_start {M : Type} (a : Agreed) (xs : List (
   | false => simp [his]
 
 theorem rmi_snoc_status_or_setting
-{cookie : Bool}    {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
+   {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat} {uc : UserCall}
     (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s i row)
     (hrm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc)

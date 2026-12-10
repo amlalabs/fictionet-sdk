@@ -484,14 +484,14 @@ theorem passive_hard_icmp_trace_with_abandoned {B E Secret : Type}
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ t)
     (hard : ie.hard = true) (flight : ie.seqInFlight inc.agreed inc.proto = true)
     (mtu : IcmpPathMtuOk (cfgOf secret) inc.agreed
       (entries inc.log ++ [.icmp t ie, .wire (.closed t (.hardIcmp true))])) :
     let reported := match row.settings.reports with | .On => true | .Off => false
     let tr := entries inc.log ++ passiveHardIcmpEntries t ie reported (passiveHardIcmpAbandon row)
-    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed cookie ∧
+    EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed tr inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed tr inc.start.isReopened (cookie := cookie) ∧
       ended (proj tr) = true ∧ owedReplies inc.agreed (proj tr) = [] ∧
       pendingAbort inc.agreed (proj tr) = false := by

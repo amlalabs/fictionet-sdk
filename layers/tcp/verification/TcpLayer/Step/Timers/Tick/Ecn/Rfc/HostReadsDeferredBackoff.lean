@@ -273,13 +273,13 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
         (UInt32.ofNat row.send.una.val)) U8.max)
     (cond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened (fun _ => []) false cookie)
+      inc.start.isReopened (fun _ => []) false (inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
       inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
     let history := entries inc.log ++ deferredBackoffEntries row now
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
-      (fun _ => []) false cookie ∧
+      (fun _ => []) false (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
   dsimp only [deferredBackoffEntries]

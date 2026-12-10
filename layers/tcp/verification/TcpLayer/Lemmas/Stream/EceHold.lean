@@ -417,7 +417,7 @@ expiry has answered would be held (`RowMatchesInc.ecn_sync` keeps `timer_hold` f
 held emit sends no new octet (`emit_hold_no_new`); so an expiry lies between, and the first one
 is at least one RTO after the reaction (`EceTimerOk`, second conjunct). -/
 theorem emit_eceTim_new
-{cookie : Bool}    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
+   (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row built len)

@@ -263,10 +263,10 @@ theorem return_entries_rfc {config : memory.Config} {key : Std.Array U8 32#usize
     (hr2_hit : R2Hit row now)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened offer handed cookie)
+      inc.agreed (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (htimes : ∀ x ∈ entries inc.log, x.time ≤ now.val) :
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed cookie ∧
+      inc.agreed (entries inc.log ++ retAll now.val fresh) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ retAll now.val fresh) inc.start.isReopened (cookie := cookie) ∧
     RetransmittedOnExpiry inc.agreed (entries inc.log ++ retAll now.val fresh) ∧

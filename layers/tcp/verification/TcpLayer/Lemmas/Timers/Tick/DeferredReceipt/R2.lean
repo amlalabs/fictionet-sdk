@@ -87,9 +87,9 @@ theorem deferred_r2_iff {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (armed : row.timers.retransmit ≠ seq.FAR) :
@@ -522,9 +522,9 @@ theorem deferred_r2_close_cond {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
@@ -585,9 +585,9 @@ theorem deferred_r2ToListen_cond {Secret : Type} {cfgOf : Secret → LocalConfig
     (hdef : row.retrans.first_handoff = .Deferred)
     (hr2s : row.retrans.r2_syn_ms = 180000#u64)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (hretry_le : row.retrans.retry_since.val ≤ now.val)
     (hprobe_le : row.retrans.probe_since = seq.FAR ∨ row.retrans.probe_since.val ≤ now.val)
     (hret : row.timers.retransmit.val ≤ now.val)
@@ -609,9 +609,9 @@ theorem deferred_r1_of_r2 {Secret : Type} {cfgOf : Secret → LocalConfig}
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (hr2 : RtoR2Hit row now) :
     let y := UInt32.ofNat row.send.una.val
     (thresholds tcpEndpointConfig inc.agreed (entries inc.log) y).1 = .timeouts 3 ∧
@@ -656,9 +656,9 @@ theorem deferred_r2_meta_helpers {Secret : Type} {cfgOf : Secret → LocalConfig
     (hiss : row.send.iss.val ≤ row.send.una.val) (huna : row.send.una = row.send.max)
     (hdef : row.retrans.first_handoff = .Deferred)
     (horig : DeferredOriginFacts row inc)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (ho : deferredRtoOrigin inc.agreed (entries inc.log) = some o)
     (hr2 : RtoR2Hit row now)
     (armed : row.timers.retransmit ≠ seq.FAR) :

@@ -251,7 +251,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
     (inc : Inc Message) (tx : Tx) (more : SendMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (endpoint : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened staleOffer handedOff cookie)
+      (entries inc.log) inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (entryTime : ∀ entry ∈ entries inc.log, entry.time ≤ tx.t)
@@ -270,7 +270,7 @@ theorem unsent_sent_endpoint {Message Secret : Type}
               !syn.tsValues.isEmpty))
     (opened : tx.seg.isInitialSyn = true → openedActively (entries inc.log) = true) :
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.sent tx more]) inc.start.isReopened staleOffer handedOff cookie ∧
+      (entries inc.log ++ [.sent tx more]) inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ [.sent tx more]) inc.start.isReopened (cookie := cookie) := by
   exact TcpLayerTopTimersSendEndpoint.endpointTraceUntimed_and_noPending_snoc_sent

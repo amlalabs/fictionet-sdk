@@ -75,9 +75,9 @@ private theorem ports_of_log {cookies : Option TcpProtoSpec.Cookie.Tag} {Secret 
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg} {net : Network}
     (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) (hnm : nm ∈ names L) (hinc : inc ∈ cs nm)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg inc.agreed (entries inc.log)
-      inc.start.isReopened staleOffer handedOff cookie)
+      inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     {x : Rx}
     (hdp : x.seg.header.dstPort = inc.pair.localSocket.port)
     (hsp : x.seg.header.srcPort = inc.pair.remoteSocket.port) :

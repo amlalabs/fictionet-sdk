@@ -477,12 +477,12 @@ variable {Bf Rn : Type}
 
 /-- `no_pending_obl`: the log side's obligations after the `<SYN,ACK>` and its
 reactions (`endpointTraceUntimed_and_noPending_est_rx`). -/
-theorem synAck_no_pending_obl {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem synAck_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l' : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
-      inc.start.isReopened (cookie := cookie)) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_entries,
     TcpLayerTopHandshakeSynSentEstKept.synAckInc_start]
