@@ -186,15 +186,23 @@ theorem take_general_looked_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_t
   | ignored _ _ _ => exact hq
   | kept _ _ _ found =>
     cases found with
-    | untaken => exact hq
-    | closed _ _ _ _ _ owe => exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe hq
-    | row _ tick atRow =>
-      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
-    | gone _ tick => exact tick_row_for_take_queue lw _ _ _ _ _ hq tick
-    | goneClosed _ tick _ _ _ _ _ _ owe =>
-      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
-    | moved _ tick _ atRow =>
-      exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
+    | untaken _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | closed _ overflow _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq)
+    | cookie _ overflow => exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow hq
+    | row _ tick confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
+    | gone _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | goneClosed _ tick _ overflow _ _ _ _ _ owe =>
+      exact owe_with_ts_queue lw _ _ _ _ _ _ _ _ _ owe
+        (cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick))
+    | goneCookie _ tick _ overflow =>
+      exact cookie_overflow_queue lw _ _ _ _ _ _ _ overflow (tick_row_for_take_queue lw _ _ _ _ _ hq tick)
+    | moved _ tick _ confirm atRow =>
+      exact at_row_queue lw
+        (open_cookie_listener_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) confirm) atRow
 
 /-- The header-predicted branch of `take` on one row keeps the queue: it writes
 the row table alone. -/
