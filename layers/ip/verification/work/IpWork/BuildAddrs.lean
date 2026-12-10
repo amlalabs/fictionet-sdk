@@ -49,7 +49,9 @@ private theorem validation_prefix_cost (s : Slice Cidr4) (t : Slice Cidr6) (n : 
       3 + n * (2 + n * 2) - 1 - 1 := by
   have mulBound : s.length * (2 + s.length * 2) ≤ n * (2 + n * 2) :=
     Nat.mul_le_mul hs (by omega)
-  scalar_tac
+  have zeroVal : (0#usize).val = 0 := rfl
+  simp only [zeroVal, Nat.sub_zero, ht, Nat.add_zero]
+  omega
 
 theorem Host.add4.work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
