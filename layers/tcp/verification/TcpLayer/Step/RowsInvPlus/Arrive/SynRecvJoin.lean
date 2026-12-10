@@ -532,7 +532,7 @@ theorem synRecv_sent_crossing_carried {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
 
 /-- **The matched `SYN-RECEIVED` arrival over the carried relation.** The route split of
 `connected_synRecv_crossing_plus_joined`, each route its carried lemma. -/
-theorem synRecv_matched_plus [noCookie : NoCookieKey cookieKey]
+theorem synRecv_matched_plus
     (prepareTotal : PrepareTotalPlus mem laws config key cookieKey)
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       TcpLayerTopTimersTickRtoOk.TickDeferredDue)
@@ -543,11 +543,9 @@ theorem synRecv_matched_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
     SynRecvRoutePlus mem laws config key cookieKey s l h now (fun _ => True) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state _
-  have goRecords : (SynRecvGoRowRecords none) := (synRecvGoRowRecords (cookieKey := none))
+  have goRecords : (SynRecvGoRowRecords cookieKey) := (synRecvGoRowRecords (cookieKey := cookieKey))
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg =>
     have unsent : row.send.max.val ≤ row.send.iss.val := Nat.le_of_not_gt sent

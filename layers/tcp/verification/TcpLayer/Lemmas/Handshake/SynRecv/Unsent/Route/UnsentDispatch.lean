@@ -99,7 +99,7 @@ with the reset ring full it is dropped and the segment is offered back
 
 /-- A taken segment on an unsent SYN-RECEIVED row: from `classify_unsent`'s
 outcome to a taken receipt or a full reset queue and arrival obligation. -/
-theorem unsent_of_outcome_selected [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_of_outcome_selected {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -168,8 +168,6 @@ theorem unsent_of_outcome_selected [noCookie : NoCookieKey cookieKey] {mem : mem
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
     rw [TcpLayerTopHandshakeSynRecvArmOtherRx.pair_of_front F hft hm]
@@ -329,7 +327,7 @@ theorem unsent_of_outcome [noCookie : NoCookieKey cookieKey] {mem : memory.Memor
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
-  (@unsent_of_outcome_selected _ M Bf Rn Rw Ow _ mem laws config key s l h now proto dg srcA dstA net
+  (@unsent_of_outcome_selected _ M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net
       bytes syns ce segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c'
       F hRel hR hRows hNB hDue hslot hsr unsent hcs_nm hm haddr hnet_of hbytes hsyns hce hunicast
       hseg_hdr hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot uenv hprep hrec_raw
