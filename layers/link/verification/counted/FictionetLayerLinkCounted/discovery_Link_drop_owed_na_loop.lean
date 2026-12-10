@@ -71,6 +71,59 @@ def discovery.Link.drop_owed_na_loop
       self.prior_deferral)
 partial_fixpoint
 
+def discovery.Link.drop_owed_na
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U128) :
+  C (Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+    Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+    Clause0_OwedUp)
+  := counted_do
+  _root_.Counted.tick.{0}
+  let s ←
+    _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref self.owed)
+  let size := Slice.len s
+  let (m, i, i1, a, t, i2, t1, i3, i4, t2, i5, nh, i6, i7, n, t3, i8, i9, t4,
+    i10, i11, i12, i13, i14, i15, w, w1, w2) ←
+    discovery.Link.drop_owed_na_loop memoryMemoryInst self address size 0#usize
+  _root_.Counted.C.pure
+    {
+      medium := m,
+      receive_limit := i,
+      device_mtu := i1,
+      address := a,
+      addresses := t,
+      addresses_len := i2,
+      ipv4_broadcasts := t1,
+      broadcasts_capacity := i3,
+      broadcasts_len := i4,
+      neighbours := t2,
+      neighbours_used := i5,
+      neighbour_hint := nh,
+      keep_ms := i6,
+      unreachable_ms := i7,
+      nd := n,
+      owed := t3,
+      owed_start := i8,
+      owed_len := i9,
+      owed_up := t4,
+      owed_up_start := i10,
+      owed_up_len := i11,
+      upward_notices := i12,
+      now := i13,
+      due := i14,
+      arp_due := i15,
+      deferred := w,
+      last_deferral := w1,
+      prior_deferral := w2
+    }
+
 theorem discovery.Link.drop_owed_na_loop.up
   {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
   {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
@@ -137,5 +190,48 @@ theorem discovery.Link.drop_owed_na_loop.erase
   Clause0_OwedUp) (address : Std.U128) (size : Std.Usize) (k : Std.Usize)  :
     Erases (fictionet_layer_link.discovery.Link.drop_owed_na_loop memoryMemoryInst self address size k) (discovery.Link.drop_owed_na_loop memoryMemoryInst self address size k) :=
   Erases.of (discovery.Link.drop_owed_na_loop.up memoryMemoryInst self address size k) (discovery.Link.drop_owed_na_loop.down memoryMemoryInst self address size k)
+
+theorem discovery.Link.drop_owed_na.up
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U128)  :
+    Up (fictionet_layer_link.discovery.Link.drop_owed_na memoryMemoryInst self address) (discovery.Link.drop_owed_na memoryMemoryInst self address) := by
+  have := @fictionet_layer_link.Counted.discovery.Link.drop_owed_na_loop.up
+  unfold fictionet_layer_link.discovery.Link.drop_owed_na discovery.Link.drop_owed_na
+  count_walk
+
+theorem discovery.Link.drop_owed_na.down
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U128)  :
+    Down (fictionet_layer_link.discovery.Link.drop_owed_na memoryMemoryInst self address) (discovery.Link.drop_owed_na memoryMemoryInst self address) := by
+  have := @fictionet_layer_link.Counted.discovery.Link.drop_owed_na_loop.down
+  unfold fictionet_layer_link.discovery.Link.drop_owed_na discovery.Link.drop_owed_na
+  count_walk
+
+theorem discovery.Link.drop_owed_na.erase
+  {M : Type _} {Clause0_Addresses : Type _} {Clause0_Neighbours : Type _}
+  {Clause0_Own : Type _} {Clause0_Neighbours6 : Type _} {Clause0_Routers6 :
+  Type _} {Clause0_Destinations6 : Type _} {Clause0_Owed : Type _}
+  {Clause0_OwedUp : Type _} (memoryMemoryInst : memory.Memory M
+  Clause0_Addresses Clause0_Neighbours Clause0_Own Clause0_Neighbours6
+  Clause0_Routers6 Clause0_Destinations6 Clause0_Owed Clause0_OwedUp)
+  (self : Link M Clause0_Addresses Clause0_Neighbours Clause0_Own
+  Clause0_Neighbours6 Clause0_Routers6 Clause0_Destinations6 Clause0_Owed
+  Clause0_OwedUp) (address : Std.U128)  :
+    Erases (fictionet_layer_link.discovery.Link.drop_owed_na memoryMemoryInst self address) (discovery.Link.drop_owed_na memoryMemoryInst self address) :=
+  Erases.of (discovery.Link.drop_owed_na.up memoryMemoryInst self address) (discovery.Link.drop_owed_na.down memoryMemoryInst self address)
 
 end fictionet_layer_link.Counted
