@@ -95,3 +95,4 @@ import IpWork.V6ReportCapacity
 import IpWork.V6ReportCallers
 import IpWork.ArrayViewFrame
 import IpWork.V4TimeoutCapacity
+import IpWork.V4ReportCapacity
