@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # A full reply ring leaves a selected row's offer untaken
 
@@ -36,14 +37,13 @@ theorem take_general_reset_queue_full
     (legacy : Bool) (readLegacy : Tcp.row_would_owe_reset mem stepped (TcpLayerTakeGeneral.handoffSlot listener slot) sg = ok legacy)
     (cold : legacy = false → Tcp.listen_syn_would_owe_reset mem stepped
       (TcpLayerTakeGeneral.handoffSlot listener slot) sg d.options.mss = ok true)
-    (noKey : tcp.cookies = none := by cookie_none) :
+    {row : conn.Conn Bf Rn}
+    (read : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row stepped.rows slot = ok (some row))
+    (quiet : TcpLayerCookieQuiet.ConfirmQuiet tcp row sg := by confirm_quiet) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
-  have key : stepped.cookies = none := by
-    rw [TcpLayerCookie.tick_row_for_take_cookies mem tick,
-      TcpLayerCookie.step_clock_cookies mem clock]
-    exact noKey
   refine TcpLayerTakeGeneral.of_run mem (.kept clock decode segment admitted
-    (.row find tick (TcpEffect.open_cookie_listener_no_key mem stepped slot net d sg effective 0#u32 key) ?_))
+    (.row find tick (TcpLayerCookieQuiet.open_cookie_listener_quiet mem read
+      (quiet.after_tick mem clock tick)) ?_))
   cases legacy with
   | true => exact .refused handoff readRing full readLegacy
   | false => exact .refusedSyn handoff readRing full readLegacy (cold rfl)

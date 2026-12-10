@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.Arrive.PawsRejectsFieldsTotal
 import TcpLayer.Effect.Tcp.SynIgnored
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 /-! # `Tcp::take`'s folded-checksum branch from the host (`TcpLayerTopDataTakeFastHost`)
 
@@ -144,8 +145,7 @@ theorem take_general_open_run
     (hquiet : ((row.timers.wake <= now1) && (row.timers.wake < seq.FAR)) = false)
     (hfar : row.tw_at_far = false)
     (hsack : d.options.sack_len = 0#u8)
-    (htg : Tcp.take_general mem s1 net bytes sy false now1 = ok (arr, sg))
-    (noKey : s1.cookies = none := by cookie_none) :
+    (htg : Tcp.take_general mem s1 net bytes sy false now1 = ok (arr, sg)) :
     ∃ rep X, arrive.Conn.arrive_open mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst
@@ -253,8 +253,9 @@ theorem take_general_open_run
     | row find tick confirm atRow =>
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
-      obtain rfl := ok_inj ((TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _
-        (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hsc) htick)).symm.trans confirm)
+      obtain rfl := ok_inj ((TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2at
+        (TcpLayerCookieQuiet.quiet_of_state (by
+          rw [show c1.incarnation.state = .Established from hc1st]; exact conn.State.noConfusion))).symm.trans confirm)
       cases atRow with
       | refused handoff _ _ wouldReset =>
         obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (selectedHandoff.symm.trans handoff))

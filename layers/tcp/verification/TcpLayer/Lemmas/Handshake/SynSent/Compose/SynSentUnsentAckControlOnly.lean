@@ -110,7 +110,7 @@ theorem take_general_syn_sent_unsent_ack_full
     exact conn.State.noConfusion
   have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem stepped slot net d.fields.source_port
     d.fields.destination_port sg d.options.mss 0#u32 row selected notTimeWait
-  exact TcpLayerTier1.take_general_reset_queue_full mem tcp start stepped net bytes sy ce
+  exact TcpLayerTier1.take_general_reset_queue_full (row := row) (read := selected) mem tcp start stepped net bytes sy ce
     now effective slot d sg ring clock decode segment admitted find tick
     (TcpEffect.rowSynOffer row sg) none handoff readRing full true owesReset
     (fun impossible => by cases impossible)

@@ -44,6 +44,7 @@ import TcpLayer.Effect.Seq.Reached
 import TcpLayer.Effect.Tcp.MatchesPeer
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuietOf
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -489,8 +490,7 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ = ok (some row2, back))
     (hst2 : IsOpenDataState row2.state)
     {v : Arrived × Tcp M Bf Rn Rw Ow}
-    (h : Tcp.take_general mem s net bytes sy ce now = ok v)
-    (noKey : s.cookies = none := by cookie_none) :
+    (h : Tcp.take_general mem s net bytes sy ce now = ok v) :
     ∃ r1 row', arrive_row_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row2 s2.key decoded sg bytes net
@@ -545,8 +545,8 @@ theorem take_arrive_ok (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
       rw [hfind] at find; obtain rfl := Option.some.inj (inj find)
       rw [htick] at tick
       obtain ⟨-, rfl⟩ := Prod.mk.inj (inj tick)
-      rw [TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem
-        (TcpLayerCookie.key_after_clock mem noKey hclk) htick)] at confirm
+      rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread
+        (TcpLayerCookieQuiet.quiet_of_state (TcpLayerCookieQuiet.notListen_of_open hst2))] at confirm
       obtain rfl := inj confirm
       have handoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
         decoded.fields.source_port decoded.fields.destination_port sg decoded.options.mss 0#u32
