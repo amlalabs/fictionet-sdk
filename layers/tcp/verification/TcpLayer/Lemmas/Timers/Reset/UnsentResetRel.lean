@@ -63,7 +63,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `Layer.deferred` when `s.prepared = Prepared.Reset` and `0 < s.owed_len.val`.
 Requires `s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now` (maintained by
 `Tcp.choose_len`, which calls `clear_deferred` whenever `effNow > s.deferred_at`). -/
-theorem deferred_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem deferred_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -75,8 +75,6 @@ theorem deferred_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn R
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨hRel1, hAt, hOn⟩ := step_clock_rel (mem := mem) (laws := laws) (config := config) (key := key) now hRel
   set es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
   let s1 := stepped s now
@@ -96,7 +94,7 @@ theorem deferred_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn R
   have hs1_da : s1.deferred_at = s.deferred_at := by unfold s1 stepped; split <;> rfl
   have hs1_ol : s1.owed_len = s.owed_len := by unfold s1 stepped; split <;> rfl
   have hs1_clk : s1.clock = effNow s now := stepped_clock s now
-  have hRel'' : TcpTopRel mem laws config key none s'' (l ++ es) h :=
+  have hRel'' : TcpTopRel mem laws config key cookieKey s'' (l ++ es) h :=
     { kept := hRel1.kept
       clock_inv := by
         refine hci1.frame [.deferredMask, .deferredAt] ?_ ?_
@@ -241,7 +239,7 @@ private theorem write_reset_exact (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
   exact ⟨a, d, out', r, hwr, hav, hdv, halt, hlen', henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩
 
 /-- `Layer.emit` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
-theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem emit_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (out : Slice U8)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -258,8 +256,6 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   let s1 := stepped s now
@@ -346,7 +342,7 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.unit rq out'.val)]) :=
       kept_append_down_unit hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by
@@ -389,7 +385,7 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.unit rq out'.val)]) :=
       kept_append_down_unit hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by
@@ -408,7 +404,7 @@ theorem emit_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow
     exact ⟨s'', out', [ev], hemit, hlen', TcpTopRel.owed_written (o := o) (sT := sT) hRel'', hAt, hOn⟩
 
 /-- `Layer.unsent` on `Prepared.Reset` (unconditional, both 20-byte and 32-byte TS resets). -/
-theorem unsent_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unsent_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rq : fictionet_interface_datagrams.IpSend U32 Unit) (f : Nr)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Reset)
@@ -421,8 +417,6 @@ theorem unsent_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw 
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   let s1 := stepped s now
@@ -488,7 +482,7 @@ theorem unsent_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw 
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       kept_append_down_unsent hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by
@@ -523,7 +517,7 @@ theorem unsent_reset_rel [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw 
     have hnd : NonDecreasing (l ++ [ev]) :=
       nonDecreasing_append_singleton hci.non_decreasing
         (fun e he ta hta => le_trans (calls_time_le_clock hci e he ta hta) hclk_le) rfl
-    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [ev])
+    have hKept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [ev])
         (h ++ [.down (.request rq), .unsent f]) :=
       kept_append_down_unsent hRel.kept (by simp [toHostLog, ev]) rfl rfl rfl rfl
         (by
