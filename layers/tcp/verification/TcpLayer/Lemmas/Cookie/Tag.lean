@@ -1,9 +1,11 @@
-import TcpLayer.Effect.Cookie.Encode
-import TcpLayer.Effect.Cookie.Validate
-import TcpLayer.Effect.Cookie.CookieOf
-import TcpSegmentRfc
-import TcpProtoSpec.Cookie
-import Mathlib.Tactic.IrreducibleDef
+module
+
+public import TcpLayer.Effect.Cookie.Encode
+public import TcpLayer.Effect.Cookie.Validate
+public import TcpLayer.Effect.Cookie.CookieOf
+public import TcpSegmentRfc
+public import TcpProtoSpec.Cookie
+public import Mathlib.Tactic.IrreducibleDef
 
 /-! # The cookie tag of a key, and what `encode` and `validate` mean in the spec
 
@@ -21,6 +23,8 @@ local port, remote port, the peer's ISN, the epoch, the bucket).
   answers the same MSS at the same time.
 
 Both read `encode_eq`, `validate_effect` and `tableOf_*` only. -/
+
+@[expose] public section
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
