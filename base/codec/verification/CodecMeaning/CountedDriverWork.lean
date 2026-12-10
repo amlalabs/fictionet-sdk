@@ -25,7 +25,9 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       Counted.costed (ok (last, rest, lastDid)) work ∧ work ≤ 8 * rounds := by
   induction trace with
   | stop state input did =>
-    exact ⟨0, counted_stop parser source state input did, by omega⟩
+    refine ⟨0, ?_, by omega⟩
+    rw [counted_stop]
+    simp [Counted.C.pure, Counted.costed] <;> rfl
   | @full state next input rest did taken chunk full =>
     cases chunk with
     | empty exposed empty =>
@@ -33,13 +35,13 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        full, counted_stop, Std.bind_ok]
+        full, counted_stop, Std.bind_ok] <;> rfl
     | taken exposed nonempty parsed bounded skipped =>
       refine ⟨5, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
       cases did <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick,
         Counted.storage, Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty,
-        Slice.length, nonempty, parsed, skipped, full, counted_stop, Std.bind_ok]
+        Slice.length, nonempty, parsed, skipped, full, counted_stop, Std.bind_ok] <;> rfl
   | @empty state next input middle rest did taken chunk notFull ended =>
     cases chunk with
     | empty exposed empty =>
@@ -47,13 +49,13 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        notFull, ended, counted_stop, Std.bind_ok]
+        notFull, ended, counted_stop, Std.bind_ok] <;> rfl
     | taken exposed nonempty parsed bounded skipped =>
       refine ⟨6, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
       cases did <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick,
         Counted.storage, Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty,
-        Slice.length, nonempty, parsed, skipped, notFull, ended, counted_stop, Std.bind_ok]
+        Slice.length, nonempty, parsed, skipped, notFull, ended, counted_stop, Std.bind_ok] <;> rfl
   | @byte state middle next last input middleInput rest lastInput did taken full lastDid octet rounds chunk notFull read parsed fullResult tail ih =>
     obtain ⟨work, run, cost⟩ := ih
     cases chunk with
@@ -62,14 +64,14 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        notFull, read, parsed, fullResult, run, Std.bind_ok, Nat.add_assoc]
+        notFull, read, parsed, fullResult, run, Std.bind_ok] <;> congr 1 <;> omega
     | taken exposed nonempty parsedChunk bounded skipped =>
       refine ⟨8 + work, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
       cases did <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick,
         Counted.storage, Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty,
         Slice.length, nonempty, parsedChunk, skipped, notFull, read, parsed, fullResult,
-        run, Std.bind_ok, Nat.add_assoc]
+        run, Std.bind_ok] <;> congr 1 <;> omega
 
 /-- The counted driver inherits the existing FIFO and parser-law trace bound. -/
 theorem pull_counted_work {P I : Type} (parser : parse.Bytewise P)
@@ -89,7 +91,7 @@ theorem pull_counted_work {P I : Type} (parser : parse.Bytewise P)
       Counted.costed (ok (if lastDid then some now else none, last, rest)) (2 + work) := by
     unfold fictionet_codec.Counted.parse.pull
     cases lastDid <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
-      Counted.costed, Counted.lift, initial, loopRun, bool_not, Std.bind_ok, Nat.add_assoc]
+      Counted.costed, initial, loopRun, Std.bind_ok] <;> congr 1 <;> omega
   rw [run]
   exact (Bounded.costed _ _).mono (by omega)
 
