@@ -1,5 +1,7 @@
 import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
 import LinkLayer.Inv.State.Memory
+import LinkWork.Tables
+import Library
 import CoreProofs.Lemmas.CountedBound
 import CoreProofs.Lemmas.Loop.For
 
@@ -31,5 +33,30 @@ theorem nd.Nd.reachable_router_loop_work (self : ArrayNd) (limit at_ : Usize)
       rw [remaining, Nat.add_mul, Nat.one_mul]
       bound_done
     · bound_done
+
+theorem nd.Nd.entry_configured_work (self : ArrayNd) (address : U128) :
+    Bounded (nd.Nd.entry Mem self address) 12 := by
+  have placeCost : Bounded (nd.Nd.place Mem self address) 10 := by
+    apply nd.Nd.place.work (N := 8)
+    intro rows run
+    change Array.Insts.CoreConvertAsRefSlice.as_ref self.cache = ok rows at run
+    rw [array_as_ref_eq] at run
+    have eq := Library.ok_inj run
+    subst rows
+    simp only [Slice.len_val, Slice.length, Array.val_to_slice, self.cache.property]
+    decide
+  unfold nd.Nd.entry
+  bound_done
+
+theorem nd.Nd.resolved_configured_work (self : ArrayNd) (address : U128) :
+    Bounded (nd.Nd.resolved Mem self address) 13 := by
+  have entryCost := nd.Nd.entry_configured_work self address
+  unfold nd.Nd.resolved
+  bound_done_split
+
+theorem nd.Nd.reachable_router_loop_rounds_le (self : ArrayNd) (limit at_ : Usize) :
+    Bounded (nd.Nd.reachable_router_loop Mem self limit at_)
+      ((limit.val - at_.val) * 15) :=
+  nd.Nd.reachable_router_loop_work self limit at_ 13 (nd.Nd.resolved_configured_work self)
 
 end fictionet_layer_link.Counted
