@@ -260,9 +260,7 @@ theorem fw1_iss_kept_quiet_procRowOk
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t none u none false ++ rs
@@ -270,9 +268,10 @@ theorem fw1_iss_kept_quiet_procRowOk
     c'.state = .Closing ∧
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs ∧
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) ∧ c'.send.una = c.send.una := by
+  subst noCookie
   subst hbts
   intro x rs u es rest
   have huiv : c.send.una.val = c.send.iss.val := congrArg UScalar.val hui
@@ -733,7 +732,7 @@ theorem fw1_iss_kept_quiet_procRowOk
       (fun _ => by
         rw [tecn]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
-      (fun _ => hrt_k)))
+      (fun _ => hrt_k))
 
 #print axioms fw1_iss_kept_quiet_procRowOk
 

@@ -144,16 +144,15 @@ theorem arrive_process_step_rel_with
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧
     OnTime r l es t t ∧
-    RowsInv mem laws config key none s' cs' (l ++ es) ∧ NotBeforeInv mem laws s' cs' (l ++ es) ∧
+    RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧ NotBeforeInv mem laws s' cs' (l ++ es) ∧
       DueInv mem laws s' cs' (l ++ es) := by
+  subst noCookie
   intro r t es
   set nm := slotRecordId at_ row with hnm_def
   have hne_cl : row.state ≠ .Closed := by
@@ -896,7 +895,7 @@ theorem arrive_process_step_rel_with
     noOpenReceive.appendCalls (internalConnEvs_no_active_open hrest)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩)
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot', hRows', hNB', hDue'⟩
 
 theorem arrive_process_step_rel
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -981,21 +980,20 @@ theorem arrive_process_step_rel
     (handoffIssued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧
     OnTime r l es t t := by
+  subst noCookie
   intro r t es
   obtain ⟨hrel', hat, hot, -⟩ := arrive_process_step_rel_with (hs'_ck := hs'_ck)
     hrel hR hRows hNB hDue hslot hft hcs_nm hmatch0 hxt hb hrest hno_rep hurgent_events hcs'_nm
     hcs'_other hR' hcarried' hsyns' hack' hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn
     hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hgen hends hst'_cl hst'_lis hnow' hdef'
     hrep_row hurgent_row hadv_row hdtw hok handoffIssued
-  exact ⟨hrel', hat, hot⟩)
+  exact ⟨hrel', hat, hot⟩
 
 #print axioms arrive_process_step_rel_with
 #print axioms arrive_process_step_rel

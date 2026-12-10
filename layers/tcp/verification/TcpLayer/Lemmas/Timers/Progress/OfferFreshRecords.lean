@@ -332,17 +332,16 @@ theorem offer_fresh_records
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := effNow s now } plan = ok (some built))
     (length : output.Built.length built = ok len)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let nextRow : conn.Conn Bf Rn := { row with now := effNow s now }
     let after : Tcp M Bf Rn Rw Ow := { s with
       rows := back (some nextRow), prepared := .Row i, built := built, clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
-    TcpTopRel mem laws config key none after (l ++ es) h ∧
+    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
     SlotSome mem after i nextRow ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r es nextRow after
   have clock : row.now.val ≤ (effNow s now).val := by
     have prior := relation.clock_inv.row_now_le i row slot
@@ -383,7 +382,7 @@ theorem offer_fresh_records
     (by unfold after stepped; split <;> rfl) (by unfold after stepped; split <;> rfl)
     clock (by rw [stepped_clock])
   obtain ⟨count, counted, inside, _⟩ := slotAtClock
-  exact ⟨run, kept, ⟨count, update.count.trans counted, inside, update.at_row⟩, atClock, timely⟩)
+  exact ⟨run, kept, ⟨count, update.count.trans counted, inside, update.at_row⟩, atClock, timely⟩
 
 #print axioms offer_fresh_records
 

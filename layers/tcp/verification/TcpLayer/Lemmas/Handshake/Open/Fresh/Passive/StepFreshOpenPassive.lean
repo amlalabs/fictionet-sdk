@@ -94,9 +94,7 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       s_in.generation + 1#u64 = ok g ∧
@@ -106,10 +104,11 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row lp cb g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key none { s_in with rows := back (some row'), generation := g } (l ++ [ev])
+      TcpTopRel mem laws config key cookieKey { s_in with rows := back (some row'), generation := g } (l ++ [ev])
         (h ++ [.above (.call (.OpenPassive at_ lp bound, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
+  subst noCookie
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
@@ -790,6 +789,6 @@ theorem step_fresh_open_passive {mem : memory.Memory M Bf Rn Rw Ow}
         exact ⟨named.resolve_right same, member,
           fun active => inactive (hown_mpr n c0 active)⟩
     · exact hRel'.kept.allowed.2.2.2.2.1
-  exact ⟨g, row', back, ev, hg, hmut, hop, rfl, hRel', forward⟩)
+  exact ⟨g, row', back, ev, hg, hmut, hop, rfl, hRel', forward⟩
 
 end TcpLayerTopHandshakeOpen

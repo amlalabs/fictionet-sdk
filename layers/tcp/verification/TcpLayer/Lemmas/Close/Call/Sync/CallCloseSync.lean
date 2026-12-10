@@ -115,16 +115,15 @@ theorem close_sync_transition
     (hsync_st : r.state = conn.State.SynReceived ∨ r.state = conn.State.Established ∨
       r.state = conn.State.CloseWait)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let after : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with clock := now1, rows := t_rows, reports_owed := reports }
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let after : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := reports }
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId nm.row r) ⟨none, none, .entry (.user t .close)⟩)
-    TcpTopRel mem laws config key none after (l ++ [ev])
+    TcpTopRel mem laws config key cookieKey after (l ++ [ev])
         (h ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) ∧
       form.At t [ev] ∧ OnTime form l [ev] t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs after (l ++ [ev]) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after (l ++ [ev]) := by
+  subst noCookie
   have hne_cl : r.state ≠ conn.State.Closed := by
     rcases hsync_st with hst | hst | hst <;> simp [hst]
   have hc := hrel.clock_inv
@@ -1846,7 +1845,7 @@ theorem close_sync_transition
           (fun e he rx h => by rcases List.mem_singleton.mp he with rfl; cases h),
           (fun e he => by rcases List.mem_singleton.mp he with rfl; rfl)⟩,
         ⟨nm.row, r1, hslotI', hst1_ne_cl, hid1_eq, hid1_eq ▸ hrmi_r1⟩⟩)
-      (fun e he _ _ heq => by rcases List.mem_singleton.mp he with rfl; cases heq))
+      (fun e he _ _ heq => by rcases List.mem_singleton.mp he with rfl; cases heq)
 
 theorem call_close_sync
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

@@ -189,13 +189,12 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-      TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs final (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -270,7 +269,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
-    clean)
+    clean
 
 /-- `arm_toListen_passive_records` without the records step. -/
 theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -330,17 +329,16 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-      TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
     arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
-  exact ⟨final, es, run, rel, atClock, onTime⟩)
+  exact ⟨final, es, run, rel, atClock, onTime⟩
 
 /-- The passive return to LISTEN discharges the taken arrival obligation. -/
 theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

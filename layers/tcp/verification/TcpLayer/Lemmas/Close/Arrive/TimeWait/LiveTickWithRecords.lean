@@ -49,19 +49,18 @@ theorem live_timeWait_tick_with_records
     (hNb : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (unaMax : row.send.una = row.send.max)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
     let final : Tcp M Bf Rn Rw Ow :=
       { s with clock := TcpLayerStepClock.effNow s now, rows := back (some ticked) }
-    TcpTopRel mem laws config key none final (l ++ events) (h ++ xs) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags none) ∧
-    RowsInv mem laws config key none final cs (l ++ events) ∧
+    TcpTopRel mem laws config key cookieKey final (l ++ events) (h ++ xs) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey final cs (l ++ events) ∧
     NotBeforeInv mem laws final cs (l ++ events) ∧ DueInv mem laws final cs (l ++ events) ∧
     (RecordsInv laws s cs → RecordsInv laws final cs) ∧
     form.At t events ∧ OnTime form l events t t := by
+  subst noCookie
   dsimp only
   let eff := if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock
   let started : Tcp M Bf Rn Rw Ow := { s with clock := eff, rows := rows }
@@ -165,7 +164,7 @@ theorem live_timeWait_tick_with_records
   intro records
   exact TcpLayerTopRowsInvPlusClose.recordsInv_tw_preserved records (write.count.trans same.1)
     (fun j ne => (write.other j ne).trans (same.2 j)) ⟨count, counted, index, read⟩
-    write.at_row state keeps rowLe unaMax)
+    write.at_row state keeps rowLe unaMax
 
 /-- The live native tick supplies the donor row read and preserves its current
 incarnation for the handoff that follows. -/
@@ -184,9 +183,7 @@ theorem live_timeWait_before_handoff
       row.user_timeout_at.val ≤ (TcpLayerStepClock.effNow s now).val))
     (farRto : row.timers.retransmit = seq.FAR)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
     let events := [CallsEv.clockTick t]
     let clock := TcpLayerStepClock.effNow s now
@@ -194,12 +191,13 @@ theorem live_timeWait_before_handoff
     ∃ ticked stepped, Tcp.step_clock mem s now = ok (clock, clocked) ∧
       Tcp.tick_row_for_take mem clocked i clock = ok (false, stepped) ∧
       stepped.clock = clock ∧ ActiveRowInc mem laws stepped cs (l ++ events) i ticked inc ∧
-      TwPreserved row ticked clock ∧ TcpTopRel mem laws config key none stepped (l ++ events) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags none) ∧
-      RowsInv mem laws config key none stepped cs (l ++ events) ∧
+      TwPreserved row ticked clock ∧ TcpTopRel mem laws config key cookieKey stepped (l ++ events) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey stepped cs (l ++ events) ∧
       NotBeforeInv mem laws stepped cs (l ++ events) ∧ DueInv mem laws stepped cs (l ++ events) ∧
       (RecordsInv laws s cs → RecordsInv laws stepped cs) ∧
       form.At t events ∧ OnTime form l events t t := by
+  subst noCookie
   intro form t events clock clocked
   have advanced := TcpLayerStepClock.step_clock_eq mem s now
   rw [TcpLayerStepClock.stepped_eq] at advanced
@@ -250,7 +248,7 @@ theorem live_timeWait_before_handoff
     ⟨tickedSlot, by rw [kept.state]; nofun, tickedLast, matched⟩
   exact ⟨ticked, stepped, advanced, tick, rfl, tickedActive, kept,
     by simpa only [List.append_nil] using related, afterReads, afterRows, afterNotBefore, afterDue,
-    afterRecords, atTime, onTime⟩)
+    afterRecords, atTime, onTime⟩
 
 #print axioms live_timeWait_tick_with_records
 

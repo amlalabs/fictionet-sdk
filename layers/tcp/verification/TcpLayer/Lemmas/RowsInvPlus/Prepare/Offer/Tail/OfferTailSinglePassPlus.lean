@@ -115,9 +115,7 @@ theorem offer_tail_single_pass_plus
     (owes : row.owes = true) (noReset : row.reset = .None)
     (inputs : OfferRowPlusInputs row (effNow s now))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key
     (∃ flags selected nextBuilt length after events,
       plan_row mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -129,7 +127,7 @@ theorem offer_tail_single_pass_plus
       (flags = 1#u8 → ∃ len, output.Built.length nextBuilt = ok len ∧ length = some len ∧
         after = { s with rows := back (some selected), prepared := .Row i, built := nextBuilt, clock := effNow s now }) ∧
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now)) ∨
     (∃ plan restarted,
@@ -150,6 +148,7 @@ theorem offer_tail_single_pass_plus
       restarted.incarnation.congestion.cwnd.val = initialWindow restarted.incarnation.congestion.mss.val ∧
       restarted.incarnation.congestion.mss = row.incarnation.congestion.mss ∧
       restarted.owes = true ∧ restarted.reset = .None) := by
+  subst noCookie
   intro r
   obtain ⟨_, sameRows, nextClock, _, nextRel, nextReads, nextRows0, nextNotBefore, nextDue,
     atClock, timely⟩ :=
@@ -1113,7 +1112,7 @@ theorem offer_tail_single_pass_plus
               · dsimp only [row2] at hEarlier hob ⊢
                 simp only [ht, ↓reduceIte, hidle, hrto, hgt, hrest, bind_ok, uncurry_apply_pair,
                   Bool.false_eq_true, hEarlier, clockUpd, hob])
-      · exact Or.inr ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2⟩)
+      · exact Or.inr ⟨plan, restarted, hSynFalse, hp, hPos, hRest, hPlanAgain, hcw, hme, how2, hrs2⟩
 
 end RowTickOfferAndPreparePlus
 

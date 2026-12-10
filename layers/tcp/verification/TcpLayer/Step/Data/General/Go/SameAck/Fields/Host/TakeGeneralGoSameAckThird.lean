@@ -235,25 +235,24 @@ theorem take_general_go_same_ack_third
           [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce' && ecnOn c) q samp) m]))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with
+      let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         (TcpLayerTopDataGeneralGoReact.lossSuffix c c' c.now.val (ecnOn c)).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
+  subst noCookie
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -460,7 +459,7 @@ theorem take_general_go_same_ack_third
       have h3 := congrArg UScalar.val sameIss
       omega)) contained
     (fun _ _ _ => ⟨Entry.lossDetected c.now.val (UInt32.ofNat c.send.una.val),
-      by simp [TcpLayerTopDataGeneralGoReact.lossSuffix], Or.inr ⟨_, _, rfl⟩⟩))
+      by simp [TcpLayerTopDataGeneralGoReact.lossSuffix], Or.inr ⟨_, _, rfl⟩⟩)
 
 #print axioms take_general_go_same_ack_third
 

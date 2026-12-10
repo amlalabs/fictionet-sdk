@@ -184,19 +184,18 @@ theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     (slot : SlotSome mem s i row)
     (deadline : isTimeWaitDue row (TcpLayerStepClock.effNow s now) = true)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let clock := by
-  subst noCookie
-  exact (TcpLayerStepClock.effNow s now
+    let clock := TcpLayerStepClock.effNow s now
     let steppedHost := TcpLayerStepClock.stepped s now
     ∃ after current events,
       Tcp.step_clock mem s now = ok (clock, steppedHost) ∧
       Tcp.tick_row_for_take mem steppedHost i clock = ok (true, after) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem steppedHost after i ∧
       SlotSome mem after i current ∧ current.state = .Closed ∧
-      TcpTopRel mem laws config key none after (l ++ events) h ∧
-      RecordsStep mem laws config key none s cs after (l ++ events) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At clock.val events ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events clock.val clock.val := by
+      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
+      RecordsStep mem laws config key cookieKey s cs after (l ++ events) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val := by
+  subst noCookie
   dsimp only
   let clock := TcpLayerStepClock.effNow s now
   let steppedHost := TcpLayerStepClock.stepped s now
@@ -242,7 +241,7 @@ theorem time_wait_arrival_tick_records {s : Tcp M Bf Rn Rw Ow} {cs : Nat → Lis
     · exact atClock e before t timeOf
     · exact atTick e later t timeOf
   · intro recoverable
-    simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable))
+    simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
 
 /-- Offered full-queue due `TIME-WAIT` completion carrying `RecordsStep` (`ArriveOblRecords`). -/
 theorem finish_time_wait_due_untaken_records

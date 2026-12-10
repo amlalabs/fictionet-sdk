@@ -262,9 +262,7 @@ theorem fw2_kept_join_procRowOk
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t none u none false ++ rs
@@ -272,9 +270,10 @@ theorem fw2_kept_join_procRowOk
     c'.state = .TimeWait ∧
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs ∧
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+  subst noCookie
   subst hbts
   intro x rs u es rest
   have htext' := htext
@@ -624,7 +623,7 @@ theorem fw2_kept_join_procRowOk
       KaOwedDue.of_no hkao'⟩ hwake_eq
     hftw hkam_wf hutm_wf hidle_iff hrlo hrhi hkaf hus hos hlh hps hmatch'
     (EcnHoldClock.of_time_wait htw_st)
-    (fun hntw => absurd htw_st hntw))
+    (fun hntw => absurd htw_st hntw)
 
 /-- **The FIN-WAIT-2 kept-join arm of `other_go`** (`KeptJoinFw2Slice`): the `ProcOut` of the
 receive, from `kept_quiet_adv_reaction_ok`, `fw2_kept_join_procRowOk` and

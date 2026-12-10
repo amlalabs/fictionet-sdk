@@ -108,10 +108,8 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let ends : conn.Ends := by
-  subst noCookie
-  exact ({ network := net, local_port := lp, remote_port := rp }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       (s_in.generation + 1#u64 = ok g ∧
@@ -121,7 +119,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key none
+      TcpTopRel mem laws config key cookieKey
         { s_in with
           generation := g
           rows := back (some row') }
@@ -138,6 +136,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp row'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto defaultAgreed
           ([.user t (.openActive (some (tcpToAddr la)) false none)] : List (Entry Msg))).estimate := by
+  subst noCookie
   have hgen_in : s_in.generation = s.generation := heq_in.generation
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
@@ -1129,7 +1128,7 @@ theorem step_fresh_open_active_with_estimator {mem : memory.Memory M Bf Rn Rw Ow
     rw [empty]
     change RttSpec.Precision.ContainsEstimate none none
     trivial
-  exact ⟨g, row', back, ev, ⟨hg, hmut, hoa, rfl, hRel', forward⟩, rfl, selected, containment⟩)
+  exact ⟨g, row', back, ev, ⟨hg, hmut, hoa, rfl, hRel', forward⟩, rfl, selected, containment⟩
 
 #print axioms step_fresh_open_active_with_estimator
 

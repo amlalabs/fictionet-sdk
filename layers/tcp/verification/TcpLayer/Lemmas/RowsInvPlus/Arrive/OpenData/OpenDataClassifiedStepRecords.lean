@@ -238,9 +238,7 @@ theorem openData_classified_step_records
     (peerFinGo : PeerFinGoPlusStep)
     (goRecords : OpenGoRowRecords)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ (rows_final : Rw) (es : List (CallsEv Msg)),
       let s' : Tcp M Bf Rn Rw Ow := { s with
         rows := rows_final
@@ -251,10 +249,11 @@ theorem openData_classified_step_records
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows_final j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       (final.state = .Closed ∨ (final.state ≠ .Closed ∧ final.state ≠ .Listen)) ∧
-      TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At now1.val es ∧
       OnTime r l es now1.val now1.val ∧
-      RecordsStep mem laws config key none s cs s' (l ++ es) := by
+      RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  subst noCookie
   intro r
   have h4t0 : HasFourTuple row0.state := open_data_has_four_tuple hopen
   have hne0 := open_data_state_ne hopen
@@ -521,7 +520,7 @@ theorem openData_classified_step_records
         hverd (by rw [hnow_row]; exact hact) hbytes hout)
     rw [hL] at hAt' hOT'
     exact ⟨rows_final, _, ecount, hat', hother', Or.inr ⟨hout.not_closed, hout.not_listen⟩,
-      hRel', hAt', hOT', hStep'⟩)
+      hRel', hAt', hOT', hStep'⟩
 
 #print axioms openData_classified_step_records
 

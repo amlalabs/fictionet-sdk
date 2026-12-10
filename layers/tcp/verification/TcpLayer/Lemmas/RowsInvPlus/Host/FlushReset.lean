@@ -68,10 +68,8 @@ theorem step_flush_row_reset_owed_plus
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let row_fl : conn.Conn Bf Rn := by
-  subst noCookie
-  exact ({ row with incarnation.state := .Closed, owes := false, reset := .None }
-    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (slotRecordId at_ row)
+    let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
+    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
@@ -80,10 +78,11 @@ theorem step_flush_row_reset_owed_plus
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
         if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
-      TcpTopInvPlus mem laws config key none s_fl (l ++ [ev_fl]) h ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l [ev_fl]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+      TcpTopInvPlus mem laws config key cookieKey s_fl (l ++ [ev_fl]) h ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
   let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (slotRecordId at_ row)
   obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel_fl, hOT_fl⟩ :=
@@ -285,7 +284,7 @@ theorem step_flush_row_reset_owed_plus
           rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨_, hsj0⟩
           · exact absurd rfl hnr
           · exact hDue.pending_reset_tracked j rj hsj0 hnr
-        pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno })
+        pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
 
 end OpenCalls
 

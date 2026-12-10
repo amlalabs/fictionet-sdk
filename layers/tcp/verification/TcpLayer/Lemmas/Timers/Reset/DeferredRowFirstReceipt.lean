@@ -75,9 +75,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     (ready : TcpLayerTopTimersChosen.canArmDeferredFirst row s.built.plan = true)
     (fresh : deferredRtoOrigin inc.agreed (entries inc.log) = none)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let tick := by
-  subst noCookie
-  exact (effNow s now
+    let tick := effNow s now
     let nm := slotRecordId at_ row
     let y := UInt32.ofNat s.built.plan.seq.val
     let syn := decide (row.send.una = row.send.iss)
@@ -89,13 +87,14 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
     ∃ s' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s' ∧
       SlotSome mem s' at_ (deferRow armed) ∧ s'.clock = tick ∧
-      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading afterLog h ∧
+      Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog afterLog)
-        (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags none) ∧
+        (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
+  subst noCookie
   dsimp only
   obtain ⟨slot, live, lastSelected, matched⟩ := active
   let tick := effNow s now
@@ -156,7 +155,7 @@ theorem deferred_row_first_receipt {s : Tcp M Bf Rn Rw Ow}
   · rw [sameEvent]
     simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using kept
   · rw [sameEvent]
-    simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using record)
+    simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using record
 
 end Deferred
 end TcpLayerTopTimersReset

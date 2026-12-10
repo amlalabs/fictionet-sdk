@@ -131,19 +131,18 @@ theorem offer_planned_nothing_records
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∨
       row.timers.retransmit ≠ seq.FAR ∨ seq.FAR.val ≤ s.clock.val + max 1000 row.rtt.rto.val)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let es : List (CallsEv Msg) := by
-  subst noCookie
-  exact (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
+    let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let after := { s with rows := back (some { row with owes := false }), clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
-    TcpTopRel mem laws config key none after (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags none) ∧
-    RowsInv mem laws config key none after cs (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey after cs (l ++ es) ∧
     NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   have call := (offer_of_not_due mem now mutable notDue).trans
     (offer_tail_planned_nothing mem now owes noReset seated nothing)
@@ -175,7 +174,7 @@ theorem offer_planned_nothing_records
     unfold stepped effNow
     split <;> rfl
   rw [afterEq] at rel' rows' notBefore' due'
-  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩)
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
 
 #print axioms offer_planned_nothing_records
 
@@ -337,23 +336,22 @@ theorem offer_denied_ack_records
         { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers } ack = ok (some built))
     (length : output.Built.length built = ok len)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let es : List (CallsEv Msg) := by
-  subst noCookie
-  exact (if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
+    let es : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     let after := { s with
       rows := back (some { row with incarnation.resend := .No, now := effNow s now, incarnation.timers := timers })
       prepared := .Row i
       built := built
       clock := effNow s now }
     Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
-    TcpTopRel mem laws config key none after (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags none) ∧
-    RowsInv mem laws config key none after cs (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey after cs (l ++ es) ∧
     NotBeforeInv mem laws after cs (l ++ es) ∧ DueInv mem laws after cs (l ++ es) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   have rowClock : row.now.val ≤ (effNow s now).val := by
     have bounded := relation.clock_inv.row_now_le i row slot
@@ -449,7 +447,7 @@ theorem offer_denied_ack_records
         rw [timerEq]
         exact row_matches_planner_writeback mem matched row.owes .No _ _ wake rowClock (.inr rfl))
       newSlot
-  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩)
+  exact ⟨call, rel', nextReads, rows', notBefore', due', atClock, timely⟩
 
 #print axioms offer_denied_ack_records
 

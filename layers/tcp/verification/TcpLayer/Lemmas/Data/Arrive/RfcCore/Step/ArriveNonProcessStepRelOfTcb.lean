@@ -165,15 +165,14 @@ theorem arrive_nonProcess_step_rel_of_tcb
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
     (hflight : row'.flight = row.flight := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t nm ev
   obtain ⟨rel, atTime, onTime, -⟩ :=
     arrive_nonProcess_step_rel_of_cursor (nx := row.send.next)
@@ -189,6 +188,6 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
       (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
-  exact ⟨rel, atTime, onTime⟩)
+  exact ⟨rel, atTime, onTime⟩
 
 end TcpLayerTopDataArriveRfcCore

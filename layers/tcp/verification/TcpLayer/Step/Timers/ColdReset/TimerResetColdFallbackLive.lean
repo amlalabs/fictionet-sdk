@@ -46,7 +46,8 @@ theorem timerResetColdFallback_live
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
-    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)) :
+    (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     TcpTopRel mem laws config key cookieKey s l h →
@@ -72,6 +73,7 @@ theorem timerResetColdFallback_live
       TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
+  subst noCookie
   intro m r rel _ run hreset kept
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok

@@ -140,22 +140,21 @@ theorem lastAck_close_step
       inc.start.isReopened)
     (hclose : LastAckCloseRel laws config i row c' now1)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
-    ∃ es, TcpTopRel mem laws config key none
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    ∃ es, TcpTopRel mem laws config key cookieKey
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
       ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags none) ∧
-        RowsInv mem laws config key none { s with clock := now1, rows := rows_final, reports_owed := true }
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         NotBeforeInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         DueInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId i row → cs' n = cs n := by
+  subst noCookie
   intro _
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows_final, reports_owed := true }
   let net' := netSwap (TcpSegmentRfc.netOf net)
@@ -979,7 +978,7 @@ theorem lastAck_close_step
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''
   obtain rfl := Option.some.inj ht''
-  rw [← hnow1_clk]; exact hxt)
+  rw [← hnow1_clk]; exact hxt
 
 #print axioms TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step
 

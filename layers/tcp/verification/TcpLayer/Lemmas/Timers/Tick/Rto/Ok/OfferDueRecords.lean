@@ -516,19 +516,18 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
     (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (TcpLayerStepClock.effNow s now
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+    let eff := TcpLayerStepClock.effNow s now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
-      TickRowRecords laws config key none ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At t clockEvents ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l clockEvents t t := by
+      TickRowRecords laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
+  subst noCookie
   dsimp only
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
@@ -578,7 +577,7 @@ theorem offer_due_records_cs {s : Tcp M Bf Rn Rw Ow}
       deferred_at := frame.deferred_at, prepared := frame.prepared, built := frame.built,
       count := frame.count.trans sameCount, other := fun j different => (frame.other j different).trans (sameRead j) }
   rw [clockSame] at records
-  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩)
+  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩
 
 /-- The due branch of the public offer first writes back the observed row,
 then advances the clock and hands the actual tick writeback to the planner. -/
@@ -598,20 +597,19 @@ theorem offer_due_records {s : Tcp M Bf Rn Rw Ow}
     (deadline : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (TcpLayerStepClock.effNow s now
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+    let eff := TcpLayerStepClock.effNow s now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
-      TickRowRecords laws config key none ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At t clockEvents ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l clockEvents t t :=
-  offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
+      TickRowRecords laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
+  subst noCookie
+  exact (offer_due_records_cs now rel reads rows notBefore dueBefore present mutable wake ready
     (inputs.toCs l rows present) deadline deferred)
 
 #print axioms offer_after_tick_records_cs

@@ -106,11 +106,9 @@ theorem prepare_mixed_quiet_reset_step
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.incarnation.timers.wake) ∧
       (row.owes = true → row.reset ≠ .None))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
-    let Rel := TcpTopRel mem laws config key none
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopRel mem laws config key cookieKey
     ∃ o after es, m.LayerInst.prepare s now = ok (o, after) ∧
       Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
@@ -135,6 +133,7 @@ theorem prepare_mixed_quiet_reset_step
             ¬ r.Due (l ++ es) (r.clock l now)) ∧
           ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
             r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es))) := by
+  subst noCookie
   intro m r Rel
   obtain ⟨result, after, es, run, kept, atNow, onTime, selected⟩ :=
     TcpLayerTopTimersProgressWrap.prepare_mixed_quiet_reset_rows mem now rel empty clear rows
@@ -144,7 +143,7 @@ theorem prepare_mixed_quiet_reset_step
     exact ⟨limit, trivial, onTime, emit, unsent, deferred⟩
   · intro noHeader
     subst result
-    exact prepare_none_continuations mem now rel run kept onTime)
+    exact prepare_none_continuations mem now rel run kept onTime
 
 #print axioms prepare_none_finished
 
@@ -173,17 +172,16 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ after events, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (none, after) ∧
-      TcpTopRel mem laws config key none after (l ++ events) h ∧ r.At t events ∧ OnTime r l events t t ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧ r.At t events ∧ OnTime r l events t t ∧
       after.reports_owed = true ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := effNow s now } after i ∧
       ∃ closed, SlotSome mem after i closed ∧ closed.state = .Closed ∧
         closed.reports.close = .Normal ∧ closed.reports.pending = true ∧
         closed.owes = false ∧ closed.timers.wake = seq.FAR := by
+  subst noCookie
   dsimp only
   let eff := effNow s now
   let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
@@ -300,7 +298,7 @@ theorem offer_time_wait_due_records {s : Tcp M Bf Rn Rw Ow}
       change mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (tickBack (some closed)) j = _
       rw [tickReadRow j, ite_eq_right other, show clocked.rows = written.rows from sameRows]
       exact sameRead j
-    all_goals simp [ticked, raiseFlags, clockedEq, written])
+    all_goals simp [ticked, raiseFlags, clockedEq, written]
 
 #print axioms offer_time_wait_due_records
 
@@ -326,13 +324,12 @@ theorem prepare_quiet_and_time_wait_due
         ((row.timers.time_wait.val ≤ (effNow s now).val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
           (effNow s now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ after es, m.LayerInst.prepare s now = ok (none, after) ∧
-      TcpTopRel mem laws config key none after (l ++ es) h ∧ r.At (r.clock l now) es ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro m r
   let t := r.clock l now
   let Allowed (row : conn.Conn Bf Rn) : Prop :=
@@ -440,7 +437,7 @@ theorem prepare_quiet_and_time_wait_due
       no_wire_close := kept.no_wire_close
       no_rtt_cleared := kept.no_rtt_cleared
       open_first := kept.open_first }
-  exact ⟨after, es, run, finalKept, timed, onTime⟩)
+  exact ⟨after, es, run, finalKept, timed, onTime⟩
 
 #print axioms prepare_quiet_and_time_wait_due
 

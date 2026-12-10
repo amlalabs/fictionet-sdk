@@ -156,15 +156,14 @@ theorem synRecv_nonProcess_step_plus
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopInvPlus mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t nm ev
   let row' := owing { row with now := eff } ak ow ch ece cm invAt
   have hRows := hRowsPlus.1
@@ -492,7 +491,7 @@ theorem synRecv_nonProcess_step_plus
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
           (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩)
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
 
 end HostStepPlusHelpers
 

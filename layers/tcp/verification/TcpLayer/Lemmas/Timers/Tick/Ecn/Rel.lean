@@ -123,17 +123,15 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
       mem.coreconvertAsMutSelf_RunsSliceRunInst
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let after := by
-  subst noCookie
-  exact (raiseFlags row1 { s with rows := back (some row1) }
-    (∃ es, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At now.val es ∧
-      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es now.val now.val ∧
-      TcpTopRel mem laws config key none after (l ++ es) h ∧
+    let after := raiseFlags row1 { s with rows := back (some row1) }
+    (∃ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
+      (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es now.val now.val ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ es) h ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags none) ∧
-        RowsInv mem laws config key none after cs' (l ++ es) ∧
+          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey after cs' (l ++ es) ∧
         NotBeforeInv mem laws after cs' (l ++ es) ∧ DueInv mem laws after cs' (l ++ es) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
         (∃ pre inc, cs (slotRecordId at_ row) = pre ++ [inc] ∧
@@ -141,6 +139,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
           (row.state ≠ .TimeWait ∧ cs' (slotRecordId at_ row) =
             pre ++ [extendLast inc (.entry (.timerExpired now.val))])))) ∧
     row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = row.state := by
+  subst noCookie
   set bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   set bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   set eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -438,7 +437,7 @@ theorem tick_row_ecn_release_rel_with_last {s : Tcp M Bf Rn Rw Ow} {l : List (Ca
             intro event member t feedback
             obtain rfl := List.mem_singleton.mp member
             simp [e0])
-        simpa only [hnow] using timed.2.2)
+        simpa only [hnow] using timed.2.2
 
 /-- The ECN release case of the arrival tick, with the exact slot write-back. -/
 theorem tick_row_out_ecn_release_with_last {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}

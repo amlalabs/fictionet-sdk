@@ -152,13 +152,12 @@ theorem arrive_time_wait_due_room
     (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b ∨
       ∃ rows after events index listener net sourcePort destinationPort,
-        let start : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with rows := rows }
+        let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
         Tcp.tick_row_for_take mem (stepped start now) i (effNow start now) = ok (true, after) ∧
-        TcpTopRel mem laws config key none after (l ++ events) h ∧
+        TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
         index ≠ i ∧ SlotSome mem after index listener ∧ listener.state = .Listen ∧
         Tcp.find_for mem after net sourcePort destinationPort = ok (some index) := by
+  subst noCookie
   have state := ((TcpLayerTopCloseSpec.isTimeWaitDue_eq_true_iff row (effNow s now)).mp deadline).1
   obtain ⟨net, bytes, sy, ce, rows, startRel, _, observed, startTarget, publicRun⟩ :=
     time_wait_public_take_general now b rel target state unicast
@@ -210,7 +209,7 @@ theorem arrive_time_wait_due_room
     rw [input]
     exact .inl (finish_time_wait_due_closed now (effNow start now) proto dg addresses network data
       decode syns ceRead keep (unicast _ _ _ _ _ input addresses network) unmatched roomAfter
-      clockAfter clockBefore kept atTime onTime take))
+      clockAfter clockBefore kept atTime onTime take)
 
 /-- Expose the actual listener writeback after TIME-WAIT expiry to its caller. -/
 theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn Rw Ow}

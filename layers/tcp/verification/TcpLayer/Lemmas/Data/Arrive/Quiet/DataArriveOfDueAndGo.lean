@@ -93,9 +93,7 @@ theorem dataQuietOther_live
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -107,14 +105,15 @@ theorem dataQuietOther_live
         (if ce then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-        TcpTopRel mem laws config key none base (l ++ prelude) h →
+        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
         (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  subst noCookie
   intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce hroute rel hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by
@@ -133,7 +132,7 @@ theorem dataQuietOther_live
   · rw [hclk_eq] at hm ⊢
     exact unaIssCrossingOffers (s := s) now row L nm inc (.inr hfw1) hu hm
   · exact absurd hu (una_ne_iss_of_not_finWait1 hRowsB hslot hopen (by rw [hfw2]; decide))
-  · exact absurd hu (una_ne_iss_of_not_finWait1 hRowsB hslot hopen (by rw [hcw]; decide)))
+  · exact absurd hu (una_ne_iss_of_not_finWait1 hRowsB hslot hopen (by rw [hcw]; decide))
 
 /-- **End-to-end `TcpLayerTopPhases.DataArrive` producer**: combines `dataDue`
 (at `effNow s now`) with `arrive_selected_of_general_step_unicast`,

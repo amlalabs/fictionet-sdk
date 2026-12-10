@@ -129,16 +129,15 @@ theorem synSent_reset_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key none s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hne : x.d.action ≠ .process := by rw [hrst]; intro h0; cases h0
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
@@ -167,6 +166,6 @@ theorem synSent_reset_step_rel
     hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
     (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
-    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow')
+    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
 
 end TcpLayerTopHandshakeSynSentResetStep

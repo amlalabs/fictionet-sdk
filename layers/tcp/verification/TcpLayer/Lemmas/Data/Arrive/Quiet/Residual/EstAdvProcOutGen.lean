@@ -288,9 +288,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           (procInc inc (Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)) m ::
             (burstEs c.now.val (rttOf c sg.stamps ack tv) optUrg optCong emit ++ rs)))) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
-      let q := by
-  subst noCookie
-  exact (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
+      let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
@@ -299,11 +297,12 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       let es := burstEs x.t optRtt optUrg optCong emit ++ rs
       let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg optCong emit rs
       let inc' := procInc inc (Entry.received x m :: es)
-      ProcOut mem laws config key none s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  subst noCookie
   have hft : HasFourTuple c.state := hest.hasFourTuple
   have hwf := hRows.slot_wf at_ c hslot
   have hun_nx := (hwf.connected hft).una_le_next
@@ -540,7 +539,7 @@ theorem est_adv_procOut_gen {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
           simp [Fld.holds, hst', e]) hcubic hefin'
       (TcpLayerTopDataGeneralGoAdvTail.orphan_release_after_open_ack env hmatch0 hft hgo ackTail
         (by rw [procInc_entries])).2 f)
-  exact hres)
+  exact hres
 
 #print axioms est_adv_procOut_gen
 

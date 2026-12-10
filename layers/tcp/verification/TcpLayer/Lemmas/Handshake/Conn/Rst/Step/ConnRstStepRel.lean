@@ -149,15 +149,14 @@ theorem connRst_step_rel_rstTx_of_tcb
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t tx ev
   set nm := slotRecordId at_ row with hnm_def
   have hclk := hrel.clock_inv
@@ -437,7 +436,7 @@ theorem connRst_step_rel_rstTx_of_tcb
     NoActiveOpen.call (by intro _ _ _ _ _ _ equal; simp [ev] at equal)
   exact ⟨⟨hkept', hclk', hq', ⟨cs', hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩)
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
 
 /-- The queued reset step after the connection leaves the start phase. -/
 theorem connRst_step_rel_rstTx
@@ -527,16 +526,15 @@ theorem connRst_step_rel_rstTx
         stamp hold (tsval := tsval)) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold (tsval := tsval)
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t :=
-  connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
+    OnTime r l [ev] t t := by
+  subst noCookie
+  exact (connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) (tsval := tsval) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact (fun hp _ => absurd hp hph) hstamp htsval htsClock hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold
@@ -629,22 +627,21 @@ theorem connRst_step_rel_of_tcb
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   rw [← TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg
     ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) stamp hold hack] at hitem hmatch'
   have step := connRst_step_rel_rstTx_of_tcb (hs'_ck := hs'_ck) (hs'_gen := hs'_gen) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 tcb hnet hact
     (fun _ hs => by simp [Segment.isInitialSyn, hack] at hs)
     (fun h => by rw [hack] at h; cases h)
     (fun present => .inr ⟨rfl, hoff present⟩) (fun _ h => (h rfl).elim) hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc hipf hs'_clk hs'_start hs'_cap hs'_len hs'_lt hs'_old hs'_new hitem hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other n' hn hn' hs'_at how hmatch'
-  simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step)
+  simpa only [TcpLayerTopHandshakeSynRecvRstRfc.rstTx_of_ack net x.seg (hack := hack)] using step
 
 /-- The queued reset step for a bad ACK after the connection leaves start. -/
 theorem connRst_step_rel
@@ -729,16 +726,15 @@ theorem connRst_step_rel
         stamp hold) more))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := replyRstTx net x.seg t stamp hold
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
-    OnTime r l [ev] t t :=
-  connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
+    OnTime r l [ev] t t := by
+  subst noCookie
+  exact (connRst_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (hs'_gen := hs'_gen) (now := now) (b := b) (ow := ow)
     (net := net) (x := x) (m := m) (stamp := stamp) (hold := hold) (more := more)
     (item := item) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 (Or.inl hph)
     hnet hact hack hoff hnc hxt hb hfits hretRoute hdispatch hchallenge hrecv hhold hmore_loc

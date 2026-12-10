@@ -303,22 +303,21 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let es : List (CallsEv Msg) := by
-  subst noCookie
-  exact (if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
+    let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
     Tcp.step_clock mem s now = ok (effNow s now, stepped s now) ∧
     (stepped s now).rows = s.rows ∧
     (stepped s now).clock = effNow s now ∧
-    (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now ∧
-    TcpTopRel mem laws config key none (stepped s now) (l ++ es) h ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags none) ∧
-    RowsInv mem laws config key none (stepped s now) cs (l ++ es) ∧
+    (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+    TcpTopRel mem laws config key cookieKey (stepped s now) (l ++ es) h ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey (stepped s now) cs (l ++ es) ∧
     NotBeforeInv mem laws (stepped s now) cs (l ++ es) ∧
     DueInv mem laws (stepped s now) cs (l ++ es) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   refine ⟨step_clock_eq mem s now, (by unfold stepped; split <;> rfl),
     stepped_clock s now, effNow_eq_clock now hRel.clock_inv, ?_⟩
@@ -402,24 +401,23 @@ theorem step_clock_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   · have hstep : stepped s now = s := by unfold stepped; simp [hgt]
     simp only [hgt, ↓reduceIte, List.append_nil]
     rw [hstep]
-    exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩)
+    exact ⟨hRel, hR, hRows, hnb, hdue, (fun _ hm => by cases hm), fun hrec => by rw [List.append_nil]; exact hrec⟩
 
 theorem step_clock_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let es : List (CallsEv Msg) := by
+    let es : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
+    TcpTopRel mem laws config key cookieKey (stepped s now) (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
   subst noCookie
-  exact (if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
-    TcpTopRel mem laws config key none (stepped s now) (l ++ es) h ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   obtain ⟨_, _, _, _, hRel', _, _, _, _, hAt, hOnTime⟩ :=
     step_clock_rel_with_reads now hRel hR hRows hnb hdue
-  exact ⟨hRel', hAt, hOnTime⟩)
+  exact ⟨hRel', hAt, hOnTime⟩
 
 end StepClock
 
@@ -525,18 +523,18 @@ theorem pop_owed_rel_core
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let s'' : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ stepped s now with
+    let s'' : Tcp M Bf Rn Rw Ow :=
+      { stepped s now with
         owed_start := a, owed_len := d,
         deferred_mask := s.deferred_mask &&& ~~~DEFERRED_OWED,
         deferred_at := popDeferredAt s,
         prepared := Prepared.Nothing }
-    TcpTopRel mem laws config key none s'' (l ++ [ev]) h' ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) [ev] ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l [ev]
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+    TcpTopRel mem laws config key cookieKey s'' (l ++ [ev]) h' ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
@@ -698,7 +696,7 @@ theorem pop_owed_rel_core
       (by change s1.clock.val ≤ (effNow s now).val; rw [hs1_clk]) hKept'.allowed.2.2.2.2.1
   exact ⟨⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
     hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared,
-    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩)
+    hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime⟩
 
 #print axioms step_clock_rel_with_reads
 #print axioms step_clock_rel

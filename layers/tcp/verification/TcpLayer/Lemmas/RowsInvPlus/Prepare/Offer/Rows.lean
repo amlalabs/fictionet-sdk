@@ -86,14 +86,13 @@ theorem offer_tail_records_plus
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       TcpLayerTopTimersProgress.offerTail mem s i (TcpLayerStepClock.clockAt now) row back = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   have H_s : TcpTopInvPlus mem laws config key none s l h :=
     ⟨rel.kept, rel.clock_inv, rel.host_queue, ⟨cs, reads, rows, notBefore, due⟩,
@@ -229,7 +228,7 @@ theorem offer_tail_records_plus
           restart_after_idle_total_local restarted (effNow s2 now) hMssLe
         have hEqRed : red2 = true := (Prod.mk.inj (ok_inj (hRun2.symm.trans hRest2))).1
         have hFalse : red2 = false := hFalseOfLe (Nat.le_of_eq hCwndInit)
-        rw [hEqRed] at hFalse; cases hFalse)
+        rw [hEqRed] at hFalse; cases hFalse
 
 /-- Complete `Tcp.offer` `TcpTopInvPlus` discharge at `(s, l, h, now, i, row)`. -/
 theorem offer_row_records_plus
@@ -245,14 +244,13 @@ theorem offer_row_records_plus
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length after events,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (length, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   have rel := H.toRel
   obtain ⟨cs, reads, rows, notBefore, due⟩ := H.witness
@@ -366,7 +364,7 @@ theorem offer_row_records_plus
         idleRestart offerInputs
     exact ⟨length, after, events,
       (TcpLayerTopTimersProgress.offer_of_not_due mem now mutable hNotDue).trans hTail,
-      hPlusA, hAt, hOn⟩)
+      hPlusA, hAt, hOn⟩
 
 /-- `TcpTopInvPlus` upgrade of `offer_row_records_at_prior`. -/
 theorem offer_row_records_at_prior_plus
@@ -386,13 +384,12 @@ theorem offer_row_records_at_prior_plus
       SlotSome mem s0 j r0 →
       OfferRowPlusInputs r0 (effNow s0 now0))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
-      TcpTopInvPlus mem laws config key none next ((l ++ prior) ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   obtain ⟨_, _, rowsC, _, _⟩ := currPlus.witness
   obtain ⟨cntC, countedC, _⟩ := rowsC.1.count_ok
@@ -414,7 +411,7 @@ theorem offer_row_records_at_prior_plus
       exact TcpLayerStepClock.clockAt_of_lt _ (by omega)
   rw [hfix] at run
   rw [hClkEq] at timed onTime
-  exact ⟨length, next, events, run, kept, timed, onTime⟩)
+  exact ⟨length, next, events, run, kept, timed, onTime⟩
 
 end RowTickOfferAndPreparePlus
 

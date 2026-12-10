@@ -82,16 +82,15 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     (read : tcpReading.below (downs h) (.record below) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ c) inc.pair x m :: rest
     ∃ s', Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s') ∧
       SlotSome mem s' at_ final ∧ TcpLayerArrive.KeptFin final ∧ s.clock.val ≤ s'.clock.val ∧
-      (ProcOut mem laws config key none s' cs l t at_ c final init inc x m rest logged none →
-        TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below below]) ∧
+      (ProcOut mem laws config key cookieKey s' cs l t at_ c final init inc x m rest logged none →
+        TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below below]) ∧
         r.At t es ∧ OnTime r l es t t) := by
+  subst noCookie
   intro r t es
   obtain ⟨rows', take, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_write_open_row mem laws s net bytes sy ce now
@@ -117,7 +116,7 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
     exact arrive_process_step_rel_of_out (s' := s')
       (hss := Or.inl (by rw [established]; intro h0; cases h0)) relation hostReads rows notBefore due slot
       (by rw [established]; trivial) record rowMatch read processed effectiveClock
-      rfl rfl rfl rfl rfl rfl advice rfl rfl count other selected)
+      rfl rfl rfl rfl rfl rfl advice rfl rfl count other selected
 
 #print axioms take_general_go_pending_fin
 

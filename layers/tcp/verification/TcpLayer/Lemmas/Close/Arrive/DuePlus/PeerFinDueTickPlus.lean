@@ -681,9 +681,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (effNow s now
+    let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -693,16 +691,17 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
-      RowsInvPlus mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (clockEvents ++ events) eff.val eff.val := by
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
+  subst noCookie
   dsimp only
   let clocked := stepped s now
   obtain ⟨step, rowsSame, clockSame, time, clockedRel, clockedReads, clockedRows,
@@ -734,7 +733,7 @@ theorem close_open_arrival_due_tick_plus {laws : TcpStorageLaws mem} {config : m
     exact (List.mem_append.1 member).elim (fun h0 => atClock e h0 t timeOf)
       (fun h0 => atTick e h0 t timeOf)
   · intro recoverable
-    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable))
+    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable)
 
 end UnifiedDueTick
 
@@ -766,9 +765,7 @@ theorem closing_due_tick_plus
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (effNow s now
+    let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -778,17 +775,18 @@ theorem closing_due_tick_plus
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
-      RowsInvPlus mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (clockEvents ++ events) eff.val eff.val :=
-  close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
+  subst noCookie
+  exact (close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_closing state) (TcpEffect.tickWakeDue_iff.mpr (Or.inl hwake))
     (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
     deferred)
@@ -823,9 +821,7 @@ theorem peerFin_due_tick_plus
     (deferred : ¬ row.send.una.val < row.send.max.val →
       TickDeferredPlusReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (effNow s now
+    let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -835,17 +831,18 @@ theorem peerFin_due_tick_plus
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
-      RowsInvPlus mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (clockEvents ++ events) eff.val eff.val :=
-  close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
+  subst noCookie
+  exact (close_open_arrival_due_tick_plus now rel reads rowsPlus notBefore dueBefore present
     (IsCloseOrOpenState.of_open openRow) wake
     (TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now rel reads rowsPlus present)
     deferred)

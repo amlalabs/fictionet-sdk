@@ -211,9 +211,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         true)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
-      let q := by
-  subst noCookie
-  exact (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
+      let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
@@ -224,11 +222,12 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
       let es := burstEs x.t optRtt optUrg (some cv) true
       let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) true []
       let inc' := procInc inc (Entry.received x m :: es)
-      ProcOut mem laws config key none s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  subst noCookie
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := hest.textIss_of hni
@@ -558,7 +557,7 @@ theorem est_adv_procOut_cut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
         (by rw [procInc_entries])).2 f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
-  exact hres)
+  exact hres
 
 #print axioms est_adv_procOut_cut
 

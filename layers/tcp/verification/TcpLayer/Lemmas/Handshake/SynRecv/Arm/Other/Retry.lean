@@ -112,9 +112,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none) = false)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
@@ -122,15 +120,16 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
     let row' := rewoundRow row eff
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
     ∃ cs', (∀ n, cs' n = if n = slotRecordId at_ row then
         init ++ [{ inc with own := inc.own ++ [.entry (.received x segIn.ip)] }] else cs n) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
+        (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
+  subst noCookie
   intro r x ev row' s'
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne : x.d.action ≠ .process := by
@@ -219,7 +218,7 @@ theorem synRecv_arm_retry_rewound {mem : memory.Memory M Bf Rn Rw Ow}
       hm.invalid_ack_sync hft heff_far rfl (fun rb' key' => by
         rw [eligible rb' key', unpaced]; rfl))
     (hs'_gen := F.generation) (hs'_ck := F.cookies2)
-  exact step)
+  exact step
 
 /-- The passive SYN retry below R1: the take, the relation after it and the witness of the grown
 log. -/
@@ -275,9 +274,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none) = false)
     (below : ¬ row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let ev : CallsEv Msg :=
@@ -286,15 +283,16 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
     let s' : Tcp M Bf Rn Rw Ow := { ({ s2 with rows := back2 (some row') } : Tcp M Bf Rn Rw Ow) with
       reports_owed := row'.reports.pending || s2.reports_owed }
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At (r.clock l now) [ev] ∧
     OnTime r l [ev] (r.clock l now) (r.clock l now) ∧
     ∃ cs', (∀ n, cs' n = if n = slotRecordId at_ row then
         init ++ [{ inc with own := inc.own ++ [.entry (.received x segIn.ip)] }] else cs n) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
+        (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
+  subst noCookie
   intro r x ev row' s'
   have hrow : row' = rewoundRow row eff := passiveSynRetryRow_of_below below
   -- The take writes the row back; below R1 the arrival's reply is none.
@@ -308,7 +306,7 @@ theorem synRecv_arm_retry_step {mem : memory.Memory M Bf Rn Rw Ow}
       reports_owed := row'.reports.pending || s2.reports_owed } = _
     rw [hrow]
   rw [hs'] at harr ⊢
-  exact ⟨harr, step⟩)
+  exact ⟨harr, step⟩
 
 #print axioms synRecv_arm_retry_rewound
 #print axioms synRecv_arm_retry_step

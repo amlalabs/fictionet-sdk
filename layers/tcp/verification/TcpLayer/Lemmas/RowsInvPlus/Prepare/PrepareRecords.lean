@@ -74,15 +74,14 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now) ∧
         ∀ len, length = some len → Selected len next ((l ++ prior) ++ events))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, m.LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧
       OnTime r l events (r.clock l now) (r.clock l now) ∧
       ∀ hd, header = some hd → Selected hd.len after (l ++ events) := by
+  subst noCookie
   intro m r
   let time := r.clock l now
   let Ready (length : Option Usize) (state : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -135,7 +134,7 @@ theorem prepare_records_of_empty_queue_offers_at_prior_plus
     exact ⟨none, _, events, run, keptFinal, timed, onTime, fun _ impossible => nomatch impossible⟩
   | some hd =>
     exact ⟨some hd, after, events, run, kept, timed, onTime, fun _ same =>
-      by cases (Option.some.inj same); exact selected hd.len rfl⟩)
+      by cases (Option.some.inj same); exact selected hd.len rfl⟩
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_deferred_owed_offers_at_prior`. -/
 theorem prepare_records_of_deferred_owed_offers_at_prior_plus
@@ -153,12 +152,11 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   let time := r.clock l now
   let Ready (current : Tcp M Bf Rn Rw Ow) : Prop :=
@@ -210,7 +208,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
     exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
     obtain ⟨i, len⟩ := row
-    exact finish len (.Row i) selected)
+    exact finish len (.Row i) selected
 
 /-- `TcpTopInvPlus` upgrade of `prepare_records_of_offers_at_prior`. -/
 theorem prepare_records_of_offers_at_prior_plus
@@ -226,12 +224,11 @@ theorem prepare_records_of_offers_at_prior_plus
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopInvPlus mem laws config key none after (l ++ events) h ∧
+      TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   by_cases empty : s.owed_len = 0#usize
   · obtain ⟨header, after, events, run, kept, timed, onTime, _⟩ :=
@@ -261,7 +258,7 @@ theorem prepare_records_of_offers_at_prior_plus
         prepare_owed_reset_step_plus now H positive immediate
       cases header with
       | none => cases chosen
-      | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩)
+      | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩
 
 /-- `TcpTopInvPlus` upgrade of `prepare_none_continuations`. -/
 theorem prepare_none_continuations_plus
@@ -272,17 +269,16 @@ theorem prepare_none_continuations_plus
     (timed : let r := tcpHostForm config.receive_bytes key
       OnTime r l es (r.clock l now) (r.clock l now))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
+    let m := tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ((∃ next, m.pull after now = ok (.Nothing, next)) →
         (∀ w : U64, m.LayerInst.wake after = ok w → r.clock l now < w.val →
           ¬ r.Due (l ++ es) (r.clock l now)) ∧
         ∀ w : U64, m.LayerInst.wake after = ok w → w.val = U64.max →
-          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) :=
-  TcpLayerTopTimersFinished.prepare_none_continuations mem now H.toRel run kept.toRel timed)
+          r.Recoverable (l ++ es) (r.latest (l ++ es)) → r.Finished (l ++ es)) := by
+  subst noCookie
+  exact (TcpLayerTopTimersFinished.prepare_none_continuations mem now H.toRel run kept.toRel timed)
 
 end RowTickOfferAndPreparePlus
 

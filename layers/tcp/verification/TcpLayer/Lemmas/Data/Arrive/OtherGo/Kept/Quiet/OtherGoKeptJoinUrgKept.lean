@@ -243,17 +243,16 @@ theorem peerFin_est_kept_quiet_procRowOk
         burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
         (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t none u none false ++ rs
     let rest := advRest (slotRecordId at_ c) x.t none u none false rs
     c'.state = .CloseWait ∧
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+  subst noCookie
   subst hbts
   intro x rs u es rest
   have htext' := htext
@@ -711,7 +710,7 @@ theorem peerFin_est_kept_quiet_procRowOk
       (fun _ => by
         rw [tecn]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
-      (fun _ => hrt_k)))
+      (fun _ => hrt_k))
 
 /-- **The `KeptJoinQuietSlice` arm of `other_go`** (arms B2b and B2c): the
 `ProcOut` of the receive, from `kept_quiet_adv_reaction_ok`,
@@ -953,17 +952,16 @@ theorem kept_urg_adv_procRowOk
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++
       pinReaction c c2 c' ack sg c.now.val
     let rest := advRest (slotRecordId at_ c) x.t (rttOf c sg.stamps ack tv) u (pinCong c c2 c' ack)
       (pinCwndRed c c2 ack sg) (pinReaction c c2 c' ack sg c.now.val)
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+  subst noCookie
   intro x u es rest
   obtain ⟨hurg_ok, hurg_new⟩ := kept_urg_report_log (s' := s') (m := m) (tv := tv) hrel hR hRows
     hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet
@@ -975,7 +973,7 @@ theorem kept_urg_adv_procRowOk
     hRows hNB hDue hslot hcs_nm hmatch0 hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back
     hnet hloc hdst hsrc hrr hrst hsyn hack hfin hact hgo hrun hlift htv
     (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
-    hcls hclk hurg_ok hurg_new (hreact [] u) hstep).2)
+    hcls hclk hurg_ok hurg_new (hreact [] u) hstep).2
 
 /-- **`ProcRowOk` of the row a `KeptJoinUrgSlice` receive leaves on a quiet ACK**
 `peerFin_est_kept_quiet_procRowOk` with the urgent report
@@ -1033,16 +1031,15 @@ theorem kept_urg_quiet_procRowOk
       (sack_len = 0#u8 ∧ (c.agreed.sack = conn.Sack.Off ∨ ds.sack_len = 0#u8)))
     (hbts : bts = tcpOcts bytes.val)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
+    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let es := burstEs x.t none u none false ++ rs
     let rest := advRest (slotRecordId at_ c) x.t none u none false rs
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+  subst noCookie
   intro x u rs es rest
   have hest : c.state = .Established := hslice.1
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hcls
@@ -1072,7 +1069,7 @@ theorem kept_urg_quiet_procRowOk
   exact (peerFin_est_kept_quiet_procRowOk (s' := s') hrel hR hRows hNB hDue hslot hcs_nm hmatch0
     hrec env hnow hrecv hseg hbytes hdata hdisc hce hce_back hnet hloc hdst hsrc hrr hrst hsyn hack
     hfin hact hgo hrun hlift htv hbts (TcpLayerTopDataArriveOtherGoKeptFin.keptJoinText_of_urg hslice)
-    hcls hclk hurg_ok hurg_new hreact (by rw [hbts]; exact hstep)).2)
+    hcls hclk hurg_ok hurg_new hreact (by rw [hbts]; exact hstep)).2
 
 /-- **The `KeptJoinUrgSlice` arm of `other_go`**: the text that reaches the
 retained FIN carries URG (RFC 9293 section 3.10.7.4, sixth check: RCV.UP is

@@ -291,24 +291,23 @@ private theorem release_prefix_step
       (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock }).reports.pending))
     (advice : after.advice_owed = s.advice_owed)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let log := l ++ [.release t (slotRecordId nm.row row) false]
-    TcpTopRel mem laws config key none after log
+    TcpTopRel mem laws config key cookieKey after log
         (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
       r.At t [.release t (slotRecordId nm.row row) false] ∧
       OnTime r l [.release t (slotRecordId nm.row row) false] t t ∧
       ∃ cs' : Nat → List (Inc Msg),
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags none) ∧
-        RowsInv mem laws config key none after cs' log ∧ NotBeforeInv mem laws after cs' log ∧
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey after cs' log ∧ NotBeforeInv mem laws after cs' log ∧
         DueInv mem laws after cs' log ∧
         (∀ inc, (cs' (slotRecordId nm.row row)).getLast? = some inc →
           OrphanReleaseRecorded
             (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock })
             (entries inc.log)) ∧
         (TcpLayerTopRowsInvPlus.RecordsInv laws s cs → TcpLayerTopRowsInvPlus.RecordsInv laws after cs') := by
+  subst noCookie
   have bounds := TcpLayerTopFrame.rowBounds_of_rowsInv rows slot
   let clock := (TcpLayerStepClock.stepped s now).clock
   have clockEq : clock.val = max s.clock.val (callTime now) := by
@@ -434,7 +433,7 @@ private theorem release_prefix_step
         (by rw [show row.state = .FinWait2 from waiting]; trivial)).rto_max
       change OrphanDeadlineMatches next extended
       rw [show next = TcpEffect.releasedRow stamped from TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
-      exact release_finWait2_arming bumped waiting clockValue entryTimes cap)
+      exact release_finWait2_arming bumped waiting clockValue entryTimes cap
 
 /-- A public RELEASE that keeps the protocol history appends only its release entry. -/
 theorem call_release_same_state
@@ -1256,16 +1255,15 @@ private theorem early_release_frame
       rows := placed
       reports_owed := before.reports_owed || (earlyReleaseRow row before.clock clear report).reports.pending })
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let n := by
-  subst noCookie
-  exact (slotRecordId nm.row row
+    let n := slotRecordId nm.row row
     let wire : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.wire (.closed t .userClose))⟩)
     let tail := wire :: if report then [.queueReport n t .closing] else []
     let es := .release t n true :: tail
-    TcpTopRel mem laws config key none after (L ++ es)
+    TcpTopRel mem laws config key cookieKey after (L ++ es)
       (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
-    (∀ e ∈ es, e.time = some t) ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) L es t t ∧
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none before cs after (L ++ es) := by
+    (∀ e ∈ es, e.time = some t) ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L es t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey before cs after (L ++ es) := by
+  subst noCookie
   intro n wire tail es
   let next := earlyReleaseRow row before.clock clear report
   let old := slotInv_of_invs rel0.clock_inv rel0.host_queue rows0 nb0 due0 slot0
@@ -1467,7 +1465,7 @@ private theorem early_release_frame
   refine ⟨related, times1, onTime, records, readAfter, rowsAfter, nbAfter, dueAfter, ?_⟩
   intro previous
   exact TcpLayerTopRowsInvPlus.recordsInv_gone previous update.count update.other slot0 update.at_row
-    (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther)
+    (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther
 
 /-- An early RELEASE closes the selected LISTEN or SYN-SENT row in one native write. -/
 theorem call_release_early_records

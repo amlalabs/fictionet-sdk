@@ -337,9 +337,7 @@ theorem open_after_closing_tick_lookup
     (currentSlot : SlotSome mem after i current)
     (closed : current.state = .Closed)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let clock := by
-  subst noCookie
-  exact (effNow s now
+    let clock := effNow s now
     let steppedHost := stepped s now
     ∃ proto dg src dst net bytes decoded seg sy,
       b = .Upward (.Transport proto dg) ∧
@@ -367,6 +365,7 @@ theorem open_after_closing_tick_lookup
         (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
           ((seg.flags &&& arrive.RST) != 0#u8) = false →
           Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
+  subst noCookie
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -412,7 +411,7 @@ theorem open_after_closing_tick_lookup
       intro ce full noReset
       exact (TcpLayerTopHandshakeSynRecvTake.take_general_after_tick_no_match_spec
         mem laws s steppedHost after net bytes sy ce now clock decoded seg i present echo
-        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset)
+        step decode segment keepSegment stamps findBefore tick noMatch).1 full noReset
 
 private theorem ite_incarnation_state {Bf Rn : Type} {P : Prop} {inst : Decidable P}
     {a b : conn.Conn Bf Rn} {s : conn.State}

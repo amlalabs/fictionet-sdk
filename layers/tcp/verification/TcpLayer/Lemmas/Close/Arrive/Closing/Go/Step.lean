@@ -420,18 +420,17 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     (ack : U64) (tv : U32) (hlift : seq.lift_seq c.send.una sg.ack = ok ack)
     (hrttEq : optRtt = TcpLayerTopDataGeneralGoRttInputs.rttOf c sg.stamps ack tv)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
+    let x := openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     let rest : List (CallsEv Msg) := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x ∧
     (c'.state = .CloseWait ∨ c'.state = .Closing ∨ c'.state = .LastAck ∨ c'.state = .TimeWait) ∧
-    (ProcRowOk mem laws config key none s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
-      ProcOut mem laws config key none s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    (ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      ProcOut mem laws config key cookieKey s' cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m rest inc' none) := by
+  subst noCookie
   intro x es rest inc' l'
   obtain ⟨hseg, -, -, -⟩ := segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep
   have hft : HasFourTuple c.state := by rcases hst with h0 | h0 | h0 <;> rw [h0] <;> trivial
@@ -530,7 +529,7 @@ theorem close_go_procOut {mem : memory.Memory M Bf Rn Rw Ow}
     (emitCwndRed := emitCwndRed) (rs := rs) hrel hR hRows hcs_nm hmatch0 hnow rfl hsyn hfresh hrs
     hreads gen ends hnc hnl clk defbit adv
     (fun _ => by unfold rowPendingReports; rw [hreports]; exact ⟨rfl, rfl⟩)
-    (fun _ h0 => by cases h0) hok est)
+    (fun _ h0 => by cases h0) hok est
 
 #print axioms close_go_procOut
 

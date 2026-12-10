@@ -199,15 +199,13 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
     (hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := by assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len) ++
         (keptPeerFin c').toList) none
     let rs := lossSuffix c c' c.now.val (ecnOn c)
     ∃ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) ∧
-      ProcOut mem laws config key none s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ProcOut mem laws config key cookieKey s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         at_ c c' init inc x m
         ((match u with
           | none => []
@@ -221,6 +219,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).agreed
           (entries (procInc inc (Entry.received x m ::
             (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).log)).estimate := by
+  subst noCookie
   intro x rs
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
@@ -507,7 +506,7 @@ theorem est_same_ack_sack_entry_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat →
         have h2 := congrArg UScalar.val sameUna
         have h3 := congrArg UScalar.val sameIss
         omega))
-  exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩)
+  exact ⟨u, hu, hout, hcont hrb.w_rtt_contained⟩
 
 #print axioms est_same_ack_sack_entry_procOut
 

@@ -77,9 +77,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
     (hdtw : TcpLayerTopInv.DeferredTwLive (effNow s now) row)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let ev : CallsEv Msg := by
-  subst noCookie
-  exact (.deferred (effNow s now).val (slotRecordId at_ row)
+    let ev : CallsEv Msg := .deferred (effNow s now).val (slotRecordId at_ row)
     ∃ s'' armed,
       (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       output.Conn.arm_deferred_first mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -91,16 +89,17 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
       (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s''.rows j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       s''.clock = effNow s now ∧
-      TcpTopRel mem laws config key none s'' (l ++ [ev]) h ∧
+      TcpTopRel mem laws config key cookieKey s'' (l ++ [ev]) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev])) cs (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s'' cs (l ++ [ev]) ∧
+        (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s'' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s'' cs (l ++ [ev]) ∧
       DueInv mem laws s'' cs (l ++ [ev]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) [ev] ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l [ev]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [ev] ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   dsimp only
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
@@ -739,7 +738,7 @@ theorem deferred_row_with_reads {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc 
     hs1_clk,
     ⟨hKept', hClk', hQ', ⟨cs, hR', hRows', hnb', hdue'⟩,
       hsame.symm ▸ hRel.no_wire_close, hsame.symm ▸ hRel.no_rtt_cleared, hsame.symm ▸ hRel.open_first⟩,
-    hR', hRows', hnb', hdue', hAt, hOnTime⟩)
+    hR', hRows', hnb', hdue', hAt, hOnTime⟩
 
 end RowDeferredPlus
 end TcpLayerTopRowsInvPlusPrepare

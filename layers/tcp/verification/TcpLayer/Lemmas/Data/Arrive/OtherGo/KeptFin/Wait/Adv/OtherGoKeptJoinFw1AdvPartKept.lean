@@ -249,9 +249,7 @@ theorem fw1_kept_adv_procRowOk
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
       (pinReaction c c2 c' ack sg c.now.val))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let samp := by
-  subst noCookie
-  exact (sampOf c sg.stamps ack tv
+    let samp := sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -260,9 +258,10 @@ theorem fw1_kept_adv_procRowOk
     let rest := advRest (slotRecordId at_ c) x.t optRtt u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
       (pinReaction c c2 c' ack sg c.now.val)
     (c'.state = .Closing ∨ c'.state = .TimeWait) ∧
-    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
+  subst noCookie
   subst hbts
   intro samp optRtt x u es rest
   let cv : CongestionVars :=
@@ -867,7 +866,7 @@ theorem fw1_kept_adv_procRowOk
       (fun _ => by
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
-      (fun hntw => (hntw_k hntw).1)))
+      (fun hntw => (hntw_k hntw).1))
 
 /-- **The advancing half of the FIN-WAIT-1 kept-join arm of `other_go`** (`KeptJoinFw1QuietSlice`
 with SEG.ACK past SND.UNA): the `ProcOut` of the receive, from the ACK stage's reaction (the SACK

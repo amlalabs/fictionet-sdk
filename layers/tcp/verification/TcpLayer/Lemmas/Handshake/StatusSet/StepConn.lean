@@ -319,17 +319,15 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := if uc = .release then .release t (slotRecordId i row) false
       else .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
     (uc = .release → ∃ cs' : Nat → List (Inc Msg),
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧ DueInv mem laws s' cs' (l ++ [ev]) ∧
       (∀ inc, (cs' (slotRecordId i row)).getLast? = some inc →
         OrphanReleaseRecorded (sameStateUserRow uc shape) (entries inc.log)) ∧
@@ -337,6 +335,7 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       ∃ init inc, cs (slotRecordId i row) = init ++ [inc] ∧
         cs' (slotRecordId i row) = init ++ [{ inc with own := inc.own ++ [.entry (.user t uc)] }] ∧
         RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc) := by
+  subst noCookie
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm := slotRecordId i row
@@ -1222,6 +1221,6 @@ theorem step_same_state_user_conn {mem : memory.Memory M Bf Rn Rw Ow}
       exact (releaseMatch release inc hrm pending).2
     · intro n different
       exact ite_eq_right different
-    · exact ite_eq_left rfl)
+    · exact ite_eq_left rfl
 
 end TcpLayerTopHandshakeStatusSet

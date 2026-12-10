@@ -55,11 +55,10 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t) := by
+  subst noCookie
   intro r
   obtain ⟨cs, hR, hRows, hNB, hDue⟩ := hRel.witness
   obtain ⟨count, hcnt, _⟩ := hRows.count_ok
@@ -228,7 +227,7 @@ theorem wake_step {mem : memory.Memory M Bf Rn Rw Ow}
             simp only [conn.Conn.timers] at hweq
             rw [← hw_eq_m] at hmle
             omega
-        exact ⟨hw_ne_max, hw_lt_t⟩)
+        exact ⟨hw_ne_max, hw_lt_t⟩
 
 #print axioms wake_step
 

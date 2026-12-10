@@ -133,9 +133,7 @@ theorem dataStillDue_of_open_go
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -146,7 +144,7 @@ theorem dataStillDue_of_open_go
         DestinationUnicast b →
         base.clock.val ≤ effective.val →
         effective.val < seq.FAR.val →
-        TcpTopRel mem laws config key none base (l ++ prelude) h →
+        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → IsOpenDataState row.state →
         TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -154,8 +152,9 @@ theorem dataStillDue_of_open_go
           mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row →
         (row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  subst noCookie
   intro s l h now b _ proto dg src dst net bytes sy ce base effective at_ row
     r t prelude hb_eq haddr hnet hbytes hsy hce unicast hclk_le hfar relP clockP targets openRow hfixed hper
   let L1 : List (CallsEv Msg) := l ++ prelude
@@ -617,7 +616,7 @@ theorem dataStillDue_of_open_go
     have relA : TcpTopRel mem laws config key none afterP (L1 ++ esP) (h ++ [.below b]) :=
       tcpTopRel_of_obsEq hobs' relS'
     rw [clockP] at atS' onS'
-    exact ⟨at_, afterP, esP, htake, relA, atS', onS'⟩)
+    exact ⟨at_, afterP, esP, htake, relA, atS', onS'⟩
 
 end DataStillDue
 

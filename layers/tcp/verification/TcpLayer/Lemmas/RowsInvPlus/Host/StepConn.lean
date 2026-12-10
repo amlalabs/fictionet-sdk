@@ -103,13 +103,12 @@ theorem step_status_or_setting_conn_plus
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
-    TcpTopInvPlus mem laws config key none s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
+  subst noCookie
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm := slotRecordId i row
@@ -557,7 +556,7 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.pending_reset_tracked j rj hsj0 hne
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩)
+    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
 
 end StatusSet
 

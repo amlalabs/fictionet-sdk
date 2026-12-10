@@ -129,14 +129,13 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s''.generation = s'.generation := by first | rfl | assumption)
     (hs_ck : s''.cookies = s'.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let ev : CallsEv Msg := by
+    let ev : CallsEv Msg := CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
+    TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) [ev] ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
   subst noCookie
-  exact (CallsEv.unsentSeg (slotRecordId at_ row) inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
-    TcpTopRel mem laws config key none s'' (l ++ es ++ [ev]) (h ++ [.down (.request hd.requested), .unsent f]) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) [ev] ∧
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) (l ++ es) [ev]
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) := by
   let nm := slotRecordId at_ row
   let ev : CallsEv Msg := CallsEv.unsentSeg nm inc.pair hcond.tx hcond.more (tcpIpRefusalOf f)
   let x_tag : TcpProtoSpec.HostForm.Tagged Msg := ⟨some inc.pair, none, .entry (.sent hcond.tx hcond.more)⟩
@@ -780,7 +779,7 @@ theorem unsent_row_rel_of_cond {mem : memory.Memory M Bf Rn Rw Ow}
     unsent_on_time now at_ hclk_le hclk_eq_form hclk'' hci' hreads' hRows' hci2 hq2 hreads2 hRows2
       hslot_step hslot' hcs_nm hmatch0 hmatch2_ex hrow'_gen hrow'_ft hready.live
       hcond.ack_deadlines_live hKept2.allowed.2.2.2.2.1
-  exact ⟨hRel2, hAt2, hOn2⟩)
+  exact ⟨hRel2, hAt2, hOn2⟩
 
 end Section4B_UnsentRel
 end TcpLayerTopTimersRowUnsent

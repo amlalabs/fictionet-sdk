@@ -70,9 +70,8 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hroom : s.owed_len.val < ((owedLaw laws).view s.owed).length)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let o_head : Owed := by
-  subst noCookie
-  exact (if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
+    let o_head : Owed :=
+      if s.owed_len = 0#usize then abortResetOwed ends sq tos hop ts_p ts_v ts_e
       else ((owedLaw laws).view s.owed).val[s.owed_start.val]'hRel.clock_inv.owed_start_lt
     ∃ s' es, Tcp.offer_reset mem s at_ (TcpLayerStepClock.clockAt now) = ok (some (TcpEffect.wireLen o_head), s') ∧
       s'.prepared = Prepared.Reset ∧
@@ -80,12 +79,13 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       s'.clock = effNow s now ∧
       s'.deferred_mask = s.deferred_mask ∧
       s'.deferred_at = s.deferred_at ∧
-      TcpTopRel mem laws config key none s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) es ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       Slice.index_usize ((owedLaw laws).view s'.owed) s'.owed_start = ok o_head := by
+  subst noCookie
   dsimp only
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := hRel.witness
   have hci := hRel.clock_inv
@@ -620,7 +620,7 @@ theorem offer_reset_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     hsame.symm ▸ hRel.open_first⟩, hAt, hOnTime, ?_⟩
   change Slice.index_usize ((owedLaw laws).view s2.owed) s2.owed_start = _
   rw [← ho1_eq]
-  exact ho1)
+  exact ho1
 
 end OfferReset
 

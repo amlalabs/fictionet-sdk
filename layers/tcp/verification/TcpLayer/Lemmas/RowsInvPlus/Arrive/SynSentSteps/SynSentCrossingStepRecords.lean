@@ -204,16 +204,15 @@ theorem connRst_step_records_rstTx
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let tx := rstTx net x.seg t stamp hold
     let ev : CallsEv Msg := .connRstOwe t (slotRecordId at_ row) inc.pair x m tx more
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    RecordsStep mem laws config key none s cs s' (l ++ [ev]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
+  subst noCookie
   intro r t tx ev
   have hpeer := peerSyn_none_of_synSent hst hmatch0
   have tsOff := TcpLayerTopHandshakeSynSentRecv.tsOkNow_false_of_peerSyn_none inc.agreed hpeer
@@ -320,7 +319,7 @@ theorem connRst_step_records_rstTx
     rfl
   refine ⟨cs', hR', hRows', hNB', hDue', fun holdRec => ?_⟩
   exact recordsInv_synSent_connRst n' ow holdRec hRows hs'_cnt hs'_other hslot hst hpeer hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hn hact hquiet_tx howed2 rfl hent2)
+    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hn hact hquiet_tx howed2 rfl hent2
 
 /-- The crossing `<SYN>` on a `SYN-SENT` row, its SYN sent or not, keeps the learned path and
 the SACK scoreboard (`heard` and `agree` write neither), and the agreement takes the send
@@ -547,14 +546,13 @@ theorem synSent_crossing_step_records
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m]
-    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧ OnTime r l es t t ∧
-    RecordsStep mem laws config key none s cs s' (l ++ es) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hps : peerSyn inc.proto = none := peerSyn_none_of_synSent hst hmatch0
   have hinc_mem : inc ∈ cs (slotRecordId at_ row) := by rw [hcs_nm]; simp
@@ -589,7 +587,7 @@ theorem synSent_crossing_step_records
   · rw [hproto]; exact crossing_syns hnp x hproc hsyn hmatch0.our_syns_ws
   · intro _; rw [hproto]
     exact (fun h0 => ⟨h0.1, fun idx r0 hi hn hle => Or.inl (h0.2 idx r0 hi hn hle)⟩)
-      (crossing_acks _ _ _ hnp x _ hxt))
+      (crossing_acks _ _ _ hnp x _ hxt)
 
 #print axioms tcpTopInvPlus_of_rowsEquiv
 #print axioms connRst_step_records_rstTx

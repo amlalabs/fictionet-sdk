@@ -393,25 +393,24 @@ theorem take_general_go_same_ack_quiet
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with
+      let s' : Tcp M Bf Rn Rw Ow := { s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
         RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
           (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate) := by
+  subst noCookie
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -652,7 +651,7 @@ theorem take_general_go_same_ack_quiet
         (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
         (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ h' => hquietc h ⟨h'.1, h'.2.1, h'.2.2.1⟩)
       rw [hka, act] at cleared
-      cases cleared))
+      cases cleared)
 
 #print axioms take_general_go_same_ack_quiet
 

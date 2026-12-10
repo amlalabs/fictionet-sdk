@@ -252,9 +252,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceipt laws config key cookieKey)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (TcpLayerStepClock.effNow s now
+    let eff := TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -265,17 +263,18 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed ∨
         (row.state = .SynReceived ∧ current.state = .Listen)) ∧
-      TcpTopRel mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         (clockEvents ++ events) eff.val eff.val := by
+  subst noCookie
   dsimp only
   let clocked := TcpLayerStepClock.stepped s now
   obtain ⟨step, rowsSame, clockSame, time, clockedRel, clockedReads, clockedRows,
@@ -312,7 +311,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     · exact atClock e before t timeOf
     · exact atTick e after t timeOf
   · intro recoverable
-    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable))
+    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable)
 
 #print axioms arrival_due_tick_records
 

@@ -165,14 +165,13 @@ theorem dataQuiet_open_step_plus
     (notDue : ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val))
     (goPlus : DataQuietGoPlusStep)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-      TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  subst noCookie
   let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t : Nat := r.clock l now
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
@@ -685,7 +684,7 @@ theorem dataQuiet_open_step_plus
         exact atS event inStep at' time
     · intro recover
       rw [hL] at onS
-      simpa only [L, L0, prelude, List.append_assoc] using onS (onC recover))
+      simpa only [L, L0, prelude, List.append_assoc] using onS (onC recover)
 
 #print axioms dataQuiet_open_step_plus
 end TcpLayerTopDataArriveQuietInputs

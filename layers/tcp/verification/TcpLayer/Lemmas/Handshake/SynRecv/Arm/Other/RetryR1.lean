@@ -88,9 +88,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none) = false)
     (reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let x : Rx := (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyAck false rs.queued none)
     let nm := slotRecordId at_ row
@@ -102,15 +100,16 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
         reports_owed := row'.reports.pending || s2.reports_owed, advice_owed := true }
     let inc1 : Inc Msg := { inc with own := inc.own ++ [.entry (.received x segIn.ip)] }
     (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s') ∧
-    TcpTopRel mem laws config key none s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev, adv]) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
     r.At t [ev, adv] ∧
     OnTime r l [ev, adv] t t ∧
     ∃ cs', (∀ n, cs' n = if n = nm then
         init ++ [{ inc1 with own := inc1.own ++ [.entry (.negativeAdvice t)] }] else cs n) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev, adv])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev, adv]) ∧
+        (toHostLog (l ++ [ev, adv])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev, adv]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev, adv]) ∧ DueInv mem laws s' cs' (l ++ [ev, adv]) := by
+  subst noCookie
   intro r x nm t ev adv row' s' inc1
   have hrow : row' = TcpLayerTopAdviceEntry.advised (rewoundRow row eff) :=
     passiveSynRetryRow_of_reached reached
@@ -186,7 +185,7 @@ theorem synRecv_arm_retry_r1_step {mem : memory.Memory M Bf Rn Rw Ow}
     by_cases hn : n = nm
     · rw [ite_eq_left hn, ite_eq_left hn]
     · rw [ite_eq_right hn, ite_eq_right hn, hcs1 n]
-      exact ite_eq_right hn)
+      exact ite_eq_right hn
 
 #print axioms synRecv_arm_retry_r1_step
 

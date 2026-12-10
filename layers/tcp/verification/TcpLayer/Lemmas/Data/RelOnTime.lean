@@ -279,11 +279,10 @@ theorem onTime_snoc_entry_step
     (eventTime : ev.time = some e.time)
     (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t hrec
   let cs' : Nat → List (Inc Msg) := fun n =>
     if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
@@ -352,7 +351,7 @@ theorem onTime_snoc_entry_step
       rintro ⟨i, row, _, _, _, hm⟩
       have hend_t := (hrows'.closed_inc_ended nm hnm inc hinc hno).1
       rw [hm.not_ended] at hend_t; cases hend_t
-    exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩)
+    exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
 
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
@@ -381,18 +380,17 @@ theorem onTime_snoc_dataUser_step
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
       (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
+  subst noCookie
   have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
     show proj (entries (last.carried ++ (last.own ++ [.entry e]))) = proj (entries (last.carried ++ last.own))
     rw [← List.append_assoc, entries_snoc_entry]
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
       exact proj_snoc_none _ _ rfl
   exact onTime_snoc_entry_step hproto_last' ht_e hnm0 hcs_nm0 hclock hreads hrows
-    hlast_live hclock' hqueue' hreads' hrows' rfl rfl)
+    hlast_live hclock' hqueue' hreads' hrows' rfl rfl
 
 #print axioms recoverable_of_ge
 #print axioms inc_entries_time_le_of_host_le

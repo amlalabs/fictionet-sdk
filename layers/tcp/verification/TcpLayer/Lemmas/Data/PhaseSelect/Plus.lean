@@ -608,9 +608,7 @@ theorem general_step_of_ticked
     (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective cs,
-      let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
       let t := r.clock l now
       let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
       b = .Upward (.Transport proto dg) →
@@ -623,18 +621,19 @@ theorem general_step_of_ticked
       (if ce then base = s ∧ effective = now
        else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
          effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-      TcpTopRel mem laws config key none base (l ++ prelude) h →
+      TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ prelude)) cs (tcpCookieTags none) →
-      RowsInv mem laws config key none base cs (l ++ prelude) →
+        (toHostLog (l ++ prelude)) cs (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey base cs (l ++ prelude) →
       NotBeforeInv mem laws base cs (l ++ prelude) → DueInv mem laws base cs (l ++ prelude) →
       RecordsInv laws base cs →
       r.clock (l ++ prelude) effective = t →
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-        TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+        TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r (l ++ prelude) es t t ∧
-        RecordsStep mem laws config key none base cs after ((l ++ prelude) ++ es) := by
+        RecordsStep mem laws config key cookieKey base cs after ((l ++ prelude) ++ es) := by
+  subst noCookie
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addr network datagram
     unicast syns ceRead route rel reads rows notBefore due records clock target
   cases ce with
@@ -702,7 +701,7 @@ theorem general_step_of_ticked
       · simpa only [prelude, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append] using reads'
       · simpa only [prelude, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append] using rows'
       · simpa only [prelude, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append] using notBefore'
-      · simpa only [prelude, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append] using due')
+      · simpa only [prelude, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append] using due'
 
 end
 

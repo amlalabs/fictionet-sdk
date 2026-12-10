@@ -77,16 +77,15 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
-    ∃ es, TcpTopRel mem laws config key none { s with owed := owed } (l ++ es)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    ∃ es, TcpTopRel mem laws config key cookieKey { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)] ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
-          RowsInv mem laws config key none s cs l →
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+          RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
+  subst noCookie
   let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
@@ -142,7 +141,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have packed := tcpTopRel_of_owed_view_eq (s0 := { s with owed := owed }) (s := s)
     view rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) after
   rw [formClock] at instant timing
-  exact ⟨[.host he], packed, instant, timing, rfl, evOk⟩)
+  exact ⟨[.host he], packed, instant, timing, rfl, evOk⟩
 
 #print axioms observe_closed_port_reset
 
@@ -170,19 +169,18 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment arr.source arr.destination arr.s))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let final := { s with
       rows := back (some { row with now := clock })
       reports_owed := row.reports.pending || s.reports_owed }
-    ∃ es, TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.listen (form.clock l clock) (slotRecordId index row) arr none)] ∧
-        TcpTopRel mem laws config key none s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
-          RowsInv mem laws config key none s cs l →
+        TcpTopRel mem laws config key cookieKey s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+          RowsInv mem laws config key cookieKey s cs l →
           EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
+  subst noCookie
   let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
@@ -239,7 +237,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     index clock row listens rfl rfl rfl rfl rfl reports rfl rfl rfl atClock atClock sameCount rfl
     (fun j other => by rw [reads j, ite_eq_right other]) (by rw [reads index, ite_eq_left rfl]) oldRead after
   rw [formClock] at instant timing
-  exact ⟨[.host he], kept, instant, timing, rfl, after, evOk⟩)
+  exact ⟨[.host he], kept, instant, timing, rfl, after, evOk⟩
 
 #print axioms observe_listener_ignored_segment
 

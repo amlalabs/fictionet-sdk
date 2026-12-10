@@ -302,9 +302,8 @@ theorem lastAck_close_take_general_ticked
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
     (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let useWith : Bool := by
-  subst noCookie
-  exact (((match row.agreed.sack with | .On => true | .Off => false) &&
+    let useWith : Bool :=
+      ((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
         (ce && (match row.agreed.ecn with | .On => true | .Off => false))
     let sack := if useWith then decoded.options.sack
@@ -316,12 +315,13 @@ theorem lastAck_close_take_general_ticked
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := now1 } sg bytes sack sack_len ce' =
           ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ rows_final es, Tcp.take_general mem { s with clock := now1, rows := rows' } net bytes sy ce now1 =
         ok (.Row i, { s with clock := now1, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key none
+      TcpTopRel mem laws config key cookieKey
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro useWith sack sack_len ce' reply run r
   let s0 : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := rows' }
   have hs0NoKey : s0.cookies = none := hrel.clock_inv.cookies_none
@@ -371,7 +371,7 @@ theorem lastAck_close_take_general_ticked
     hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
     hrsE htrk hno1 hclose
-  exact ⟨rows_final, es, htake', hrel', hat, htime⟩)
+  exact ⟨rows_final, es, htake', hrel', hat, htime⟩
 
 #print axioms lastAck_close_take_general_ticked
 

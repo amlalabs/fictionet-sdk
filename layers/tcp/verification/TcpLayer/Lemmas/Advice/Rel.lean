@@ -55,20 +55,19 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hnest : established inc.agreed inc.proto = false)
     (ht : s.clock.val = t)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .negativeAdvice nm inc.pair t
-    TcpTopRel mem laws config key none s' (l ++ [ev]) h ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) h ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
     ∃ cs', (∀ n, cs' n = if n = nm then
         init ++ [{ inc with own := inc.own ++ [.entry (.negativeAdvice t)] }] else cs n) ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
+        (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
       DueInv mem laws s' cs' (l ++ [ev]) := by
+  subst noCookie
   subst ht
   intro r nm ev
   let t := s.clock.val
@@ -197,7 +196,7 @@ theorem rel_snoc_advice {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
   have onTime := (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step (reduced := false) hRel hR hRows
     rel' reads' rows' step hup.clock live rfl (proto_snoc_advice inc t) atNow own
     (fun _ hx _ _ same => by simp only [List.mem_singleton] at hx; subst hx; simp [ev] at same)).2.2
-  exact ⟨rel', atNow, onTime, cs', fun _ => rfl, reads', rows', nb', due'⟩)
+  exact ⟨rel', atNow, onTime, cs', fun _ => rfl, reads', rows', nb', due'⟩
 
 #print axioms rel_snoc_advice
 

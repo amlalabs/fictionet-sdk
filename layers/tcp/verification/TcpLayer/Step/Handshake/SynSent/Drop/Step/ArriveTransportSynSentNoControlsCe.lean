@@ -235,16 +235,15 @@ theorem take_general_synSent_drop_step_rel
     (hnrst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (hnsyn : ((sg.flags &&& arrive.SYN) != 0#u8) = false)
     (hnack : ((sg.flags &&& arrive.ACK) != 0#u8) = false) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     ∃ s', Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s') ∧
-    TcpTopRel mem laws config key none s'  (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s'  (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t nm ev
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hbounds := (hRows.slot_wf at_ row hslot).connected hft
@@ -272,7 +271,7 @@ theorem take_general_synSent_drop_step_rel
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw
     hxt hb hfits hretRoute hdispatch hchallenge hnow
-    rfl rfl rfl rfl rfl rfl rfl rfl rfl hcount hother hrow (le_refl _) (le_refl _))
+    rfl rfl rfl rfl rfl rfl rfl rfl rfl hcount hother hrow (le_refl _) (le_refl _)
 
 #print axioms take_general_synSent_drop_step_rel
 

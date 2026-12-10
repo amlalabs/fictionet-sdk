@@ -163,16 +163,15 @@ theorem synSent_drop_step_records
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    RecordsStep mem laws config key none s cs s' (l ++ [ev]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
+  subst noCookie
   intro r t nm ev
   obtain ⟨hrel', hat', hot'⟩ := synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) (s' := s') (n' := n')
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 openTcb hdrop hrec hecho hts hverd hinv hqd hrtt
@@ -401,7 +400,7 @@ theorem synSent_drop_step_records
       howed_eq hsnd_eq hnoNewAck)
   refine ⟨cs', hR', hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_synSent_drop n' true hold hRows hs'_cnt hs'_other hslot hst hs'_at
-    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq)
+    hcs_nm (ite_eq_left rfl) (fun n hn _ => ite_eq_right hn) hnow_ge hdrop rfl hent' hsnd_eq
 
 /-- `SYN-SENT` acceptable-ACK reset arrival (`row' = resetRow ...`) upgraded with `RecordsStep`
 (discharging `RecordsInv` via `recordsInv_of_closed_or_listen`). -/
@@ -461,17 +460,16 @@ theorem synSent_reset_step_records
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key none s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t ∧
-    RecordsStep mem laws config key none s cs s' (l ++ [ev1, ev2]) := by
+    RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev1, ev2]) := by
+  subst noCookie
   intro r t nm ev1 ev2
   obtain ⟨hrel', hat', hot'⟩ := synSent_reset_step_rel (hs'_ck := hs'_ck) (s' := s')
     hrel hR hRows hNB hDue hslot hst hsent hcs_nm hmatch0 hreset hrst hrec hecho hts hverd hinv
@@ -850,7 +848,7 @@ theorem synSent_reset_step_records
       pending_reset_tracked := fun h0 => False.elim (h0 hnr) }
   refine ⟨cs2, hR2, hRows', hNB', hDue', fun hold => ?_⟩
   exact recordsInv_of_closed_or_listen hold hRows hs'_cnt hs'_other
-    (fun n hn _ => ite_eq_right hn) hslot hs'_at (Or.inl rfl))
+    (fun n hn _ => ite_eq_right hn) hslot hs'_at (Or.inl rfl)
 
 end
 

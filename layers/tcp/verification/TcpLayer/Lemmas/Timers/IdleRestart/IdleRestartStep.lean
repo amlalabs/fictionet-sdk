@@ -374,14 +374,12 @@ theorem idleRestart_step
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       TcpLayerTopRowRecovery.LastSendLe row inc)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let s' : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key none s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
@@ -392,6 +390,7 @@ theorem idleRestart_step
         ∃ cv, cs' (slotRecordId i row) = (cs (slotRecordId i row)).dropLast ++
           [Inc.appendOwn inc [Ev.entry (.idleRestart s.clock.val cv)]] ∧
           cv = ⟨restarted.congestion.cwnd.val, restarted.congestion.ssthresh.val, restarted.congestion.mss.val⟩) := by
+  subst noCookie
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -623,7 +622,7 @@ theorem idleRestart_step
   exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, fun inc0 h0 => by
     rw [hlast] at h0
     obtain rfl := Option.some.inj h0
-    exact ⟨cv, hsFit.2, rfl⟩⟩)
+    exact ⟨cv, hsFit.2, rfl⟩⟩
 
 end ReceiptAndPlus
 

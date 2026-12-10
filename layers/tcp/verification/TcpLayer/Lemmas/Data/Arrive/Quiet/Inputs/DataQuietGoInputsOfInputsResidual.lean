@@ -758,17 +758,16 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     let inc' := procInc inc (Entry.received x m :: rs)
-    ProcOut mem laws config key none s' cs l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    ProcOut mem laws config key cookieKey s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  subst noCookie
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -944,7 +943,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         have h3 := congrArg UScalar.val sameIss
         omega))
   obtain rfl := hu hurg
-  exact ⟨hout, hcont hrb.w_rtt_contained⟩)
+  exact ⟨hout, hcont hrb.w_rtt_contained⟩
 
 /-- **Discharged third-duplicate-ACK `ProcOut` + `ContainsEstimate` producer** for any
 `net : Network` from `RowRecords`: unconditionally discharges `ReactionStep`
@@ -1018,17 +1017,16 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := lossSuffix c c' c.now.val (ecnOn c)
     let inc' := procInc inc (Entry.received x m :: rs)
-    ProcOut mem laws config key none s' cs l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+    ProcOut mem laws config key cookieKey s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
+  subst noCookie
   have hfin : TcpLayerTopDataGeneralGoTakesText.FinUntaken c c' arv.segment :=
     TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin0
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -1245,7 +1243,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         have h3 := congrArg UScalar.val sameIss
         omega))
   obtain rfl := hu hurg
-  exact ⟨hout, hcont hrb.w_rtt_contained⟩)
+  exact ⟨hout, hcont hrb.w_rtt_contained⟩
 
 end EstablishedProcOut
 

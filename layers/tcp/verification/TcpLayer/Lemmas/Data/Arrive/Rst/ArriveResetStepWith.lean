@@ -156,21 +156,20 @@ theorem arrive_reset_step_with
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t rep
-    (TcpTopRel mem laws config key none s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    (TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
       r.At t [ev1, ev2] ∧ OnTime r l [ev1, ev2] t t) ∧
     ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [ev1, ev2])) cs' (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs' (l ++ [ev1, ev2]) ∧
+        (toHostLog (l ++ [ev1, ev2])) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ [ev1, ev2]) ∧
       NotBeforeInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
       DueInv mem laws s' cs' (l ++ [ev1, ev2]) ∧
       ∀ n, n ≠ nm → cs' n = cs n := by
+  subst noCookie
   intro r t nm ev1 ev2
   have hrep_or : rep = .aborted ∨ rep = .refused := by
     rcases hcrep with ⟨-, h⟩ | ⟨-, h⟩
@@ -1003,7 +1002,7 @@ theorem arrive_reset_step_with
   exact ⟨⟨⟨hkept', hclk', hq', ⟨cs2, hR2, hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
     hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩,
-    cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne]⟩)
+    cs2, hR2, hRows', hNB', hDue', fun n hne => by simp [cs2, cs1, hne]⟩
 
 #print axioms arrive_reset_step_with
 end TcpLayerTopDataArriveRst

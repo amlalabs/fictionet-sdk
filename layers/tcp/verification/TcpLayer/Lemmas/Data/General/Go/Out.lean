@@ -472,13 +472,12 @@ theorem arrive_process_step_rel_of_out
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
+  subst noCookie
   have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none :=
     TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0 handoffIssued
   have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
@@ -503,7 +502,7 @@ theorem arrive_process_step_rel_of_out
   intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   rw [hnone] at hn
-  cases hn)
+  cases hn
 
 /-! ## `SegRel` from `Tcp.take_general`'s decode -/
 

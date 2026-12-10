@@ -304,20 +304,19 @@ theorem tick_row_orphan_rel_with_timing
     (history : ∀ inc, (cs (slotRecordId at_ row)).getLast? = some inc →
       OrphanDeadlineMatches row inc)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let events := by
-  subst noCookie
-  exact ((orphanCloseEntries now.val).map (closeEv (slotRecordId at_ row) (endsToPair row.ends))
+    let events := (orphanCloseEntries now.val).map (closeEv (slotRecordId at_ row) (endsToPair row.ends))
     let next := raiseFlags row1 { s with rows := back (some row1) }
-    row1.state = .Closed ∧ TcpTopRel mem laws config key none next (l ++ events) h ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At now.val events ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
+    row1.state = .Closed ∧ TcpTopRel mem laws config key cookieKey next (l ++ events) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val events ∧
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ events)) cs' (tcpCookieTags none) ∧
-        RowsInv mem laws config key none next cs' (l ++ events) ∧
+          (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) ∧
+        RowsInv mem laws config key cookieKey next cs' (l ++ events) ∧
         NotBeforeInv mem laws next cs' (l ++ events) ∧
         DueInv mem laws next cs' (l ++ events) ∧
         (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events now.val now.val := by
+        OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events now.val now.val := by
+  subst noCookie
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore slot
   obtain ⟨_, state, deadline⟩ := TcpEffect.isFinWait2Due_iff.mp due
   have live : HasFourTuple row.state := by
@@ -393,7 +392,7 @@ theorem tick_row_orphan_rel_with_timing
       (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened now.val .orphanExpired trace matched.no_pending_obl
       times matched.no_abort_call valid expired
-    exact ⟨extended.1, extended.2.1, extended.2.2.2.2.2.1, extended.2.2.2.2.2.2⟩)
+    exact ⟨extended.1, extended.2.1, extended.2.2.2.2.2.1, extended.2.2.2.2.2.2⟩
 
 /-- The closing timer branches in the order the native tick selects them. -/
 def TickCloseAt (cs : Nat → List (Inc Msg)) (at_ : Usize) (row : conn.Conn Bf Rn) (now : U64) : Prop :=

@@ -118,13 +118,12 @@ theorem tcpTopInvPlus_clock_step
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
     (hRel : TcpTopInvPlus mem laws config key cookieKey s l h)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
-    TcpTopInvPlus mem laws config key none sClk (l ++ [.clockTick t]) h ∧
+    TcpTopInvPlus mem laws config key cookieKey sClk (l ++ [.clockTick t]) h ∧
       r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
+  subst noCookie
   intro r t sClk
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relC, atC, onC, hRC, hRowsC, hNbC, hDueC⟩ :=
@@ -137,7 +136,7 @@ theorem tcpTopInvPlus_clock_step
     dsimp only [sClk]
     split <;> exact hRec
   exact ⟨⟨relC'.kept, relC'.clock_inv, relC'.host_queue,
-    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.no_rtt_cleared, relC'.open_first⟩, atC, onC⟩)
+    ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.no_rtt_cleared, relC'.open_first⟩, atC, onC⟩
 
 section EstablishedDischarges
 

@@ -64,19 +64,18 @@ theorem tcpTopRel_clock_step_core_with
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l) (hDue : DueInv mem laws s cs l)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key none sClk (l ++ [.clockTick t]) (h ++ hs) ∧
+    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t ∧
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags none) ∧
-    RowsInv mem laws config key none sClk cs (l ++ [.clockTick t]) ∧
+      (toHostLog (l ++ [.clockTick t])) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey sClk cs (l ++ [.clockTick t]) ∧
     NotBeforeInv mem laws sClk cs (l ++ [.clockTick t]) ∧
     DueInv mem laws sClk cs (l ++ [.clockTick t]) := by
+  subst noCookie
   intro r t sClk
   rcases hrel with ⟨hkept, hclk, hq, _, noWireClose, noRttCleared, openFirst⟩
   have hsClk_val : sClk.clock.val = t := by
@@ -302,7 +301,7 @@ theorem tcpTopRel_clock_step_core_with
     simp only [List.mem_singleton] at he; subst he
     simp only [r, tcpHostForm, HostCalls.form, CallsEv.time, Option.some.injEq] at hte
     exact hte.symm
-  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched)
+  · exact onTime_of_rel_same_host hclk hclk' hq' hR hRows hRows' hto ht_ge (by rw [hsClk_val]) unmatched
 
 theorem tcpTopRel_clock_step_core
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -314,18 +313,17 @@ theorem tcpTopRel_clock_step_core
     (hup : ups hs = []) (hdown : downs hs = [])
     (hrel : TcpTopRel mem laws config key cookieKey s l h)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key none sClk (l ++ [.clockTick t]) (h ++ hs) ∧
+    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ hs) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t := by
+  subst noCookie
   obtain ⟨cs, reads, rows, timers, due⟩ := hrel.witness
   obtain ⟨rel, atTime, onTime, _⟩ :=
     tcpTopRel_clock_step_core_with now hs htb hta hup hdown hrel reads rows timers due
-  exact ⟨rel, atTime, onTime⟩)
+  exact ⟨rel, atTime, onTime⟩
 
 #print axioms tcpTopRel_clock_step_core
 #print axioms tcpTopRel_clock_step_core_with

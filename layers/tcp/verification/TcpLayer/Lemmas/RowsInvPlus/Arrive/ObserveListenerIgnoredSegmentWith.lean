@@ -552,12 +552,11 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
-    ∃ es, RowsSameAt mem laws config key none s cs { s with owed := owed } (l ++ es)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    ∃ es, RowsSameAt mem laws config key cookieKey s cs { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val := by
+  subst noCookie
   obtain ⟨es, rel', atTime, onTime, events, evOk⟩ :=
     observe_closed_port_reset clock proto dg related atClock view networkEq selected wire
       sourcePort destinationPort reset inputBytes inputLocal unicast networkPair below
@@ -571,7 +570,7 @@ theorem observe_closed_port_reset_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsE
   obtain ⟨rows2, nb2, due2⟩ := witness_of_rows_clock_rep (s0 := { s with owed := owed })
     (s := { s with clock := clock }) rfl atClock rfl (fun _ => rfl) rows1 nb1 due1
   subst events
-  exact ⟨[.host he], ⟨rel', rfl, fun _ => rfl, reads', rows2, nb2, due2⟩, atTime, onTime⟩)
+  exact ⟨[.host he], ⟨rel', rfl, fun _ => rfl, reads', rows2, nb2, due2⟩, atTime, onTime⟩
 
 /-- `observe_listener_ignored_segment` at a named witness `cs`: the listener that ignores
 the segment keeps the witness `cs`, and its row only moves its clock, so the records step
@@ -604,15 +603,14 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let form := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let final := { s with
       rows := back (some { row with now := clock })
       reports_owed := row.reports.pending || s.reports_owed }
-    ∃ es, TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
-      RecordsStep mem laws config key none s cs final (l ++ es) := by
+      RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
+  subst noCookie
   obtain ⟨es, rel', atTime, onTime, events, mid, evOk⟩ :=
     observe_listener_ignored_segment clock proto dg related atClock selected listens mutate
       networkEq takes pair localAddress accepted eligible ignored below
@@ -646,7 +644,7 @@ theorem observe_listener_ignored_segment_with {s : Tcp M Bf Rn Rw Ow} {l : List 
     other atRow selected mid reads1 rows2 nb2 due2
   refine ⟨[.host he], rel', atTime, onTime, cs, reads1, rows3, nb3, due3, fun hold => ?_⟩
   exact recordsInv_gone hold sameCount other selected atRow
-    (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl))
+    (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
 /-- `replace_listener_after_zero_mss` at a named witness `cs`. -/
 theorem replace_listener_after_zero_mss_with

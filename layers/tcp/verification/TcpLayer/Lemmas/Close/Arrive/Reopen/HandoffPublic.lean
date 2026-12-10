@@ -68,9 +68,7 @@ theorem handoff_final_witness
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
     (actualClock : stepped.clock = clock)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let events := by
-  subst noCookie
-  exact (handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+    let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := l ++ events
     let opened : Inc Msg := { waiting with
@@ -80,11 +78,12 @@ theorem handoff_final_witness
       (l ++ [.host (.conn (slotRecordId listener next)
         ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
       (slotRecordId listener next) initial opened →
-    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags none) ∧
-      ClockInv mem laws config.receive_bytes key none final lf ∧ HostQueueInv mem laws final lf ∧
-      RowsInv mem laws config key none final after lf ∧ NotBeforeInv mem laws final after lf ∧
-      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events rx.t rx.t ∧
+    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
+      ClockInv mem laws config.receive_bytes key cookieKey final lf ∧ HostQueueInv mem laws final lf ∧
+      RowsInv mem laws config key cookieKey final after lf ∧ NotBeforeInv mem laws final after lf ∧
+      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
+  subst noCookie
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
   have listenPassive := TcpLayerTopRowReads.opened_passive_of_listen listenerMatch listenerState
@@ -223,7 +222,7 @@ theorem handoff_final_witness
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
-      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩)
+      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/

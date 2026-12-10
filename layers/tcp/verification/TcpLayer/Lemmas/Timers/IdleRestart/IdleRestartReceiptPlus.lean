@@ -98,19 +98,18 @@ theorem idleRestartReceipt_plus
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (TcpLayerStepClock.effNow s now) =
         ok (true, restarted))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let s' : Tcp M Bf Rn Rw Ow := by
-  subst noCookie
-  exact ({ s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key none s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags none) ∧
-      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key none s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
+      TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
       OnTime r l esIdle (TcpLayerStepClock.effNow s now).val
         (TcpLayerStepClock.effNow s now).val := by
+  subst noCookie
   dsimp only
   obtain ⟨four, noTw, noSs, noSr⟩ := plan_text_pos_open_state
     mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -304,7 +303,7 @@ theorem idleRestartReceipt_plus
       have hne_id : slotRecordId j r' ≠ nm := fun heq => hj (TcpLayerTopTimersTickFrameLog.slotRecordId_eq_iff heq)
       rw [hcs_ne _ hne_id]
       exact hPlus.2 j r' hslot0
-  exact ⟨esIdle, cs', hRel', hR', ⟨hRows', hrecInv'⟩, hnb', hdue', hAt, hOnTime⟩)
+  exact ⟨esIdle, cs', hRel', hR', ⟨hRows', hrecInv'⟩, hnb', hdue', hAt, hOnTime⟩
 
 end ReceiptAndPlus
 

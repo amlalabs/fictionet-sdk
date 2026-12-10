@@ -138,15 +138,14 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
           t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
         ClosedIncOk config key cookieKey (l ++ es) n c)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let nm := by
-  subst noCookie
-  exact (slotRecordId slot row
+    let nm := slotRecordId slot row
     let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := form.clock l now
-    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  subst noCookie
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -317,7 +316,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
           exact ⟨fun _ _ _ _ impossible => by simp at impossible, fun _ _ impossible => by simp at impossible⟩
         · exact Or.inr ((closedRecord closing).symm ▸ ackEnded)
     · exact Or.inl ⟨namesBefore n named,
-        by rw [← otherRecords n selected]; exact member, oldUnowned⟩)
+        by rw [← otherRecords n selected]; exact member, oldUnowned⟩
 
 open TcpLayerTopTimersTickSlot (SlotInv) in
 open TcpLayerTopHandshakeSynRecvToListen (listenNext) in

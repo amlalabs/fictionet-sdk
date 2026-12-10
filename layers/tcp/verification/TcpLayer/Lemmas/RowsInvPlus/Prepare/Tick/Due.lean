@@ -465,19 +465,18 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
     (deferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (effNow s now
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
+    let eff := effNow s now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ ticked planned planBack,
       Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = TcpLayerTopTimersProgress.offerTail mem ticked i (TcpLayerStepClock.clockAt now) planned planBack ∧
       SlotSome mem ticked i planned ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut ticked.rows i = ok (some planned, planBack) ∧
       TcpLayerTopTimersTickRelOut.TickFrame mem { s with clock := eff } ticked i ∧
-      TickRowRecordsPlus laws config key none ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At t clockEvents ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l clockEvents t t := by
+      TickRowRecordsPlus laws config key cookieKey ticked cs (l ++ clockEvents) h (slotRecordId i row) eff ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t clockEvents ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l clockEvents t t := by
+  subst noCookie
   dsimp only
   let written : Tcp M Bf Rn Rw Ow := { s with rows := back (some row) }
   obtain ⟨sameCount, writeReads⟩ := laws.rows.2.1 s.rows i row back mutable row
@@ -531,7 +530,7 @@ theorem offer_due_records_plus {s : Tcp M Bf Rn Rw Ow}
       deferred_at := frame.deferred_at, prepared := frame.prepared, built := frame.built,
       count := frame.count.trans sameCount, other := fun j different => (frame.other j different).trans (sameRead j) }
   rw [clockSame] at records
-  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩)
+  exact ⟨ticked, planned, planBack, call, slot, writer, originalFrame, records, atClock, timely⟩
 
 /-- `RowsInvPlus` upgrade of `TcpLayerTopTimersOfferRow.DueOfferReceipt`. -/
 def DueOfferReceiptPlus (mem : memory.Memory M Bf Rn Rw Ow)

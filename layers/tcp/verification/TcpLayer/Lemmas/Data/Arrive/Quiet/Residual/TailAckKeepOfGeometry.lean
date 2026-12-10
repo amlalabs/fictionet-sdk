@@ -288,9 +288,7 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let x := by
-  subst noCookie
-  exact (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
+    let x := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
     established inc.agreed inc.proto = true ∧ ack.val ≤ c.send.max.val ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
     acksNew inc.agreed inc.proto x = true ∧
@@ -308,6 +306,7 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         (entries inc.log).length →
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, rttOf c sg.stamps ack tv = some r) := by
+  subst noCookie
   intro x
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
@@ -345,7 +344,7 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     fun optUrg => hrb.smss_cap hestL hrr ceHon (sampOf c sg.stamps ack tv)
       (rttOf c sg.stamps ack tv) optUrg q,
     adv_honce_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hdst hsrc hgo hlift
-      hadv htv hunaq⟩)
+      hadv htv hunaq⟩
 
 #print axioms adv_base_any
 

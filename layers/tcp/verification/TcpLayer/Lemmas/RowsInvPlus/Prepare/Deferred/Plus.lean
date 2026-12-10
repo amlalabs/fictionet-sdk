@@ -120,13 +120,12 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
     (planFlags : TcpLayerTopTimersRowEmitResidual.PlanFlagFacts row s.built.plan)
     (planSpan : TcpLayerSegmentFin.PlanTextSpan row s.built.plan)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
-      TcpTopInvPlus mem laws config key none s'' (l ++ es) h ∧
+      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
       r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) := by
+  subst noCookie
   intro r
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hnb, hdue⟩ := H.witness
   obtain ⟨s'', armed, hdef_eq, arm, written, hcnt'', hother'', hs''_clk,
@@ -753,7 +752,7 @@ theorem deferred_row_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : 
       ⟨hRel_mid.kept, hRel_mid.clock_inv, hRel_mid.host_queue,
         ⟨cs, hR_mid, ⟨hRows_mid, hRec''⟩, hnb_mid, hdue_mid⟩,
         hRel_mid.no_wire_close, hRel_mid.no_rtt_cleared, hRel_mid.open_first⟩,
-      hAt_cb, hOn_cb⟩)
+      hAt_cb, hOn_cb⟩
 
 /-- **100% Unconditional** `timerRowDeferred_plus`: upgrades `timerRowDeferred_live` to `TcpTopInvPlus`
 with zero residual hypotheses. -/
@@ -766,14 +765,13 @@ theorem timerRowDeferred_plus
     (selected : s'.prepared = .Row at_)
     (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      TcpTopInvPlus mem laws config key none s'' (l ++ es ++ es') h ∧
+      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  subst noCookie
   intro m r
   obtain ⟨hdef_at, row, hslot, hlive, hclk_le, hseat⟩ :=
     TcpLayerTopTimersRowDeferred.prepare_row_deferred_facts H.toRel prep selected
@@ -789,7 +787,7 @@ theorem timerRowDeferred_plus
   rw [hrow] at hspan1
   obtain ⟨heffc, htw⟩ := TcpLayerTopTimersRowTwLive.prepare_row_tw_live H.toRel prep selected
   exact deferred_row_plus now at_ row H' selected hslot hlive hclk_le hdef_at
-    (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1)
+    (by rw [heffc]; exact htw row hslot) hseat planFlags hspan1
 
 end RowDeferredPlus
 

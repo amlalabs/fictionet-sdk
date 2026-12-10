@@ -313,9 +313,7 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -324,20 +322,21 @@ theorem dataQuietEst_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait : 
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
-        TcpTopInvPlus mem laws config key none base (l ++ prelude) h →
+        TcpTopInvPlus mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false → row.state = .Established →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  subst noCookie
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hst]
   exact dataQuiet_open_step_plus now effective b proto dg src dst net bytes sy ce at_ row
     hb ha hn hd huni hsy hce relPlus hclk htarg hopen hnotDue
     (dataQuietGoPlusStep_of_arms keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut
-      takesTextQuiet estEntry finWait1Adv fw1IssQuiet fw1IssAdv fw1FinAckedMark finWaitKept finWait2Kept finWaitIss estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom))
+      takesTextQuiet estEntry finWait1Adv fw1IssQuiet fw1IssAdv fw1FinAckedMark finWaitKept finWait2Kept finWaitIss estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom)
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietOther`** (`FinWait1`, `FinWait2`,
 `CloseWait`) from the proved arms. -/
@@ -359,9 +358,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
       (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -370,14 +367,15 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
         fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
         DestinationUnicast b →
         syns_of dg = ok sy → ce_of net dg = ok ce →
-        TcpTopInvPlus mem laws config key none base (l ++ prelude) h →
+        TcpTopInvPlus mem laws config key cookieKey base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
         (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  subst noCookie
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by
@@ -385,7 +383,7 @@ theorem dataQuietOther_plus_of_arms (keptJoin : OtherGoKeptJoinStep) (closeWait 
   exact dataQuiet_open_step_plus now effective b proto dg src dst net bytes sy ce at_ row
     hb ha hn hd huni hsy hce relPlus hclk htarg hopen hnotDue
     (dataQuietGoPlusStep_of_arms keptJoin closeWait sackEntry zeroWindow finWaitSame estCut quietCut
-      takesTextQuiet estEntry finWait1Adv fw1IssQuiet fw1IssAdv fw1FinAckedMark finWaitKept finWait2Kept finWaitIss estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom))
+      takesTextQuiet estEntry finWait1Adv fw1IssQuiet fw1IssAdv fw1FinAckedMark finWaitKept finWait2Kept finWaitIss estJoinGeom fw1JoinGeom fw2JoinGeom fw1IssJoinGeom)
 
 /-- **End-to-end `DataArrivePlus` producer over `TcpTopInvPlus`** from `dataDuePlus` and
 the proved arms. -/

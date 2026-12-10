@@ -110,15 +110,14 @@ theorem timer_row_emit_plus
     (H' : TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h)
     (out : Slice U8) (hout : out.length = hd.len.val)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let m := by
-  subst noCookie
-  exact (tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let m := tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-      TcpTopInvPlus mem laws config key none s'' (l ++ es ++ es')
+      TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
+  subst noCookie
   have rel := H.toRel
   have rel' := H'.toRel
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
@@ -700,7 +699,7 @@ theorem timer_row_emit_plus
       exact Or.inl ⟨rfl, rfl, ⟨ext, hproto_ext, hext_props.1⟩, TcpLayerTopFrameHost.recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, TcpLayerTopFrameHost.other_id_ne j r0 hne_j, hprev⟩
   exact ⟨s'', out', evs, hemit, hout'_len,
-    by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩)
+    by simpa only [List.append_assoc] using hPlus'', hAt, hOnTime⟩
 
 /-- `TcpTopInvPlus` obligation for `Layer.unsent` on `Prepared.Row at_`. -/
 def TimerRowUnsentPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)

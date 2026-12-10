@@ -197,17 +197,16 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let b : Bl := by
-  subst noCookie
-  exact (.Upward (.Transport proto dg)
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let b : Bl := .Upward (.Transport proto dg)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ next events,
       (tcpTakes mem).arrive s now b = ok (.Done, next) ∧
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (.Closed, next) ∧
-      TcpTopRel mem laws config key none next (l ++ events) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey next (l ++ events) (h ++ [.below b]) ∧
       form.At (form.clock l now) events ∧
       OnTime form l events (form.clock l now) (form.clock l now) := by
+  subst noCookie
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
     decoded seg hRel (fun _ _ hf _ => by rw [hfind] at hf; cases ok_inj hf) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
@@ -421,7 +420,7 @@ theorem arrive_transport_closed {mem : memory.Memory M Bf Rn Rw Ow}
       (by rwa [ho0, hos0, hol0] at hs2_new)
       hmatch
     have hRel2 := tcpTopRel_of_rowsEquiv heq2 hRel_base
-    exact ⟨s2, [ev], harr, htake_ok, hRel2, hAt, hOT⟩)
+    exact ⟨s2, [ev], harr, htake_ok, hRel2, hAt, hOT⟩
 
 /-! ## Complete `ArriveObl` for `Listen` non-SYN (`RST`, `ACK`, or non-`SYN`) -/
 

@@ -163,9 +163,7 @@ theorem take_general_go_slice_urgent
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
       StageKeep c c5 ∧ c'.early = c6.early ∧
-      let optUrg := by
-  subst noCookie
-  exact (TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
+      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) :=
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n));
       let rest : List (CallsEv Msg) := match optUrg with
@@ -177,14 +175,15 @@ theorem take_general_go_slice_urgent
         clock := c.now, rows := rows',
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags none);
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey);
       let t := r.clock l now;
-      ProcRowOk mem laws config key none s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key none s' l' (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
+  subst noCookie
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   obtain ⟨rows', htake, hcnt, hat, hother⟩ :=
     take_general_go_row mem laws s netR bytes sy ce now hdec hsg hign hfind hslot hest hnow
@@ -232,7 +231,7 @@ theorem take_general_go_slice_urgent
   refine ⟨htake, hat, ?_⟩
   exact arrive_process_step_rel_of_out (s' := s') hrel hR hRows hNB hDue hslot
     (by rw [hest]; trivial) hcs_nm hmatch0 hb actual hnow rfl rfl rfl
-    rfl rfl rfl hadv rfl rfl hcnt hother hat)
+    rfl rfl rfl hadv rfl rfl hcnt hother hat
 
 #print axioms take_general_go_slice_urgent
 

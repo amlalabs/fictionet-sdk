@@ -158,9 +158,7 @@ theorem open_data_due_tick_plus
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let eff := by
-  subst noCookie
-  exact (effNow s now
+    let eff := effNow s now
     let clocked := stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current tickEvents,
@@ -168,12 +166,13 @@ theorem open_data_due_tick_plus
       Tcp.tick_row_for_take mem clocked at_ eff = ok (closed, after) ∧
       TickFrame mem clocked after at_ ∧
       SlotSome mem after at_ current ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ tickEvents) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (clockEvents ++ tickEvents) eff.val eff.val ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ tickEvents) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ tickEvents) eff.val eff.val ∧
       ((closed = true ∧ current.state = .Closed ∧
-          TcpTopRel mem laws config key none after (l ++ (clockEvents ++ tickEvents)) h) ∨
+          TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ tickEvents)) h) ∨
         (closed = false ∧ current.state = row.state ∧
-          TcpTopInvPlus mem laws config key none after (l ++ (clockEvents ++ tickEvents)) h)) := by
+          TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ tickEvents)) h)) := by
+  subst noCookie
   dsimp only
   set eff := effNow s now
   set clocked := stepped s now
@@ -872,7 +871,7 @@ theorem open_data_due_tick_plus
       exact ⟨false, after, row1, [], stepClock, htick, frame, curSlot,
         hAtMerge (fun _ h0 => by cases h0),
         hOTMerge (fun hrec => by simpa only [List.append_nil] using hrec),
-        Or.inr ⟨rfl, hstEq, by simpa only [List.append_nil, List.append_assoc] using hPlus1⟩⟩)
+        Or.inr ⟨rfl, hstEq, by simpa only [List.append_nil, List.append_assoc] using hPlus1⟩⟩
 
 end OpenDueTickPlus
 

@@ -184,21 +184,20 @@ theorem live_dataUser_step_invs
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
       first | exact fun _ => rfl | assumption)
     (noCookie : cookieKey = none := by first | rfl | assumption) :
-    let r := by
-  subst noCookie
-  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
     let cs' : Nat → List (Inc Msg) := fun n =>
       if n = tcpNameId nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     r.Allowed (l ++ [ev]) ∧
-    ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
-    RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
     DueInv mem laws s' cs' (l ++ [ev]) ∧
     OnTime r l [ev] t t := by
+  subst noCookie
   intro r t ev cs'
   let hev : HostEv Msg := .conn (tcpNameId nm) ⟨none, none, .entry e⟩
   let last' : Inc Msg := { last with own := last.own ++ [.entry e] }
@@ -890,7 +889,7 @@ theorem live_dataUser_step_invs
   have hontime' : OnTime r l [ev] t t :=
     onTime_snoc_dataUser_step he ht_e hmatch0.in_names hcs_nm hclock hreads hrows
       hmatch0.not_ended hclock' hqueue' hreads' hrows'
-  exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩)
+  exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩
 
 #print axioms live_dataUser_step_invs
 
