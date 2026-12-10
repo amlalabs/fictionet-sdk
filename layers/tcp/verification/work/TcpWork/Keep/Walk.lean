@@ -232,8 +232,7 @@ elab "keep_states" : tactic => do
         let h := mkIdent hn
         let rest ← Term.withoutErrToSorry <| Tactic.run mv' do
           evalTactic (← `(tactic| split at $h:ident <;>
-            (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident
-             rw [keep_e]
+            (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident; rw [keep_e];
              exact Eq.symm ‹_›)))
         unless rest.isEmpty do throwError "keep_states: not closed"
         let g ← getMainGoal
@@ -248,11 +247,9 @@ elab "keep_pure " h:ident : tactic => withMainContext do
   let some d := (← getLCtx).findFromUserName? h.getId | return
   let some t ← keepRunOf? d.type | return
   if t.isAppOfArity ``Counted.C.pure 2 then
-    evalTactic (← `(tactic| obtain ⟨keep_eq, -⟩ := Counted.run_pure_value_ok $h:ident
-      subst keep_eq))
+    evalTactic (← `(tactic| (obtain ⟨keep_eq, -⟩ := Counted.run_pure_value_ok $h:ident; subst keep_eq)))
   else if t.isAppOfArity ``Pure.pure 4 then
-    evalTactic (← `(tactic| obtain ⟨keep_eq, -⟩ := Counted.run_pure_ok $h:ident
-      subst keep_eq))
+    evalTactic (← `(tactic| (obtain ⟨keep_eq, -⟩ := Counted.run_pure_ok $h:ident; subst keep_eq)))
 
 /-- The facts the closing reads, unfolded: each `Shrinks`, `RowWork` or
 `TableKeeps` hypothesis by its definition, each equation of pairs by its
