@@ -217,7 +217,16 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       linkLayer.unsent s' now f = ok s'' →
       LinkLayerWakeProgress.linkBurst s'' < LinkLayerWakeProgress.linkBurst s ∨
       (LinkLayerWakeProgress.linkBurst s'' ≤ LinkLayerWakeProgress.linkBurst s ∧
-        LinkLayerWakeProgress.dadRetryRank s'' < LinkLayerWakeProgress.dadRetryRank s)) := by
+        LinkLayerWakeProgress.dadRetryRank s'' < LinkLayerWakeProgress.dadRetryRank s ∧
+        -- the frame was the ready DAD solicitation of `s'`, after the prefix of `prepare`
+        ∃ (s1 s2 : ArrayLink) (q' : _root_.Link.Calls.State) (idx : Usize) (o : nd.Own),
+          LinkEffect.PrepareSettle Mem s now s1 s2 s' ∧ StateInv c s' q' ∧
+          idx.val < s'.nd.own_len.val ∧ s'.nd.own.val[idx.val]? = some o ∧
+          o.state = .Tentative ∧ o.dad.sent.val < s'.nd.dad_transmits.val ∧
+          LinkLayerNdWire.dadRefusedPassed s'.nd.retrans_ms s'.now o ∧
+          discovery.Link.dad_refused Mem s' s'.now idx = ok s'')) ∧
+    (LinkLayerWakeProgress.linkBurst s' ≤ LinkLayerWakeProgress.linkBurst s ∧
+      LinkLayerWakeProgress.dadRetryRank s' ≤ LinkLayerWakeProgress.dadRetryRank s) := by
   let now1 : U64 := if callNow now > s.now then callNow now else s.now
   let s1 : ArrayLink := { s with now := now1 }
   have hnow1_val : now1.val = max s.now.val (min now.val (U64.max - 1)) := advance_now_val s now
@@ -238,7 +247,9 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
     · obtain ⟨s2, -, q2, htm, -, -, -, -, -, -, inv2, -, hs2n, -⟩ := deps.timers_spec inv1 hge
       exact ⟨s2, q2, .due hge htm, inv2, (timers_now_solicit htm).2 hsol1, hs2n,
         (LinkLayerWakeProgress.linkBurst_timers_le inv1 hge htm).1,
-        (LinkLayerWakeProgress.linkBurst_timers_le inv1 hge htm).2.2.2⟩
+        ((LinkLayerWakeProgress.linkBurst_timers_le inv1 hge htm).2.2.2 _
+          LinkLayerWakeProgress.dadRetryWeight_tentOnly :
+          LinkLayerWakeProgress.dadRetryRank _ ≤ LinkLayerWakeProgress.dadRetryRank _)⟩
     · exact ⟨s1, q.at now1.val, .early hge, inv1, hsol1, rfl, le_refl _, le_refl _⟩
   obtain ⟨s3, q3, hpr, inv3, hsol3, hs3_now, hb3, hr3⟩ : ∃ s3 q3,
       LinkEffect.PreparePrune Mem s2 s1.now s3 ∧
@@ -250,7 +261,9 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
       obtain ⟨s3, -, q3, hpr, -, -, -, -, -, -, inv3, -, hs3n, -⟩ := deps.prune_owed_spec inv2
       exact ⟨s3, q3, .owed hpos hpr, inv3, (prune_owed_now_solicit hpr).2 hsol2, hs3n.trans hs2_now,
         (LinkLayerWakeProgress.linkBurst_prune_owed_le inv2 hpr).1,
-        (LinkLayerWakeProgress.linkBurst_prune_owed_le inv2 hpr).2⟩
+        ((LinkLayerWakeProgress.linkBurst_prune_owed_le inv2 hpr).2 _
+          LinkLayerWakeProgress.dadRetryWeight_tentOnly :
+          LinkLayerWakeProgress.dadRetryRank _ ≤ LinkLayerWakeProgress.dadRetryRank _)⟩
     · exact ⟨s2, q2, .empty hpos, inv2, hsol2, hs2_now, le_refl _, le_refl _⟩
   have hb3_le : LinkLayerWakeProgress.linkBurst s3 ≤ LinkLayerWakeProgress.linkBurst s := by omega
   have hr1 : LinkLayerWakeProgress.dadRetryRank s1 = LinkLayerWakeProgress.dadRetryRank s := rfl
@@ -346,7 +359,8 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
                 obtain ⟨rfl, rfl⟩ := hemit
                 have hlt := emit_rs_burst_lt out o1' (hrs_iff.mp hrs_val) hem
                 omega
-        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨hb3_le, hr3_le⟩⟩
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _ at huns
         unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at huns
         rw [hadv3, Std.bind_ok, ite_eq_left hreq_eq,
@@ -360,7 +374,7 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           rw [hdad_s3, ok.injEq] at hdad'; subst hdad'
           obtain ⟨o, ho, hst, hsent, -, hpass⟩ := hfound h1v
           obtain ⟨hlb, hrr⟩ := dad_refused_burst inv3 dad h1v o ho hst hsent hpass huns
-          exact Or.inr ⟨by omega, by omega⟩
+          exact Or.inr ⟨by omega, by omega, _, _, _, dad, o, settle, inv3, h1v, ho, hst, hsent, hpass, huns⟩
         rw [ite_eq_right_of_eq_false _ _ (eq_false h1d)] at huns
         unfold fictionet_layer_link.Link.drop_unsent at huns
         rw [ite_eq_left hreq_eq,
@@ -556,7 +570,11 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
             simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
             have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
             omega
-          refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+          refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨by omega, by
+            have e : LinkLayerWakeProgress.dadRetryRank s4 = LinkLayerWakeProgress.dadRetryRank s3 := by
+              unfold LinkLayerWakeProgress.dadRetryRank; rw [hs4_nd]
+            omega⟩⟩
           have hnot_gt0 : ¬ (0#usize > 0#usize) := by intro h; have : (0 : Nat) < 0 := h; omega
           have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
           change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s4 now f = _ at huns
@@ -695,7 +713,11 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
           simp only [uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte] at hemit
           have hlt := write_request_burst_lt idx out out' hwanted hidx_lt hemit
           omega
-        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+        refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨by omega, by
+          have e : LinkLayerWakeProgress.dadRetryRank s4 = LinkLayerWakeProgress.dadRetryRank s3 := by
+            unfold LinkLayerWakeProgress.dadRetryRank; rw [hs4_nd]
+          omega⟩⟩
         have hnot_gt0 : ¬ (0#usize > 0#usize) := by intro h; have : (0 : Nat) < 0 := h; omega
         have h60 : MIN_FRAME.val = 60 := by simp [MIN_FRAME]
         change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s4 now f = _ at huns
@@ -807,7 +829,8 @@ theorem prepare_some_burst_lt {c : _root_.Link.Calls.Config} (deps : TopDeps c)
         unfold LinkLayerWakeProgress.linkBurst
         rw [hrest_eq.1, hrest_eq.2.1, hrest_eq.2.2, hs_pop_len]; omega
       exact Nat.lt_of_lt_of_le hlt_s3 hb3_le
-    refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_⟩
+    refine ⟨fun out s'' out' _ hemit => hemit_lt out s'' out' hemit, fun f s'' huns => ?_,
+          ⟨hb3_le, hr3_le⟩⟩
     change fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent Mem s3 now f = _ at huns
     unfold fictionet_layer_link.Link.Insts.Fictionet_coreLayerLayerFrameU32DeviceSendRefusal.unsent at huns
     rw [hadv3, Std.bind_ok, ite_eq_right hreq_eq] at huns

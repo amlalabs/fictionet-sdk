@@ -5332,7 +5332,7 @@ theorem disabled_progress {c : _root_.Link.Calls.Config} (deps : TopDeps (shadow
     have hb := LinkLayerWakeProgress.dadRetryRank_lt (shadowLink s'')
     rw [show (2 : Nat) ^ 67 = 147573952589676412928 by norm_num] at hb
     dsimp only
-    rcases (prepare_some_burst_lt deps now hd inv.shadow inv.solicit_inv hprep_sh).2 f (shadowLink s'') huns_sh with hlt | ⟨hle, hrr⟩
+    rcases (prepare_some_burst_lt deps now hd inv.shadow inv.solicit_inv hprep_sh).2.1 f (shadowLink s'') huns_sh with hlt | ⟨hle, hrr, -⟩
     · omega
     · omega
 
