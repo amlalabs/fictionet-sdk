@@ -63,12 +63,10 @@ theorem Ip.build_capacity_work
   have hRound1 := Host.add6.work memoryMemoryInst
   have hRound2 := Host.join_group4_storage_le memoryMemoryInst
   have hRound3 := Host.join_group6_storage_le memoryMemoryInst
-  have composed := Ip.build.work memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6
+  have composed := Ip.build_work_from_calls memoryMemoryInst config limits arenas addrs4 addrs6 groups4 groups6
     (1 + memory.layout.cost + memory.Arenas.fit.cost + (3 + N) + (15 + 6 * N + icmp.Limit.new.cost + payload_limits.cost) + (3 + N + limits.slots.val * (4 + limits.data_max.val))) (3 + N + 2 * payload_limits.cost + Host.mtu6.cost) (3 + N * (2 + N * 2)) 4 (13 + multicast.is_reportable_group4.cost) (13 + multicast.is_reportable_group6.cost)
     hNew hRefresh hRound0 hRound1 hRound2 hRound3
   apply Bounded.mono composed
-  simp only [Slice.len_val, show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero,
-    Nat.zero_max, Nat.max_zero]
   cost_norm
   scalar_tac
 
