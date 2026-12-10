@@ -92,6 +92,7 @@ theorem Link.install4_configured_work (self : ArrayLink) (address : U32) :
   · apply Bounded.bind_storage
     intro pair _
     rcases pair with ⟨places, back⟩
+    dsimp only
     bound_ite
     · apply Bounded.bind_lift
       intro places' _
