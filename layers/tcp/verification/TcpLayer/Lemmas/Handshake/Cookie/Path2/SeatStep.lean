@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.ArriveTransportGroup
 import TcpLayer.Lemmas.Cookie.NoKey
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
 
 /-!
 # The seated cookie step, from after the lookup and the tick
@@ -26,8 +27,8 @@ The seated step is stated from that point, once for both:
   `Found.moved`.
 * `SeatFront`: the relation at the host `after` the tick left, with the log
   `l ++ events` it left (`events` the tick's own events, `[]` or the clock
-  tick's), the LISTEN row at the slot, and what the arrival reads of the
-  datagram.
+  tick's), the LISTEN row at the slot, which takes the segment (no row of
+  `after` holds its connection), and what the arrival reads of the datagram.
 * `SeatedRun`: the fields of `OpenCookieListenerRun.seated` on `after`.
 * `SeatOut`: what the step gives: the take's run, the relation at the host it
   left with the arrival's events, their timing, and the records step from a
@@ -67,8 +68,10 @@ inductive ListenLookup (mem : memory.Memory M Bf Rn Rw Ow) (clocked after : Tcp 
 /-- The take after the lookup and the tick, on a LISTEN row: the relation at
 the host `after` the tick left and the log `l ++ events` it left, the clock
 step of the take's host `start` to `clock`, the lookup that named the slot
-`at_`, the LISTEN row `row` there, and what the arrival reads of the datagram
-(as `ListenFront` reads it). -/
+`at_`, the LISTEN row `row` there, which takes the segment (`ListenerTakes`:
+it listens on the segment's port and binding, and no row of `after` holds the
+segment's connection), and what the arrival reads of the datagram (as
+`ListenFront` reads it). -/
 structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (after : Tcp M Bf Rn Rw Ow) (l events : List (CallsEv Msg)) (h : List LayerEv)
@@ -85,6 +88,8 @@ structure SeatFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
   lookup : ListenLookup mem clocked after net decoded clock at_
   slot : SlotSome mem after at_ row
   lis : row.state = .Listen
+  takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem after row net decoded.fields.source_port
+    decoded.fields.destination_port
   net_of : network_of srcA dstA = ok (some net)
   dec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded)
   seg_eq : arrive.seg_of decoded (Slice.len bytes) = ok sg

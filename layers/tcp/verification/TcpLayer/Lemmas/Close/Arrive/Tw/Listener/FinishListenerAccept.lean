@@ -139,7 +139,8 @@ theorem listener_reset_ack_after_timeout [noCookie : NoCookieKey cookieKey] {mem
   rotate_left
   · obtain ⟨r, final, suffix, run, related, atTime, onTime, records⟩ :=
       TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
-        decode segment admitted unicast advance (.moved find tick next) slot listens clockAfter prior
+        decode segment admitted unicast advance (.moved find tick next) slot listens
+        (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) clockAfter prior
         reads rows notBefore due seated
     exact ⟨final, suffix, publicRun r final run, related, atTime, onTime, records⟩
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst

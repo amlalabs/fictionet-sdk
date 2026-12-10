@@ -7,7 +7,7 @@ import TcpLayer.Lemmas.Calls.TakeSegSpec
 
 What a step after a tick reads of the datagram (its addresses, network, octets,
 SYN handling, decoding, the segment `seg_of` made of it, and that the
-datagram is unicast) gives the arrival's half of `SeatFront`: the host form's
+datagram is unicast), with the listener the lookup named (`ListenerTakes`), gives the arrival's half of `SeatFront`: the host form's
 segment and the spec segment the octets decode to. `seatFront_of_datagram`
 builds `SeatFront` from it, the relation at the host the tick left, the clock
 step and the lookup.
@@ -45,6 +45,8 @@ theorem seatFront_of_datagram {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     (advance : Tcp.step_clock mem start startNow = ok (clock, clocked))
     (lookup : ListenLookup mem clocked after net decoded clock at_)
     (slot : SlotSome mem after at_ row) (listens : row.state = .Listen)
+    (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem after row net decoded.fields.source_port
+      decoded.fields.destination_port)
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h) :
     ∃ segIn seg, SeatFront mem laws config key cookieKey after l events h start clocked startNow
@@ -62,7 +64,7 @@ theorem seatFront_of_datagram {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSto
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept wireSegment) := by
     cases net <;> exact received
-  exact ⟨input, wireSegment, prior, clockAfter, advance, lookup, slot, listens, network, decode,
+  exact ⟨input, wireSegment, prior, clockAfter, advance, lookup, slot, listens, takes, network, decode,
     segment, syns, admitted, receivedWire, header, inputBytes, inputLocal, broadcast.trans unicast,
     broadcast, sourceValid, pairNet, below⟩
 
@@ -88,6 +90,8 @@ theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} (seat : CookieSeat
     (advance : Tcp.step_clock mem start startNow = ok (clock, clocked))
     (lookup : ListenLookup mem clocked after net decoded clock at_)
     (slot : SlotSome mem after at_ row) (listens : row.state = .Listen)
+    (takes : TcpLayerTopHandshakeSpecs.ListenerTakes mem after row net decoded.fields.source_port
+      decoded.fields.destination_port)
     (clockAfter : after.clock = clock)
     (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
@@ -99,7 +103,7 @@ theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} (seat : CookieSeat
     SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
       net bytes sy ce := by
   obtain ⟨segIn, seg, front⟩ := seatFront_of_datagram addresses network data syns decode segment
-    admitted unicast advance lookup slot listens clockAfter prior
+    admitted unicast advance lookup slot listens takes clockAfter prior
   exact seat front reads rows notBefore due seated
 
 end TcpLayerCookieListenSplit

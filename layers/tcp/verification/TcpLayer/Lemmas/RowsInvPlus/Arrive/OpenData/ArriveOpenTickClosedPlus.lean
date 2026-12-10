@@ -253,7 +253,8 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
     exact TcpLayerCookieListenSplit.arriveOblPlus_of_seatOut
       (TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) seat addresses network data syns
-        decode segment admitted unicast advance (.moved find tick next) slot listens clockAfter
+        decode segment admitted unicast advance (.moved find tick next) slot listens
+        (TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows slot listens next) clockAfter
         prior.toRel reads0 rows0 nb0 due0 seated)
       rec0 clockBefore priorAt priorOnTime publicRun
   have fullBefore (full : after.owed_len = Slice.len ((owedLaw laws).view after.owed)) :

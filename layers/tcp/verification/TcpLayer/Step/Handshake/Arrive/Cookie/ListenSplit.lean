@@ -211,6 +211,27 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
   have hslot2 : SlotSome mem { s0 with rows := back (some row1) } at_ row1 := by
     obtain ⟨n, hn, hlt, -⟩ := hslot
     exact ⟨n, by dsimp only; rw [hcnt_b1, hcnt0]; exact hn, hlt, hrow2⟩
+  -- The listener takes the segment on the ticked host: `find_for` named it on `s`, and the
+  -- tick changed only its clock.
+  have htakes2 : TcpLayerTopHandshakeSpecs.ListenerTakes mem { s0 with rows := back (some row1) } row1
+      net decoded.fields.source_port decoded.fields.destination_port := by
+    obtain ⟨hml, hnc⟩ := TcpLayerTopHandshakeSpecs.listenerTakes_of_find_for laws.rows hslot hlis hfind
+    refine ⟨hml, fun j other hsj hmc => ?_⟩
+    obtain ⟨n, hn, hlt, hr⟩ := hsj
+    by_cases hj : j = at_
+    · subst hj
+      rw [hrow2] at hr
+      obtain rfl := Option.some.inj (ok_inj hr)
+      have hft := hmc.1
+      rw [show row1.state = row.state from rfl, hlis] at hft
+      exact hft
+    · have hr0 : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some other) := by
+        rw [← hrow0_eq j]
+        have h1 := hrow_b1 j
+        simp only [hj, ↓reduceIte] at h1
+        rw [← h1]
+        exact hr
+      exact hnc j other ⟨n, by dsimp only at hn; rw [hcnt_b1, hcnt0] at hn; exact hn, hlt, hr0⟩ hmc
   obtain ⟨sg', hsg, -, -, gfl, -⟩ := seg_of_spec decoded (Slice.len bytes)
     (by
       have hph := congrArg TcpProtoSpec.Header.dataOffset (hrec_raw.2.2.2.2.2.1.symm.trans hseg_hdr)
@@ -222,7 +243,7 @@ theorem seatFront_of_listen {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStora
       simpa [Slice.length, tcpOcts, Slice.len_val] using h1)
   have hsg_eq : sg = sg' := ok_inj (R.seg.symm.trans hsg)
   subst hsg_eq
-  refine ⟨_, row1, ⟨hRel2, hclk0_eq, hclk0, .kept hfind0 htick_take, hslot2, hlis, hnet_of, hdec,
+  refine ⟨_, row1, ⟨hRel2, hclk0_eq, hclk0, .kept hfind0 htick_take, hslot2, hlis, htakes2, hnet_of, hdec,
     R.seg, hsyns, by rw [gfl]; exact hign, hrec_raw, hseg_hdr, hbytes_eq, hloc_eq, hnot_broadcast,
     hbcast_eq, hsrcv_eq, hnet_pair, hbelow_eq⟩, hAt1, hOn1, hclock⟩
 
