@@ -122,4 +122,37 @@ theorem discovery.Link.timers_loop2_work (self : ArrayNd) (now : U64) (at_ : Usi
       bound_done
     · bound_done
 
+theorem nd.Nd.cache_len_configured_work (self : ArrayNd) :
+    Bounded (nd.Nd.cache_len Mem self) 2 := by
+  unfold nd.Nd.cache_len
+  bound_done
+
+theorem discovery.Link.timers_loop1_work (self : ArrayLink) (now : U64) (at_ : Usize)
+    (A T : Nat)
+    (sourceCost : ∀ self : ArrayNd, Bounded (nd.Nd.assigned_source Mem self) A)
+    (timerCost : ∀ self entry, Bounded (discovery.Link.neighbour_timer Mem self now entry) T) :
+    Bounded (discovery.Link.timers_loop1 Mem self now at_)
+      (2 + (8 - at_.val) * (6 + A + T + discovery.active_at.cost)) := by
+  generalize hk : 8 - at_.val = k
+  induction k using Nat.strong_induction_on generalizing self at_ with
+  | _ k ih =>
+    subst hk
+    rw [discovery.Link.timers_loop1]
+    apply Bounded.bind_dep (nd.Nd.cache_len_configured_work self.nd)
+    intro count c run
+    have native := (nd.Nd.cache_len.erase Mem self.nd count).mpr ⟨c, run⟩
+    rw [LinkLayerNdCore.cache_len_eq] at native
+    have e := Library.ok_inj native
+    subst count
+    bound_ite
+    · obtain ⟨next, hn, hv⟩ := Loop.loopIndex_next at_ 8#usize (by scalar_tac)
+      have IH : ∀ self, Bounded (discovery.Link.timers_loop1 Mem self now next)
+          (2 + (8 - next.val) * (6 + A + T + discovery.active_at.cost)) :=
+        fun self => ih _ (by scalar_tac) self next rfl
+      have remaining : 8 - at_.val = (8 - next.val) + 1 := by scalar_tac
+      rw [remaining, Nat.add_mul, Nat.one_mul]
+      clear ih
+      bound_done_split
+    · bound_done
+
 end fictionet_layer_link.Counted
