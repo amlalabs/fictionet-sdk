@@ -284,6 +284,8 @@ theorem take_general_ack_state_run
       ok (some c1, back2) := hmut_r
   have selectedHandoff := TcpEffect.time_wait_handoff_non_tw_eq mem s2 at_ net
     d.fields.source_port d.fields.destination_port seg d.options.mss 0#u32 c1 hread2at htw
+  have hread2s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s2.rows at_ =
+      ok (some c1) := hread2at
   clear_value s2
   cases TcpLayerTakeGeneral.to_run mem htg with
   | dropped clock decode => cases ok_inj (hdec.symm.trans decode)
@@ -315,7 +317,7 @@ theorem take_general_ack_state_run
       cases ok_inj (hfind.symm.trans find)
       obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj (htick.symm.trans tick))
       -- a row in these states seats no cookie connection, whatever the key (RFC 4987 §3.6)
-      rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2at
+      rw [TcpLayerCookieQuiet.open_cookie_listener_quiet mem hread2s
         (TcpLayerCookieQuiet.quiet_of_state (show c1.incarnation.state ≠ .Listen from hli))] at confirm
       obtain rfl := ok_inj confirm
       cases atRow with
