@@ -382,29 +382,27 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
     unless isRule do continue
     let s ← saveState
     let r ← g.withContext do
-      try
-        let (ms, _, _) ← forallMetaTelescope (← inferType (mkFVar d.fvarId))
-        let some last := ms.back? | return none
-        unless ← isDefEq (← inferType last) (← inferType (mkFVar h)) do
-          logInfo m!"explore: {d.userName} does not read{indentExpr (← inferType (mkFVar h))}\nits premise{indentExpr (← inferType last)}"
-          return none
-        last.mvarId!.assign (mkFVar h)
-        for m in ms do
-          if ← m.mvarId!.isAssigned then continue
-          unless ← isProp (← inferType m) do
-            logInfo m!"explore: {d.userName}: a binder left: {← inferType m}"
-            return none
-          unless ← omegaGoal m.mvarId! do
-            logInfo m!"explore: {d.userName}: a premise does not follow: {← inferType m}"
-            return none
-        let pf ← instantiateMVars (mkAppN (mkFVar d.fvarId) ms)
-        if pf.hasExprMVar then return none
-        return some pf
-      catch e =>
-        logInfo m!"explore: {d.userName}: {e.toMessageData}"
-        return none
+      let (ms, _, _) ← forallMetaTelescope (← inferType (mkFVar d.fvarId))
+      let some last := ms.back? | return none
+      let lt ← inferType last
+      let ht ← inferType (mkFVar h)
+      let some (t1, _, _) ← runEq? lt | return none
+      let some (t2, _, _) ← runEq? ht | return none
+      unless t1.getAppFn == t2.getAppFn do return none
+      unless ← isDefEq lt ht do
+        throwError "explore: {d.userName} does not read{indentExpr ht}\nits premise{indentExpr lt}"
+      last.mvarId!.assign (mkFVar h)
+      for m in ms do
+        if ← m.mvarId!.isAssigned then continue
+        unless ← isProp (← inferType m) do
+          throwError "explore: {d.userName}: a binder left: {← inferType m}"
+        unless ← omegaGoal m.mvarId! do
+          throwError "explore: {d.userName}: a premise does not follow:{indentExpr (← m.mvarId!.getType)}\nin{indentExpr (← g.getType)}"
+      let pf ← instantiateMVars (mkAppN (mkFVar d.fvarId) ms)
+      if pf.hasExprMVar then throwError "explore: {d.userName}: arguments left"
+      return some (pf, ← inferType pf)
     match r with
-    | some pf => g ← g.withContext (addFact g pf (← inferType pf))
+    | some (pf, ty) => g ← addFact g pf ty
     | none => s.restore
   return g
 
