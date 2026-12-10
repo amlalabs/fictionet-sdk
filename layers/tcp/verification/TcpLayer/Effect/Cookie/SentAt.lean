@@ -16,11 +16,11 @@ set_option autoImplicit false
 
 namespace fictionet_layer_tcp
 
-variable {M Bf Rn Rw Ow : Type}
+variable {M Bf Rn Rw Ow : Type _}
 
 /-- The time the host wrote its last cookie `<SYN,ACK>`, if it has written one
 since its key was set. -/
-def Tcp.cookieSentAt (s : Tcp M Bf Rn Rw Ow) : Option U64 :=
+@[reducible] def Tcp.cookieSentAt (s : Tcp M Bf Rn Rw Ow) : Option U64 :=
   match s.cookie_sent with
   | .Never => none
   | .Sent => some s.cookie_sent_at
