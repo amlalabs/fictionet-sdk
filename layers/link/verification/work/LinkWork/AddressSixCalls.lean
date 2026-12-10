@@ -1,7 +1,7 @@
 import LinkWork.ReportQuery
 import LinkWork.Deadline
 import LinkWork.Loops.ShiftTable
-import LinkWork.Loops.RingScan
+import LinkWork.Loops.DropOwedNa
 import FictionetLayerLinkCounted.nd_needs_dad
 import LinkLayer.Lemmas.Nd.Core.DropOwed
 
@@ -13,13 +13,13 @@ set_option autoImplicit false
 
 namespace fictionet_layer_link.Counted
 
-private noncomputable def dueWork : Nat :=
+noncomputable def discovery.Link.configured_due_cost : Nat :=
   1 + (nd.Nd.owned.cost + (4 + 2 +
     8 * (1 + discovery.Link.ns_ready_at.cost + discovery.active_at.cost) + 2))
 
 theorem discovery.Link.next_due_configured_work (self : ArrayLink) :
-    Bounded (discovery.Link.next_due Mem self) dueWork := by
-  unfold dueWork
+    Bounded (discovery.Link.next_due Mem self) discovery.Link.configured_due_cost := by
+  unfold discovery.Link.configured_due_cost
   apply discovery.Link.next_due.work (O := 4) (N := 8) (R := 2)
   · exact owned_success_len_le self.nd
   · intro cache read
@@ -38,7 +38,7 @@ theorem discovery.Link.next_due_configured_work (self : ArrayLink) :
     scalar_tac
 
 theorem discovery.Link.withdraw_own_configured_work (self : ArrayLink) (address : U128) :
-    Bounded (discovery.Link.withdraw_own Mem self address) (1 + (8 + (12 + (1 + dueWork)))) := by
+    Bounded (discovery.Link.withdraw_own Mem self address) (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))) := by
   unfold discovery.Link.withdraw_own
   apply Bounded.bind_tick
   apply Bounded.bind_dep (nd.Nd.own_place_configured_work self.nd address)
@@ -84,7 +84,7 @@ theorem discovery.Link.drop_owed_na_configured_work (self : ArrayLink) (address 
 theorem discovery.Link.withdraw_configured_work (self : ArrayLink) (address : U128)
     (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (discovery.Link.withdraw Mem self address)
-      (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + dueWork)))))) := by
+      (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))))) := by
   unfold discovery.Link.withdraw
   apply Bounded.bind_tick
   apply Bounded.bind (discovery.Link.drop_owed_na_configured_work self address N held)
@@ -94,7 +94,7 @@ theorem discovery.Link.withdraw_configured_work (self : ArrayLink) (address : U1
 theorem discovery.Link.request_withdraw_configured_work (self : ArrayLink) (now : U64)
     (address : U128) (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (discovery.Link.request Mem self now (.Withdraw address))
-      (1 + (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + dueWork))))))) := by
+      (1 + (1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost))))))) := by
   unfold discovery.Link.request
   apply Bounded.bind_tick
   exact discovery.Link.withdraw_configured_work self address N held
