@@ -30,6 +30,7 @@ every call keeps them (`keeps_fixed`), so `MeetsRfc` holds on it
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open Machines Machines.Calls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)

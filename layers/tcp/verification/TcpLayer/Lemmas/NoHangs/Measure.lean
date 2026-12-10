@@ -26,6 +26,7 @@ checks that every move lowers `nhWork` and every silent move lowers
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open TcpLayerTopInv TcpLayerTopTimersBurst
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 

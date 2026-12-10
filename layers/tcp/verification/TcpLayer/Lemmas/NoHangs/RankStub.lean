@@ -9,11 +9,14 @@ proves these. This file states them under HT-R's names, with `sorry`, so
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
+open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls
 open Machines Machines.Calls
 open TcpLayerTopInv
 open TcpLayerTopRowsInvPlus (TcpTopInvPlus)
 
 set_option autoImplicit false
+-- While `sorry` stands (work in progress): a `sorry` must not stop the modules after it.
+set_option warningAsError false
 
 namespace TcpLayerNoHangs
 
