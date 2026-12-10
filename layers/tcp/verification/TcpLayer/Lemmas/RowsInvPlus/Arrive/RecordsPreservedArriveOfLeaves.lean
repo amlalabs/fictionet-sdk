@@ -245,7 +245,7 @@ theorem arrive_transport_ignored_with {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
   exact ⟨.Done, s1, harr, trivial, Or.inl ⟨[.host he], ⟨hRel', rfl, hwit⟩, hAt, hOT,
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
 
-theorem arrive_transport_ignored_records [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem arrive_transport_ignored_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (srcA dstA : fictionet_core.addresses.Address)

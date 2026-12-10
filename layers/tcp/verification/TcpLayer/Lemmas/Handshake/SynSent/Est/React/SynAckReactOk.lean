@@ -321,7 +321,7 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
-theorem synAckReactOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
+theorem synAckReactOk : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
   synAck_bare_react (cookieKey := cookieKey)
 
 end BareRecords

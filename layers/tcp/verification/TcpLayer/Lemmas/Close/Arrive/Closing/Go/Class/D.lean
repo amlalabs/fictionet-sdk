@@ -581,7 +581,7 @@ theorem classD_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : Cla
 
 /-! ### An advancing ACK with a cut -/
 
-theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr :=
   TcpLayerTopCloseArriveClosingGoClassDAdv.classD_adv_out H hD hadv
 
