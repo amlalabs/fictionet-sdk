@@ -83,7 +83,7 @@ theorem overflowNone_of_one {mem : memory.Memory M Bf Rn Rw Ow} {s s0 : Tcp M Bf
   exact overflow_none_congr (heq'.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.1.symm)
     (fun j => (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).trans (heq.2.2.2.2.2.2.2.2.2.2.2.2.2.1 j).symm)
     (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm)
-    (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.symm) h
+    (heq'.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.trans heq.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1.symm) h
 
 /-- The clocked host of a call that found no row with the owed ring full:
 `cookie_overflow` answers nothing, or `Untaken` at a cookie (the ring full)
