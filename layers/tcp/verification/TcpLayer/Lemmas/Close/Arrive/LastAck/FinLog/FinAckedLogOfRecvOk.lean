@@ -1700,8 +1700,8 @@ theorem finAckedLog_of_recvOk {B E : Type}
       obtain ⟨c, hc_opt, hcw_le⟩ := hrep_new hrep
       refine ⟨(optEntry optRtt (Entry.rtt x.t)).length, x.t, c, by simp [rsE, optCong, hc_opt]; omega, ?_, hcw_le⟩
       cases hr_opt : optRtt <;> simp [rsE, optCong, hr_opt, hc_opt]
-    · intro i s n hilt hi hss hso hocc sampling
-      rcases hrtt_new i s n hilt hi hss hso hocc sampling with hold | ⟨r, hr_opt⟩
+    · intro i s n hilt hi hck hss hso hocc sampling
+      rcases hrtt_new i s n hilt hi hck hss hso hocc sampling with hold | ⟨r, hr_opt⟩
       · exact Or.inl hold
       · refine Or.inr ⟨0, x.t, r, by simp [rsE, optRtt, hr_opt], ?_⟩
         simp [rsE, optRtt, hr_opt]

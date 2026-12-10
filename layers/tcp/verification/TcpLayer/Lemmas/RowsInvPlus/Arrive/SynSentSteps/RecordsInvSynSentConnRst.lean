@@ -636,11 +636,12 @@ theorem rowRecords_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc' := by
   have hlog' : entries inc'.log = entries inc.log ++ [.received x m, .sent tx more] := by
     rw [hlog, List.append_assoc]; rfl
-  exact ⟨rowRecovery_synSent_connRst eff ow h.1 hss hpeer hact hq howed hag hlog,
+  exact ⟨rowRecovery_synSent_connRst (flag := flag) eff ow h.1 hss hpeer hact hq howed hag hlog,
     rowReads_synSent_connRst eff ow h.2.1 hss hle hq howed hag hlog,
     h.2.2.1.of_append (RowPathCong.same_state rfl) rfl rfl rfl rfl hlog'
       (fun e he _ _ => by
