@@ -65,7 +65,8 @@ theorem idle_due_false_weight {B E : Type}
     | rearm _ _ _ _ rearm => exact idle_rearm_core iR iM eR eM now row row' rearm
     | answered _ _ _ _ rearm =>
       obtain ⟨c, r⟩ := idle_rearm_core iR iM eR eM now _ row' rearm
-      exact ⟨CoreSame.trans ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩ c, r⟩
+      refine ⟨CoreSame.trans ?_ c, r⟩
+      exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
   refine ⟨core.1, ?_⟩
   by_cases quiet : timerReached row.incarnation.timers.idle now = 0
   · rw [same quiet]
