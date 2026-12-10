@@ -159,6 +159,32 @@ noncomputable instance : MonoBind C where
     intro p
     exact MonoBind.bind_mono_left (m := Result) (h p.1)
 
+/-- Explicit counted binds are monotone, including across universe levels. -/
+@[partial_fixpoint_monotone]
+theorem C.bind_mono {α : Type u} {β : Type v} {γ : Sort w} [PartialOrder γ]
+    (f : γ → C α) (g : γ → α → C β) (hf : monotone f) (hg : monotone g) :
+    monotone (fun x => C.bind (f x) (g x)) := by
+  unfold C.bind
+  apply Std.bind_mono
+  · exact hf
+  · intro x y h p
+    have hm : monotone (fun z => (g z p.1 : Result (β × Nat))) := by
+      intro a b hab
+      exact hg a b hab p.1
+    have hk : monotone (fun (_ : γ) (q : β × Nat) =>
+        (ok (q.1, p.2 + q.2) : Result (β × Nat))) := monotone_const _
+    exact Std.bind_mono _ _ hm hk x y h
+
+-- An explicit bind under a recursive call must use the same monotone order
+-- for either universe.
+private def countedLoopFixture {α : Type u} {β : Type v}
+    (m : Result α) (n : Result β) (i : Nat) : C β := counted_do
+  if i = 0 then Counted.storage n
+  else
+    let _ ← Counted.storage m
+    countedLoopFixture m n (i - 1)
+partial_fixpoint
+
 /-- Binds of the original nest to the right, and a bind after an `if` goes
 into its branches; the same for the twin. The walk normalizes both sides with
 these when their shapes differ (the twin's `do` pushes the rest of a block
