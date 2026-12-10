@@ -70,7 +70,7 @@ theorem endpointTraceUntimed_snoc_nonProcess {Secret Message : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)
@@ -108,7 +108,7 @@ theorem endpointTraceUntimed_snoc_nonProcess_open {Secret Message : Type}
     {tr : List (Entry Message)} {reopened : Bool} {x : Rx} {m : RecvMore}
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hend : ended (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
     (hchallenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x)

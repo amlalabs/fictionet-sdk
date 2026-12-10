@@ -25,7 +25,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     (ts : Option (UInt32 × UInt32) := none)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (pre ++ [.user t .abort]) reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a (pre ++ [.user t .abort]) reopened)
+    (hno : NoPendingEndpointObligations cfg a (pre ++ [.user t .abort]) reopened (cookie := cookie))
     (hne : ended (proj (pre ++ [.user t .abort])) = false)
     (hnrst : awaitingRstClose (proj (pre ++ [.user t .abort])) = false)
     (hnpab : pendingAbort a (proj (pre ++ [.user t .abort])) = false)
@@ -48,7 +48,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     let tx := abortRstTx net srcPort dstPort (sndState a (proj tr)).nxt t ts
     let more := abortRstMore net cfg tr
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.sent tx more]) reopened (cookie := cookie) := by
   intro tr tx more
   set tr' := tr ++ [Entry.sent tx more]
   have htr_len : tr.length = pre.length + 1 := by simp [tr]
@@ -206,7 +206,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     rw [take_snoc_le tr _ (by omega)] at hss honce
     rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
@@ -969,7 +969,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       rw [take_snoc_le tr _ (by omega)] at hss honce
       rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
       exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩

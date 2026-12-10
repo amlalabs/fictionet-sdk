@@ -735,7 +735,7 @@ theorem arrive_icmp_abort_syn_sent [noCookie : NoCookieKey cookieKey] {mem : mem
           refine ⟨hend_inc', ⟨net, hnet,
               by rw [show inc'.proto = proj (entries inc'.log) from rfl, hinc'_ent]; exact howed',
               by rw [show inc'.proto = proj (entries inc'.log) from rfl, hinc'_ent]; exact hpab',
-              fun _ => hend_inc', by rw [hinc'_ent]; exact hno',
+              fun _ => hend_inc', by rw [hinc'_ent]; exact (by exact_flag hno'),
               fun _ => Or.inr hend_inc', fun _ => hend_inc',
               by rw [hinc'_ent]; exact hret', by rw [hinc'_ent]; exact hact'⟩, fun hrec' => ?_⟩
           rw [hlat_eq] at hrec'

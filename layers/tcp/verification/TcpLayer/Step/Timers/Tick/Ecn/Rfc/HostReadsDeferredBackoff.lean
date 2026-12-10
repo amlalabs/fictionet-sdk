@@ -263,7 +263,7 @@ theorem mem_deferredBackoffEntries {B E : Type} {row : conn.Conn B E} {now : U64
 Its endpoint log contains the expiry and any advice or report newly queued by it. -/
 theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {net : Network} {now : U64} {cookie : Bool}
+    {inc : Inc Msg} {net : Network} {now : U64} 
     (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
@@ -273,14 +273,14 @@ theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConf
         (UInt32.ofNat row.send.una.val)) U8.max)
     (cond : TimerAuxCond net tcpEndpointConfig inc.agreed (entries inc.log) now.val .timerExpired)
     (trace : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened (fun _ => []) false cookie)
+      inc.start.isReopened (fun _ => []) false (inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened)
+      inc.start.isReopened (inc.own.any Ev.isRebuilt))
     (times : ∀ e ∈ entries inc.log, e.time ≤ now.val) :
     let history := entries inc.log ++ deferredBackoffEntries row now
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed history inc.start.isReopened
-      (fun _ => []) false cookie ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened ∧
+      (fun _ => []) false (inc.own.any Ev.isRebuilt) ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed history inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     TcpLayerTopTimersAuxRfc.NotInRxOrLossReaction history := by
   dsimp only [deferredBackoffEntries]
   refine TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0 tcpEndpointConfig
@@ -322,7 +322,7 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     let after := Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)
     after.Ok cfgOf secret 0 tcpEndpointConfig ∧
     NoPendingEndpointObligations tcpEndpointConfig after.agreed (entries after.log)
-      after.start.isReopened ∧ after.proto = inc.proto := by
+      after.start.isReopened (after.own.any Ev.isRebuilt) ∧ after.proto = inc.proto := by
   dsimp only
   obtain ⟨net, netEq, own, trace⟩ := valid
   obtain ⟨trace', noPending, _⟩ := ecn_deferred_backoff_trace matched four notTw window position count
@@ -346,7 +346,7 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact trace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [log]
-    exact noPending
+    exact (by exact_flag noPending)
   · change proj (entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log) =
       inc.proto
     rw [log]

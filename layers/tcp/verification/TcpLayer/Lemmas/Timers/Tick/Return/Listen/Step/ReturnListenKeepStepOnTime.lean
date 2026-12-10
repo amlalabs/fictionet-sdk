@@ -166,18 +166,18 @@ theorem return_listen_trace_with_abandoned {l : List (CallsEv Msg)} {nm : Nat}
     (hst : row.state = .SynReceived)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (htimes : ∀ e ∈ entries inc.log, e.time ≤ t)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr' : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
-      tcpEndpointConfig inc.agreed (entries inc.log ++ retAll t fresh) inc.start.isReopened offer handed cookie)
+      tcpEndpointConfig inc.agreed (entries inc.log ++ retAll t fresh) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ retAll t fresh) inc.start.isReopened) :
+      (entries inc.log ++ retAll t fresh) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0
       tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row))
-      inc.start.isReopened offer handed cookie ∧
+      inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersTickReturnEnded.retListenAll t fresh (passiveReturnAbandon row))
-      inc.start.isReopened := by
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   let before := entries inc.log ++ retAll t fresh
   by_cases pos : 0 < row.send_buffer.len.val
   · let amt := core.num.U64.saturating_add row.reports.abandoned

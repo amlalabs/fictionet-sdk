@@ -1114,7 +1114,7 @@ theorem call_abort_records [noCookie : NoCookieKey cookieKey]
               by rw [hinc3_proto]; exact owedReplies_snoc_closed _ _ t .abort,
               by rw [hinc3_proto]; exact pendingAbort_snoc_closed _ _ t .abort,
               fun _ => hend3,
-              by rw [hinc3_ent]; exact hno3,
+              by rw [hinc3_ent]; exact (by exact_flag hno3),
               fun _ => Or.inr hend3, fun _ => hend3,
               fun _ _ _ _ _ => Or.inr (Or.inr hend3),
               fun _ _ _ _ _ _ _ => Or.inr hend3⟩, fun hrec' =>

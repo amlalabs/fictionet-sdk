@@ -53,7 +53,7 @@ theorem rmi_snoc_advice {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful
     (started : phase inc.agreed inc.proto ≠ .start)
     (hnest : established inc.agreed inc.proto = false)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened) :
+      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc lwB lwE (l ++ [.negativeAdvice nm pair t]) nm (advised row)
       { inc with own := inc.own ++ [.entry (.negativeAdvice t)] } := by
   set inc' := TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.negativeAdvice t)] with hinc'_def

@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Prepare.SameFields
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Inv.PathRetry.Kept
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -70,7 +71,7 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
     let released := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened ∧
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
     OrphanReleaseRecorded row (entries released.log) := by
   have member : inc ∈ cs nm := by rw [last]; simp
   obtain ⟨net, networkEq, own, trace⟩ := (hreads.1 nm matched.in_names).2.2.2.2.2.2.2.2 inc member
@@ -151,13 +152,12 @@ theorem release_finWait2_arming {l : List (CallsEv Msg)} {nm : Nat}
     exact (matched.rto_sync live).1
 
 /-- The armed row matches the incarnation with its release entry. -/
-theorem release_same_state_match
-    {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
+theorem release_same_state_match     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {t : Nat}
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
     (notListen : row.state ≠ .Listen)
     (bounds : HasFourTuple row.state → TcpLayerTopFrame.RowBounds row)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t .release]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t .release]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [.release t nm false]) nm
       (TcpEffect.releasedRow row) (TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]) := by
   apply TcpLayerTopFrame.rowMatchesInc_frame_extendLast matched bounds [.orphaned]
@@ -854,14 +854,14 @@ private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : L
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
       (queued inc.agreed (entries inc.log) = 0 →
-        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened) ∧
+        NoPendingEndpointObligations tcpEndpointConfig inc.agreed closed inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) ∧
       (0 < queued inc.agreed (entries inc.log) →
         EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
           inc.agreed (closed ++ [.report t .closing]) inc.start.isReopened
           (hostStaleOffer host record nm released) (hostHandedOff host record nm released)
           (released.own.any Ev.isRebuilt) ∧
         NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-          (closed ++ [.report t .closing]) inc.start.isReopened) := by
+          (closed ++ [.report t .closing]) inc.start.isReopened (cookie := released.own.any Ev.isRebuilt)) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro ev released host record tr first closed
@@ -901,7 +901,7 @@ private theorem release_early_endpoint [noCookie : NoCookieKey cookieKey] {l : L
     simp [written, sendStream, List.filterMap_append]
   obtain ⟨closeTrace, endTrace, noReport, report⟩ :=
     endpoint_close_early_steps (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed tr inc.start.isReopened t trace obligations eachTime
+      inc.agreed tr inc.start.isReopened t trace (by exact_flag obligations) eachTime
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_ended)
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_awaiting_rst)
       (by rw [show proj tr = inc.proto from protoEq]; exact matched.not_pending_abort)
@@ -941,7 +941,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
         inc.agreed (entries next.log) inc.start.isReopened
         (hostStaleOffer (toHostLog (l ++ es)) records nm next)
         (hostHandedOff (toHostLog (l ++ es)) records nm next) (next.own.any Ev.isRebuilt) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened := by
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries next.log) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro wire es log next records
@@ -1131,7 +1131,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
       simpa only [es, wire, toHostLog_append, toHostLog, L2, L1, L0, release, close, closed,
         Bool.false_eq_true, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr
-    · rw [r2Entry, r1Entry]; exact noReport hasQueued
+    · rw [r2Entry, r1Entry]; exact_flag noReport hasQueued
   | true =>
     let closing : Ev Msg := .entry (.report t .closing)
     let r3 := TcpLayerTopRecoverable.extendLast r2 closing
@@ -1198,7 +1198,7 @@ private theorem release_early_reads [noCookie : NoCookieKey cookieKey] {l : List
       simpa only [c3, es, wire, toHostLog_append, toHostLog, L3, L2, L1, L0, release, close, closed,
         closing, ↓reduceIte, List.append_nil, List.append_assoc, List.singleton_append,
         List.cons_append, List.nil_append] using tr
-    · rw [same, r3Entry, r2Entry, r1Entry]; exact pending
+    · rw [same, r3Entry, r2Entry, r1Entry]; exact (by exact_flag pending)
 
 private def earlyReleaseRow (row : conn.Conn Bf Rn) (clock : U64) (clear report : Bool) :
     conn.Conn Bf Rn :=
@@ -1433,7 +1433,7 @@ private theorem early_release_frame [noCookie : NoCookieKey cookieKey]
         exact early_release_slot old window
       · intro _ timed
         exact ⟨ended, ⟨net, netEq, by rw [protoSnoc]; exact owedReplies_snoc_closed _ _ _ _,
-          by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, pending,
+          by rw [protoSnoc]; exact pendingAbort_snoc_closed _ _ _ _, fun _ => ended, (by exact_flag pending),
           fun _ => Or.inr ended, fun _ => ended, fun _ _ _ _ _ => Or.inr (Or.inr ended),
           fun _ _ _ _ _ _ _ => Or.inr ended⟩, timed ended⟩)
     (hdtw := fun _ _ nonclosed _ => (nonclosed rfl).elim)

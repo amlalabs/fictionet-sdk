@@ -228,7 +228,7 @@ theorem goStep_adv_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Me
       f.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c') c' inc')
     -- the other clauses of `ProcRowOk`
     (h_pending_report_pullable : ¬ TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig
-        inc'.agreed (entries inc'.log) inc'.start.isReopened →
+        inc'.agreed (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) →
       c'.reports.pending = true ∧ s'.reports_owed = true)
     -- the host clock after the call
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)

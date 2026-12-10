@@ -130,7 +130,7 @@ fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agre
 `path_room`, `in_names`, `not_ended`, `not_awaiting_rst`, `not_pending_abort`,
 `no_abort_call`, `no_pending_obl`). -/
 theorem rowMatchesInc_after_emit_of_minimal
-{cookie : Bool}    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}
@@ -179,7 +179,7 @@ theorem rowMatchesInc_after_emit_of_minimal
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr0 : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
-      staleOffer handedOff (cookie := cookie))
+      staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (ht_le : ∀ y ∈ entries inc.log, y.time ≤ tx.t)
     (hvu' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 inc.agreed (inc.proto ++ [.sent tx]))

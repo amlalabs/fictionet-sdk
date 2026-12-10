@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -561,7 +562,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (t : Nat)
     (noRetry : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired t]) inc.start.isReopened) :
+      (entries inc.log ++ [.timerExpired t]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ timerExpiryKept, o.Kept nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.timerExpired t)⟩)])
       [Ev.entry (.timerExpired t)] := by
@@ -609,7 +610,7 @@ theorem timerExpiry_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       unfold connectionLive
       rw [hopen, hproj]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨?_, ?_, ?_, ?_⟩

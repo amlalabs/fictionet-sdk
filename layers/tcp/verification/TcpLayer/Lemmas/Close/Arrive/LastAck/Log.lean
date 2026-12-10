@@ -214,7 +214,7 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     {tr : List (Entry M)} {reopened : Bool} {t : Nat}
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hno_abort : tr.any Entry.abortCall = false)
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hend : ended (proj tr) = false)
@@ -227,7 +227,7 @@ theorem lastAck_close_endpoint {Secret M : Type} {cfgOf : Secret → LocalConfig
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened := by
+      (tr ++ [.wire (.closed t .finished)] ++ [.report t .closedNormally]) reopened (cookie := cookie) := by
   have hvalid : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [.wire (.closed t .finished)])) := by
     rw [TcpLayerTopHandshakeReclaim.proj_snoc_closed]
     apply TcpLayerTopRecoverable.validTraceUntimed_snoc_closed net a (proj tr) t .finished htr.2.2.2.2.1

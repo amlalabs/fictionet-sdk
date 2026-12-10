@@ -96,13 +96,13 @@ segment starts at or above SND.UNA (`hseq_ge`), or is the keep-alive one octet b
 (`hka_seg`: SND.MAX = SND.UNA, a bare `ACK` with no text, so `keepAliveForm` holds and the
 hypothesis excludes it). Its stream position is `planSeq - (ISS + 1)` and the urgent end is
 `SND.UP = ISS + 1 + off` (`urgent_sync`), so `emitSendLocal`'s choice is the one asked. -/
-theorem emitStep_hurg_active {cookie : Bool}(lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
+theorem emitStep_hurg_active (lwB : PoolProofs.Lawful bR bM) (lwE : PoolProofs.Lawful eR eM)
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {net : Network}
     {planSeq : U64} {seg : Segment}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hiss_una : row.send.iss.val ≤ row.send.una.val)
     (huna_max : row.send.una.val ≤ row.send.max.val)

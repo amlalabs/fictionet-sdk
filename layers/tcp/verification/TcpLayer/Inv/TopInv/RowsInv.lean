@@ -42,7 +42,7 @@ def ClosedIncOk (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKe
     (((lastAck inc.agreed inc.proto && ourFinAcked inc.agreed inc.proto) ||
       timeWait inc.agreed inc.proto) = true → ended inc.proto = true) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened ∧
+      (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) ∧
     ((entries inc.log).any Entry.closeCall = true →
       (ourFinSeq inc.proto).isSome = true ∨ ended inc.proto = true) ∧
     ((entries inc.log).any Entry.abortCall = true → ended inc.proto = true) ∧

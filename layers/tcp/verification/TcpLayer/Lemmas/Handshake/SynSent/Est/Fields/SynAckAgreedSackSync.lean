@@ -1,3 +1,4 @@
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -481,11 +482,11 @@ theorem synAck_no_pending_obl {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     (hno : NoPendingEndpointObligations tcpEndpointConfig a'
       (entries inc.log ++ TcpLayerTopHandshakeEstRxTrace.estBurst Msg x m rtt cg urg)
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l' nm row (synAckInc inc a' x m rtt cg urg) := by
   simp only [Fld.holds, synAckInc_agreed, synAckInc_entries,
     TcpLayerTopHandshakeSynSentEstKept.synAckInc_start]
-  exact hno
+  exact (by exact_flag hno)
 
 /-- `agreed_sack_sync`: SACK is on exactly when the `<SYN,ACK>`, the one peer
 SYN, permits it (RFC 2018 section 2); every SYN of ours sent in SYN-SENT

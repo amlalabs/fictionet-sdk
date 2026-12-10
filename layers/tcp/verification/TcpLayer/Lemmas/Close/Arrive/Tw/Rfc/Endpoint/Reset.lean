@@ -17,6 +17,7 @@ import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.EndpointSnocTwCore
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.Endpoint.Core.ForallPrefixesSnocTw
 import TcpLayer.Lemmas.Close.Arrive.Tw.Rfc.State
 import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopCloseArriveTwRfc: EndpointTraceUntimed when the arrival resets the row -/
 
@@ -37,7 +38,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -61,7 +62,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     let tr2 := tr ++ [.received x m, .report x.t .aborted]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a tr2 reopened ∧
+    NoPendingEndpointObligations cfg a tr2 reopened (cookie := cookie) ∧
     owedReplies a (proj tr2) = [] ∧
     pendingAbort a (proj tr2) = false ∧
     ended (proj tr2) = true ∧
@@ -277,7 +278,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) (Or.inl rfl)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),
@@ -802,7 +803,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
             by rwa [take_snoc_le_tw tr1 er (by omega)],
             by rwa [take_snoc_le_tw tr1 er (by omega)]⟩
   -- Prove `NoPendingEndpointObligations` on `tr2`
-  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened := by
+  have hno2 : NoPendingEndpointObligations cfg a tr2 reopened cookie := by
     rw [htr2_eq]
     refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩
     · intro i xr mr hi _
@@ -867,7 +868,7 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
       have hsamp0 := (rttSamplingPossible_append a tr [.received x m] i j hjlt).mp hsamp1
       obtain ⟨k, hik, hkre, tk, rk, hk⟩ := hNoRtt i j s n xr mr hij
         (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) (by omega)]; exact hi)
-        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) (Or.inl rfl)
+        (by rw [← getElem?_snoc_lt_tw (x := Entry.received x m) hjlt]; exact hj) hck
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := i) (by omega)]; exact hss)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega)]; exact hso)
         (by rw [← take_snoc_le_tw tr (Entry.received x m) (k := j) (by omega),
@@ -897,6 +898,6 @@ theorem endpoint_snoc_tw_reset {cookie : Bool} {Secret M : Type}
     rw [hproj2, hproj1]; exact ended_snoc_tw_reset hact_rst
   have hret2 : RetransmittedOnExpiry a tr2 := fun _ _ _ _ _ => Or.inr (Or.inr hend2)
   have hact2 : ActiveOpenSentOk net a tr2 := fun _ _ _ _ _ _ _ => Or.inr hend2
-  exact ⟨het2, hno2, howed2, hpab2, hend2, hret2, hact2⟩
+  exact ⟨het2, (by exact_flag hno2), howed2, hpab2, hend2, hret2, hact2⟩
 
 end TcpLayerTopCloseArriveTwRfc

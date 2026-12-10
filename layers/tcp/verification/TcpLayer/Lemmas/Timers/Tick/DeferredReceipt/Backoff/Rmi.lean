@@ -1,5 +1,6 @@
 import FictionetLayerTcp
 import RfcFormTcpReading
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 import RfcFormTcpHeldReadings
 import StorageLaws
 import RttProofs
@@ -84,8 +85,7 @@ section UnifiedBranches
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem deferred_backoff_rmi
-    {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
+theorem deferred_backoff_rmi     {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {net : Network}
     {l : List (CallsEv Msg)} {nm : Nat} {p}
     {row rowI row1 marked : conn.Conn Bf Rn} {inc : Inc Msg}
     {rtt' : fictionet_core.rtt.Tcp} {deadline now : U64}
@@ -101,13 +101,14 @@ theorem deferred_backoff_rmi
     (hdef : row.retrans.first_handoff = .Deferred)
     (hle : row.now.val ≤ now.val) (hpair : p = inc.pair)
     (hrec : RowRecovery row inc) (horig : DeferredOriginFacts row inc)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr0 : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handed cookie)
+      inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hno' : NoPendingEndpointObligations tcpEndpointConfig
       (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).agreed
       (entries (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).log)
-      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened)
+      (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).start.isReopened
+      ((Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).own.any Ev.isRebuilt))
     (hproto' : (Inc.appendOwn inc ((waitingBackoffEntries row now).map Ev.entry)).proto = inc.proto)
     (hwf : WaitingRowFields row rowI row1 marked rtt' deadline now)
     (hrtoVal : rtt'.rto.val = min 60000 (2 * row.rtt.rto.val))
@@ -126,8 +127,10 @@ theorem deferred_backoff_rmi
       o.Kept nm l inc (l ++ entriesB.map (closeEv nm inc.pair)) (entriesB.map Ev.entry) := by
     rw [hentriesB]
     exact waiting_backoff_log_kept nm l inc now.val none false na rep (by
-      simpa only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
-        hwb] using hno')
+      have h := hno'
+      simp only [appendOwn_agreed, appendOwn_start, appendOwn_entries, entries_map_entry,
+        hwb] at h
+      exact_flag h)
   have hpartsSame := waiting_parts_same hwf hle
   rw [hpair]
   refine rowMatchesInc_frame hm hbounds waitingChangedParts hpartsSame waitingBackoffKept hkept ?_

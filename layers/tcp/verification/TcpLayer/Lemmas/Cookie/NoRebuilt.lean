@@ -44,6 +44,13 @@ theorem NoPendingEndpointObligations.withCookie {Message : Type} {cfg : Endpoint
   exact ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9,
     fun i j s n x m hij hs hx _ => h10 i j s n x m hij hs hx (Or.inl rfl), h11, h12⟩
 
+/-- No obligation pending, read with one cookie flag, read with an equal one. -/
+theorem NoPendingEndpointObligations.cookie_eq {Message : Type} {cfg : EndpointConfig} {a : Agreed}
+    {tr : List (Entry Message)} {reopened c₁ c₂ : Bool}
+    (h : NoPendingEndpointObligations cfg a tr reopened c₁) (same : c₁ = c₂) :
+    NoPendingEndpointObligations cfg a tr reopened c₂ :=
+  same ▸ h
+
 end TcpProtoSpec
 
 namespace TcpLayerCookie
@@ -165,6 +172,13 @@ theorem any_isRebuilt_append {own es : List (Ev Message)}
     rw [fresh e member] at h; cases h
   rw [this, Bool.or_false]
 
+/-- Entries logged as such hold no rebuilt event. -/
+@[simp] theorem any_isRebuilt_map_entry (es : List (Entry Message)) :
+    (es.map Ev.entry).any Ev.isRebuilt = false :=
+  List.any_eq_false.mpr fun e member h => by
+    obtain ⟨_, _, rfl⟩ := List.mem_map.mp member
+    cases h
+
 /-- An entry logged as such keeps the cookie flag of `Inc.Ok`. -/
 theorem any_isRebuilt_snoc_entry (own : List (Ev Message)) (e : Entry Message) :
     (own ++ [Ev.entry e]).any Ev.isRebuilt = own.any Ev.isRebuilt :=
@@ -186,6 +200,7 @@ theorem TcpProtoSpec.EndpointTraceUntimed.cookie_eq {Secret Message : Type}
     TcpProtoSpec.EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff c₂ :=
   same ▸ trace
 
+set_option hygiene false in
 /-- Closes `c.own.any Ev.isRebuilt = c'.own.any Ev.isRebuilt` for a log `c'` that is `c` with
 entries of its own appended (one, two or three snocs, or a mapped list). -/
 macro "cookie_flag" : tactic => `(tactic| first
@@ -204,13 +219,22 @@ macro "cookie_flag" : tactic => `(tactic| first
      intro _ m
      simp only [List.mem_cons, List.mem_singleton, List.not_mem_nil, or_false] at m
      rcases m with rfl | rfl | rfl | rfl | rfl | rfl <;> rfl)
-  | (simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]))
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [List.any_append, Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopFrame.Inc.appendOwn, List.any_append, Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopRecoverable.extendLast, List.any_append, Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopTimersTickReads.extendMany, List.any_append, Ev.isRebuilt]; done)
+  | (set_option linter.unusedSimpArgs false in simp (config := { zetaDelta := true }) [TcpLayerTopDataGeneralGoLog.procInc, List.any_append, Ev.isRebuilt]; done))
 
 /-- `exact_flag t` closes an endpoint-trace goal from `t` read with the log's cookie flag:
 `t` without the flag (`withCookie`) or with the flag of a log the goal's extends by entries. -/
 syntax "exact_flag " term : tactic
 macro_rules
   | `(tactic| exact_flag $t) => `(tactic| first
+      | exact $t
       | exact ($t).withCookie _
-      | (refine ($t).cookie_eq ?_; cookie_flag))
+      | exact TcpProtoSpec.NoPendingEndpointObligations.withCookie $t _
+      | (refine ($t).cookie_eq ?_; cookie_flag)
+      | (refine TcpProtoSpec.NoPendingEndpointObligations.cookie_eq $t ?_; cookie_flag)
+      | (refine TcpProtoSpec.NoPendingEndpointObligations.cookie_eq
+          (TcpProtoSpec.NoPendingEndpointObligations.withCookie $t _) ?_; cookie_flag))
 

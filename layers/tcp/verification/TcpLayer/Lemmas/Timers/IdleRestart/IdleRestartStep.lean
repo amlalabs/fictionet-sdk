@@ -88,7 +88,7 @@ theorem slotInv_after_idleRestart [noCookie : NoCookieKey cookieKey]
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       (slotRecordId i row) restarted inc')
     (hno' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed (entries inc'.log)
-      inc'.start.isReopened) :
+      inc'.start.isReopened (inc'.own.any Ev.isRebuilt)) :
     SlotInv laws config key cookieKey cs'
       (l ++ [TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId i row) inc.pair (.idleRestart clk.val cv)])
       clk ro ao i restarted := by
@@ -453,13 +453,14 @@ theorem idleRestart_step [noCookie : NoCookieKey cookieKey]
   obtain ⟨hR', hno', hproto'⟩ := hostReads_append_idleRestart cv hR hrm.in_names hcs_eq
     hRel.clock_inv.host_time_le hRows.handOffs_complete hrm.not_ended hstep hrm.no_pending_obl
   have hno_raw : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [eIdle]) inc.start.isReopened := by
+      (entries inc.log ++ [eIdle]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
     have hent : entries (Inc.appendOwn inc [Ev.entry eIdle]).log = entries inc.log ++ [eIdle] := by
       rw [appendOwn_entries]; simp [entries]
     change NoPendingEndpointObligations tcpEndpointConfig (Inc.appendOwn inc [Ev.entry eIdle]).agreed
       (entries inc.log ++ [eIdle]) (Inc.appendOwn inc [Ev.entry eIdle]).start.isReopened
+      (inc.own.any Ev.isRebuilt)
     rw [← hent]
-    exact hno'
+    exact_flag hno'
   have hrm' := rowMatchesInc_after_idleRestart hRows hslot hrm four noTw noSs noSr mssBound hrun_clk hno_raw
   obtain ⟨sameCount, readBack⟩ := laws.rows.2.1 s.rows i row back hmut restarted
   have hup : TcpLayerTopTimersTickFrame.SlotUpdate mem s s' i restarted :=

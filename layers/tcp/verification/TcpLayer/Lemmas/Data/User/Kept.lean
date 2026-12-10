@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.RowsInvPlus.Kit
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # A SEND or RECEIVE call keeps the log observers (`TcpLayerTopDataUserKept`)
 
@@ -57,7 +58,7 @@ obligations of the extended log. -/
 theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e : Entry Msg}
     (he : IsDataUserEntry e)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [e]) inc.start.isReopened) :
+      (entries inc.log ++ [e]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ dataUserKept, o.Kept nm l inc (l ++ [.host (.conn nm ⟨none, none, .entry e⟩)])
       [Ev.entry e] := by
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry e]).log =
@@ -113,7 +114,7 @@ theorem dataUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) {e
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [habort]; exact h
     · rw [hlive]; exact h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     rw [TcpLayerTopFrame.appendOwn_log]

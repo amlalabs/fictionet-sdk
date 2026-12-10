@@ -260,7 +260,7 @@ theorem unsent_row_rel_of_cond [noCookie : NoCookieKey cookieKey] {mem : memory.
         (hostStaleOffer (toHostLog (l ++ es)) cs nm inc)
         (hostHandedOff (toHostLog (l ++ es)) cs nm inc) (inc.own.any Ev.isRebuilt) ∧
       TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc2.agreed
-        (TcpProtoSpec.entries inc2.log) inc2.start.isReopened := by as_aux_lemma =>
+        (TcpProtoSpec.entries inc2.log) inc2.start.isReopened (inc.own.any Ev.isRebuilt) := by as_aux_lemma =>
     have hag : inc2.agreed = inc.agreed := rfl
     have hstart : inc2.start = inc.start := rfl
     rw [hinc_entries, hag, hstart]

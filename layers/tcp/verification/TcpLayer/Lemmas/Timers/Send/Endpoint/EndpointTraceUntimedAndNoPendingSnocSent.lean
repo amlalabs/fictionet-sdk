@@ -30,7 +30,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (tr : List (Entry M)) (reopened : Bool) (x : Tx) (m : SendMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ x.t)
     (hrst_owed : x.seg.header.flags.rst = true → owedReplies a (proj tr) ≠ [])
     (hne : ended (proj tr) = false)
@@ -46,7 +46,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
     (hopened : x.seg.isInitialSyn = true → openedActively tr = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.sent x m]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [Entry.sent x m]) reopened (cookie := cookie) := by
   let e : Entry M := Entry.sent x m
   let tr' : List (Entry M) := tr ++ [e]
   have hne_recv : ∀ y n, e ≠ .received y n := fun _ _ h => by simp [e] at h
@@ -144,7 +144,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_sent
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [reactionEnd_snoc_sent tr x m hjlt], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok

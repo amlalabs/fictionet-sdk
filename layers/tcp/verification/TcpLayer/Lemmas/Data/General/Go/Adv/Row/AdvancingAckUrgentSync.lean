@@ -155,7 +155,7 @@ exactly when the ACK reaches SND.UP (`advance_una_cold`), and the acknowledged s
 SND.UNA - ISS - 1 before (`TcpLayerTopDataSend.ackedStreamOffset_eq_of_noFin`), grows by the
 octets this ACK covers; the reaction entries are no `SEND` calls and only `cwndReduced`
 protocol events. -/
-theorem advancing_ack_urgent_sync {cookie : Bool} {Bf Rn : Type}
+theorem advancing_ack_urgent_sync {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -164,7 +164,7 @@ theorem advancing_ack_urgent_sync {cookie : Bool} {Bf Rn : Type}
     {net : Network} {x : Rx} {m : RecvMore} {es : List (Entry Msg)} {ack : U64}
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
-      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := cookie))
+      inc.agreed (entries inc.log) inc.start.isReopened staleOffer handedOff (cookie := inc.own.any Ev.isRebuilt))
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hft : HasFourTuple c.state)
     (hfin : c.send.fin = .None ∨ c.send.fin = .Queued)

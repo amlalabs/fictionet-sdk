@@ -788,8 +788,9 @@ theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory
     hdispatch hreact hrs hstep
   show NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries (procInc inc (Entry.received x m :: es)).log) inc.start.isReopened
+      ((procInc inc (Entry.received x m :: es)).own.any Ev.isRebuilt)
   rw [procInc_entries]
-  exact hN
+  exact_flag (hN)
 
 #print axioms close_go_no_pending_obl
 

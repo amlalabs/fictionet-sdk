@@ -161,7 +161,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ e ∈ tr, e.time ≤ x.t)
     (hnest : established a (proj tr) = false)
     (hntw : timeWait a (proj tr) = false)
@@ -210,7 +210,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ estBurst M x m rtt cg urg) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ estBurst M x m rtt cg urg) reopened (cookie := cookie) := by
   let suf := estBurst M x m rtt cg urg
   let tr' := tr ++ suf
   have hsuf_eq : suf = .received x m :: estTail M x.t rtt cg urg := estBurst_eq_cons M x m rtt cg urg
@@ -517,7 +517,7 @@ theorem endpointTraceUntimed_and_noPending_est_rx
         rw [take_append_le tr suf (by omega)] at honce
         rw [take_append_le tr suf (by omega), take_append_le tr suf (by omega)] at hout
         have hsamp := (rttSamplingPossible_append a tr suf i j hjlt).mp hsampling
-        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj (Or.inl rfl) hss honce hout hsamp
+        obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x0 m0 hij hi hj hck hss honce hout hsamp
         have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
         exact ⟨k, hik, by rwa [hre_eq j hjlt], tk, r, by rwa [getElem?_append_lt hklt]⟩
       · subst hj_eq; subst x0; subst m0

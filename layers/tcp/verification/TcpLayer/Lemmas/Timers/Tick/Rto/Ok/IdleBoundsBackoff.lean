@@ -91,7 +91,7 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     (started : phase inc.agreed inc.proto ≠ .start)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep)
-      inc.start.isReopened) :
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     let es := TcpLayerTopTimersRtoRfc.rtoBackoffEntries t cong cr na rep
     ∀ o ∈ backoffKept, o.Kept nm l inc (l ++ es.map (closeEv nm inc.pair)) (es.map Ev.entry) := by
   dsimp only
@@ -146,7 +146,7 @@ theorem backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
     rw [openCall_backoff, hproj, phase_cw, ended_cw]
     exact id
   case owed => exact owedReplies_cw _ _ _ _
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact congrFun (bytesSent_cw _ _ _)
   case phase => exact phase_cw _ _ _ _
   case calls =>
@@ -252,7 +252,7 @@ theorem rto_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret 
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendMany inc ((rtoEntries inc r c' now).map Ev.entry)).Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ rtoEntries inc r c' now) inc.start.isReopened := by
+      (entries inc.log ++ rtoEntries inc r c' now) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   have htt := TcpLayerTopTimersTickEcnRfc.entries_time_le ht
   obtain ⟨h1, h2, _⟩ := TcpLayerTopTimersRtoRfc.rto_backoff_burst_rfc cfgOf secret net 0

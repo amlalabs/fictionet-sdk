@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Recoverable.Tags
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -178,9 +179,9 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -212,17 +213,17 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened offer handed cookie ∧
+        inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened := by
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hV := validTraceUntimed_snoc_process_open_compatible htr.2.2.2.2.1
     hm.not_ended hm.not_awaiting_rst hm.not_pending_abort hla hntw hports rfl
     (fun last hl => entry_time_le_proj htime last (List.mem_of_getLast? hl)) hsyn hcompat hrecv
   obtain ⟨hca_rx, hloss5, hrtt_ok, hcong_ok, hcwnd_ok, hrep_new, hrtt_new⟩ := hreact
   have hburst := TcpLayerTopDataProcBurst.proc_rx_react_burst_ok (optRtt := optRtt)
     (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
-    htr hm.no_pending_obl hact hsyn (fun waiting => by
+    htr (by exact_flag hm.no_pending_obl) hact hsyn (fun waiting => by
       have h : timeWait inc.agreed inc.proto = true := waiting
       rw [hntw] at h
       cases h) hchallenge hm.not_ended htime hV hlocal hret hm.no_abort_call
@@ -245,9 +246,9 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hcompat : CrossingAckCompatible inc.agreed inc.proto x)
     (hla : lastAck inc.agreed inc.proto = true → ourFinAcked inc.agreed inc.proto = false)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -279,10 +280,10 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened offer handed cookie ∧
+        inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened :=
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) :=
   go_slice_trace_proc rb key net lwB lwE (x := x) (m := m)
     (optRtt := optRtt) (optUrg := optUrg) (optCong := optCong) (emitCwndRed := emitCwndRed)
     env.time_wait (by rw [env.phase]; intro h; cases h) hm hcompat hla htr hrecv hact hsyn hchallenge
@@ -318,9 +319,9 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (env : OpenEnv lwB lwE c inc.agreed inc.proto rs)
     (hm : RowMatchesInc lwB lwE l nm c inc)
     (hest : c.state = .Established) (hiu : c.send.iss.val < c.send.una.val)
-    {offer : Nat → List (Option Bool)} {handed cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handed : Bool}
     (htr : EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log) inc.start.isReopened offer handed cookie)
+      (entries inc.log) inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt))
     (hrecv : RecvOk net (tcpLocalConfigOf rb key) inc.agreed inc.proto x)
     (hact : x.d.action = .process) (hsyn : x.seg.header.flags.syn = false)
     (hchallenge : ChallengeArrivalOk (tcpLocalConfigOf rb key) tcpEndpointConfig inc.agreed
@@ -352,10 +353,10 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
       emitCwndRed) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened offer handed cookie ∧
+        inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
       NoPendingEndpointObligations tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
-        inc.start.isReopened := by
+        inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hft : HasFourTuple c.state := by rw [hest]; trivial
   have hnss : c.state ≠ .SynSent := by rw [hest]; intro hh; cases hh
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by
@@ -468,7 +469,7 @@ theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   dsimp only
@@ -510,7 +511,7 @@ theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key
     hm.in_names hcs hm.not_ended hnstart htimeH hact
     hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
-  exact ⟨h, hN⟩
+  exact ⟨h, (by exact_flag hN)⟩
 
 #print axioms go_slice_reads_proc
 
@@ -571,7 +572,7 @@ theorem go_slice_reads_open_compatible [noCookie : NoCookieKey cookieKey] (rb : 
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened :=
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) :=
   go_slice_reads_proc rb key net lwB lwE (x := x) (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (optCong := optCong) (emitCwndRed := emitCwndRed) (rs := rs)
     hR complete hcs env.time_wait (by rw [env.phase]; intro hh; cases hh) hm hcompat hla hnet hrecv hact
@@ -659,7 +660,7 @@ theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key 
       (toHostLog (l ++ procEv nm inc.pair x m :: advRest nm x.t optRtt optUrg optCong emitCwndRed rs))
       (Function.update cs nm (init ++ [procInc inc (Entry.received x m :: es)])) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened := by
+      (entries inc.log ++ Entry.received x m :: es) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) := by
   have hft : HasFourTuple c.state := by rcases hest with h | h <;> rw [h] <;> trivial
   have hnss : c.state ≠ .SynSent := by rcases hest with h | h <;> rw [h] <;> intro hh <;> cases hh
   have hsynA : (sndState inc.agreed inc.proto).synAcked = true := by

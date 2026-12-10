@@ -33,7 +33,7 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
     (x : Rx) (m : RecvMore)
     {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (het : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff (cookie := cookie))
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hports : ∀ y ∈ (proj tr).filterMap (fun e => match e with
       | .sent t => some (t.seg.header.srcPort, t.seg.header.dstPort)
       | .received r => some (r.seg.header.dstPort, r.seg.header.srcPort)
@@ -62,7 +62,7 @@ theorem endpoint_snoc_tw_stay {cookie : Bool} {Secret M : Type}
       else x.d.timestampOffer = tsOfferSetting a tr reopened)
     (challenge : ChallengeArrivalOk (cfgOf secret) cfg a tr x) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.received x m]) reopened staleOffer handedOff (cookie := cookie) ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have het' := endpoint_snoc_tw_core cfgOf secret net tolPpm cfg a tr reopened x m het hno
     hports ht hne hnrst hnpab htw hph_sync hiss huna_nxt htw_lt hnsyn hCap' hAg' hrecv hnabort hm_loc hm_rr offer challenge
   have htw0 := htw

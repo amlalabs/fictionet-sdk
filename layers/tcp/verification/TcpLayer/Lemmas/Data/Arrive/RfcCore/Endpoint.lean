@@ -213,13 +213,13 @@ theorem sndState_iss_none_of_ourSyns_nil (a : Agreed) (p : List Event)
     | closed _ _ | cwndReduced _ | pathMtuReduced _ _ | pathMtuConfirmed _ _ | pathProbeRequested _ _ _ | closeRequested _ =>
       exact hi
 
-theorem noPendingEndpointObligations_snoc_nonProcessReply {Message : Type}
+theorem noPendingEndpointObligations_snoc_nonProcessReply {cookie : Bool} {Message : Type}
     (cfg : EndpointConfig) (a : Agreed) (tr : List (Entry Message)) (reopened : Bool)
     (x : Rx) (m : RecvMore) (h : IsNonProcessReply x.d.action)
     (hflt : (sndState a (proj tr)).iss.isSome = true →
       ((sndState a (proj tr)).nxt - (sndState a (proj tr)).una).toNat ≤ 2147483648)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [.received x m]) reopened (cookie := cookie) := by
   have hne := isNonProcessReply_ne_process h
   have hne_rst : x.d.action ≠ .reset := by rcases h with h | h <;> simp [h]
   have hnr : (Entry.received x m : Entry Message).isReaction = false := rfl

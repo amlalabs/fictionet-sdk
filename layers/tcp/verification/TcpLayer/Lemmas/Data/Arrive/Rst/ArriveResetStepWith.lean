@@ -743,7 +743,7 @@ theorem arrive_reset_step_with [noCookie : NoCookieKey cookieKey]
       · rw [hproto2]; exact pendingAbort_snoc_rx inc.agreed inc.proto x
       · rw [hent2]
         exact noPendingEndpointObligations_snoc_reset_report tcpEndpointConfig inc.agreed _ _ x m t rep hrst
-          hflt_at hmatch0.no_pending_obl
+          hflt_at (by exact_flag hmatch0.no_pending_obl)
   have pairs : ChangedPairs mem s' at_ row' := by
     refine ⟨fun _ _ _ _ live _ => ?_⟩
     rw [hstate] at live

@@ -73,7 +73,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
     (hnrst : awaitingRstClose c.proto = false)
     (hnpa : pendingAbort c.agreed c.proto = false)
     (hno_rst : ∀ o, Reply.rst o ∉ owedReplies c.agreed c.proto)
-    (hno_obl : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened)
+    (hno_obl : NoPendingEndpointObligations cfg c.agreed (entries c.log) c.start.isReopened (cookie := c.own.any Ev.isRebuilt))
     (hno_abort : (entries c.log).any Entry.abortCall = false)
     (hack : AckDeadlinesOkCalls l nm c.agreed c.proto)
     (hno_missed : ∀ i r, c.proto[i]? = some (.received r) → needsAck c.agreed (c.proto.take i) r = true →
@@ -131,7 +131,8 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       nm ∈ names (toHostLog l') →
       AckDeadlinesOkCalls l' nm c'.agreed c'.proto →
       FinishedAckOkCalls l' nm c'.agreed c'.proto →
-      NoPendingEndpointObligations cfg c'.agreed (entries c'.log) c'.start.isReopened →
+      NoPendingEndpointObligations cfg c'.agreed (entries c'.log) c'.start.isReopened
+        (c'.own.any Ev.isRebuilt) →
       (∃ t0 cl0, c'.proto = c.proto ++ [.closed t0 cl0] ∨
         ∃ tx0, c'.proto = c.proto ++ [.sent tx0, .closed t0 cl0]) →
       IncFinishedCalls cfgOf secret tolPpm cfg l' nm c'
@@ -154,7 +155,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
       · rw [h1]; exact pendingAbort_snoc_closed _ _ _ _
       · rw [h2, show c.proto ++ [.sent tx0, .closed t0 cl0] = (c.proto ++ [.sent tx0]) ++ [.closed t0 cl0] by simp]
         exact pendingAbort_snoc_closed _ _ _ _
-    exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno'.withCookie _,
+    exact ⟨net', hnet', htr', hack', how', hpab', hfinAck', fun _ => hend', hno',
       fun _ => Or.inr hend', fun _ => hend', fun _ _ _ _ _ => Or.inr (Or.inr hend'),
       fun _ _ _ _ _ _ _ => Or.inr hend'⟩
   -- Helper for Cases 1 & 2 (`cause = .finished` or `cause = .timeWaitDone`)!
@@ -481,7 +482,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
               (by rw [hhost_ext, names_append]; exact List.mem_append_left _ hnm2)
               (by rw [hproto3_eq, htx_eq]; exact ackDeadlinesOkCalls_append_right hack3)
               (by rw [hproto3_eq, htx_eq]; exact finishedAckOkCalls_append_right hfinAck3)
-              (by rw [hent3]; exact hstep3.2) ⟨t, .abort, Or.inr ⟨tx, hproto3'⟩⟩
+              (by rw [hent3]; exact_flag hstep3.2) ⟨t, .abort, Or.inr ⟨tx, hproto3'⟩⟩
           · rw [hhost_ext]
             exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete2 ordinary
       · -- Case 3: `abortMayRst = false` -> `[reclaimed t, closed t .abort]`!
@@ -602,7 +603,7 @@ theorem finish_one_live_record {cookies : Option TcpProtoSpec.Cookie.Tag} {Secre
               (by rw [hhost_ext, names_append]; exact List.mem_append_left _ hnm1)
               (by rw [hproto2]; exact ackDeadlinesOkCalls_append_right hack2)
               (by rw [hproto2]; exact finishedAckOkCalls_append_right hfinAck2)
-              (by rw [hent2]; exact hstep2.2) ⟨t, .abort, Or.inl hproto2⟩
+              (by rw [hent2]; exact_flag hstep2.2) ⟨t, .abort, Or.inl hproto2⟩
           · rw [hhost_ext]
             exact TcpLayerTopFrameToListen.handOffsComplete_snoc_conn_ne complete1 ordinary
 

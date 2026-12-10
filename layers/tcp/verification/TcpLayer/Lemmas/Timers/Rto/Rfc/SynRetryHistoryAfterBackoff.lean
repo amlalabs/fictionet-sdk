@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Timers.UserTimeout.ReportSoundUserTimeoutAfterClose
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -436,7 +437,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     (emitCong : Option CongestionVars) (emitCwndRed emitNegAdv emitR1Rep : Bool)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hvalid_cwnd : emitCwndRed = true →
       ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.cwndReduced t]))
@@ -452,7 +453,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened ∧
+      (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) reopened (cookie := cookie) ∧
     NotInRxOrLossReaction
       (tr ++ rtoBackoffEntries t emitCong emitCwndRed emitNegAdv emitR1Rep) := by
   have hvalid0 : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr) := htr.2.2.2.2.1
@@ -471,7 +472,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr2 := tr1 ++ optCongEntry t emitCong
   have hstep2 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr2 reopened ∧
+      NoPendingEndpointObligations cfg a tr2 reopened cookie ∧
       NotInRxOrLossReaction tr2 ∧
       (∀ y ∈ tr2, y.time ≤ t) ∧
       proj tr2 = proj tr ∧
@@ -511,7 +512,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr3 := tr2 ++ (if emitCwndRed then [.wire (.cwndReduced t)] else [])
   have hstep3 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr3 reopened ∧
+      NoPendingEndpointObligations cfg a tr3 reopened cookie ∧
       NotInRxOrLossReaction tr3 ∧
       (∀ y ∈ tr3, y.time ≤ t) ∧
       proj tr3 = (if emitCwndRed then proj tr ++ [.cwndReduced t] else proj tr) := by
@@ -540,7 +541,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr4 := tr3 ++ (if emitNegAdv then [.negativeAdvice t] else [])
   have hstep4 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr4 reopened ∧
+      NoPendingEndpointObligations cfg a tr4 reopened cookie ∧
       NotInRxOrLossReaction tr4 ∧
       (∀ y ∈ tr4, y.time ≤ t) ∧
       proj tr4 = proj tr3 := by

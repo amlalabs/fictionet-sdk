@@ -36,7 +36,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     (he : IsTimerOrAdvice e)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened)
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (htime : ∀ x ∈ tr, x.time ≤ e.time)
     (hEce_new : ∀ t, e.ecnHoldExpiry? = some t →
       ∀ i x m, i < tr.length → tr[i]? = some (.received x m) → x.d.action = .process →
@@ -135,7 +135,7 @@ theorem endpointTraceUntimed_snoc_timerOrAdvice {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have sampling := (rttSamplingPossible_append a tr [e] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' (Or.inl rfl) hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩

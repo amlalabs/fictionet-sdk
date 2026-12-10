@@ -399,7 +399,7 @@ theorem est_same_ack_procOut_react [noCookie : NoCookieKey cookieKey] {s s' : Tc
   have hl' : l' = l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest := rfl
   have hesQ : ∀ e ∈ es, QuietEntry e := urgent_quiet_entries x.t u rs hrs
   have hnp' : NoPendingEndpointObligations tcpEndpointConfig inc'.agreed
-      (entries inc'.log) inc'.start.isReopened := hnp2
+      (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) := hnp2
   have hact : x.d.action = .process := by rw [hx]; rfl
   have hphase : phase inc.agreed inc.proto = .synchronized := by
     rw [hmatch0.phase_eq]; unfold rowPhase; rcases hest with e | e | e <;> rw [e]

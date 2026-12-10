@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Data.Reclaim.NoPendingSnocNonClosed
 import TcpLayer.Lemmas.Close.Helpers.SlotWfOtherSlot
 import TcpLayer.Step.Data.Rfc.Tick.EndpointTraceUntimedSnocTimerExpired
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # The negative-advice entry through the relation
 
@@ -88,7 +89,7 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
   have entryTimes : ∀ x ∈ entries inc.log, x.time ≤ t :=
     TcpLayerTopCloseHelpers.entries_time_le_of_host hR named member oldTimes
   have obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened :=
+      (entries inc.log ++ [.negativeAdvice t]) inc.start.isReopened (inc.own.any Ev.isRebuilt) :=
     TcpLayerTopDataReclaim.noPending_snoc_nonClosed matched.no_pending_obl
       (TcpLayerTopDataRfcTick.isTimerOrAdvice_isReaction_false (isTimerOrAdvice t))
       (fun _ _ h0 => by cases h0) (fun _ _ h0 => by cases h0) (fun _ _ h0 => by cases h0)
@@ -98,7 +99,7 @@ theorem rel_snoc_advice [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
     obtain ⟨_, issUna, unaNext, nextMax, _, flight, _⟩ := slot.slot_wf.connected four
     exact ⟨issUna, unaNext.trans nextMax, span_of_room flight⟩
   have matchAfter : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [ev]) nm (advised row) inc' :=
-    rmi_snoc_advice (pair := inc.pair) matched bounds notListen started hnest obligations
+    rmi_snoc_advice (pair := inc.pair) matched bounds notListen started hnest (by exact_flag obligations)
   have hcs'_nm : cs' nm = init ++ [inc'] := by simp [cs']
   have hcs'_other : ∀ n, n ≠ nm → cs' n = cs n := fun n hn => by simp [cs', hn]
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig

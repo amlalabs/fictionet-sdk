@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskEval
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -89,7 +90,7 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
       Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading afterLog h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog afterLog)
         (TcpLayerTopTimersTickReads.csAppend cs nm pre inc [.entry entry]) (tcpCookieTags cookieKey) ∧
-      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened ∧
+      NoPendingEndpointObligations tcpEndpointConfig inc.agreed afterHistory inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt) ∧
       earliestRtoPosition inc.agreed afterHistory = some (UInt32.ofNat armed.send.una.val) ∧
       ordinaryRtoStallSince inc.agreed afterHistory y = some armed.retrans.retry_since.val ∧
       armed.retrans.retransmissions.val = min (retransmissionTimeouts inc.agreed afterHistory y) U8.max := by
@@ -141,7 +142,8 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
   have history : entries (extendMany inc [.entry entry]).log = entries inc.log ++ [entry] := by
     rw [extendMany_log, TcpLayerTopDataRfc.entries_snoc_entry]
   change NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened at pending
+    (entries (extendMany inc [.entry entry]).log) inc.start.isReopened
+    ((extendMany inc [.entry entry]).own.any Ev.isRebuilt) at pending
   rw [history] at pending
   obtain ⟨position, clock, count, _⟩ :=
     TcpLayerTopTimersRtoRfc.arm_deferred_first_trace_count _ _ _ _ row armed s.built.plan tick
@@ -151,7 +153,7 @@ theorem deferred_row_first_receipt [noCookie : NoCookieKey cookieKey] {s : Tcp M
   have synKept : decide (armed.incarnation.send.una = armed.incarnation.send.iss) = syn := by
     rw [send]
   simp only [synKept] at position clock count
-  refine ⟨s', armed, run, written, nowEq, ?_, ?_, pending, position, clock, count⟩
+  refine ⟨s', armed, run, written, nowEq, ?_, ?_, (by exact_flag pending), position, clock, count⟩
   · rw [sameEvent]
     simpa only [mid, callback, List.append_assoc, List.cons_append, List.nil_append] using kept
   · rw [sameEvent]

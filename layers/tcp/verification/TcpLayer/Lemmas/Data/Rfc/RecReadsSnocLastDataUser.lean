@@ -220,11 +220,11 @@ theorem isDataUserEntry_not_close {e : Entry Message} (h : IsDataUserEntry e)
   rcases h with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;> intro h0 <;> cases h0
 
 /-- Appending any `IsDataUserEntry` entry preserves `NoPendingEndpointObligations`. -/
-theorem noPending_snoc_dataUser {cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_dataUser {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (hnp : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   have hnr := isDataUserEntry_isReaction_false he
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   refine ⟨?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_, ?_⟩

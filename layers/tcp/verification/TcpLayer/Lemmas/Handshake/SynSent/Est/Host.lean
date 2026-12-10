@@ -78,7 +78,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
     (rtt : Option Nat) (cg : CongestionVars) (urg : Option Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
@@ -137,7 +137,7 @@ theorem synAck_trace {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : 
        | none => true
        | some v => decide (v ≤ consumed) || decide (v < uOff)) = false) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened := by
+    NoPendingEndpointObligations cfg a' (tr ++ estBurst Msg x m rtt cg urg) reopened (cookie := cookie) := by
   have hnp : NoProc (proj tr) :=
     TcpLayerTopHandshakeSynSentAgreed.noProc_of_peerSyn_none htr.events_ok hps
   obtain ⟨htr', hno'⟩ :=

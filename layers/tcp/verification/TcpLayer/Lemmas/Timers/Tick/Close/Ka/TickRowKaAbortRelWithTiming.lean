@@ -808,7 +808,7 @@ theorem tick_row_ka_abort_rel_with_timing [noCookie : NoCookieKey cookieKey]
         refine ⟨cs', inc', hR', hcs'_ne, ⟨pre, inc, hcs, hcs'_nm, rfl, rfl, rfl, rfl⟩, hnsd, hlsc, hasw, hslot1,
           fun _ timed => ⟨hend', ⟨net, hnet, by unfold Conn.proto; rw [hent']; exact hNoReplies,
             by unfold Conn.proto; rw [hent']; exact hNoAbort, fun _ => hend',
-            by rw [hent']; exact hno', fun _ => Or.inr hend', fun _ => hend',
+            by rw [hent']; exact (by exact_flag hno'), fun _ => Or.inr hend', fun _ => hend',
             by rw [hent']; exact hret', by rw [hent']; exact hact'⟩, timed hend'⟩, fun live => (live hst).elim, rfl⟩)
   subst found
   exact ⟨es, after,

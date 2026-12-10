@@ -26,7 +26,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hnq : ie.sourceQuench = false)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -35,7 +35,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_report
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened :=
+      (tr ++ [.icmp t ie, .report t (.icmp ie.ipv6 ie.type ie.code)]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
     (.report t (.icmp ie.ipv6 ie.type ie.code)) htr hno ht (Or.inl rfl)
     (by rw [proj_append2_icmp_report]; exact htr.2.2.2.2.1)
@@ -54,7 +54,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -66,7 +66,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, .wire (.closed t .abort)])) :
     let tr' : List (Entry M) := tr ++ [.icmp t ie, .wire (.closed t .abort)]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -108,7 +108,7 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M) (passive : Bool)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -123,7 +123,7 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
       (tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))])) :
     let tr' := tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -164,7 +164,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     (pc : CongestionVars) (smss' : Nat)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hpc : congestionNow tr = some pc)
     (hnq : ie.sourceQuench = false)
@@ -175,7 +175,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened offer handed cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened :=
+      (tr ++ [.icmp t ie, .congestion t { pc with smss := smss' }]) reopened (cookie := cookie) :=
   endpointTraceUntimed_and_noPending_append2_icmp cfgOf secret net tolPpm cfg a tr reopened t ie none
     (.congestion t { pc with smss := smss' }) htr hno ht
     (Or.inr (Or.inr (Or.inl ⟨pc, smss', hpc, hnq, hns, rfl⟩)))
@@ -195,13 +195,12 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_congestion
     pmtu
 
 /-- Record an ICMP path reduction while preserving the endpoint history obligations. -/
-theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction     {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t limit : Nat) (ie : IcmpError M)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (kind : ie.soft = false)
     (wire : ValidTraceUntimed cfgOf secret net tolPpm a
@@ -211,7 +210,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_icmp_path_reduction
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened := by
+      (tr ++ [.icmp t ie, .wire (.pathMtuReduced t limit)]) reopened (cookie := cookie) := by
   let reduction : Event := .pathMtuReduced t limit
   have projection : proj (tr ++ [.icmp t ie, .wire reduction]) = proj tr ++ [reduction] := by
     unfold proj

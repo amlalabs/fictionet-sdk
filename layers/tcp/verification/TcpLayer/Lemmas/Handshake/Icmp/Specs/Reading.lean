@@ -308,7 +308,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     (msg : fictionet_interface_datagrams.IcmpMessage) (v6 : Bool) (mtu : U32)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (before : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (pending : NoPendingEndpointObligations cfg a tr reopened)
+    (pending : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (time : ∀ entry ∈ tr, entry.time ≤ t)
     (message : fictionet_interface_datagrams.ErroredSharedASliceU8.message e = ok msg)
     (bounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
@@ -328,7 +328,7 @@ theorem icmp_reading_explicit_reduction_trace {Secret : Type}
     let limit := mtu.val - (if v6 then 40 else 20)
     let after := tr ++ [.icmp t (tcpErroredOf e), .wire (.pathMtuReduced t limit)]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a after reopened staleOffer handedOff cookie ∧
-      NoPendingEndpointObligations cfg a after reopened := by
+      NoPendingEndpointObligations cfg a after reopened (cookie := cookie) := by
   dsimp only
   have valid := before.2.2.2.2.1
   have maxLimit := (pathLimit_le_initial ((cfgOf secret).pathVersion net.version) (proj tr)).trans

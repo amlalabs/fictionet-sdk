@@ -231,10 +231,10 @@ theorem reportSoundOk_noProc (cfg : EndpointConfig) (a a' : Agreed) {tr : List (
 
 /-! ## No pending obligations -/
 
-theorem noPendingEndpointObligations_noProc (cfg : EndpointConfig) (a a' : Agreed)
+theorem noPendingEndpointObligations_noProc {cookie : Bool}(cfg : EndpointConfig) (a a' : Agreed)
     {tr : List (Entry Message)} (reopened : Bool) (h : NoProc (proj tr))
-    (hR : NoPendingEndpointObligations cfg a tr reopened) :
-    NoPendingEndpointObligations cfg a' tr reopened := by
+    (hR : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie)) :
+    NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) := by
   unfold NoPendingEndpointObligations at hR ⊢
   obtain ⟨c1, c2, _, c4, c5, c6, c7, c8, c9, c10, c11, c12⟩ := hR
   have hs : ∀ j (e : IcmpError Message),

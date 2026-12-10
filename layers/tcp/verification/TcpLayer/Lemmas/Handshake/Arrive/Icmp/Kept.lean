@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.R1.Log
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # An ICMP error entry keeps the log observers (`TcpLayerTopHandshakeArriveIcmpKept`)
 
@@ -54,7 +55,7 @@ the extended log. -/
 theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     (err : IcmpError Msg)
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.icmp t err]) inc.start.isReopened) :
+      (entries inc.log ++ [.icmp t err]) inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     ∀ o ∈ icmpKept, o.Kept nm l inc
       (l ++ [.host (.conn nm ⟨some inc.pair, none, .entry (.icmp t err)⟩)])
       [Ev.entry (.icmp t err)] := by
@@ -92,7 +93,7 @@ theorem icmp_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : N
     refine ⟨id, id, id, fun h => ?_, fun h => ?_⟩
     · rw [any_abortCall_snoc_icmp]; exact h
     · rw [connectionLive_snoc_icmp]; exact h
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨listening_snoc_icmp _ t err, ?_, any_closeCall_snoc_icmp _ t err, ?_⟩

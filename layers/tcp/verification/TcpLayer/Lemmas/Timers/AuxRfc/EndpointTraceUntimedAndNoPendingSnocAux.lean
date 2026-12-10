@@ -29,12 +29,12 @@ namespace TcpLayerTopTimersAuxRfc
 `.reportR1`/`.congestion`/`.cwndReduced`, `hbar` guarantees `reactionEnd` at all prior
 `.received`/`.lossDetected` indices is unchanged. -/
 theorem endpointTraceUntimed_and_noPending_snoc_aux
-    {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
+   {Secret M : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (net : Network) (tolPpm : Nat) (cfg : EndpointConfig) (a : Agreed)
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (kind : TimerAuxEntry)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ y ∈ tr, y.time ≤ t)
     (hbar : (kind.toEntry (M := M) t).isReaction = true → NotInRxOrLossReaction tr)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [kind.toEntry t])))
@@ -43,7 +43,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       | .congestion c => CongestionRecordOk (cfgOf secret) net a tr c
       | _ => True) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [kind.toEntry t]) reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [kind.toEntry t]) reopened ∧
+    NoPendingEndpointObligations cfg a (tr ++ [kind.toEntry t]) reopened (cookie := cookie) ∧
     NotInRxOrLossReaction (tr ++ [kind.toEntry t]) := by
   let e : Entry M := kind.toEntry t
   let tr' : List (Entry M) := tr ++ [e]
@@ -171,7 +171,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_aux
       rw [List.take_append_of_le_length (by omega)] at hss honce
       rw [List.take_append_of_le_length (by omega), List.take_append_of_le_length (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [e] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, rv, hk⟩ := hNoRtt i j s n r m' hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       exact ⟨k, hik, by rwa [hre_rx r m' hjlt hj], tk, rv, by rwa [List.getElem?_append_left hklt]⟩
     -- R1Ok

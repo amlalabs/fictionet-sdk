@@ -332,8 +332,9 @@ def keptOf (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg)
       connectionLive a' (entries inc'.log) r' = true)
   | .owed => owedReplies a' inc'.proto = owedReplies inc.agreed inc.proto
   | .obl =>
-    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened →
-      NoPendingEndpointObligations tcpEndpointConfig a' (entries inc'.log) r'
+    NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
+        (inc.own.any Ev.isRebuilt) →
+      NoPendingEndpointObligations tcpEndpointConfig a' (entries inc'.log) r' (inc'.own.any Ev.isRebuilt)
   | .bytesSent => ∀ t, bytesSent inc'.proto t = bytesSent inc.proto t
   | .phase => phase a' inc'.proto = phase inc.agreed inc.proto
   | .calls =>

@@ -21,7 +21,7 @@ theorem endpoint_snoc_close_sync {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.closeRequested t]))
     (hlv : connectionLive a tr reopened = true)
@@ -30,7 +30,7 @@ theorem endpoint_snoc_close_sync {Secret M : Type}
     (hnss : phase a (proj tr) ≠ .synSent) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.user t .close]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.user t .close]) reopened :=
+    NoPendingEndpointObligations cfg a (tr ++ [.user t .close]) reopened (cookie := cookie) :=
   endpoint_snoc_user_or_abort_close cfgOf secret net tolPpm cfg a tr reopened t (.user t .close)
     (Or.inl rfl) htr hno ht
     (by rw [proj_snoc_close_user]; exact hvalid')
@@ -44,12 +44,12 @@ theorem endpoint_snoc_abort_user {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hlv : connectionLive a tr reopened = true) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.user t .abort]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.user t .abort]) reopened :=
+    NoPendingEndpointObligations cfg a (tr ++ [.user t .abort]) reopened (cookie := cookie) :=
   endpoint_snoc_user_or_abort_close cfgOf secret net tolPpm cfg a tr reopened t (.user t .abort)
     (Or.inr (Or.inl rfl)) htr hno ht
     (by rw [proj_snoc_user (hnc := by decide)]; exact htr.2.2.2.2.1)
@@ -63,7 +63,7 @@ theorem endpoint_snoc_closed_after_abort {Secret M : Type}
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (j_ab : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj tr ++ [.closed t .abort]))
     (hab_lt : j_ab < tr.length)
@@ -71,7 +71,7 @@ theorem endpoint_snoc_closed_after_abort {Secret M : Type}
     (hno_icmp : ∀ i t0 ie, j_ab < i → tr[i]? ≠ some (.icmp t0 ie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t .abort)]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .abort)]) reopened :=
+    NoPendingEndpointObligations cfg a (tr ++ [.wire (.closed t .abort)]) reopened (cookie := cookie) :=
   endpoint_snoc_user_or_abort_close cfgOf secret net tolPpm cfg a tr reopened t
     (.wire (.closed t .abort)) (Or.inr (Or.inr rfl)) htr hno ht
     (by rw [proj_snoc_closed]; exact hvalid')
