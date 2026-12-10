@@ -148,10 +148,12 @@ private theorem related_ip_decreases (config : fictionet_layer_ip.Config)
     exact IpLayerNoHangs.unsent_burst_lt ipMem hrq nativePrep nativeUnsent
   have meets := IpLayerTop.ip_meets_rfc_aux ipMem config e4 e6 g4 g6 (ct := ct) half
   obtain ⟨o, s, es, run, _, _, after, _⟩ := meets.prepare now rel
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare ipMem ip now = ok (o, s) at run
   rw [nativePrep] at run
   rcases Library.ok_pair_inj run with ⟨rfl, rfl⟩
   obtain ⟨_, _, _, _, step, _⟩ := after unit rfl
   obtain ⟨s', es', run', next, _, _⟩ := step why
+  change fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.unsent ipMem ip1 now why = ok s' at run'
   rw [nativeUnsent] at run'
   have e := Library.ok_inj run'
   subst s'
