@@ -82,18 +82,18 @@ theorem run_copy' {T : Type u} {i : core.marker.Copy T} {s src r : Slice T} {c :
 theorem run_ite_inv {α : Type u} {p : Prop} [Decidable p] {a b : C α} {r : Result (α × Nat)}
     (h : (if p then a else b).run = r) : (p ∧ a.run = r) ∨ (¬p ∧ b.run = r) := by
   by_cases hp : p
-  · rw [if_pos hp] at h
+  · simp only [hp, ↓reduceIte] at h
     exact Or.inl ⟨hp, h⟩
-  · rw [if_neg hp] at h
+  · simp only [hp, ↓reduceIte] at h
     exact Or.inr ⟨hp, h⟩
 
 theorem run_dite_inv {α : Type u} {p : Prop} [Decidable p] {a : p → C α} {b : ¬p → C α}
     {r : Result (α × Nat)} (h : (if hp : p then a hp else b hp).run = r) :
     (∃ hp : p, (a hp).run = r) ∨ (∃ hp : ¬p, (b hp).run = r) := by
   by_cases hp : p
-  · rw [dif_pos hp] at h
+  · simp only [hp, ↓reduceDIte] at h
     exact Or.inl ⟨hp, h⟩
-  · rw [dif_neg hp] at h
+  · simp only [hp, ↓reduceDIte] at h
     exact Or.inr ⟨hp, h⟩
 
 theorem Bounded.of_run {α : Type u} {t : C α} {K : Nat}
