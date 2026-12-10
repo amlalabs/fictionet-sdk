@@ -1,3 +1,8 @@
+import TcpLayer.Lemmas.Handshake.Cookie.Compose.Seat
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Front
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.ConfirmCases
+import TcpLayer.Lemmas.Handshake.Cookie.Path2.Take
+import TcpLayer.Lemmas.Handshake.SynRecv.Due.OpenListenUntakenOfConfirm
 import FictionetLayerTcp
 import RfcFormTcpReading
 import RfcFormTcpHeldReadings
@@ -77,7 +82,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The listener at `slot` after the arrival's tick, at the witness `cs` of `after`.** -/
-theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
+theorem listen_tick_records
     {s s0 after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {now eff : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
@@ -123,10 +128,6 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
       (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
         RecordsStep mem laws config key cookieKey after cs s' l')
       s l h now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have noKey : s0.cookies = none :=
-    (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :)
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -140,21 +141,21 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
       decoded.fields.destination_port = ok (some slot) := by rw [hs0_self]; exact hfind_s0
   have htick' : Tcp.tick_row_for_take mem { s0 with clock := eff } slot eff = ok (false, after) := by
     rw [hs0_self]; exact htick
-  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff = eff.val := by
+  have suffixClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff = eff.val := by
     unfold Rfc.clock; rw [← hRel_after.clock_inv.clock_eq, hafter_clk]; clock_max
   have effective : eff.val = max after.clock.val (Machines.callTime eff) := by
     rw [hafter_clk]; clock_max
   -- Lift a taken arrival on `after` back to `s`.
   have finish (r : Arrived) (final : Tcp M Bf Rn Rw Ow) (suffix : List (CallsEv Msg))
       (run : Tcp.take_general mem s0 net bytes sy ce eff = ok (r, final))
-      (related : TcpTopRel mem laws config key none final (l ++ events ++ suffix)
+      (related : TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ [.below (.Upward (.Transport proto dg))]))
-      (step : RecordsStep mem laws config key none after cs final (l ++ events ++ suffix))
-      (atSuf : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val suffix)
-      (onSuf : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) (l ++ events) suffix eff.val eff.val) :
-      ArriveOblOver mem config key none
-        (fun s' l' h' => TcpTopRel mem laws config key none s' l' h' ∧
-          RecordsStep mem laws config key none after cs s' l')
+      (step : RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix))
+      (atSuf : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val suffix)
+      (onSuf : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix eff.val eff.val) :
+      ArriveOblOver mem config key cookieKey
+        (fun s' l' h' => TcpTopRel mem laws config key cookieKey s' l' h' ∧
+          RecordsStep mem laws config key cookieKey after cs s' l')
         s l h now (.Upward (.Transport proto dg)) := by
     refine ⟨.Done, final, hpublic r final run, trivial, .inl ⟨events ++ suffix, ⟨?_, ?_⟩, ?_, ?_, ?_, ?_⟩⟩
     · simpa only [answer, ← List.append_assoc] using related
@@ -232,6 +233,16 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
     have test := TcpLayerArrive.has_fin seg.flags
     rw [TcpLayerHas.has_eq] at test
     exact (Result.ok_injective test).symm
+  -- The confirm hook on the listener: a confirming <ACK> it seats (RFC 4987 §3.6), or the host
+  -- as it was.
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+      (syns := sy) (eff := eff) readRow with quietRun | seated
+  rotate_left
+  · obtain ⟨r, final, suffix, run, related, atSuf, onSuf, step⟩ :=
+      TcpLayerCookieListenSplit.seatOut_of_datagram (ce := ce) TcpLayerCookieCompose.cookieSeatStep
+        haddr hnet hbytes hsy hdec hseg hign_seg hunicast hs0_clk (.kept hfind_s0' htick') hslot_after
+        hlistens htakes_after hafter_clk hRel_after reads0 rows0 nb0 due0 seated
+    exact finish r final suffix run (by simpa only [answer] using related) step atSuf onSuf
   by_cases ignore : (seg.flags &&& arrive.RST) ≠ 0#u8 ∨ ((seg.flags &&& arrive.RST) = 0#u8 ∧
       (seg.flags &&& arrive.ACK) = 0#u8 ∧
       ((seg.flags &&& arrive.SYN) = 0#u8 ∨ (seg.flags &&& arrive.FIN) ≠ 0#u8))
@@ -248,9 +259,8 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
       · rcases hdrop with hns | hfin
         · rw [synBit, hns]; simp
         · rw [finBit, bne_iff_ne.mpr hfin]; simp
-    have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
-      eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-      hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => hwrF) (fun _ => howF)
+    have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+      hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => hwrF) (fun _ => howF)
     let ready : conn.Conn Bf Rn := { current with now := eff }
     have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
         decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer current seg) eff = ok (.None, ready) := by
@@ -302,13 +312,13 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
     by_cases offered : after.owed_len = Slice.len ((owedLaw laws).view after.owed) ∧
         (((seg.flags &&& arrive.ACK) != 0#u8) || open_) = true
     · -- A full reset ring and a reset owed: untaken, offered.
-      have take := TcpLayerTopHandshakeSynRecvDue.take_general_open_listen_untaken (laws := laws)
+      have take := TcpLayerTopHandshakeSynRecvDue.take_general_open_listen_untaken_of_confirm (laws := laws)
         (ce := ce) (TcpLayerStepClock.step_clock_at_clock mem hs0_clk_eq) hdec hseg hign_seg
         hfind_s0 htick readRow (by change current.state ≠ .TimeWait; rw [hlistens]; exact conn.State.noConfusion)
-        offered.1 wouldReset opening offered.2
+        offered.1 wouldReset opening offered.2 quietRun
       have positive : 0 < s.owed_len.val := by
         rw [← sameLen, offered.1, Slice.len_val]; exact hRel_after.clock_inv.owed_cap_pos
-      have offeredRel : TcpTopRel mem laws config key none after (l ++ events)
+      have offeredRel : TcpTopRel mem laws config key cookieKey after (l ++ events)
           (h ++ [.offered (.Upward (.Transport proto dg))]) := by
         refine { hRel_after with kept := { hRel_after.kept with
           below := ?_, above := ?_, up := ?_, down := ?_ } }
@@ -333,9 +343,8 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
         have room := roomOf (by simp [bne_iff_ne.mpr ackSet])
         have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := fun full =>
           (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
-        have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
-          eff eff decoded seg slot after current back ends true present echo hs0_clk hdec hseg
-          hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
+        have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := true) hs0_clk hdec hseg
+          hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
           (fun full => (roomNe full).elim)
         let ready : conn.Conn Bf Rn := { current with now := eff }
         have answered : arrive_row_with bR bM eR eM current after.key decoded seg bytes net
@@ -377,7 +386,7 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
         have resetForm : RstFormOk arriving.seg reply :=
           TcpLayerTopHandshakeArriveDispatch.rstFormOk_of_listen_ack seg wireSegment item reply
             (by rw [header, ackField]) wireAck itemReply.1 itemReply.2.2 sp dp sq replyFlags
-        let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff
+        let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff
         let record := slotRecordId slot current
         let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
         let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
@@ -471,9 +480,8 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
           have quietOpening : Tcp.listen_syn_would_owe_reset mem after slot seg decoded.options.mss =
               ok false := by
             rw [opening, usableStampMss, Bool.and_false, Bool.false_and]
-          have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
-            eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-            hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => quietReset)
+          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+            hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun _ => quietReset)
             (fun _ => quietOpening)
           obtain ⟨tos, tosRun⟩ : ∃ tos : U8,
               conn.Conn.tx_tos bR bM eR eM stamped 0#u64 0#u64 arrive.RST = ok tos := by
@@ -549,9 +557,8 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
           have room := roomOf (by rw [opens, Bool.or_true])
           have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := fun full =>
             (Nat.ne_of_lt room) (by rw [← Slice.len_val]; exact congrArg UScalar.val full)
-          have take := TcpLayerTopHandshakeTakeRow.take_general_listen_spec mem laws s0 net bytes sy ce
-            eff eff decoded seg slot after current back ends false present echo hs0_clk hdec hseg
-            hign_seg stampMarks hfind_s0' htick' mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
+          have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (wr := false) hs0_clk hdec hseg
+            hign_seg (.kept hfind_s0' htick') quietRun stampMarks mutate (fun timeWait => nomatch hlistens.symm.trans timeWait) readEnds (fun full => (roomNe full).elim)
             (fun full => (roomNe full).elim)
           obtain ⟨_, inc, latest, matched, _⟩ :=
             (rows0.slot_wf slot current hslot_after).listener hlistens
@@ -615,7 +622,7 @@ theorem listen_tick_records [noCookie : NoCookieKey cookieKey]
             rw [finalReports]
             change (listener'.reports.pending || after.reports_owed) = after.reports_owed
             rw [sameReports]; exact reportsKeep
-          let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) eff
+          let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ events) eff
           let record := slotRecordId slot current
           let ev : CallsEv Msg := .listenOwe t record arriving reply replyBytes
           let he : HostEv Msg := .listen t record arriving (some (reply, replyBytes))
