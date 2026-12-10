@@ -65,7 +65,7 @@ function of the key, not as the SipHash computation. -/
       (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
         ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
 
-theorem tcpCookieTag_def := @tcpCookieTag.eq_def
+theorem tcpCookieTag_def : _ := @tcpCookieTag.eq_def
 
 theorem nativeEnds_of (ends : conn.Ends) :
     nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
