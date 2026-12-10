@@ -1,0 +1,244 @@
+import TcpLayer.Effect.Cookie.Encode
+import TcpLayer.Effect.Cookie.Validate
+import TcpLayer.Effect.Cookie.CookieOf
+import TcpSegmentRfc
+import TcpProtoSpec.Cookie
+
+/-! # The cookie tag of a key, and what `encode` and `validate` mean in the spec
+
+RFC 4987 §3.6 leaves the cookie's encoding to the implementation ("The exact
+mechanism for encoding state into the SYN-ACK sequence number can be
+implementation dependent"). The spec names it as a `Cookie.Tag`; this file
+reads it from the translated code: `tcpCookieTag key` is the low 32 bits of
+SipHash-2-4, keyed with `key` folded to two words, over the octets
+`CookieCodec::encode` hashes (`TcpEffect.Cookie.messageOf`: both addresses,
+local port, remote port, the peer's ISN, the epoch, the bucket).
+
+* `encode_token`: `encode` answers the spec's `Cookie.token` of that tag.
+* `confirms_of_validate`: when `validate` accepts SEG.ACK-1 for SEG.SEQ-1 of
+  an <ACK> with ACK set and SYN and RST clear, the spec's `Cookie.confirms`
+  answers the same MSS at the same time.
+
+Both read `encode_eq`, `validate_effect` and `tableOf_*` only. -/
+
+open Aeneas Aeneas.Std Result
+open fictionet_layer_tcp
+open TcpProtoSpec
+
+set_option autoImplicit false
+
+namespace TcpLayerCookieTag
+
+/-- The native network of a spec network: the same two addresses. -/
+def nativeNet : Network → fictionet_proto_tcp.segment.Network
+  | .ipv4 l r => .V4 ⟨l⟩ ⟨r⟩
+  | .ipv6 l r => .V6 ⟨l⟩ ⟨r⟩
+
+/-- The native ends of a spec network and two ports. -/
+def nativeEnds (net : Network) (lp rp : UInt16) : conn.Ends :=
+  { network := nativeNet net, local_port := ⟨lp.toBitVec⟩, remote_port := ⟨rp.toBitVec⟩ }
+
+/-- The two words `fold_key` folds a key to; it always answers
+(`siphash_fold_key_total`). -/
+noncomputable def keyWords (key : Std.Array U8 32#usize) : U64 × U64 :=
+  Classical.choose (EndpointsProofs.siphash_fold_key_total key)
+
+/-- What `siphash24` answers; it always answers (`siphash24_total`). -/
+noncomputable def sipOf (k : U64 × U64) (m : Slice U8) : U64 :=
+  Classical.choose (EndpointsProofs.siphash24_total k.1 k.2 m)
+
+theorem keyWords_eq {key : Std.Array U8 32#usize} {k : U64 × U64}
+    (h : fictionet_core.siphash.fold_key key = ok k) : keyWords key = k :=
+  Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash_fold_key_total key)).symm.trans h)
+
+theorem sipOf_eq {k0 k1 v : U64} {m : Slice U8}
+    (h : fictionet_core.siphash.siphash24 k0 k1 m = ok v) : sipOf (k0, k1) m = v :=
+  Library.ok_inj ((Classical.choose_spec (EndpointsProofs.siphash24_total k0 k1 m)).symm.trans h)
+
+/-- The cookie tag of a host's cookie key: the low 32 bits of SipHash-2-4
+over the octets `CookieCodec::encode` hashes (RFC 4987 §3.6). -/
+noncomputable def tcpCookieTag (key : Std.Array U8 32#usize) : Cookie.Tag :=
+  fun net lp rp isn e b =>
+    UInt32.ofBitVec (UScalar.cast .U32 (sipOf (keyWords key)
+      (TcpEffect.Cookie.messageSlice (nativeEnds net lp rp) ⟨isn.toBitVec⟩
+        ⟨BitVec.ofNat 64 e⟩ ⟨BitVec.ofNat 32 b.val⟩))).bv
+
+theorem nativeEnds_of (ends : conn.Ends) :
+    nativeEnds (TcpSegmentRfc.netOf ends.network) (UInt16.ofBitVec ends.local_port.bv)
+      (UInt16.ofBitVec ends.remote_port.bv) = ends := by
+  obtain ⟨n, lp, rp⟩ := ends
+  cases n <;> rfl
+
+private theorem u64_of_val (e : U64) : (⟨BitVec.ofNat 64 e.val⟩ : U64) = e := by
+  cases e; simp [UScalar.val]
+
+private theorem u32_of_val (b : U32) : (⟨BitVec.ofNat 32 b.val⟩ : U32) = b := by
+  cases b; simp [UScalar.val]
+
+/-- `encode` answers the spec's token of `tcpCookieTag` for the pair, the
+peer's ISN, the epoch and a bucket below 4. -/
+theorem encode_token (codec : cookie.CookieCodec) (ends : conn.Ends) (isn : U32) (e : U64)
+    (b : U32) (hb : b.val < 4) {tok : U32}
+    (h : cookie.CookieCodec.encode codec ends isn e b = ok tok) :
+    tok.bv = (Cookie.token (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network)
+      (UInt16.ofBitVec ends.local_port.bv) (UInt16.ofBitVec ends.remote_port.bv)
+      (UInt32.ofBitVec isn.bv) e.val ⟨b.val, hb⟩).toBitVec := by
+  rw [TcpEffect.Cookie.encode_eq] at h
+  obtain ⟨⟨k0, k1⟩, hk⟩ := EndpointsProofs.siphash_fold_key_total codec.key
+  obtain ⟨v, hv⟩ := EndpointsProofs.siphash24_total k0 k1
+    (TcpEffect.Cookie.messageSlice ends isn e b)
+  rw [hk, Library.bind_ok_pair, hv, bind_ok] at h
+  cases Library.ok_inj h
+  have tag : tcpCookieTag codec.key (TcpSegmentRfc.netOf ends.network)
+      (UInt16.ofBitVec ends.local_port.bv) (UInt16.ofBitVec ends.remote_port.bv)
+      (UInt32.ofBitVec isn.bv) e.val ⟨b.val, hb⟩ = UInt32.ofBitVec (UScalar.cast .U32 v).bv := by
+    unfold tcpCookieTag
+    rw [keyWords_eq hk, nativeEnds_of, u64_of_val, u32_of_val,
+      show (⟨(UInt32.ofBitVec isn.bv).toBitVec⟩ : U32) = isn from rfl, sipOf_eq hv]
+  unfold Cookie.token
+  rw [tag]
+  unfold TcpEffect.Cookie.tokenOf
+  have hbv : (UInt32.ofNat b.val).toBitVec = b.bv := by
+    show BitVec.ofNat 32 b.bv.toNat = b.bv
+    apply BitVec.eq_of_toNat_eq
+    rw [BitVec.toNat_ofNat]
+    exact Nat.mod_eq_of_lt b.bv.isLt
+  simp only [UScalar.bv_or, UInt32.toBitVec_or, UInt32.toBitVec_shiftLeft, hbv]
+  congr 1
+
+/-- The flags of an <ACK> with ACK set and SYN and RST clear. -/
+theorem ack_only_flags (fl : U8)
+    (h : fl &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK) :
+    (Flags.ofNat fl.val).ack = true ∧ (Flags.ofNat fl.val).syn = false ∧
+      (Flags.ofNat fl.val).rst = false := by
+  have hv : fl.val &&& 22 = 16 := by
+    have := congrArg UScalar.val h
+    rw [UScalar.val_and] at this
+    simpa [arrive.SYN_eq, arrive.ACK_eq, arrive.RST_eq] using this
+  refine ⟨?_, ?_, ?_⟩
+  · have := congrArg (·.testBit 4) hv
+    simp only [Nat.testBit_and] at this
+    simp only [Flags.ofNat]
+    revert this; cases fl.val.testBit 4 <;> decide
+  · have := congrArg (·.testBit 1) hv
+    simp only [Nat.testBit_and] at this
+    simp only [Flags.ofNat]
+    revert this; cases fl.val.testBit 1 <;> decide
+  · have := congrArg (·.testBit 2) hv
+    simp only [Nat.testBit_and] at this
+    simp only [Flags.ofNat]
+    revert this; cases fl.val.testBit 2 <;> decide
+
+/-- What `validate` accepts, `Cookie.confirms` accepts: an <ACK> (ACK set,
+SYN and RST clear) of the ends' pair whose SEG.ACK-1 `validate` takes as the
+token of SEG.SEQ-1 at `now` confirms the same MSS at `now` (RFC 4987 §3.6). -/
+theorem confirms_of_validate (codec : cookie.CookieCodec) (ends : conn.Ends) (x : Segment)
+    (sq ak : U32) (fl : U8) (now : U64) (mss : U16)
+    (hsrc : x.header.srcPort = UInt16.ofNat ends.remote_port.val)
+    (hdst : x.header.dstPort = UInt16.ofNat ends.local_port.val)
+    (hseq : x.header.seq = UInt32.ofNat sq.val)
+    (hack : x.header.ack = UInt32.ofNat ak.val)
+    (hfl : x.header.flags = Flags.ofNat fl.val)
+    (hbits : fl &&& (arrive.SYN ||| arrive.ACK ||| arrive.RST) = arrive.ACK)
+    (hval : cookie.CookieCodec.validate codec ends (core.num.U32.wrapping_sub sq 1#u32)
+      (core.num.U32.wrapping_sub ak 1#u32) now = ok (some mss)) :
+    Cookie.confirms (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) now.val x =
+      some mss.val := by
+  obtain ⟨fAck, fSyn, fRst⟩ := ack_only_flags fl hbits
+  let T := core.num.U32.wrapping_sub ak 1#u32
+  have hbk : (TcpEffect.Cookie.bucketBits T).val < 4 := TcpEffect.Cookie.bucketBits_lt T
+  have hc : x.header.ack - 1 = UInt32.ofBitVec T.bv := by
+    rw [hack]; apply UInt32.toBitVec_inj.mp
+    simp only [UInt32.toBitVec_sub, UInt32.toBitVec_ofNat, T, core.num.U32.wrapping_sub_bv_eq]
+    congr 1
+    exact BitVec.eq_of_toNat_eq (by
+      show (BitVec.ofNat 32 ak.bv.toNat).toNat = ak.bv.toNat
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt ak.bv.isLt)
+  have hs : x.header.seq - 1 = UInt32.ofBitVec (core.num.U32.wrapping_sub sq 1#u32).bv := by
+    rw [hseq]; apply UInt32.toBitVec_inj.mp
+    simp only [UInt32.toBitVec_sub, UInt32.toBitVec_ofNat, core.num.U32.wrapping_sub_bv_eq]
+    congr 1
+    exact BitVec.eq_of_toNat_eq (by
+      show (BitVec.ofNat 32 sq.bv.toNat).toNat = sq.bv.toNat
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt sq.bv.isLt)
+  have hdp : x.header.dstPort = UInt16.ofBitVec ends.local_port.bv := by
+    rw [hdst]; apply UInt16.toBitVec_inj.mp
+    exact BitVec.eq_of_toNat_eq (by
+      show (BitVec.ofNat 16 ends.local_port.bv.toNat).toNat = ends.local_port.bv.toNat
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt ends.local_port.bv.isLt)
+  have hsp : x.header.srcPort = UInt16.ofBitVec ends.remote_port.bv := by
+    rw [hsrc]; apply UInt16.toBitVec_inj.mp
+    exact BitVec.eq_of_toNat_eq (by
+      show (BitVec.ofNat 16 ends.remote_port.bv.toNat).toNat = ends.remote_port.bv.toNat
+      rw [BitVec.toNat_ofNat]; exact Nat.mod_eq_of_lt ends.remote_port.bv.isLt)
+  have hbucket : (⟨(UInt32.ofBitVec T.bv).toNat % 4, Nat.mod_lt _ (by decide)⟩ : Fin 4) =
+      ⟨(TcpEffect.Cookie.bucketBits T).val, hbk⟩ := by
+    apply Fin.ext
+    show T.bv.toNat % 4 = (TcpEffect.Cookie.bucketBits T).val
+    unfold TcpEffect.Cookie.bucketBits
+    rw [UScalar.val_and, show (3#u32 : U32).val = 2 ^ 2 - 1 from rfl, Nat.and_two_pow_sub_one_eq_mod]
+    rfl
+  -- `tokenOf` at an epoch `e` whose `encode` answers `T`.
+  have tokenAt : ∀ (e : U64) (cur : U32),
+      cookie.CookieCodec.encode codec ends (core.num.U32.wrapping_sub sq 1#u32) e
+        (TcpEffect.Cookie.bucketBits T) = ok cur → T = cur →
+      Cookie.tokenOf (tcpCookieTag codec.key) (TcpSegmentRfc.netOf ends.network) x e.val
+        (x.header.ack - 1) = true := by
+    intro e cur enc same
+    have tk := encode_token codec ends _ e _ hbk enc
+    unfold Cookie.tokenOf
+    rw [hc, hdp, hsp, hs, hbucket, beq_iff_eq]
+    apply UInt32.toBitVec_inj.mp
+    rw [← tk, same]
+  have hmss : (Cookie.mssTable (TcpSegmentRfc.netOf ends.network).version).getD
+      ((UInt32.ofBitVec T.bv).toNat % 4) 0 = (TcpEffect.Cookie.mssOf ends.network T).val := by
+    have hidx : (UInt32.ofBitVec T.bv).toNat % 4 = (TcpEffect.Cookie.bucketBits T).val :=
+      congrArg Fin.val hbucket
+    rw [hidx]
+    unfold TcpEffect.Cookie.mssOf
+    obtain ⟨n, lp, rp⟩ := ends
+    have h4 := hbk
+    generalize (TcpEffect.Cookie.bucketBits T).val = i at h4 ⊢
+    cases n with
+    | V4 a b =>
+      rw [TcpEffect.Cookie.tableOf_v4]
+      rcases i with _ | _ | _ | _ | i
+      · rfl
+      · rfl
+      · rfl
+      · rfl
+      · omega
+    | V6 a b =>
+      rw [TcpEffect.Cookie.tableOf_v6]
+      rcases i with _ | _ | _ | _ | i
+      · rfl
+      · rfl
+      · rfl
+      · rfl
+      · omega
+  unfold Cookie.confirms
+  dsimp only
+  rw [hfl, fAck, fSyn, fRst]
+  cases (TcpEffect.Cookie.validate_effect codec ends _ _ now _).mp hval with
+  | thisEpoch encode same =>
+    have ep : Cookie.epoch now.val = (TcpEffect.Cookie.epochOf now).val := by
+      rw [TcpEffect.Cookie.epochOf_val]; rfl
+    rw [ep, tokenAt _ _ encode same]
+    simp only [Bool.not_false, Bool.and_self, Bool.true_or, ↓reduceIte, Option.some.injEq]
+    rw [hc]
+    exact hmss
+  | previousEpoch encode differs notFirst back encodeBefore sameBefore =>
+    have ep : Cookie.epoch now.val = (TcpEffect.Cookie.epochOf now).val := by
+      rw [TcpEffect.Cookie.epochOf_val]; rfl
+    have hbefore := (Library.sub_iff _ _ _).mp back
+    have pos : 0 < (TcpEffect.Cookie.epochOf now).val := by
+      rcases Nat.eq_zero_or_pos (TcpEffect.Cookie.epochOf now).val with z | z
+      · exact absurd (UScalar.eq_of_val_eq (by rw [z]; rfl)) notFirst
+      · exact z
+    have eb : (TcpEffect.Cookie.epochOf now).val - 1 = _ := (Nat.sub_eq_of_eq_add hbefore)
+    rw [ep, eb, tokenAt _ _ encodeBefore sameBefore, decide_eq_true pos]
+    simp only [Bool.not_false, Bool.and_self, Bool.or_true, ↓reduceIte, Option.some.injEq]
+    rw [hc]
+    exact hmss
+
+end TcpLayerCookieTag
