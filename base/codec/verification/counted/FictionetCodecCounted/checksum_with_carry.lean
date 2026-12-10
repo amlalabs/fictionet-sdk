@@ -15,12 +15,12 @@ namespace fictionet_codec.Counted
 
 def checksum.with_carry (sum : Std.U64) (carry : Bool) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← if carry
-            then pure 1#u64
-            else pure 0#u64
-  pure (core.num.U64.wrapping_add sum i)
+            then _root_.Counted.C.pure 1#u64
+            else _root_.Counted.C.pure 0#u64
+  _root_.Counted.C.pure (core.num.U64.wrapping_add sum i)
 
 theorem checksum.with_carry.up (sum : Std.U64) (carry : Bool)  :
     Up (fictionet_codec.checksum.with_carry sum carry) (checksum.with_carry sum carry) := by

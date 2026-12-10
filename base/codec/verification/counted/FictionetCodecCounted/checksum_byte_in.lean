@@ -16,14 +16,14 @@ namespace fictionet_codec.Counted
 def checksum.byte_in
   (span : Slice Std.U8) («at» : Std.Usize) :
   C Std.U8
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ←
     _root_.Counted.lift (core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8) span
       «at»)
   match o with
-  | none => pure 0#u8
-  | some byte => pure byte
+  | none => _root_.Counted.C.pure 0#u8
+  | some byte => _root_.Counted.C.pure byte
 
 theorem checksum.byte_in.up
   (span : Slice Std.U8) («at» : Std.Usize)  :

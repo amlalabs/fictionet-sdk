@@ -16,44 +16,44 @@ namespace fictionet_layer_udp.Counted
 def quoted_destination_loop
   (h : Slice Std.U8) (a : Array Std.U8 16#usize) (i : Std.Usize) :
   C (Array Std.U8 16#usize)
-  := do
+  := counted_do
   if i < 16#usize
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i1 ← 24#usize + i
     let i2 ← _root_.Counted.lift (Slice.index_usize h i1)
     let a1 ← _root_.Counted.lift (Array.update a i i2)
     let i3 ← _root_.Counted.lift (i + 1#usize)
     quoted_destination_loop h a1 i3
-  else pure a
+  else _root_.Counted.C.pure a
 partial_fixpoint
 
 def quoted_destination
   (v4 : Bool) (h : Slice Std.U8) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength16 : Std.Usize := 16#usize
   if v4
   then
     let i := Slice.len h
     if i < 20#usize
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let i1 ← _root_.Counted.lift (Slice.index_usize h 16#usize)
       let i2 ← _root_.Counted.lift (Slice.index_usize h 17#usize)
       let i3 ← _root_.Counted.lift (Slice.index_usize h 18#usize)
       let i4 ← _root_.Counted.lift (Slice.index_usize h 19#usize)
-      pure (some (fictionet_core.addresses.Address.V4
+      _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V4
         (Array.make 4#usize [ i1, i2, i3, i4 ])))
   else
     let i := Slice.len h
     if i < 40#usize
-    then pure none
+    then _root_.Counted.C.pure none
     else
       let a := Array.repeat countedLength16 0#u8
       let a1 ← quoted_destination_loop h a 0#usize
-      pure (some (fictionet_core.addresses.Address.V6 a1))
+      _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V6 a1))
 
 theorem quoted_destination_loop.up
   (h : Slice Std.U8) (a : Array Std.U8 16#usize) (i : Std.Usize)  :

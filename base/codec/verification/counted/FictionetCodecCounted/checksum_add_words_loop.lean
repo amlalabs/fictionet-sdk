@@ -20,23 +20,23 @@ def checksum.add_words_loop
   (span : Slice Std.U8) (count : Std.Usize) (total : Std.U64) (carry : Bool)
   (word : Std.Usize) :
   C (Std.U64 × Bool)
-  := do
+  := counted_do
   if word < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← 8#usize * word
     let i1 ← checksum.le_word_at span i
     let (total1, carry1) ← checksum.add_carry total i1 carry
     let word1 ← _root_.Counted.lift (word + 1#usize)
     checksum.add_words_loop span count total1 carry1 word1
-  else pure (total, carry)
+  else _root_.Counted.C.pure (total, carry)
 partial_fixpoint
 
 def checksum.add_words
   (sum : Std.U64) (span : Slice Std.U8) (count : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (total, carry) ← checksum.add_words_loop span count sum false 0#usize
   checksum.with_carry total carry
 

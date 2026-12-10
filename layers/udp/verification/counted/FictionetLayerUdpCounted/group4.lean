@@ -20,18 +20,18 @@ namespace fictionet_layer_udp.Counted
 
 def group4 (a : Std.U32) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (a >>> 28#i32)
-  pure ((i = 14#u32) || (a = core.num.U32.MAX))
+  _root_.Counted.C.pure ((i = 14#u32) || (a = core.num.U32.MAX))
 
 def holds
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)
   (a : fictionet_core.addresses.Address) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match a with
   | fictionet_core.addresses.Address.V4 o =>
     let n ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes o))
@@ -40,7 +40,7 @@ def holds
     let b1 ← held4 s n
     let b2 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
     let b3 ← group4 n
-    pure (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) || ((b2 && (n
+    _root_.Counted.C.pure (((((source4 != 0#u32) && (¬ b)) && (n = source4)) || b1) || ((b2 && (n
       != 0#u32)) && (¬ b3)))
   | fictionet_core.addresses.Address.V6 o =>
     let n ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes o))
@@ -49,7 +49,7 @@ def holds
     let b1 ← held6 s n
     let b2 ← _root_.Counted.storage (memoryAddressListInst.any_ip addresses)
     let b3 ← group6 n
-    pure (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) || ((b2 &&
+    _root_.Counted.C.pure (((((source6 != 0#u128) && (¬ b)) && (n = source6)) || b1) || ((b2 &&
       (n != 0#u128)) && (¬ b3)))
 
 def check
@@ -57,27 +57,27 @@ def check
   (source4 : Std.U32) (source6 : Std.U128) (addresses : T0)
   (a : fictionet_core.addresses.Address) :
   C SourceCheck
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let held ←
     match a with
     | fictionet_core.addresses.Address.V4 o =>
-      do
+      counted_do
       let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes o))
       if i = 0#u32
       then let b ← group4 source4
-           pure ((source4 != 0#u32) && (¬ b))
+           _root_.Counted.C.pure ((source4 != 0#u32) && (¬ b))
       else holds memoryAddressListInst source4 source6 addresses a
     | fictionet_core.addresses.Address.V6 o =>
-      do
+      counted_do
       let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes o))
       if i = 0#u128
       then let b ← group6 source6
-           pure ((source6 != 0#u128) && (¬ b))
+           _root_.Counted.C.pure ((source6 != 0#u128) && (¬ b))
       else holds memoryAddressListInst source4 source6 addresses a
   if held
-  then pure SourceCheck.Held
-  else pure SourceCheck.Unchecked
+  then _root_.Counted.C.pure SourceCheck.Held
+  else _root_.Counted.C.pure SourceCheck.Unchecked
 
 def Queue.check_sources_loop
   {M : Type _} {T2 : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -87,10 +87,10 @@ def Queue.check_sources_loop
   (source4 : Std.U32) (source6 : Std.U128) (addresses : T2)
   (entries : Std.Usize) (seen : Std.Usize) :
   C M
-  := do
+  := counted_do
   if seen < i1
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i2 ← _root_.Counted.lift (i + seen)
     let slot ← wrap_slot i2 entries
     let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref t)
@@ -99,18 +99,18 @@ def Queue.check_sources_loop
     | Entry.Outbound source_port source tos hop_limit dont_fragment =>
       let b ←
         match source with
-        | SourceCheck.Unchecked => pure false
-        | SourceCheck.Held => pure false
-        | SourceCheck.Unspecified => pure true
+        | SourceCheck.Unchecked => _root_.Counted.C.pure false
+        | SourceCheck.Held => _root_.Counted.C.pure false
+        | SourceCheck.Unspecified => _root_.Counted.C.pure true
       let sc ←
         if b
-        then pure SourceCheck.Unspecified
+        then _root_.Counted.C.pure SourceCheck.Unspecified
         else
-          do
+          counted_do
           let b1 ← same_family m.local m.remote
           if b1
           then check memoryAddressListInst source4 source6 addresses m.local
-          else pure SourceCheck.Unchecked
+          else _root_.Counted.C.pure SourceCheck.Unchecked
       let (s1, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutMSliceMetaInst.as_mut t)
       let (m1, index_mut_back) ← _root_.Counted.lift (Slice.index_mut_usize s1 slot)
       let seen1 ← _root_.Counted.lift (seen + 1#usize)
@@ -131,7 +131,7 @@ def Queue.check_sources_loop
       Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
         coreconvertAsMutMSliceMetaInst memoryAddressListInst t i i1 source4
         source6 addresses entries seen1
-  else pure t
+  else _root_.Counted.C.pure t
 partial_fixpoint
 
 def Queue.check_sources
@@ -143,15 +143,15 @@ def Queue.check_sources
   memory.AddressList T2) (self : Queue M P) (source4 : Std.U32)
   (source6 : Std.U128) (addresses : T2) :
   C (Queue M P)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
   let entries := Slice.len s
   let t ←
     Queue.check_sources_loop coreconvertAsRefMSliceMetaInst
       coreconvertAsMutMSliceMetaInst memoryAddressListInst self.meta 
       self.start self.len source4 source6 addresses entries 0#usize
-  pure { self with «meta» := t }
+  _root_.Counted.C.pure { self with «meta» := t }
 
 theorem group4.up (a : Std.U32)  :
     Up (fictionet_layer_udp.group4 a) (group4 a) := by

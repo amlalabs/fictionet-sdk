@@ -17,8 +17,8 @@ namespace fictionet_interface_datagrams.Counted
 def ErroredSharedASliceU8.original_header
   (self : Errored (Slice Std.U8)) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (UScalar.cast .Usize self.start))
   let i1 ← _root_.Counted.lift (lift (core.num.Usize.saturating_add i 8#usize))
   let i2 ← _root_.Counted.lift (lift (UScalar.cast .Usize self.upper))

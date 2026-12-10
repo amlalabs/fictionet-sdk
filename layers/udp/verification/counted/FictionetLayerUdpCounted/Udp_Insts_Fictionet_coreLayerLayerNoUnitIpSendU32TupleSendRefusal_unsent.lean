@@ -21,13 +21,13 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.unsent
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (_now : Std.U64) (why : fictionet_interface_datagrams.SendRefusal) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let self1 ←
     Udp.refuse memoryMemoryInst { self with chosen := core.num.Usize.MAX }
       self.chosen
   let i ← _root_.Counted.lift (self.chosen + 1#usize)
-  pure
+  _root_.Counted.C.pure
     {
       self1
         with

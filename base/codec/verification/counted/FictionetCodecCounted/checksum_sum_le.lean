@@ -16,8 +16,8 @@ namespace fictionet_codec.Counted
 
 def checksum.sum_le (bytes : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   checksum.sum_le_halves bytes
 
 theorem checksum.sum_le.up (bytes : Slice Std.U8)  :

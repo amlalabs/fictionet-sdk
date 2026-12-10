@@ -17,10 +17,10 @@ namespace fictionet_codec.Counted
 def checksum.Internet.of_total
   (total : Std.U64) :
   C checksum.Internet
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← checksum.fold_to_16 total
-  pure { sum := i, odd := none }
+  _root_.Counted.C.pure { sum := i, odd := none }
 
 theorem checksum.Internet.of_total.up
   (total : Std.U64)  :

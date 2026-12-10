@@ -16,15 +16,15 @@ namespace fictionet_pz.Counted
 def byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire
   (octets : Array Std.U8 2#usize) :
   C byteorder.U16
-  := do
-  _root_.Counted.tick
-  pure octets
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure octets
 
 def byteorder.U16.get (self : byteorder.U16) :
   C Std.U16
-  := do
-  _root_.Counted.tick
-  pure (core.num.U16.from_be_bytes self)
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure (core.num.U16.from_be_bytes self)
 
 theorem byteorder.U16.Insts.Fictionet_pzFromWire2.from_wire.up
   (octets : Array Std.U8 2#usize)  :

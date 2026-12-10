@@ -20,17 +20,17 @@ def Udp.end_bootstrap
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (o, row_mut_back) ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
       self.rows «at»)
   match o with
   | none => let t := row_mut_back none
-            pure { self with rows := t }
+            _root_.Counted.C.pure { self with rows := t }
   | some s =>
     let t := row_mut_back (some { s with bootstrap := Bootstrap.Off })
-    pure { self with rows := t }
+    _root_.Counted.C.pure { self with rows := t }
 
 theorem Udp.end_bootstrap.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

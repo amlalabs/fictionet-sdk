@@ -18,19 +18,19 @@ def resolved
   («local» : fictionet_core.addresses.Address) (source4 : Std.U32)
   (source6 : Std.U128) :
   C fictionet_core.addresses.Address
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match «local» with
   | fictionet_core.addresses.Address.V4 a =>
     let i ← _root_.Counted.lift (lift (core.num.U32.from_be_bytes a))
     if i = 0#u32
     then fictionet_core.Counted.addresses.Address.v4 source4
-    else pure «local»
+    else _root_.Counted.C.pure «local»
   | fictionet_core.addresses.Address.V6 a =>
     let i ← _root_.Counted.lift (lift (core.num.U128.from_be_bytes a))
     if i = 0#u128
     then fictionet_core.Counted.addresses.Address.v6 source6
-    else pure «local»
+    else _root_.Counted.C.pure «local»
 
 theorem resolved.up
   («local» : fictionet_core.addresses.Address) (source4 : Std.U32)

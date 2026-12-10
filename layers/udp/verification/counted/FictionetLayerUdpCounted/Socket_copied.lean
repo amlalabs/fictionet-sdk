@@ -28,23 +28,23 @@ def Socket.copied
   (m : Meta) :
   C (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
     fictionet_interface_datagrams.IcmpMessage)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let port ←
     Socket.receive_port coreconvertAsRefMSliceMetaInst
       coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
       coreconvertAsMutPSliceU8Inst self
   match m.entry with
   | Entry.Outbound _ _ _ _ _ =>
-    pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle none)
+    _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle none)
   | Entry.Datagram specific1 checksummed1 options =>
     let o ← if m.port = 0#u16
-              then pure none
-              else pure (some m.port)
+              then _root_.Counted.C.pure none
+              else _root_.Counted.C.pure (some m.port)
     let i ← _root_.Counted.lift (m.len - options)
     match checksummed1 with
     | Checksummed.Checked =>
-      pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
         (some
         {
           port,
@@ -61,7 +61,7 @@ def Socket.copied
           tos := none
         }))
     | Checksummed.Absent =>
-      pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
         (some
         {
           port,
@@ -88,20 +88,20 @@ def Socket.receive
   C ((Option (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize
     Std.Usize fictionet_interface_datagrams.IcmpMessage)) × (Socket M P) ×
     (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ←
     Queue.front coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self.rx
   match o with
   | none =>
-    pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
+    _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Received handle
       none), self, out)
   | some m =>
     let i := Slice.len out
     if m.len > i
     then
-      pure (some
+      _root_.Counted.C.pure (some
         (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
         handle m.len), self, out)
     else
@@ -117,7 +117,7 @@ def Socket.receive
       let i1 := Slice.len run
       if options > i1
       then
-        pure (some
+        _root_.Counted.C.pure (some
           (fictionet_interface_datagrams_with_ports.FromUdp.ReceiveTooSmall
           handle m.len), self, out)
       else
@@ -148,7 +148,7 @@ def Socket.receive
             coreconvertAsMutMSliceMetaInst coreconvertAsRefPSliceU8Inst
             coreconvertAsMutPSliceU8Inst self.rx
         let out2 := index_mut_back1 s5
-        pure (some up, { self with rx := q }, out2)
+        _root_.Counted.C.pure (some up, { self with rx := q }, out2)
 
 theorem Socket.copied.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

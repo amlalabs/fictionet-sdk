@@ -18,12 +18,12 @@ namespace fictionet_codec.Counted
 def checksum.total_blocks_loop
   (blocks : core.slice.iter.ChunksExact Std.U8) (total : Std.U64) :
   C Std.U64
-  := do
+  := counted_do
   let (o, blocks1) ← _root_.Counted.lift (core.slice.iter.IteratorChunksExact.next blocks)
   match o with
-  | none => pure total
+  | none => _root_.Counted.C.pure total
   | some block =>
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let i ← checksum.sum_le block
     let i1 ← checksum.fold_to_16 i
     let i2 ← _root_.Counted.lift (lift (core.convert.num.FromU64U16.from i1))
@@ -33,8 +33,8 @@ partial_fixpoint
 
 def checksum.total_blocks (bytes : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let blocks ← _root_.Counted.lift (core.slice.Slice.chunks_exact bytes checksum.BLOCK_BYTES)
   let s ← _root_.Counted.lift (core.slice.iter.ChunksExact.getRemainder blocks)
   let total ← checksum.sum_le s

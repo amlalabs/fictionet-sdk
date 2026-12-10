@@ -24,11 +24,11 @@ def Queue.put
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) («at» : Std.Usize)
   (part : Slice Std.U8) :
   C (Std.Usize × (Queue M P))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← _root_.Counted.lift (core.slice.Slice.is_empty part)
   if b
-  then pure («at», self)
+  then _root_.Counted.C.pure («at», self)
   else
     let i := Slice.len part
     let «end» ← _root_.Counted.lift («at» + i)
@@ -40,7 +40,7 @@ def Queue.put
     let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s1 part
     let s3 := index_mut_back s2
     let t := as_mut_back s3
-    pure («end», { self with payload := t })
+    _root_.Counted.C.pure («end», { self with payload := t })
 
 def Queue.push_parts
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -50,21 +50,21 @@ def Queue.push_parts
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) (m : Meta)
   (first : Slice Std.U8) (second : Slice Std.U8) :
   C (Bool × (Queue M P))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.storage (coreconvertAsRefPSliceU8Inst.as_ref self.payload)
   let capacity := Slice.len s
   let i := Slice.len first
   let i1 := Slice.len second
   let o ← total capacity i i1
   match o with
-  | none => pure (false, self)
+  | none => _root_.Counted.C.pure (false, self)
   | some len =>
     let o1 ←
       Queue.place coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self len
     match o1 with
-    | none => pure (false, self)
+    | none => _root_.Counted.C.pure (false, self)
     | some «at» =>
       let (next, self1) ←
         Queue.put coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
@@ -83,7 +83,7 @@ def Queue.push_parts
       let s3 ← _root_.Counted.lift (Slice.update s2 slot { m with offset := «at», len })
       let i3 ← _root_.Counted.lift (self2.len + 1#usize)
       let t := as_mut_back s3
-      pure (true, { self2 with «meta» := t, len := i3, tail := next1 })
+      _root_.Counted.C.pure (true, { self2 with «meta» := t, len := i3, tail := next1 })
 
 theorem Queue.put.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

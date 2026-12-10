@@ -24,18 +24,18 @@ namespace fictionet_codec.Counted
 def checksum.copy_long_le
   («from» : Slice Std.U8) («to» : Slice Std.U8) :
   C (Std.U64 × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let to1 ←
     _root_.Counted.copy_from_slice core.marker.CopyU8 «to» «from»
   let i ← checksum.total_blocks «from»
-  pure (i, to1)
+  _root_.Counted.C.pure (i, to1)
 
 def checksum.copy_total_le
   («from» : Slice Std.U8) («to» : Slice Std.U8) :
   C (Std.U64 × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len «from»
   if i >= checksum.SHORT_BYTES
   then checksum.copy_long_le «from» «to»
@@ -43,9 +43,9 @@ def checksum.copy_total_le
     let o ← checksum.span_at «from» 0#usize 64#usize
     let (to1, total, «at») ←
       match o with
-      | none => pure («to», 0#u64, 0#usize)
+      | none => _root_.Counted.C.pure («to», 0#u64, 0#usize)
       | some span =>
-        do
+        counted_do
         let i1 ← 0#usize + 64#usize
         let (s, index_mut_back) ←
           _root_.Counted.lift (core.slice.index.Slice.index_mut
@@ -54,41 +54,41 @@ def checksum.copy_total_le
         let s1 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s span
         let total1 ← checksum.add_words 0#u64 span 8#usize
         let to2 := index_mut_back s1
-        pure (to2, total1, i1)
+        _root_.Counted.C.pure (to2, total1, i1)
     checksum.copy_rest «from» to1 total «at»
 
 def checksum.Internet.copy
   (self : checksum.Internet) («from» : Slice Std.U8) («to» : Slice Std.U8)
   :
   C (Std.Usize × checksum.Internet × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len «from»
   let i1 := Slice.len «to»
   if i != i1
-  then pure (0#usize, self, «to»)
+  then _root_.Counted.C.pure (0#usize, self, «to»)
   else
     let b ← _root_.Counted.lift (core.slice.Slice.is_empty «from»)
     if b
-    then pure (0#usize, self, «to»)
+    then _root_.Counted.C.pure (0#usize, self, «to»)
     else
       let b1 := core.option.Option.is_some self.odd
       let (self1, to1, «at») ←
         if b1
         then
-          do
+          counted_do
           let o ←
             _root_.Counted.lift (core.slice.Slice.get (core.slice.index.SliceIndexUsizeSlice Std.U8)
               «from» 0#usize)
           match o with
-          | none => pure (self, «to», 0#usize)
+          | none => _root_.Counted.C.pure (self, «to», 0#usize)
           | some byte =>
             let s ← _root_.Counted.lift (Slice.update «to» 0#usize byte)
             let self2 ←
               checksum.Internet.Insts.Fictionet_codecParseBytewise.byte self
                 byte
-            pure (self2, s, 1#usize)
-        else pure (self, «to», 0#usize)
+            _root_.Counted.C.pure (self2, s, 1#usize)
+        else _root_.Counted.C.pure (self, «to», 0#usize)
       let rest ←
         _root_.Counted.lift (core.slice.index.Slice.index
           (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) «from»
@@ -112,16 +112,16 @@ def checksum.Internet.copy
         match o with
         | none =>
           let to3 := index_mut_back s1
-          pure ({ self1 with sum := i5 }, to3)
+          _root_.Counted.C.pure ({ self1 with sum := i5 }, to3)
         | some byte =>
-          do
+          counted_do
           let self3 ←
             checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
               { self1 with sum := i5 } byte
           let to3 := index_mut_back s1
-          pure (self3, to3)
+          _root_.Counted.C.pure (self3, to3)
       let i10 := Slice.len «from»
-      pure (i10, self2, to2)
+      _root_.Counted.C.pure (i10, self2, to2)
 
 theorem checksum.copy_long_le.up
   («from» : Slice Std.U8) («to» : Slice Std.U8)  :

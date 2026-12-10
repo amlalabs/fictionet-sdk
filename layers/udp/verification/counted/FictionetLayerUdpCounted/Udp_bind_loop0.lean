@@ -32,10 +32,10 @@ def Udp.bind_loop0
   (i2 : Std.U16) (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize) :
   C (fictionet_interface_datagrams_with_ports.BindOutcome × (Option
     Std.Usize) × Clause0_Rows)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -46,8 +46,8 @@ def Udp.bind_loop0
       if s.port = 0#u16
       then
         let free1 ← if free = core.num.Usize.MAX
-                      then pure «at»
-                      else pure free
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop0 memoryMemoryInst t i i1 t1 i2 count free1 at1
       else
@@ -60,7 +60,7 @@ def Udp.bind_loop0
         let b ← overlaps rp { address := none, port := i2, remote := none }
         if b
         then
-          pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
             fictionet_interface_datagrams_with_ports.BindRefusal.InUse, none,
             t)
         else
@@ -73,7 +73,7 @@ def Udp.bind_loop0
     match o with
     | none =>
       let t2 := row_mut_back none
-      pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, none,
         t2)
     | some s =>
@@ -91,7 +91,7 @@ def Udp.bind_loop0
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
           memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
-      pure (outcome, some free, t2)
+      _root_.Counted.C.pure (outcome, some free, t2)
 partial_fixpoint
 
 def Udp.bind_loop1
@@ -103,10 +103,10 @@ def Udp.bind_loop1
   (free : Std.Usize) («at» : Std.Usize) :
   C (fictionet_interface_datagrams_with_ports.BindOutcome × (Option
     Std.Usize) × Clause0_Rows)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -117,8 +117,8 @@ def Udp.bind_loop1
       if s.port = 0#u16
       then
         let free1 ← if free = core.num.Usize.MAX
-                      then pure «at»
-                      else pure free
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop1 memoryMemoryInst t i i1 t1 a i2 count free1 at1
       else
@@ -132,7 +132,7 @@ def Udp.bind_loop1
           overlaps rp { address := (some a), port := i2, remote := none }
         if b
         then
-          pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
             fictionet_interface_datagrams_with_ports.BindRefusal.InUse, none,
             t)
         else
@@ -145,7 +145,7 @@ def Udp.bind_loop1
     match o with
     | none =>
       let t2 := row_mut_back none
-      pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, none,
         t2)
     | some s =>
@@ -163,7 +163,7 @@ def Udp.bind_loop1
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
           memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
-      pure (outcome, some free, t2)
+      _root_.Counted.C.pure (outcome, some free, t2)
 partial_fixpoint
 
 def Udp.bind_loop2
@@ -175,10 +175,10 @@ def Udp.bind_loop2
   (count : Std.Usize) (free : Std.Usize) («at» : Std.Usize) :
   C (fictionet_interface_datagrams_with_ports.BindOutcome × (Option
     Std.Usize) × Clause0_Rows)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -189,8 +189,8 @@ def Udp.bind_loop2
       if s.port = 0#u16
       then
         let free1 ← if free = core.num.Usize.MAX
-                      then pure «at»
-                      else pure free
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop2 memoryMemoryInst t i i1 t1 i2 ra i3 count free1 at1
       else
@@ -205,7 +205,7 @@ def Udp.bind_loop2
             { address := none, port := i2, remote := (some (ra, i3)) }
         if b
         then
-          pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
             fictionet_interface_datagrams_with_ports.BindRefusal.InUse, none,
             t)
         else
@@ -218,7 +218,7 @@ def Udp.bind_loop2
     match o with
     | none =>
       let t2 := row_mut_back none
-      pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, none,
         t2)
     | some s =>
@@ -236,7 +236,7 @@ def Udp.bind_loop2
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
           memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
-      pure (outcome, some free, t2)
+      _root_.Counted.C.pure (outcome, some free, t2)
 partial_fixpoint
 
 def Udp.bind_loop3
@@ -249,10 +249,10 @@ def Udp.bind_loop3
   (free : Std.Usize) («at» : Std.Usize) :
   C (fictionet_interface_datagrams_with_ports.BindOutcome × (Option
     Std.Usize) × Clause0_Rows)
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -263,8 +263,8 @@ def Udp.bind_loop3
       if s.port = 0#u16
       then
         let free1 ← if free = core.num.Usize.MAX
-                      then pure «at»
-                      else pure free
+                      then _root_.Counted.C.pure «at»
+                      else _root_.Counted.C.pure free
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         Udp.bind_loop3 memoryMemoryInst t i i1 t1 a i2 ra i3 count free1 at1
       else
@@ -279,7 +279,7 @@ def Udp.bind_loop3
             { address := (some a), port := i2, remote := (some (ra, i3)) }
         if b
         then
-          pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
             fictionet_interface_datagrams_with_ports.BindRefusal.InUse, none,
             t)
         else
@@ -292,7 +292,7 @@ def Udp.bind_loop3
     match o with
     | none =>
       let t2 := row_mut_back none
-      pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.TableFull, none,
         t2)
     | some s =>
@@ -310,7 +310,7 @@ def Udp.bind_loop3
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
           memoryMemoryInst.AddressListInst s1 i i1 t1
       let t2 := row_mut_back (some s2)
-      pure (outcome, some free, t2)
+      _root_.Counted.C.pure (outcome, some free, t2)
 partial_fixpoint
 
 def Udp.bind
@@ -322,8 +322,8 @@ def Udp.bind
   C ((fictionet_interface_datagrams_with_ports.FromUdp Std.Usize Std.Usize
     fictionet_interface_datagrams.IcmpMessage) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match req.remote with
   | none =>
     match req.address with
@@ -337,7 +337,7 @@ def Udp.bind
         let (bo, o, t) ←
           Udp.bind_loop0 memoryMemoryInst self.rows self.source4 self.source6
             self.addresses req.port count core.num.Usize.MAX 0#usize
-        pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
+        _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
           { self with rows := t })
     | some a =>
       let b ← Udp.own memoryMemoryInst self a
@@ -352,10 +352,10 @@ def Udp.bind
           let (bo, o, t) ←
             Udp.bind_loop1 memoryMemoryInst self.rows self.source4 self.source6
               self.addresses a req.port count core.num.Usize.MAX 0#usize
-          pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
             { self with rows := t })
       else
-        pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+        _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
           (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
           fictionet_interface_datagrams_with_ports.BindRefusal.NotLocal) none,
           self)
@@ -363,7 +363,7 @@ def Udp.bind
     let (ra, i) := p
     match i with
     | 0#uscalar =>
-      pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+      _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
         (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
         fictionet_interface_datagrams_with_ports.BindRefusal.PortZero) none,
         self)
@@ -379,7 +379,7 @@ def Udp.bind
           let (bo, o, t) ←
             Udp.bind_loop2 memoryMemoryInst self.rows self.source4 self.source6
               self.addresses req.port ra i count core.num.Usize.MAX 0#usize
-          pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
             { self with rows := t })
       | some a =>
         let b ← Udp.own memoryMemoryInst self a
@@ -398,15 +398,15 @@ def Udp.bind
                 Udp.bind_loop3 memoryMemoryInst self.rows self.source4
                   self.source6 self.addresses a req.port ra i count
                   core.num.Usize.MAX 0#usize
-              pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
+              _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound bo o,
                 { self with rows := t })
           else
-            pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+            _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
               (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
               fictionet_interface_datagrams_with_ports.BindRefusal.FamilyMismatch)
               none, self)
         else
-          pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
+          _root_.Counted.C.pure (fictionet_interface_datagrams_with_ports.FromUdp.Bound
             (fictionet_interface_datagrams_with_ports.BindOutcome.Refused
             fictionet_interface_datagrams_with_ports.BindRefusal.NotLocal)
             none, self)
@@ -423,12 +423,12 @@ def Udp.call
     Std.Usize fictionet_interface_datagrams.IcmpMessage)) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) × (Slice
     Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match q with
   | fictionet_interface_datagrams_with_ports.ToUdp.Bind req =>
     let (fu, self1) ← Udp.bind memoryMemoryInst self req
-    pure (some fu, self1, out)
+    _root_.Counted.C.pure (some fu, self1, out)
   | fictionet_interface_datagrams_with_ports.ToUdp.Close handle =>
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut
@@ -436,7 +436,7 @@ def Udp.call
     match o with
     | none =>
       let t := row_mut_back none
-      pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Closed
+      _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Closed
         handle), { self with rows := t }, out)
     | some s =>
       let s1 ←
@@ -445,14 +445,14 @@ def Udp.call
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s
       let t := row_mut_back (some s1)
-      pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Closed
+      _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Closed
         handle), { self with rows := t }, out)
   | fictionet_interface_datagrams_with_ports.ToUdp.Send sr =>
     let (fu, self1) ← Udp.send memoryMemoryInst self sr
-    pure (some fu, self1, out)
+    _root_.Counted.C.pure (some fu, self1, out)
   | fictionet_interface_datagrams_with_ports.ToUdp.Query q1 =>
     let r ← Udp.query memoryMemoryInst self q1
-    pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Reply r), self,
+    _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Reply r), self,
       out)
   | fictionet_interface_datagrams_with_ports.ToUdp.Receive handle =>
     let (o, row_mut_back) ←
@@ -461,7 +461,7 @@ def Udp.call
     match o with
     | none =>
       let t := row_mut_back none
-      pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Received
+      _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Received
         handle none), { self with rows := t }, out)
     | some s =>
       let (o1, s1, out1) ←
@@ -470,23 +470,23 @@ def Udp.call
           memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
           memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst s handle out
       let t := row_mut_back (some s1)
-      pure (o1, { self with rows := t }, out1)
+      _root_.Counted.C.pure (o1, { self with rows := t }, out1)
   | fictionet_interface_datagrams_with_ports.ToUdp.PermitBootstrap handle =>
     let (r, self1) ← Udp.permit_bootstrap memoryMemoryInst self handle
     match r with
     | core.result.Result.Ok _ =>
-      pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
+      _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
         handle
         fictionet_interface_datagrams_with_ports.BootstrapOutcome.Permitted),
         self1, out)
     | core.result.Result.Err _ =>
-      pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
+      _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap
         handle
         fictionet_interface_datagrams_with_ports.BootstrapOutcome.Refused),
         self1, out)
   | fictionet_interface_datagrams_with_ports.ToUdp.EndBootstrap handle =>
     let self1 ← Udp.end_bootstrap memoryMemoryInst self handle
-    pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap handle
+    _root_.Counted.C.pure (some (fictionet_interface_datagrams_with_ports.FromUdp.Bootstrap handle
       fictionet_interface_datagrams_with_ports.BootstrapOutcome.Ended), self1,
       out)
 

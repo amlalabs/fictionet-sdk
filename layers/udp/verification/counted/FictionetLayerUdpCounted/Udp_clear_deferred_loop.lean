@@ -19,20 +19,20 @@ def Udp.clear_deferred_loop
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize) :
   C Clause0_Rows
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
         «at»)
     let t1 ←
       match o with
-      | none => pure (row_mut_back none)
-      | some s => pure (row_mut_back (some { s with deferred := false }))
+      | none => _root_.Counted.C.pure (row_mut_back none)
+      | some s => _root_.Counted.C.pure (row_mut_back (some { s with deferred := false }))
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Udp.clear_deferred_loop memoryMemoryInst t1 count at1
-  else pure t
+  else _root_.Counted.C.pure t
 partial_fixpoint
 
 def Udp.clear_deferred
@@ -41,12 +41,12 @@ def Udp.clear_deferred
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   let t ← Udp.clear_deferred_loop memoryMemoryInst self.rows count 0#usize
-  pure { self with rows := t, deferred_at := core.num.U64.MAX }
+  _root_.Counted.C.pure { self with rows := t, deferred_at := core.num.U64.MAX }
 
 theorem Udp.clear_deferred_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

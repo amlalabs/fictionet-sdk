@@ -17,14 +17,14 @@ namespace fictionet_layer_udp.Counted
 def wrap_slot
   («at» : Std.Usize) (entries : Std.Usize) :
   C Std.Usize
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if «at» < entries
-  then pure «at»
+  then _root_.Counted.C.pure «at»
   else
     let wrapped ← _root_.Counted.lift («at» - entries)
     if wrapped < entries
-    then pure wrapped
+    then _root_.Counted.C.pure wrapped
     else «at» % entries
 
 def Queue.reserve
@@ -37,13 +37,13 @@ def Queue.reserve
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
   (len : Std.Usize) :
   C ((Option Std.Usize) × (Queue M P))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ←
     Queue.place coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self len
   match o with
-  | none => pure (none, self)
+  | none => _root_.Counted.C.pure (none, self)
   | some «at» =>
     let s ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
     let entries := Slice.len s
@@ -56,7 +56,7 @@ def Queue.reserve
     let i1 ← _root_.Counted.lift (self.len + 1#usize)
     let i2 ← _root_.Counted.lift («at» + len)
     let t := as_mut_back s2
-    pure (o, { self with «meta» := t, len := i1, tail := i2 })
+    _root_.Counted.C.pure (o, { self with «meta» := t, len := i1, tail := i2 })
 
 def Queue.push
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :
@@ -68,15 +68,15 @@ def Queue.push
   (remote : fictionet_core.addresses.Address) (port : Std.U16) (entry : Entry)
   (data : Slice Std.U8) :
   C (Bool × (Queue M P))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len data
   let (o, self1) ←
     Queue.reserve coreconvertAsRefMSliceMetaInst coreconvertAsMutMSliceMetaInst
       coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self «local»
       remote port entry i
   match o with
-  | none => pure (false, self1)
+  | none => _root_.Counted.C.pure (false, self1)
   | some «at» =>
     let (s, as_mut_back) ← _root_.Counted.storage (coreconvertAsMutPSliceU8Inst.as_mut self1.payload)
     let i1 := Slice.len data
@@ -88,7 +88,7 @@ def Queue.push
     let s2 ← _root_.Counted.copy_from_slice core.marker.CopyU8 s1 data
     let s3 := index_mut_back s2
     let t := as_mut_back s3
-    pure (true, { self1 with payload := t })
+    _root_.Counted.C.pure (true, { self1 with payload := t })
 
 theorem wrap_slot.up
   («at» : Std.Usize) (entries : Std.Usize)  :

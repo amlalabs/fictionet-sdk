@@ -22,10 +22,10 @@ def Udp.next_sender_deferred_loop
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize)
   (seen : Std.Usize) :
   C (Option Std.Usize)
-  := do
+  := counted_do
   if seen < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -47,7 +47,7 @@ def Udp.next_sender_deferred_loop
             Udp.next_sender_deferred_loop memoryMemoryInst t count 0#usize
               seen1
           else Udp.next_sender_deferred_loop memoryMemoryInst t count at1 seen1
-        else pure (some «at»)
+        else _root_.Counted.C.pure (some «at»)
       else
         let seen1 ← _root_.Counted.lift (seen + 1#usize)
         let at1 ← _root_.Counted.lift («at» + 1#usize)
@@ -55,7 +55,7 @@ def Udp.next_sender_deferred_loop
         then
           Udp.next_sender_deferred_loop memoryMemoryInst t count 0#usize seen1
         else Udp.next_sender_deferred_loop memoryMemoryInst t count at1 seen1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.next_sender_deferred
@@ -64,13 +64,13 @@ def Udp.next_sender_deferred
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   let «at» ← if self.turn < count
-                 then pure self.turn
-                 else pure 0#usize
+                 then _root_.Counted.C.pure self.turn
+                 else _root_.Counted.C.pure 0#usize
   Udp.next_sender_deferred_loop memoryMemoryInst self.rows count «at» 0#usize
 
 def Udp.next_sender_maybe_deferred
@@ -81,15 +81,15 @@ def Udp.next_sender_maybe_deferred
   (now : Std.U64) :
   C ((Option Std.Usize) × (Udp M Clause0_Meta Clause0_Payload
     Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if now != self.deferred_at
   then
     let self1 ← Udp.clear_deferred memoryMemoryInst self
     let o ← Udp.next_sender memoryMemoryInst self1
-    pure (o, self1)
+    _root_.Counted.C.pure (o, self1)
   else let o ← Udp.next_sender_deferred memoryMemoryInst self
-       pure (o, self)
+       _root_.Counted.C.pure (o, self)
 
 theorem Udp.next_sender_deferred_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
