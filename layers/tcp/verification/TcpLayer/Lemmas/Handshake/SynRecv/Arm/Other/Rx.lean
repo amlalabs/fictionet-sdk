@@ -207,8 +207,7 @@ theorem synRecv_take_none {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.None, c'))
-    (noKey : s.cookies = none := by cookie_none) :
+        ok (.None, c')) :
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) =
       ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
@@ -240,8 +239,7 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
     (hopen : arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
-        ok (.Advise, c'))
-    (noKey : s.cookies = none := by cookie_none) :
+        ok (.Advise, c')) :
     (if ce then Tcp.take_with_ce mem s net bytes syns true now
       else Tcp.take mem s net bytes syns now) =
       ok (.Row at_, { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
@@ -250,7 +248,7 @@ theorem synRecv_take_advise {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨tos, hop, hRM⟩ := resetMarks_exists mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
     mem.coreconvertAsMutSelf_RunsSliceRunInst c'
-  exact ((F.take_spec hsr wr present ecr hmarks hrw (noKey := noKey)).2 hnot .Advise c' tos hop hopen hRM).2 _
+  exact ((F.take_spec hsr wr present ecr hmarks hrw).2 hnot .Advise c' tos hop hopen hRM).2 _
     (fun advised => by cases advised) (TcpEffect.Tcp.owe_with_ts_advise _ _ _ _ _ _ _ _)
 
 end TcpLayerTopHandshakeSynRecvArmOtherRx

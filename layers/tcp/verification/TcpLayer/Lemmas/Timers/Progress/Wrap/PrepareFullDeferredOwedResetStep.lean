@@ -32,7 +32,7 @@ import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Tcp.MaybeClearDeferred
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.OwedWireLen
-import TcpLayer.Lemmas.Queue.QueuedResets
+import TcpLayer.Lemmas.Queue.QueuedBytes
 import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
@@ -184,31 +184,21 @@ private theorem prepare_reset_continuations [noCookie : NoCookieKey cookieKey]
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro m r Rel
-  have fixedLen : fictionet_proto_tcp.segment.FIXED_LEN.val = 20 := by
-    unfold fictionet_proto_tcp.segment.FIXED_LEN
-    rfl
-  have headReset : head.syn_mss = 0#u16 := by
-    rw [← headEq]; exact rel.host_queue.head_syn_mss positive rel.clock_inv.owed_start_lt
-  have lenValue : (TcpEffect.wireLen head).val = if head.ts_present then 32 else 20 := by
-    cases stamp : head.ts_present <;> simp [TcpEffect.wireLen, stamp, fixedLen, headReset]
   have sendHead : send_of_owed (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)
       (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)) =
       ok request := by
     rw [headEq]
     exact send
   refine ⟨?_, ?_, ?_, ?_⟩
-  · rw [lenValue]
-    unfold TcpProtoSpec.maxIpPayload
-    split <;> omega
+  · exact Nat.le_trans (TcpLayerTopInv.wireLen_le head) (by simp [TcpProtoSpec.maxIpPayload])
   · intro out size
     have sizeHead : out.length =
-        if (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt).ts_present
-        then 32 else 20 := by
-      rw [headEq, ← lenValue]
+        (TcpEffect.wireLen (((owedLaw laws).view s.owed).val[s.owed_start.val]'rel.clock_inv.owed_start_lt)).val := by
+      rw [headEq]
       exact size
     obtain ⟨after, bytes, events, run, length, kept, timed, onTime⟩ :=
       TcpLayerTopTimersReset.emit_reset_rel now request out rel prepared positive sendHead sizeHead
-    rw [headEq, ← lenValue] at length
+    rw [headEq] at length
     exact ⟨after, bytes, events, run, length, kept, timed, onTime⟩
   · intro refusal
     exact TcpLayerTopTimersReset.unsent_reset_rel now request refusal rel prepared positive sendHead
