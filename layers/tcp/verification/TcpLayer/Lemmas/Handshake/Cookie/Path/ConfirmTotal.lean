@@ -24,7 +24,8 @@ the rebuilt <SYN>, `room` of a row holding nothing yet, `seat_iss` at
 SEG.ACK-1 (no urgent data on a row that has sent nothing) and ISS + 1.
 
 `open_cookie_listener_total`: on a host with lawful storage, at mtu 0 (the
-call `take_general` makes), `open_cookie_listener` answers some host.
+call `take_general` makes; a cookie is then seated at the MTU `confirmMtu`
+names), the confirm hook answers some host.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -113,7 +114,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
       cases r with
       | none => exact ⟨s, open_cookie_listener_of_run mem (.noCookie key bits read state readEnds cookie)⟩
       | some peerMss =>
-        by_cases route : deviceMss ends.network 0#u32 = 0#u64
+        by_cases route : deviceMss ends.network (confirmMtu s 0#u32) = 0#u64
         · exact ⟨s, open_cookie_listener_of_run mem
             (.noRoute key bits read state readEnds cookie route)⟩
         obtain ⟨ignored, readIgnored⟩ := TcpLayerHost.syn_ignored_at_total syns network
@@ -123,16 +124,10 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (.synIgnored key bits read state readEnds cookie route readIgnored)⟩
         obtain ⟨accepted, ⟨acc, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -, -,
             -, -, -, rbl, -⟩, -, cold, -⟩ :=
-          TcpLayerTopHandshakeConnOps.accept_syn_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
+          TcpLayerTopHandshakeConnOps.accept_syn_with_mtu_full_spec mem.coreconvertAsRefSelf_BufferSliceU8Inst
             mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
             mem.coreconvertAsMutSelf_RunsSliceRunInst (TcpLayerTopInv.bufLaw laws) row (some peerMss)
-            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now
-        have acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
-            mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-            mem.coreconvertAsMutSelf_RunsSliceRunInst row (some peerMss) none
-            fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now 0#u32 = ok accepted := by
-          unfold user.Conn.accept_syn at acc
-          exact acc
+            none fictionet_proto_tcp.segment.Permitted.No (rebuiltSynSeg sg) ends now (confirmMtu s 0#u32)
         obtain ⟨held, heldOk, -⟩ := TcpLayerAcceptable.ok_of_spec
           (UScalar.sub_spec (x := Slice.len ((TcpLayerTopInv.bufLaw laws).view
             (cookieEdged accepted).recv_buffer.storage)) (y := (cookieEdged accepted).recv_buffer.len)
@@ -164,7 +159,7 @@ theorem open_cookie_listener_total (laws : TcpStorageLaws mem) (s : Tcp M Bf Rn 
             (cookieAckOwed accepted (UScalar.cast .U64 held))) start).incarnation.send.iss)
             (y := 1#u64) (by show start.val + 1 ≤ _; scalar_tac))
         exact ⟨_, open_cookie_listener_of_run mem
-          (.seated key bits read state readEnds cookie route readIgnored write acceptSyn room seatIss
+          (.seated key bits read state readEnds cookie route readIgnored write acc room seatIss
             synAckEnd)⟩
 
 end TcpLayerCookieConfirmTotal

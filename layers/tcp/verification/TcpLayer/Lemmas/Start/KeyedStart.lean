@@ -52,7 +52,7 @@ theorem installs_eq {mem : memory.Memory M Bf Rn Rw Ow} {s₀ s₁ : Tcp M Bf Rn
     rw [TcpEffect.set_cookie_key_eq] at run
     cases Library.ok_inj run
     unfold TcpEffect.keyed
-    rw [← noSent]
+    rw [(Tcp.cookieSentAt_none_iff s₀).mp noSent]
     rfl
 
 /-- **The start, carried, at any key.** After `Tcp::new` and the key's
