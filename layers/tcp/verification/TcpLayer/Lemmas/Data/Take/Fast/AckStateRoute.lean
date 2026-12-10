@@ -96,6 +96,16 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     (hmatch : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
       (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)))
     (hst : AckState row.incarnation.state)
+    (hw0v : w0.val = bytes.val[0]!.val * 16777216 + bytes.val[1]!.val * 65536 + bytes.val[2]!.val * 256 + bytes.val[3]!.val)
+    (hi1v : i1.val = w0.val >>> (16#i32 : I32).toNat)
+    (hsqm : (Wire.words16 [bytes.val[4]!, bytes.val[5]!, bytes.val[6]!, bytes.val[7]!]).sum % 65535 = seq_wire.val % 65535)
+    (hakm : (Wire.words16 [bytes.val[8]!, bytes.val[9]!, bytes.val[10]!, bytes.val[11]!]).sum % 65535 = ack_wire.val % 65535)
+    (hw3m : (Wire.words16 [bytes.val[12]!, bytes.val[13]!, bytes.val[14]!, bytes.val[15]!]).sum % 65535 = w3.val % 65535)
+    (hw4m : (Wire.words16 [bytes.val[16]!, bytes.val[17]!, bytes.val[18]!, bytes.val[19]!]).sum % 65535 = w4.val % 65535)
+    (hi3_eq : (UScalar.cast .Usize i3).val = bytes.val[12]!.val / 16)
+    (hhl_val : header_len.val = (UScalar.cast .Usize i3).val * 4)
+    (hck : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true)
+    (hcnt1 : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s1.rows = ok n)
     {k : Option Arrived × Tcp M Bf Rn Rw Ow → Result (Arrived × Tcp M Bf Rn Rw Ow)}
     {T : Result (Arrived × Tcp M Bf Rn Rw Ow)}
     (hk_none : ∀ s2, k (none, s2) = Tcp.take_general mem s2 net bytes sy false now1)
@@ -125,9 +135,27 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     intro s2 h2 hcall
     refine ⟨s2, h2, fun arr sg h => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
     rw [← htk, hcall, bind_ok, hk_none, h]
-  have htk0 := htk
+  have fall' : ∀ r', r' = row → k (none, { s1 with rows := back2 (some r') }) = T →
+      ∃ s0, TcpObsEq mem s0 s1 ∧ ∀ arr sg, Tcp.take_general mem s0 net bytes sy false now1 = ok (arr, sg) →
+        ∃ sf, T = ok (arr, sf) ∧ TcpObsEq mem { sf with flows := sg.flows } sg := by
+    intro r' hr' hk
+    subst hr'
+    refine ⟨_, hobs2, fun arr sg h => ⟨sg, ?_, TcpObsEq.refl mem sg⟩⟩
+    rw [← hk, hk_none, h]
+  have hrw := ackStateRow_of_slot hRows hslot0 hst
   rw [TcpEffect.Tcp.take_fast_ack_state_eq] at htk
-  have : False := htk
-  sorry
+  have hnl : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
+    rw [fictionet_proto_tcp.segment.FIXED_LEN_eq]
+    intro h; have := (uscalar_lt_iff _ _).mp h; have := (uscalar_le_iff _ _).mp hge20; omega
+  obtain ⟨w_rx, hwire⟩ : ∃ w, seq.wire row.incarnation.recv.next = ok w := ⟨_, TcpEffect.wire_eq _⟩
+  simp only [hnl, ↓reduceIte, hseqw, hackw, hw3, hi3, hi4, hw4, hhlen, hlift, bind_ok, hmut2,
+    uncurry_apply_pair, hwire, TcpLayerTier1.reached_eq_le_lt] at htk
+  rcases hst with e | e | e | e | e <;>
+    simp only [e, bind_ok, uncurry_apply_pair] at htk <;>
+    cases hidl : row.incarnation.idle <;>
+    simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte] at htk
+  all_goals try (exact fall' _ (by rw [← e, ← hidl]) htk)
+  all_goals sorry
 
 end TcpLayerTopDataTakeFastAckState
