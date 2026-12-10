@@ -204,14 +204,14 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
     (noRetryPosition : earliestRtoPosition inc.agreed (entries inc.log) = none)
     (hret : row.timers.retransmit.val ≤ now.val ∧
       row.timers.retransmit.val < seq.FAR.val)
-    {offer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {offer : Nat → List (Option Bool)} {handedOff : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed (entries inc.log)
-      inc.start.isReopened offer handedOff cookie)
+      inc.start.isReopened offer handedOff (inc.own.any Ev.isRebuilt))
     (ht : ∀ y ∈ entries inc.log, y.time ≤ now.val) :
     EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff cookie ∧
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened offer handedOff (inc.own.any Ev.isRebuilt) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened (cookie := cookie) := by
+      (entries inc.log ++ [.timerExpired now.val]) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨h1, h2, _⟩ :=
     endpointTraceUntimed_and_noPending_snoc_aux cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened now.val .timerExpired htr hrm.no_pending_obl ht
@@ -224,7 +224,7 @@ theorem ecn_release_trace {Secret : Type} {cfgOf : Secret → LocalConfig} {secr
   exact ⟨h1, h2⟩
 
 /-- **The record's last log with the expiry is correct for its pair.** -/
-theorem ecn_release_ok {cookie : Bool} {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
+theorem ecn_release_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {now : U64}
     (hrm : RowMatchesInc lwB lwE l nm row inc) (hft : HasFourTuple row.state)
     (hntw : row.state ≠ .TimeWait)
@@ -237,7 +237,7 @@ theorem ecn_release_ok {cookie : Bool} {Secret : Type} {cfgOf : Secret → Local
     (ht : ∀ ev ∈ inc.log, ∀ ta, ev.time = some ta → ta ≤ now.val) :
     (extendLast inc (.entry (.timerExpired now.val))).Ok cfgOf secret 0 tcpEndpointConfig offer handedOff ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (cookie := cookie) := by
+      (entries (extendLast inc (.entry (.timerExpired now.val))).log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   obtain ⟨net, hnet, hown, htr⟩ := hok
   obtain ⟨htr', hno'⟩ :=
     ecn_release_trace hrm hft hntw hiss huna noRetryPosition hret htr (entries_time_le ht)
@@ -265,7 +265,7 @@ theorem ecn_hold_released_ok {Secret : Type} {cfgOf : Secret → LocalConfig} {s
     let released := extendLast inc (.entry (.ecnHoldReleased now.val))
     released.Ok cfgOf secret 0 tcpEndpointConfig offer handed ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries released.log) inc.start.isReopened := by
+      (entries released.log) inc.start.isReopened (inc.own.any Ev.isRebuilt) := by
   dsimp only
   obtain ⟨net, hnet, own, trace⟩ := hok
   refine ⟨⟨net, hnet, ?_, ?_⟩, ?_⟩
