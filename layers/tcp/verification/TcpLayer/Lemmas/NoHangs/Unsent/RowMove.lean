@@ -130,10 +130,17 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have lostSack := hlost_of_rowsInv rows slotC
   have shrinks := flightPost.repairShrinks
   -- The row falls.
-  have rowLt := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready hsent conn0.una_le_next
-    (by have := conn0.send_room.1; unfold FLIGHT; omega) post quiet
-    lostAtMax lostSack shrinks
-  rw [← e_eq] at rowLt
+  have span : c.incarnation.send.max.val ≤ c.incarnation.send.una.val + FLIGHT := by
+    have room := conn0.send_room.1
+    change c.incarnation.send.max.val - c.incarnation.send.una.val + finRoom c.incarnation.send.fin ≤
+      1073741826 at room
+    unfold FLIGHT; omega
+  have rowLt : rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) r <
+      rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁) c := by
+    have := row_unsent_lt (marks := marksAt (effAt now s₁) s₁) ready hsent conn0.una_le_next
+      span post quiet lostAtMax lostSack shrinks
+    rw [← e_eq] at this
+    exact this
   -- The host's sum.
   have upd := sumRows_update mem s₁.rows s''.rows
     (rowSilent (effAt now s₁) (marksAt (effAt now s₁) s₁)) n at_ c r hcnt hcnt' hlt hrow hrow' hother
