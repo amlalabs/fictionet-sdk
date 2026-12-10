@@ -365,11 +365,15 @@ theorem Down.loop {α β : Type u} {f : α → Result (ControlFlow α β)} {g : 
       subst hq'
       rfl
 
+-- The two ordinary result orders used by generated fixpoint inductions.
+private noncomputable abbrev resultCurryOrder (α : Type u) : CCPO (Result α) := inferInstance
+private noncomputable abbrev countedCurryOrder (α : Type u) : CCPO (C α) := inferInstance
+
 open Lean Meta in
 /-- Build a function-space order from its result order, one binder at a time.
 This avoids asking typeclass search to rediscover a long curried instance. -/
 private meta partial def curriedCCPO (ty : Expr) : MetaM Expr := do
-  let ty ← whnf ty
+  let ty := (← instantiateMVars ty).cleanupAnnotations
   match ty with
   | .forallE n dom body _ =>
     withLocalDeclD n dom fun x => do
@@ -378,7 +382,13 @@ private meta partial def curriedCCPO (ty : Expr) : MetaM Expr := do
       let family ← mkLambdaFVars #[x] tail
       let instances ← mkLambdaFVars #[x] orderInst
       mkAppOptM ``Lean.Order.instCCPOPi #[some dom, some family, some instances]
-  | _ => synthInstance (← mkAppM ``Lean.Order.CCPO #[ty])
+  | _ =>
+    if ty.isAppOfArity ``Aeneas.Std.Result 1 then
+      mkAppM ``resultCurryOrder #[ty.getAppArgs[0]!]
+    else if ty.isAppOfArity ``Counted.C 1 then
+      mkAppM ``countedCurryOrder #[ty.getAppArgs[0]!]
+    else
+      throwError "curriedCCPO: expected an original or counted result order"
 
 open Lean Meta Elab Tactic in
 /-- Curry one pair of arguments of an admissibility goal, supplying the
@@ -399,6 +409,12 @@ elab "count_curry_admissible" : tactic => withMainContext do
   replaceMainGoal (← g.apply (mkAppN thm #[a1, a2, a3, P, inst]))
 
 example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → Result Nat) => True) := by
+  iterate 3 count_curry_admissible
+  unfold Lean.Order.admissible
+  intros
+  exact True.intro
+
+example : Lean.Order.admissible (fun (_ : Nat → Nat → Nat → Nat → C Nat) => True) := by
   iterate 3 count_curry_admissible
   unfold Lean.Order.admissible
   intros
