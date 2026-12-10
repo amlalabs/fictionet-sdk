@@ -175,4 +175,22 @@ theorem tx.Stack.prepare_ip_related_loop_work (config : fictionet_layer_ip.Confi
     P H W U prepareCost headerCost wantCost unsentCost
     (related_ip_decreases config e4 e6 g4 g6 ct half now) holds
 
+theorem tx.Stack.prepare_ip_related_work (self : Stack) (config : fictionet_layer_ip.Config)
+    (e4 : List fictionet_layer_ip.Cidr4) (e6 : List fictionet_layer_ip.Cidr6)
+    (g4 : List U32) (g6 : List U128) (ct : FictionetSpec.Ip.Host.Whole.State → Prop)
+    (half : config.reassembly_timeout_ms.val ≤ U64.max / 2) (P H W U : Nat)
+    (prepareCost : ∀ ip, Bounded (prepare ip self.last_now) P)
+    (headerCost : ∀ link request, Bounded (header link request) H)
+    (wantCost : ∀ link request, Bounded (want link self.last_now request) W)
+    (unsentCost : ∀ ip why, Bounded (unsent ip self.last_now why) U)
+    (holds : RelatedIp config e4 e6 g4 g6 ct self.ip) :
+    Bounded (tx.Stack.prepare_ip self)
+      (1 + ((IpLayerExpire.ipBurst ipMem self.ip + 1) * (1 + P + H + W + U) +
+        Stack.sync_link_due.cost)) := by
+  unfold tx.Stack.prepare_ip
+  have loop := tx.Stack.prepare_ip_related_loop_work config e4 e6 g4 g6 ct half
+    self.last_now self.link self.ip none false P H W U
+    prepareCost headerCost wantCost unsentCost holds
+  bound_done
+
 end fictionet_stack.Counted
