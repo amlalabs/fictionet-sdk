@@ -32,7 +32,7 @@ theorem discovery.Link.timers_loop0_work
           Bounded (discovery.Link.timers_loop0 Mem self now next) ((N - next.val) * (2 + D)) :=
         fun self held => ih _ (by omega) self next held rfl
       rw [remaining, Nat.add_mul, Nat.one_mul]
-      have budget : (2 + D) + (N - next.val) * (2 + D) =
+      have budget : (N - next.val) * (2 + D) + (2 + D) =
           1 + (1 + (D + (N - next.val) * (2 + D))) := by omega
       rw [budget]
       apply Bounded.bind_tick
@@ -42,7 +42,7 @@ theorem discovery.Link.timers_loop0_work
       intro own _
       cases hs : own.state
       · simp only [hs, Counted.c_pure_bind_value, Bool.true_and]
-        apply Bounded.bind_dep (Bounded.ite_same (dadCost self at_) (Bounded.pure_le self D))
+        apply Bounded.bind_dep (Bounded.ite_same (fun _ => dadCost self at_) (fun _ => Bounded.pure_le self D))
         intro out c run
         have held : out.nd.own_len.val ≤ N := by
           split at run
