@@ -50,7 +50,7 @@ pub const MTU_MAX: usize = 9000;
 /// That is `EMTU_R` less the header on a link of [`MTU_MAX`]: RFC 1122
 /// section 3.3.2 asks reassembly of datagrams of at least 576 octets and
 /// of the link MTU, and RFC 9293 section 3.7.1 bounds the MSS TCP offers by
-/// what IP receives and reassembles (MMS_R). It holds the 1500-octet IPv6
+/// what IP receives and reassembles (`MMS_R`). It holds the 1500-octet IPv6
 /// packet a node must reassemble (RFC 8200 section 5).
 pub const REASSEMBLY_DATA: usize = reassembly_data(MTU_MAX);
 
@@ -253,6 +253,10 @@ fn link_layer(
 /// Builds the stack's IP layer on fixed-size arrays with zero heap
 /// allocation; `None` when its arena cannot reassemble a datagram of the
 /// link's MTU (RFC 1122 section 3.3.2, the check `Ip::build` makes).
+#[allow(
+    clippy::large_stack_arrays,
+    reason = "the reassembly arena is a field of the stack, which owns its memory without a heap"
+)]
 fn ip_layer(mtu: usize) -> Option<Ip<IpArena>> {
     let limits = IpLimits::new(MESSAGE_MAX, REASSEMBLY_DATA);
     if !reassembles(&limits, mtu) {
