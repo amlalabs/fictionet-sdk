@@ -15,7 +15,7 @@ for a SYN cookie's completing ACK the listener's accept and ISS seat. Their
 work is the arrive-row and calls lanes'; here it is a premise, each bounded by
 `K` on a row satisfying `P`. `P` reads only a row's tables (`parts`), and the
 row-level steps an arrival runs before the row step (the tick, the end of
-TIME-WAIT, the accept and the seat) keep it. The flight of a row satisfying
+TIME-WAIT, the accept and the seat, as the translation runs them) keep it. The flight of a row satisfying
 `P` has at most `F` groups. -/
 
 open Aeneas Aeneas.Std Result Counted
@@ -56,22 +56,22 @@ structure ArriveRowWork (mem : memory.Memory M Bf Rn Rw Ow) (P : conn.Conn Bf Rn
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row iss) K
-  tick_keeps : ∀ row now row' c, P row → (output.Conn.tick
+  tick_keeps : ∀ row now row', P row → fictionet_layer_tcp.output.Conn.tick
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row now).run = ok (row', c) → P row'
-  end_keeps : ∀ row row' c, P row → (conn.Conn.end_time_wait
+        row now = ok row' → P row'
+  end_keeps : ∀ row row', P row → fictionet_layer_tcp.conn.Conn.end_time_wait
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row).run = ok (row', c) → P row'
-  accept_keeps : ∀ row mss window_scale sack_permitted seg ends now mtu row' c,
-    P row → (user.Conn.accept_syn_with_mtu
+        row = ok row' → P row'
+  accept_keeps : ∀ row mss window_scale sack_permitted seg ends now mtu row',
+    P row → fictionet_layer_tcp.user.Conn.accept_syn_with_mtu
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row mss window_scale sack_permitted seg ends now mtu).run = ok (row', c) → P row'
-  seat_keeps : ∀ row iss row' c, P row → (user.Conn.seat_iss
+        row mss window_scale sack_permitted seg ends now mtu = ok row' → P row'
+  seat_keeps : ∀ row iss row', P row → fictionet_layer_tcp.user.Conn.seat_iss
         mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
-        row iss).run = ok (row', c) → P row'
+        row iss = ok row' → P row'
 
 end fictionet_layer_tcp.Counted

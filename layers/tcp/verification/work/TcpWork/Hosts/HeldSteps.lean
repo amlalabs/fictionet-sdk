@@ -3,13 +3,17 @@ import TcpWork.Hosts.ArriveRowWork
 import FictionetLayerTcpCounted.Tcp_tick_row_for_take
 import FictionetLayerTcpCounted.ring_Ring_copy_into_free
 import FictionetLayerTcpCounted.Syns
+import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Effect.Tcp.TakeFastDeclined
+import TcpLayer.Effect.Cookie.OpenCookieListener
 
 /-! # The host steps of an arrival keep `RowsHeld`
 
-The clock step and the flow table change no row; the tick for a take, a
-declined header-predicted take and a SYN cookie's listener opening write back
-a row that still satisfies `P` (`ArriveRowWork`'s facts). The lemmas take
-their run first, so a backward search reads the state off it. -/
+The clock step changes no row; the tick for a take, a declined
+header-predicted take and a SYN cookie's listener opening write back a row
+that still satisfies `P` (`ArriveRowWork`'s facts), read off each step's effect
+lemma. The lemmas take their run first, so a backward search reads the state
+off it. -/
 
 open Aeneas Aeneas.Std Result Counted
 
@@ -52,6 +56,19 @@ theorem ArriveRowWork.parts' (rw : ArriveRowWork mem P F K) {row row' : conn.Con
     (h4 : row'.sacked = row.sacked) (h5 : row'.flight = row.flight) : P row' :=
   rw.parts row row' h1 h2 h3 h4 h5 hp
 
+/-- `end_keeps` for the counted twin's run. -/
+theorem ArriveRowWork.end_run (rw : ArriveRowWork mem P F K) {row row' : conn.Conn Bf Rn}
+    {c : Nat}
+    (h : (conn.Conn.end_time_wait mem.coreconvertAsRefSelf_BufferSliceU8Inst
+      mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+      mem.coreconvertAsMutSelf_RunsSliceRunInst row).run = ok (row', c))
+    (hp : P row) : P row' := by
+  have hd := conn.Conn.end_time_wait.down mem.coreconvertAsRefSelf_BufferSliceU8Inst
+    mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
+    mem.coreconvertAsMutSelf_RunsSliceRunInst row
+  unfold Counted.Down at hd
+  exact rw.end_keeps row row' hp (hd row' c h)
+
 /-- The flight of each row of a held table. -/
 theorem held_flight
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -59,13 +76,6 @@ theorem held_flight
     ∀ i row back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
       ok (some row, back) → row.flight.len.val ≤ F :=
   fun _ _ _ hr => rw.flight_le _ (h.of_row_mut laws hr)
-
-/-- The search the host steps' own facts close their premises with. -/
-macro "held_base" laws:term:max rw:term:max : tactic => `(tactic|
-  solve_by_elim (config := { maxDepth := 14 }) only [held_row $laws, held_write $laws,
-    held_vacant $laws,
-    RowsHeld.count, ArriveRowWork.parts' $rw, $(rw).tick_keeps, $(rw).end_keeps,
-    $(rw).accept_keeps, $(rw).seat_keeps, rfl, *])
 
 theorem Tcp.step_clock_held {self : Tcp M Bf Rn Rw Ow} {now : Std.U64} {r : Std.U64}
     {s1 : Tcp M Bf Rn Rw Ow} {c : Nat} (h : (Tcp.step_clock mem self now).run = ok ((r, s1), c))
@@ -80,10 +90,19 @@ theorem Tcp.tick_row_for_take_held
     {now : Std.U64} {b : Bool} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat}
     (h : (Tcp.tick_row_for_take mem self «at» now).run = ok ((b, s1), c))
     (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  unfold Tcp.tick_row_for_take at h
-  run_walk h
-  all_goals (obtain ⟨hy, -⟩ := Counted.run_pure_ok h; cases hy; dsimp only)
-  all_goals held_base laws rw
+  have hd := Tcp.tick_row_for_take.down mem self «at» now
+  unfold Counted.Down at hd
+  cases (TcpLayerTickRowForTake.tick_row_for_take_effect mem self «at» now b s1).mp
+    (hd (b, s1) c h) with
+  | vacant slot => exact held_vacant laws slot hh
+  | live slot run =>
+    refine held_write laws slot hh ?_
+    have hp := held_row laws slot hh
+    unfold TcpLayerTickRowForTake.TickRun at run
+    split at run
+    · exact rw.tick_keeps _ _ _ (rw.parts' hp rfl rfl rfl rfl rfl) run
+    · rw [run]
+      exact rw.parts' hp rfl rfl rfl rfl rfl
 
 theorem cookie.Tcp.open_cookie_listener_held
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -94,33 +113,44 @@ theorem cookie.Tcp.open_cookie_listener_held
     (h : (cookie.Tcp.open_cookie_listener mem self «at» network decoded seg syns now
       mtu).run = ok (s1, c))
     (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  unfold cookie.Tcp.open_cookie_listener at h
-  run_walk h
-  all_goals (obtain ⟨hy, -⟩ := Counted.run_pure_ok h; cases hy; dsimp only)
-  all_goals held_base laws rw
+  have hd := cookie.Tcp.open_cookie_listener.down mem self «at» network decoded seg syns now mtu
+  unfold Counted.Down at hd
+  cases (TcpEffect.open_cookie_listener_effect mem self «at» network decoded seg syns now
+    mtu s1).mp (hd s1 c h) with
+  | vacant _ _ _ _ _ _ _ _ slotMut => exact held_vacant laws slotMut hh
+  | seated _ _ _ _ _ _ _ _ slotMut acceptSyn _ seatIss _ =>
+    refine held_write laws slotMut hh ?_
+    have hl := held_row laws slotMut hh
+    have ha := rw.accept_keeps _ _ _ _ _ _ _ _ _ hl acceptSyn
+    have hs := rw.seat_keeps _ _ _ (rw.parts' ha rfl rfl rfl rfl rfl) seatIss
+    exact rw.parts' hs rfl rfl rfl rfl rfl
+  | _ => exact hh
 
-/-- A declined header-predicted take writes back the row it read, its tables
-unchanged. -/
+/-- A declined header-predicted take writes back the row it read. -/
 theorem Tcp.take_fast_held
     (laws : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
-    (rw : ArriveRowWork mem P F K) {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize}
+    {self : Tcp M Bf Rn Rw Ow} {«at» : Std.Usize}
     {bytes : Slice Std.U8} {seq_wire ack_wire w3 w4 : Std.U32}
     {data_offset header_len : Std.Usize}
     {flags : Std.U8} {window : Std.U16} {now : Std.U64} {s1 : Tcp M Bf Rn Rw Ow} {c : Nat}
     (h : (Tcp.take_fast mem self «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
       window now).run = ok ((none, s1), c))
     (hh : RowsHeld mem P n self.rows) : RowsHeld mem P n s1.rows := by
-  unfold Tcp.take_fast at h
-  run_walk h
-  all_goals (obtain ⟨hy, -⟩ := Counted.run_pure_ok h; cases hy; dsimp only)
-  all_goals held_base laws rw
+  have hd := Tcp.take_fast.down mem self «at» bytes seq_wire ack_wire w3 w4 data_offset
+    header_len flags window now
+  unfold Counted.Down at hd
+  obtain ⟨o, back, hmut, rfl⟩ := TcpLayerTakeFastDeclined.take_fast_declined mem self «at» bytes
+    seq_wire ack_wire w3 w4 data_offset header_len flags window now s1 (hd (none, s1) c h)
+  cases o with
+  | none => exact held_vacant laws hmut hh
+  | some row => exact held_write laws hmut hh (held_row laws hmut hh)
 
 /-- The search the host bounds close their premises with. -/
 macro "held_search" laws:term:max rw:term:max : tactic => `(tactic|
-  solve_by_elim (config := { maxDepth := 16 }) only [held_row $laws, held_write $laws,
-    held_vacant $laws, RowsHeld.count, ArriveRowWork.parts' $rw, $(rw).tick_keeps,
-    $(rw).end_keeps, $(rw).accept_keeps, $(rw).seat_keeps, Tcp.step_clock_held,
-    Tcp.tick_row_for_take_held $laws $rw, cookie.Tcp.open_cookie_listener_held $laws $rw,
-    Tcp.take_fast_held $laws $rw, held_flight $laws $rw, rfl, *])
+  solve_by_elim (maxDepth := 16) only [held_row $laws, held_write $laws,
+    held_vacant $laws, RowsHeld.count, ArriveRowWork.parts' $rw, ArriveRowWork.end_run $rw,
+    Tcp.step_clock_held, Tcp.tick_row_for_take_held $laws $rw,
+    cookie.Tcp.open_cookie_listener_held $laws $rw, Tcp.take_fast_held $laws,
+    held_flight $laws $rw, rfl, *])
 
 end fictionet_layer_tcp.Counted
