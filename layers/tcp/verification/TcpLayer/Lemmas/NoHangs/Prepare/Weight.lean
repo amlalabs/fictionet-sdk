@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.NoHangs.Measure
 import TcpLayer.Lemmas.Timers.Burst.Sent.Bits
+import TcpLayer.Effect.Conn.TimersNone
 
 /-! # A row's weight in `nhSilent`, its deferral mark read as clear
 
