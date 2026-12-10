@@ -115,7 +115,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hread at_]; simp
   obtain ⟨o2, back2, hrow2, hmut2⟩ := laws.rows.1 (back (some row)) at_
   rw [hrow1] at hrow2; obtain rfl := ok_inj hrow2
-  have hobs2 : TcpObsEq mem { { s1 with rows := back (some row) } with rows := back2 (some row) } s1 := by
+  have hobs2 : TcpObsEq mem { s1 with rows := back2 (some row) } s1 := by
     have h := TcpLayerTopDataTakeFast.obs_back mem laws { s1 with rows := back (some row) } at_ row back2 hmut2
     exact ⟨rfl, h.2.1.trans hobs1.2.1, fun j => (h.2.2 j).trans (hobs1.2.2 j)⟩
   have fall : ∀ s2, TcpObsEq mem s2 s1 → Tcp.take_fast_ack_state mem { s1 with rows := back (some row) } at_
