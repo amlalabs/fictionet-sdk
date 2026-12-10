@@ -150,4 +150,49 @@ elab "keep_arith" : tactic => withMainContext do
       catch _ => pure ()
   replaceMainGoal [g]
 
+/-- For each run of a `match` on a TCP state `st` answering a pair `a` (the
+pattern `let (s, b) ← match st with | X => pure (X, …) | …`), add
+`a.1 = st` when every branch answers `st` first. -/
+elab "keep_states" : tactic => do
+  let mut n := 0
+  let ds ← withMainContext do return (← getLCtx).decls.toList.filterMap id
+  for d in ds do
+    if d.isImplementationDetail then continue
+    let found ← withMainContext do
+      let some t ← keepRunOf? d.type | return none
+      unless ← isMatcherApp t do return none
+      let some mapp ← matchMatcherApp? t | return none
+      let some discr := mapp.discrs[0]? | return none
+      let dty ← whnfR (← inferType discr)
+      unless dty.isConstOf ``fictionet_layer_tcp.conn.State do return none
+      let ty := (← instantiateMVars d.type).cleanupAnnotations
+      let some (_, _, rhs) := ty.eq? | return none
+      unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do return none
+      let pr := rhs.getArg! 1
+      unless pr.isAppOfArity ``Prod.mk 4 do return none
+      let a := pr.getArg! 2
+      let aTy ← whnfR (← inferType a)
+      unless aTy.isAppOfArity ``Prod 2 do return none
+      unless (← whnfR (aTy.getArg! 0)).isConstOf ``fictionet_layer_tcp.conn.State do return none
+      return some (a, discr)
+    let some (a, discr) := found | continue
+    n := n + 1
+    let hn := Name.mkSimple s!"keep_sh{n}"
+    let g ← getMainGoal
+    replaceMainGoal [← g.rename d.fvarId hn]
+    let s ← saveState
+    try
+      withMainContext do
+        let aStx ← Term.exprToSyntax a
+        let stStx ← Term.exprToSyntax discr
+        let h := mkIdent hn
+        evalTactic (← `(tactic| have : Prod.fst $aStx = $stStx := by
+          split at $h:ident <;>
+            (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident
+             simp only [Prod.mk.injEq] at keep_e
+             obtain ⟨keep_e1, -⟩ := keep_e
+             subst keep_e1
+             simp_all)))
+    catch _ => s.restore
+
 end Counted

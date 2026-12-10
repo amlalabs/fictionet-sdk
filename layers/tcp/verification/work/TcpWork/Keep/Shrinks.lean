@@ -66,8 +66,8 @@ end fictionet_layer_tcp.Counted
 
 /-- Close `Shrinks a b` (or a goal that reads it) once `run_walk h` took the
 run `h` apart: the answer of a final `pure` put in place, what the callees'
-`keep` lemmas say added, and the four numbers of each row compared. When that
-is not enough, every other run is taken apart too (`keep_walk_all`). -/
+`keep` lemmas say added, a state matched to itself named as the state
+(`keep_states`), and the four numbers of each row compared. -/
 syntax "keep_close " ident : tactic
 
 macro_rules
@@ -77,11 +77,9 @@ macro_rules
       | obtain ⟨rfl, -⟩ := Counted.run_pure_ok $h:ident
       | skip)
     keep_saturate
-    all_goals first
-      | (simp only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
-          fictionet_layer_tcp.Counted.RowWork] at *; omega)
-      | (keep_walk_all
-         keep_saturate
-         all_goals (simp_all only [fictionet_layer_tcp.Counted.Shrinks,
-           fictionet_layer_tcp.Counted.openSpan, fictionet_layer_tcp.Counted.RowWork]; try omega)
-         all_goals scalar_tac)))
+    all_goals keep_states
+    all_goals (try simp only [Prod.mk.injEq] at *)
+    all_goals (try subst_vars)
+    all_goals (try simp only [fictionet_layer_tcp.Counted.Shrinks, fictionet_layer_tcp.Counted.openSpan,
+          fictionet_layer_tcp.Counted.RowWork] at *)
+    all_goals first | omega | scalar_tac))
