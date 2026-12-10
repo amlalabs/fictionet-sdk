@@ -695,7 +695,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
       openData := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
           hslot hst =>
         TcpLayerTopRowsInvPlusArriveOpenData.arrive_openData_plus
-          ⟨(TcpLayerTopOpenGoRowRecords.openGoRowRecords (cookieKey := none))⟩ prepareTotalPlus deferredPlus quietGo
+          ⟨(@TcpLayerTopOpenGoRowRecords.openGoRowRecords none _)⟩ prepareTotalPlus deferredPlus quietGo
           peerFinGo now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8 hslot
           hst
       closing := fun now proto dg src dst net bytes d sy slot row H a1 a2 a3 a4 a5 a6 a7 a8
@@ -737,7 +737,7 @@ theorem arriveMatchedLeaves_of_producers [noCookie : NoCookieKey cookieKey]
                   (TcpLayerTopTimersTickResidual.deferredOriginFacts_of_rowsInvPlus reads rowsPlus
                     selected last).unheld_deferred)
                 target four hdef)
-            unicast).2 (TcpLayerTopOpenGoRowRecords.openGoRowRecords (cookieKey := none)) }
+            unicast).2 (@TcpLayerTopOpenGoRowRecords.openGoRowRecords none _) }
 
 /-- Direct `MeetsRfc` composition over `TcpTopInvPlus` from ONLY
 `ArriveMatchedLeaves` and `Phase4TimersPlus` — requiring **ZERO `RecordsPreserved`**! -/
