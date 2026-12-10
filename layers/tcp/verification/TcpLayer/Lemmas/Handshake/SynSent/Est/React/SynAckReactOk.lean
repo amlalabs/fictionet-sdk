@@ -185,7 +185,7 @@ theorem synAck_rtt_on
       refine ⟨none, Or.inl ⟨rfl, hnone hnoS⟩, fun r hr => (by cases hr), fun _ => ?_,
         fun _ hoff => by rw [hon] at hoff; cases hoff⟩
       dsimp only
-      intro _ _ _ _ _ _ _ hposs _
+      intro _ _ _ _ _ _ _ _ hposs _
       have htake : (entries inc.log ++ [Entry.received x m]).take ((entries inc.log).length + 1) =
           entries inc.log ++ [Entry.received x m] :=
         List.take_of_length_le (by simp)

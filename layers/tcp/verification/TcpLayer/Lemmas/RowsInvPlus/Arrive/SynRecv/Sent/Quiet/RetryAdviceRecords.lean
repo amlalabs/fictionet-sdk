@@ -126,7 +126,9 @@ theorem rowRecords_synRecv_retry_advice
     (maxOne : row.send.max.val ≤ row.send.iss.val + 1)
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (owed : Reply.synAck ∈ owedReplies inc1.agreed inc1.proto)
-    (noFin : ourFinSeq inc.proto = none) :
+    (noFin : ourFinSeq inc.proto = none)
+    (flag1 : inc.own.any Ev.isRebuilt = inc1.own.any Ev.isRebuilt := by cookie_flag)
+    (flag2 : inc1.own.any Ev.isRebuilt = inc2.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc2 := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   obtain ⟨recovery, reads, path, sack⟩ := old
@@ -141,7 +143,7 @@ theorem rowRecords_synRecv_retry_advice
     rw [hlog2, hlog, List.append_assoc]; rfl
   have reads1 := rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin
   refine ⟨rowRecovery_synRecv_retry_advice eff recovery hact hag hlog hag2 hlog2 hnest una hsent
-      maxOne sent owed fresh.not_fast recoverMax, ?_, ?_, ?_⟩
+      maxOne sent owed fresh.not_fast recoverMax flag1 flag2, ?_, ?_, ?_⟩
   · refine RowReads.frame reads1 [] (by parts_same) [] (by xparts_same) RObs.all
       (RObs.kept_of_quiet hag2 _ hlog2 hproto2 (fun e he => by
         rw [List.mem_singleton] at he; subst he; exact True.intro))

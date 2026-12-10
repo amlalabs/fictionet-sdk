@@ -171,7 +171,7 @@ theorem peerFin_nonAdv_advReactionOk {l : List (CallsEv Msg)} {nm : Nat}
       have h2 := (Bool.and_eq_true_iff.mp hrep).2
       rw [hnew_f] at h2
       cases h2
-  · intro _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
+  · intro _ _ _ _ _ _ _ _ ⟨y, _, hout, hlt⟩; exact False.elim (hno_newly_acked y hout hlt)
 
 /-- `peerFin_nonAdv_advReactionOk` with any urgent report in the burst: the clauses on the
 congestion record and the window reduction read none of it. -/

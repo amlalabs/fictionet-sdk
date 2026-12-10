@@ -1554,7 +1554,7 @@ theorem finAckedLog_of_recvOk {B E : Type}
   have hca_rx := adv_ca_acked (x := x) hm hft hestL hst_una hst_nxt huna_le_max (by omega)
   have hloss_rec5_rx := adv_repair_acked (x := x) hm hft hestL hst_una hst_nxt huna_le_max (by omega)
   have hrtt_ok := witnessOptRtt_ok inc.agreed tr x
-  have hrtt_new := witnessOptRtt_new inc.agreed tr x m hnew
+  have hrtt_new := witnessOptRtt_new (cookie := inc.own.any Ev.isRebuilt) inc.agreed tr x m hnew
   have hrep_new := witnessOptCong_rep_new inc.agreed tr x
   have hcong_ok := witnessOptCong_ok (optRtt := optRtt) (m := m)
     (tcpLocalConfigOf rb key) net' hm hft hestL hnew hst_una hst_nxt huna_le_max (by omega)

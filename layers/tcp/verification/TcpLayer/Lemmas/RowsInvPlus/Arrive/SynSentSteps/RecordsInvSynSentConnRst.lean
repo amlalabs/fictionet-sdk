@@ -223,7 +223,8 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (howed : owedReplies inc.agreed ((inc.proto ++ [.received x]) ++ [.sent tx]) =
       owedReplies inc.agreed inc.proto)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more]) :
+    (hlog : entries inc'.log = (entries inc.log ++ [.received x m]) ++ [.sent tx more])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery { row with now := eff, owes := ow } inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   have hproto1 : proj (entries inc.log ++ [.received x m]) = proj (entries inc.log) ++ [.received x] :=
@@ -433,6 +434,7 @@ theorem rowRecovery_synSent_connRst {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
             TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
   case karn_unsampled =>
     exact karnUnsampled_snoc_quiet hkMid hq hag hlogFromMid
+      (flag := (TcpLayerCookie.any_isRebuilt_snoc_entry _ _).trans flag)
   case rto_est_sync =>
     exact TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
         (by
