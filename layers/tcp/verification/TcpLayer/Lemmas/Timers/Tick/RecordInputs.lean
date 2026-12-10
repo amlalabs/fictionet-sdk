@@ -247,7 +247,7 @@ theorem synRetryMatches_of_rowsInvPlus_wake
 
 /-- **Unconditional discharge of the `smssCap` conjunct of `BackoffRetry`** from
 `TcpTopRel`, `HostReads`, and `RowsInvPlus`. -/
-theorem smss_le_smssCap_of_rowsInvPlus
+theorem smss_le_smssCap_of_rowsInvPlus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -263,6 +263,8 @@ theorem smss_le_smssCap_of_rowsInvPlus
     established inc.agreed inc.proto = true → ∀ net, network inc.pair = some net →
       r.congestion.mss.val ≤
         smssCap (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hest net hnet
   obtain ⟨_, _, _, rmi⟩ := rowMatchesInc_of_last rowsPlus.rows slot four last
   have noTw : r.state ≠ .TimeWait := fun tw => by

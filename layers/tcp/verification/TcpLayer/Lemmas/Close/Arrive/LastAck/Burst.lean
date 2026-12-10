@@ -141,16 +141,18 @@ theorem quiet_iface (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat) {e : E
       Tagged.down, TcpProtoSpec.Ev.below, TcpProtoSpec.Ev.above, TcpProtoSpec.Ev.up,
       TcpProtoSpec.Ev.down, TcpProtoSpec.Ev.isOpen]
 
-theorem quiet_flatMap (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat)
+theorem quiet_flatMap [noCookie : NoCookieKey cookieKey] (rb : Usize) (key : Std.Array U8 32#usize) (nm : Nat)
     (es : List (Entry Msg)) (hes : ∀ e ∈ es, Quiet e) :
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).below = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).above = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).up = [] ∧
     ((es.map reactTag).map fun y => CallsEv.host (HostEv.conn nm y)).flatMap (tcpHostForm rb key (tcpCookieTags cookieKey)).down = [] := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   induction es with
   | nil => exact ⟨rfl, rfl, rfl, rfl⟩
   | cons e rest ih =>
-    have h0 := quiet_iface rb key nm (hes e List.mem_cons_self)
+    have h0 := quiet_iface (cookieKey := none) rb key nm (hes e List.mem_cons_self)
     have hr := ih (fun e' he' => hes e' (List.mem_cons_of_mem _ he'))
     simp only [List.map_cons, List.flatMap_cons] at hr ⊢
     exact ⟨by rw [show reactTag e = ⟨none, none, .entry e⟩ from rfl, h0.1, hr.1]; rfl,

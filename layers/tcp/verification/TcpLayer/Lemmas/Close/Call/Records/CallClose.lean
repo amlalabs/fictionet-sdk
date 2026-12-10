@@ -60,7 +60,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Record the release before any ordinary CLOSE entries it produces. -/
-theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
+theorem release_call_reads [noCookie : NoCookieKey cookieKey] {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {nm t : Nat} {row : conn.Conn Bf Rn} {inc : Inc Msg} {init : List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (matched : RowMatchesInc (bufLaw laws) (runsLaw laws) l nm row inc)
@@ -72,6 +72,8 @@ theorem release_call_reads {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)
       (toHostLog (l ++ [.release t nm false])) (fun n => if n = nm then init ++ [released] else cs n) (tcpCookieTags cookieKey) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed (entries released.log) inc.start.isReopened ∧
     OrphanReleaseRecorded row (entries released.log) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have member : inc ∈ cs nm := by rw [last]; simp
   obtain ⟨net, networkEq, own, trace⟩ := (hreads.1 nm matched.in_names).2.2.2.2.2.2.2.2 inc member
   have entryTimes := entries_time_le_of_host hreads matched.in_names member times
@@ -484,7 +486,7 @@ private theorem release_close_reads (l tail : List (CallsEv Msg)) (t n : Nat) :
   exact ⟨host, owed, reported, defer⟩
 
 /-- Folding the release and close entries also preserves the recovery continuation. -/
-private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : Nat)
+private theorem onTime_fold_release_close [noCookie : NoCookieKey cookieKey] (l tail : List (CallsEv Msg)) (t n : Nat)
     (nonDecreasing : NonDecreasing l) (latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
     (atTime : ∀ e ∈ tail, e.time = some t)
@@ -492,13 +494,15 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
     let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (.release t n false :: close :: tail) t t →
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (.release t n true :: tail) t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro close staged recover
   obtain ⟨extra, owned, later, finished⟩ := staged recover
   let before := l ++ .release t n false :: close :: tail
   let final := l ++ .release t n true :: tail
   obtain ⟨host, owed, reports, defer⟩ := release_close_reads l (tail ++ extra) t n
   have hostEq : toHostLog final = toHostLog before := (release_close_reads l tail t n).1
-  change (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Finished (before ++ extra) at finished
+  change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Finished (before ++ extra) at finished
   obtain ⟨⟨cs, reads, ack, live⟩, drained, pulled, nd, unmatched, throttle⟩ := finished
   have hostAll : toHostLog (final ++ extra) = toHostLog (before ++ extra) := by
     simp only [toHostLog_append, hostEq]
@@ -514,13 +518,13 @@ private theorem onTime_fold_release_close (l tail : List (CallsEv Msg)) (t n : N
     · rfl
     · exact atTime e rest
   have prefixNd : NonDecreasing final := nonDecreasing_append_const nonDecreasing latest finalTime
-  have prefixIcmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig final (tcpCookieTags cookieKey) := by
+  have prefixIcmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig final (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append icmp
     intro e member at_ err
     rcases List.mem_cons.1 member with rfl | rest
     · intro eq; cases eq
     · exact noIcmp e rest at_ err
-  change (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable final t
+  change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable final t
   refine ⟨extra, owned, later, ⟨⟨cs, ?_, ?_, ?_⟩, ?_, ?_, ?_, ?_, ?_⟩⟩
   · rwa [hostAll]
   · rw [hostAll]

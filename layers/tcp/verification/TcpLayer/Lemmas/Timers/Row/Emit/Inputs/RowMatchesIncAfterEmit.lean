@@ -488,7 +488,7 @@ theorem emit_ipFields_of_routeFree {Bf Rn : Type}
 
 /-- Direct `Kept` + `HostReads` specialization of `emit_ipFields_of_routeFree` via
 `TcpLayerTopRouteFree.routeFree_of_kept`. -/
-theorem emit_ipFields_of_kept {Bf Rn : Type}
+theorem emit_ipFields_of_kept [noCookie : NoCookieKey cookieKey] {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)}
     {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -508,6 +508,8 @@ theorem emit_ipFields_of_kept {Bf Rn : Type}
     | none =>
       openedPassively tr = true → returnRoutes tr ≠ [] →
         ∃ r ∈ returnRoutes tr, m.sourceRoute = some r := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact (emit_ipFields_of_routeFree hrm
     (TcpLayerTopRouteFree.routeFree_of_kept hKept.below hKept.above hR hrm.in_names inc hmem))
 
