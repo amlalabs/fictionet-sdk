@@ -550,6 +550,8 @@ pub struct Remote<'w> {
     backlog: Vec<Tcp>,
     /// The state of the harness's own random draws (random losses).
     rng: u64,
+    /// The harness's ACKs lost at random in a row, up to now.
+    acks_lost_in_row: u32,
     /// ECN, as the harness keeps it.
     pub ecn: Ecn,
     /// What the case could not exercise on this stack (a note, not a
@@ -901,11 +903,15 @@ impl Remote<'_> {
         (self.rng % 1_000_000) < u64::from(ppm)
     }
 
-    /// An ACK, lost on the way `ppm` times in a million.
-    pub fn ack_maybe_lost(&mut self, ack: u32, window: u32, ppm: u32) {
-        if ppm > 0 && self.draw(ppm) {
+    /// An ACK, lost on the way `policy.ack_loss_ppm` times in a million,
+    /// and never more than `policy.ack_loss_run` in a row.
+    pub fn ack_maybe_lost(&mut self, ack: u32, window: u32, policy: &Policy) {
+        let ppm = policy.ack_loss_ppm;
+        if ppm > 0 && self.acks_lost_in_row < policy.ack_loss_run && self.draw(ppm) {
+            self.acks_lost_in_row += 1;
             self.segment_lost(flag::ACK, self.snd_nxt, ack, window, 0);
         } else {
+            self.acks_lost_in_row = 0;
             self.ack_with(ack, window);
         }
     }
@@ -939,6 +945,10 @@ pub struct Policy {
     pub loss_ppm: u32,
     /// The harness's ACKs lost at random, per million.
     pub ack_loss_ppm: u32,
+    /// The most ACKs in a row lost at random: each run of losses makes a
+    /// correct sender back its timer off once more (RFC 6298 5.5), so the
+    /// case's time budget covers only a bounded run.
+    pub ack_loss_run: u32,
     /// Of every this many data segments (first transmissions), only the
     /// first 700 octets are taken, as a receiver trims what it has no
     /// room for (0: never).
@@ -960,6 +970,7 @@ pub const RECEIVE: Policy = Policy {
     delay_us: 0,
     loss_ppm: 0,
     ack_loss_ppm: 0,
+    ack_loss_run: u32::MAX,
     trim_every: 0,
     echo: Echo::Never,
 };
@@ -1112,13 +1123,13 @@ pub fn bulk(r: &mut Remote<'_>, policy: &Policy, limit_ms: i64) -> Result<(), St
                 if policy.swap {
                     match held.take() {
                         Some(h) => {
-                            r.ack_maybe_lost(ack, window, policy.ack_loss_ppm);
-                            r.ack_maybe_lost(h, window, policy.ack_loss_ppm);
+                            r.ack_maybe_lost(ack, window, policy);
+                            r.ack_maybe_lost(h, window, policy);
                         }
                         None => held = Some(ack),
                     }
                 } else {
-                    r.ack_maybe_lost(ack, window, policy.ack_loss_ppm);
+                    r.ack_maybe_lost(ack, window, policy);
                 }
             }
         }
@@ -2043,15 +2054,28 @@ fn random_loss_big(r: &mut Remote<'_>) -> Result<(), String> {
     )
 }
 
+/// At most this many of the harness's ACKs lost in a row in
+/// `snd-random-ack-loss`.
+const ACK_LOSS_RUN: u32 = 5;
+
+/// 30% of the ACKs lost, never more than [`ACK_LOSS_RUN`] in a row. Each run
+/// of lost ACKs for the last data out costs a correct sender a backed-off
+/// series of retransmissions (RFC 6298 5.5: 1, 2, 4, ... s from a 1 s RTO,
+/// 2.4), `2^(ACK_LOSS_RUN + 1) - 1` s at most before one is answered; the
+/// budget covers two such series on top of 60 s for the transfer. Without
+/// the bound, seed 200000314304 lost 7 in a row: the eighth resend was due
+/// at 127 s, past the old 120 s budget (#413).
 fn random_ack_loss(r: &mut Remote<'_>) -> Result<(), String> {
+    let series_ms = ((1i64 << (ACK_LOSS_RUN + 1)) - 1) * 1000;
     bulk(
         r,
         &Policy {
             loss_ppm: 5_000,
             ack_loss_ppm: 300_000,
+            ack_loss_run: ACK_LOSS_RUN,
             ..RECEIVE
         },
-        120_000,
+        60_000 + 2 * series_ms,
     )
 }
 
@@ -3328,11 +3352,12 @@ fn cell(
     }
     let mut monitor = Monitor::default();
     monitor.check(events);
+    let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = monitor
         .violations
         .iter()
         .filter(|v| v.sender == Direction::Out)
-        .cloned()
+        .map(|v| crate::suite::applicable(v.clone(), subject_cc))
         .collect();
     for (seq, times) in monitor.flat_backoff(IpAddr::from(GUEST_V4)) {
         violations.push(Violation {
@@ -3366,6 +3391,7 @@ fn cell(
         problems,
         violations,
         peer_violations,
+        peer_failure: Vec::new(),
         elapsed_ms: events.last().map_or(0, |e| e.time_us / 1000),
         trace: Vec::new(),
         states: String::new(),
@@ -3433,6 +3459,7 @@ fn run_case(w: &mut dyn Wire, case: &Case, ports: (u16, u16), rng: u64) -> Found
         our_fin_acked: false,
         backlog: Vec::new(),
         rng: rng | 1,
+        acks_lost_in_row: 0,
         ecn: Ecn::default(),
         notes: Vec::new(),
     };

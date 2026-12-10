@@ -694,6 +694,16 @@ fn ttl_problem(scenario: &Scenario, outcome: &Outcome) -> Option<String> {
     ))
 }
 
+/// Whether the peer stalled into a zero window (the run's
+/// `zero-window-stall` rule on the peer).
+#[must_use]
+pub fn peer_stalled(outcome: &Outcome) -> bool {
+    outcome
+        .violations
+        .iter()
+        .any(|v| v.sender == Direction::In && v.rule == "zero-window-stall")
+}
+
 /// What is wrong with `outcome` for `scenario`: empty when it passed.
 #[must_use]
 pub fn verdict(scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
@@ -702,7 +712,10 @@ pub fn verdict(scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
         // Slow, not stuck: a note on the cell (see suite::cell), no verdict.
         return problems;
     }
-    if outcome.timed_out {
+    // A peer that stopped for good (RFC 9293 MUST-36): the hang and what
+    // never arrived are its failure, not the stack under test's.
+    let peer_fault = outcome.timed_out && peer_stalled(outcome);
+    if outcome.timed_out && !peer_fault {
         problems.push(format!(
             "hung: limit {} ms reached in {:?}",
             scenario.limit_ms,
@@ -718,6 +731,9 @@ pub fn verdict(scenario: &Scenario, outcome: &Outcome) -> Vec<String> {
     }
     let subject_err = outcome.subject.as_ref().map(|r| r.err.as_str());
     let peer_err = outcome.peer.as_ref().map(|r| r.err.as_str());
+    if peer_fault {
+        return problems;
+    }
     match scenario.expect {
         Expect::Clean | Expect::Simultaneous => clean(scenario, outcome, &mut problems),
         Expect::TimeWait => {
