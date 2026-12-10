@@ -30,7 +30,7 @@ structure RowMatchesInc {Bf Rn : Type}
   no_abort_call     : (entries inc.log).any TcpProtoSpec.Entry.abortCall = false
   no_owed_rst       : ∀ o, TcpProtoSpec.Reply.rst o ∉ TcpProtoSpec.owedReplies inc.agreed inc.proto
   no_pending_obl    : TcpProtoSpec.NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-    (entries inc.log) inc.start.isReopened
+    (entries inc.log) inc.start.isReopened (inc.own.any Ev.isRebuilt)
   sent_le_now       : ∀ t, row.now.val ≤ t → bytesSent inc.proto t = bytesSent inc.proto row.now.val
   pair_eq           : HasFourTuple row.state → endsToPair row.ends = inc.pair
   phase_eq          : phase inc.agreed inc.proto = rowPhase row
