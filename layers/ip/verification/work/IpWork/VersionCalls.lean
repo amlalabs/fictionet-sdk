@@ -31,10 +31,3 @@ counted_work fictionet_layer_ip.Counted.v6.arrive {A B C D E F G : Nat}
     Bounded (fictionet_layer_ip.Counted.v6.gather memoryMemoryInst ip t cast p h atF) F)
   (hG : ∀ host t cast p problem,
     Bounded (fictionet_layer_ip.Counted.v6.parameter memoryMemoryInst host t cast p problem) G)
-
-counted_work fictionet_layer_ip.Counted.v6.held {D M Q : Nat}
-  (hDecode : ∀ bytes, Bounded (fictionet_proto_ip.Counted.ipv6.decode
-    fictionet_proto_ip.ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes bytes) D)
-  (hMessage : ∀ h j d, Bounded (fictionet_layer_ip.Counted.v6.message_of h j d) M)
-  (hQuoted : ∀ h j fragments d,
-    Bounded (fictionet_layer_ip.Counted.v6.quoted h j fragments d) Q)

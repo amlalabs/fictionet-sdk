@@ -28,7 +28,7 @@ theorem v6.refused_work_from_report
     (hReport : ∀ s t c invoking report, Bounded (v6.report memoryMemoryInst s t c invoking report) W) :
     Bounded (v6.refused memoryMemoryInst host now cast p why)
       (20 + fictionet_proto_ip.Counted.decodeInputBound p.length + W) := by
-  have hDecode := fictionet_proto_ip.Counted.ipv6.decode_receiver_work p
+  have hDecode := fictionet_proto_ip.Counted.ipv6.decode.work p
   unfold v6.refused
   bound_done_split
 

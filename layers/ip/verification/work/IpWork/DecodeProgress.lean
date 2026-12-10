@@ -40,7 +40,7 @@ theorem ipv6.decode_work_from_progress {R : Type _} (inst : ipv6.Recognizes R) (
     Nat.mul_le_mul (by omega) (by omega)
   omega
 
-theorem ipv6.decode_receiver_work (p : Slice U8) :
+theorem ipv6.decode.work (p : Slice U8) :
     Bounded (ipv6.decode ipv6.Receiver.Insts.Fictionet_proto_ipIpv6Recognizes p)
       (decodeInputBound p.length) :=
   ipv6.decode_work_from_progress _ p fun bounds hE hend n a f b n' a' f' c h40 hpos hRun =>
@@ -64,10 +64,10 @@ theorem v6.held_work_from_progress (cast : fictionet_interface_packets.LinkCast)
   v6.held_work_from_decode cast unit _
     (fictionet_proto_ip.Counted.ipv6.decode_work_from_progress _ unit hAdvance)
 
-theorem v6.held_receiver_work (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) :
+theorem v6.held.work (cast : fictionet_interface_packets.LinkCast) (unit : Slice U8) :
     Bounded (v6.held cast unit)
       (fictionet_proto_ip.Counted.decodeInputBound unit.length + 5000 + 500 * unit.length) :=
   v6.held_work_from_decode cast unit _
-    (fictionet_proto_ip.Counted.ipv6.decode_receiver_work unit)
+    (fictionet_proto_ip.Counted.ipv6.decode.work unit)
 
 end fictionet_layer_ip.Counted
