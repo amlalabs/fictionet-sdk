@@ -90,7 +90,17 @@ def Tcp.choose_len
       then
         let (o, self3) ← Tcp.choose_rows_cold memoryMemoryInst self2 eff
         match o with
-        | none => _root_.Counted.C.pure (none, { self3 with prepared := Prepared.Nothing })
+        | none =>
+          let i1 ← _root_.Counted.lift (seq.FAR - 1#u64)
+          if eff < i1
+          then _root_.Counted.C.pure (none, { self3 with prepared := Prepared.Nothing })
+          else
+            let s ←
+              _root_.Counted.storage (memoryMemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
+                self3.owed)
+            let o1 ← _root_.Counted.lift (Slice.index_usize s self3.owed_start)
+            let i2 ← Owed.wire_len o1
+            _root_.Counted.C.pure (some i2, { self3 with prepared := Prepared.Reset })
         | some p =>
           let («at», len) := p
           _root_.Counted.C.pure (some len, { self3 with prepared := (Prepared.Row «at») })
