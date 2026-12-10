@@ -161,9 +161,16 @@ elab "run_tree " h:ident : tactic => do
               todo := todo ++ (subgoals.toList.map (·.mvarId))
               done := true
             else if !(← g.withContext (isConstructorApp d)) then
-              let (fvs, g') ← g.generalize #[{ expr := d, xName? := `d }]
-              let subgoals ← g'.cases fvs[0]!
-              todo := todo ++ (subgoals.toList.map (·.mvarId))
+              -- The run is a hypothesis: revert it, so that the discriminant is
+              -- generalized in it too, case, and take it back.
+              let some decl := (← g.withContext getLCtx).findFromUserName? hn
+                | throwError "no run"
+              let (_, g1) ← g.revert #[decl.fvarId] (preserveOrder := true)
+              let (fvs, g2) ← g1.generalize #[{ expr := d, xName? := `d }]
+              let subgoals ← g2.cases fvs[0]!
+              for sg in subgoals do
+                let (_, sg') ← sg.mvarId.intro hn
+                todo := todo ++ [sg']
               done := true
           unless done do throwError "no discriminant to case"
       catch _ =>
