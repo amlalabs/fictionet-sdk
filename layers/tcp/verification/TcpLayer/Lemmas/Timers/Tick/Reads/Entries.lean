@@ -590,7 +590,9 @@ theorem hostReads_append_firstDeferred {cookie : Bool} {cookies : Option TcpProt
         cases same) validAfter
   · change NoPendingEndpointObligations cfg c.agreed
       (entries (extendMany c [.entry entry]).log) c.start.isReopened
-    rwa [history]
+      ((extendMany c [.entry entry]).own.any Ev.isRebuilt)
+    rw [history]
+    exact_flag pending
 
 /-- The first handoff extends the kept endpoint history without changing the
 layer projections or either host queue. -/

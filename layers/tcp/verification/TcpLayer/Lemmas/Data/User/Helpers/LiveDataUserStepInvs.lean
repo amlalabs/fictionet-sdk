@@ -883,8 +883,9 @@ theorem live_dataUser_step_invs [noCookie : NoCookieKey cookieKey]
         exact hnp (by
           show NoPendingEndpointObligations tcpEndpointConfig last.agreed
             (entries (last.carried ++ (last.own ++ [.entry e]))) last.start.isReopened
+            ((last.own ++ [.entry e]).any Ev.isRebuilt)
           rw [← List.append_assoc, entries_snoc_entry]
-          exact noPending_snoc_dataUser he hmatch0.no_pending_obl)
+          exact_flag (noPending_snoc_dataUser he hmatch0.no_pending_obl))
       · rw [hrep]; exact hdue.pending_report_pullable i r0 inc' hact0 hnp
   have hontime' : OnTime r l [ev] t t :=
     onTime_snoc_dataUser_step he ht_e hmatch0.in_names hcs_nm hclock hreads hrows

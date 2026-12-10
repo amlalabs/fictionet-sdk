@@ -151,7 +151,7 @@ theorem synAck_window_row (c : conn.Conn Bf Rn) (mss : Option U16) (ws : Option 
 leaves before its text (`SynAckRowFacts`), against the record after it: the
 premises of `TcpLayerTopHandshakeSynSentEstTen.synAck_ten` without those only
 `rcv_sync` reads (which are about the text). -/
-theorem synAck_nine {cookie : Bool}{lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
+theorem synAck_nine {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
     {l l' : List (CallsEv Msg)} {nm : Nat} {inc : Inc Msg} {a' : Agreed}
     {x : Rx} {m : RecvMore} {rtt : Option Nat} {cg : CongestionVars} {urg : Option Nat}
     {c : conn.Conn Bf Rn} {mss : Option U16} {ws : Option U8}

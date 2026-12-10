@@ -422,8 +422,8 @@ theorem crossing_ecn_setup_syn_ack (hnp : NoProc inc.proto) (hinit : x.seg.isIni
 
 /-- `no_pending_obl` of the record after the crossing `<SYN>` (named: the
 endpoint obligations of its log). -/
-theorem crossing_no_pending_obl {cookie : Bool}    (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
-      inc.start.isReopened (cookie := cookie)) :
+theorem crossing_no_pending_obl (hno : NoPendingEndpointObligations tcpEndpointConfig a' (entries inc.log ++ [.received x m])
+      inc.start.isReopened (cookie := inc.own.any Ev.isRebuilt)) :
     Fld.no_pending_obl.holds lwB lwE l' nm row' (crossingInc inc a' x m) := by
   simp only [Fld.holds, crossingInc_agreed, crossingInc_entries, crossingInc_start]
   exact (by exact_flag hno)

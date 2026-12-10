@@ -338,7 +338,7 @@ theorem legacy_reduction_trace_of_path_update {Bf Rn : Type}
     (cut : (established inc.agreed inc.proto = true ∧ after.congestion.mss.val < row.congestion.mss.val) ∨
       min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
         min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)
@@ -477,7 +477,7 @@ theorem explicit_reduction_trace_of_path_cut {Bf Rn : Type}
     (run : icmp.Conn.path_mtu bR bM eR eM row mtu total ihl = ok after)
     (cut : min after.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen) <
       min row.send_cold.path_mss.val (cfgPath rb key (rowIpVersion row) [] - fixedHeaderLen))
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (before : EndpointTraceUntimed (tcpLocalConfigOf rb) key net tolPpm cfg inc.agreed (entries inc.log) reopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (pending : NoPendingEndpointObligations cfg inc.agreed (entries inc.log) reopened (cookie := inc.own.any Ev.isRebuilt))
     (time : ∀ entry ∈ entries inc.log, entry.time ≤ t)

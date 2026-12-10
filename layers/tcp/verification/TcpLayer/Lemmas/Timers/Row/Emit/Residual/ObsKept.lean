@@ -346,7 +346,7 @@ theorem emit_obs_kept_all
     have hvu'' : ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key
         (rowNet row.ends.network) 0 inc.agreed (proj (entries inc.log ++ [Entry.sent tx more])) := by
       rw [TcpLayerTopHandshakeSynRecvRstObsEnd.proj_snoc_sent]; exact hvu'
-    exact (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
+    exact_flag (endpointTraceUntimed_and_noPending_snoc_sent (tcpLocalConfigOf config.receive_bytes) key
       (rowNet row.ends.network) 0 tcpEndpointConfig inc.agreed (entries inc.log) inc.start.isReopened
       tx more htr0 (by exact_flag hno0) ht_le (fun hr => by rw [hno_rst] at hr; cases hr)
       hne hrm0.no_abort_call hvu'' hobl

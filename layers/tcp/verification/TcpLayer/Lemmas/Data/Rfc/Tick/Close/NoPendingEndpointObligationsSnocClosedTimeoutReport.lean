@@ -80,7 +80,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {cookie : Bool} {Secret : Type}
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : PendingRttSamplesOkWith false a tr)
+    (hnp10 : PendingRttSamplesOkWith cookie a tr)
     (hnp11_lt : ∀ i t0, i + 1 < tr.length → tr[i]? = some (.timerExpired t0) →
       userTimeoutExpiredAt a (tr.take i) t0 = true → i + 2 < tr.length)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
@@ -191,7 +191,7 @@ theorem endpointTraceUntimed_snoc_closed_timeout {cookie : Bool} {Secret : Type}
     rw [take_snoc_of_le (Nat.le_of_lt hltj), take_snoc_of_le (by omega)] at hocc
     rw [take_snoc_of_le (Nat.le_of_lt hltj)] at hso
     have sampling := (rttSamplingPossible_append a tr [e] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' (Or.inl rfl) hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj' hck hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [reactionEnd_snoc_nonReaction tr e j hltj hnr]; exact hkre,
       t', r, by rw [getElem?_snoc_lt (by omega)]; exact hk⟩
@@ -851,7 +851,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report {cookie : Bool} 
         (c.cwnd < pc.cwnd ∨ pc.cwnd ≤ c.smss) ∧ (c.ssthresh < pc.ssthresh ∨ pc.ssthresh ≤ 2 * c.smss) ∧
         c.cwnd ≤ (if cubicOn (tr.take i) then c.ssthresh else max (pc.cwnd / 2) c.smss) ∧
         c.ssthresh ≤ lossThresholdFor (cubicOn (tr.take i)) (flightSize a p) c.smss)
-    (hnp10 : PendingRttSamplesOkWith false a tr)
+    (hnp10 : PendingRttSamplesOkWith cookie a tr)
     (hnp12 : ∀ i t0, tr[i]? = some (.wire (.closed t0 .timeout)) →
       userTimeoutExpiredAt a (tr.take i) t0 = true →
       ∃ k t', tr[k]? = some (.report t' .userTimeout) ∧
@@ -943,7 +943,7 @@ theorem noPendingEndpointObligations_snoc_closed_timeout_report {cookie : Bool} 
     rw [htake_le (Nat.le_of_lt hltj)] at hso
     rw [htake_le (Nat.le_of_lt hltj), htake_le (by omega)] at hocc
     have sampling := (rttSamplingPossible_append a tr [e1, e2] i j hltj).mp hsamples
-    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj (Or.inl rfl) hss hso hocc sampling
+    obtain ⟨k, hik, hkre, t', r, hk⟩ := hnp10 i j s n x m hij hi hj hck hss hso hocc sampling
     have hre_le := reactionEnd_le_length tr j hltj
     exact ⟨k, hik, by rw [hre_two j hltj]; exact hkre, t', r, by rw [hget_lt (by omega)]; exact hk⟩
   · intro i t0 hi hexp

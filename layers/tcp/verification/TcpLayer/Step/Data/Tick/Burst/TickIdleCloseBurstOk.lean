@@ -510,7 +510,7 @@ theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
     have hre_le := reactionEnd_le_length tr i hlt
     exact ⟨k, t', c, pc, hik, by rw [reactionEnd_snoc_nonReaction tr _ i hlt rfl]; exact hkre,
       by rw [getElem?_snoc_lt (by omega)]; exact hk, hpc, ha, hb, hc, hd⟩
-  have hnp1_10 : PendingRttSamplesOkWith false a tr1 := by
+  have hnp1_10 : PendingRttSamplesOkWith cookie a tr1 := by
     intro i j s n x m hij hi hj hck hss hso hocc sampling
     have hltj := hlt1_of_ne hj (by intro h; cases h)
     have hlti : i < tr.length := by omega

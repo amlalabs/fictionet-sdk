@@ -249,7 +249,7 @@ theorem unsent_on_time [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M
 theorem unsent_sent_endpoint {Message Secret : Type}
     (cfgOf : Secret → LocalConfig) (secret : Secret) (net : Network)
     (inc : Inc Message) (tx : Tx) (more : SendMore)
-    {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
+    {staleOffer : Nat → List (Option Bool)} {handedOff : Bool}
     (endpoint : EndpointTraceUntimed cfgOf secret net 0 tcpEndpointConfig inc.agreed
       (entries inc.log) inc.start.isReopened staleOffer handedOff (inc.own.any Ev.isRebuilt))
     (noPending : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
