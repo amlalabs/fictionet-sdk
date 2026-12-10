@@ -103,4 +103,21 @@ def writeSendAtBound (L : Nat) : Nat := 2 * L + 20
 caller's buffer of `L` octets, in at most two pieces, and consumed. -/
 def readRecvAtBound (L : Nat) : Nat := 2 * L + 40
 
+/-! ## Write lane -/
+
+/-- `emit`: the segment `prepare` chose written into `out` (`L` octets): an owed
+reset, or the row's segment with its SACK blocks (the `E` early runs) and its
+text copied from the send buffer, then the row updated as sent: a
+retransmission or repair in the flight table (its `F` groups), a resend
+checked against the scoreboard (its `R` runs), the new text recorded. -/
+def emitBound (F R E L : Nat) : Nat := 21000 + 30 * F + 3 * R + 8 * E + 100 * L
+
+/-- `unsent`: the segment `prepare` chose dropped: an owed reset, or the row
+updated as if sent (its `F` flight groups, its `R` SACKed runs) and refused. -/
+def unsentBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+
+/-- `Tcp.too_large_chosen`: the chosen row's segment size lowered to the
+path's, then, unless that shrank it, the segment dropped as unsent. -/
+def tooLargeChosenBound (F R : Nat) : Nat := 10000 + 30 * F + 3 * R
+
 end StackWork.Tcp
