@@ -544,7 +544,7 @@ theorem unsent_arm_replyRst0_taken {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨s4, _, harr, hrel4, hat4, hon4⟩
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_replyRst0 {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0 [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
