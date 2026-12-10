@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.SynRecv.Due.SynRecvDueInputs
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopChallengeWire
 
+variable {cookieKey : Option TcpCookieKey}
+
 section TimeWaitDischarges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -68,9 +73,9 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 on `(s, cs, l)`. -/
 theorem twRowFacts_of_recordsInv
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (records : RecordsInv laws s cs) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
+    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey s l b where
   idle_off_probes i row _ sel htw _ := by
     obtain ⟨_, _, _, _, _, _, hact⟩ := sel.active
     have four : HasFourTuple row.state := by rw [htw]; trivial
@@ -87,15 +92,15 @@ theorem twRowFacts_of_recordsInv
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `RowsInvPlus`. -/
 theorem twRowFacts_of_rowsInvPlus
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rowsPlus : RowsInvPlus mem laws config key s cs l) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b :=
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l) (b : Bl) :
+    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey s l b :=
   twRowFacts_of_recordsInv rowsPlus.1 rowsPlus.2 b
 
 /-- Discharge `TcpLayerTopCloseTwStay.TwRowFacts` from `TcpTopInvPlus`. -/
 theorem twRowFacts_of_tcpTopInvPlus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopInvPlus mem laws config key s l h) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b where
+    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h) (b : Bl) :
+    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey s l b where
   idle_off_probes i row hasFin sel htw hOff := by
     obtain ⟨_, _, rowsPlus, _, _⟩ := hRel.witness
     exact (twRowFacts_of_rowsInvPlus rowsPlus b).idle_off_probes i row hasFin sel htw hOff
@@ -107,7 +112,7 @@ theorem twRowFacts_of_tcpTopInvPlus
 theorem twRowFacts_of_rowReadsFour
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     (reads : RowReadsFour laws) (b : Bl) :
-    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key s l b :=
+    TcpLayerTopCloseTwStay.TwRowFacts mem laws config key cookieKey s l b :=
   TcpLayerTopCloseTwFacts.twRowFacts_of_rowReads
     (fun _ row _ inc act => (rowReadsAll_of_rowReadsFour reads) l _ row inc act.2.2.2)
 
@@ -116,7 +121,7 @@ theorem twRowFacts_of_rowReadsFour
 theorem time_wait_challenge_of_rowReads
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
@@ -130,7 +135,7 @@ theorem time_wait_challenge_of_rowReads
 theorem time_wait_challenge_of_rowReadsFour
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
     (reads : RowReadsFour laws) :
-    ∀ i row hasFin, SelectedCloseArrival mem laws config key s l b i row hasFin →
+    ∀ i row hasFin, SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ∀ cs inc, ActiveRowInc mem laws s cs l i row inc →
         row.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
         row.settings.challenge_interval_ms.val = challengeIntervalNow tcpEndpointConfig (entries inc.log) ∧
@@ -143,91 +148,95 @@ end TimeWaitDischarges
 
 section PeerFinDischarges
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_quiet_of_challengeCountFour
+theorem peerFin_arrival_quiet_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (hcnt : ChallengeCountFour laws config key) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet now b rel selected openRow quiet go offers
     (peerFin_challenge_of_challengeCountFour now openRow hcnt)
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_quiet_of_rowReads
+theorem peerFin_arrival_quiet_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (reads : RowReadsFour laws) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   peerFin_arrival_quiet_of_challengeCountFour now b rel selected openRow quiet go offers
     (challengeCountFour_of_rowReads reads)
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_of_challengeCountFour
+theorem peerFin_arrival_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (hcnt : ChallengeCountFour laws config key)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b :=
+      ArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   TcpLayerTopCloseArrivePeerFin.peerFin_arrival now b rel selected openRow go offers
     (peerFin_challenge_of_challengeCountFour now openRow hcnt)
     onDue
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_of_rowReads
+theorem peerFin_arrival_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key s l b i row true)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
     (openRow : IsOpenDataState row.state)
-    (go : TcpLayerTopCloseArrivePeerFin.PeerFinGoStep)
+    (go : (TcpLayerTopCloseArrivePeerFin.PeerFinGoStep cookieKey))
     (offers : row.send.una = row.send.iss → ∀ (L : List (CallsEv Msg)) nm (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers { row with now := arrivalClock s now }
         inc.agreed inc.proto)
     (reads : RowReadsFour laws)
     (onDue : row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR →
-      ArriveObl mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b :=
+      ArriveObl mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   peerFin_arrival_of_challengeCountFour now b rel selected openRow go offers
     (challengeCountFour_of_rowReads reads) onDue
 
 end PeerFinDischarges
 
 section SynRecvDischarges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -237,7 +246,7 @@ theorem synRecvDue_hchallenge_of_rowReads
     {h : List LayerEv} (reads : RowReadsFour laws) :
     ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
       {current : conn.Conn Bf Rn} {inc : Inc Msg},
-      TcpTopRel mem laws config key after l' h →
+      TcpTopRel mem laws config key cookieKey after l' h →
       SlotSome mem after slot current → current.state = .SynReceived →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l' (slotRecordId slot current) current inc →
       current.settings.challenge_limit.val = challengeLimitNow tcpEndpointConfig (entries inc.log) ∧
@@ -252,7 +261,7 @@ theorem synRecvDue_hchallenge_of_rowReads
 theorem synRecvDue_hchallenge_of_rowsInvPlus
     {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {slot : Usize}
     {current : conn.Conn Bf Rn} {cs' : Nat → List (Inc Msg)} {inc : Inc Msg}
-    (rowsPlus : RowsInvPlus mem laws config key after cs' l')
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey after cs' l')
     (slotSome : SlotSome mem after slot current)
     (hsr : current.state = .SynReceived)
     (last : (cs' (slotRecordId slot current)).getLast? = some inc) :

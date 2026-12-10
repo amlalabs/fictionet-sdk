@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.HostCall
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.HostOpenPassive
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: call_open_passive over TcpTopInvPlus -/
 
@@ -48,18 +49,24 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OpenCalls
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Field 8 (`call_open_passive`) — EXACT `RecordsPreserved.call_open_passive` signature.** -/
-theorem call_open_passive_plus
+theorem call_open_passive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
-    (H : TcpTopInvPlus mem laws config key s l h) :
-    CallOblPlus mem laws config key s l h now (.OpenPassive row lp bound, data) := by
-  let r := tcpHostForm config.receive_bytes key
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    CallOblPlus mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := TcpLayerTopHandshakeHostSpecs.bound_of_spec bound
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
@@ -157,7 +164,7 @@ theorem call_open_passive_plus
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
               rfl)
-          have hPlus_comb : TcpTopInvPlus mem laws config key s' (l ++ [ev_fl, ev])
+          have hPlus_comb : TcpTopInvPlus mem laws config key none s' (l ++ [ev_fl, ev])
               (h ++ [.above (.call (.OpenPassive row lp bound, data)),
                      .up (.answer (.Named { row := row, generation := g }, []))]) := by
             simpa [List.append_assoc] using hPlus'

@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.RowsInvPlus.Arrive.ReplaceListenRowNowWith
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,13 +64,15 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvUnsentDefQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Carried `<SEQ=0>` reset with the ring full**: the reset is dropped, the row's clock moves,
 the witness stays. -/
-theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_replyRst0_full_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -79,9 +82,9 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
     {seg : TcpProtoSpec.Segment} {at_ : Usize} {row : conn.Conn Bf Rn}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
@@ -102,7 +105,9 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := eff } decoded sg bytes ce (TcpEffect.rowSynOffer row sg) =
         ok (.Reset 0#u32, { row with now := eff })) :
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hRel := H.toRel
   refine arriveOblPlus_of_records H fun cs hreads hrows hnb hdue => arriveOblRecords_of_rowBump ?_
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -139,7 +144,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
   have howes_prep : OwesPrepare (tcpTakes mem) s now :=
     hprep (by rw [hlen_eq]; exact hclk.owed_cap_pos)
   -- Only the control path reads the segment: an <ACK> with no RST in SYN-RECEIVED.
-  have hctrl : (tcpHostForm config.receive_bytes key).controlOnly l
+  have hctrl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
     rw [hbelow_eq]
     obtain ⟨cs, reads, rows, _, _⟩ := hRel.witness
@@ -164,7 +169,7 @@ theorem unsent_arm_replyRst0_full_plus {mem : memory.Memory M Bf Rn Rw Ow}
         rowMatches.not_ended, localAddr, remoteAddr, localPort, remotePort,
         Or.inl ⟨Or.inr (Or.inl phaseEq), by rw [parsed, decodeFlags]; exact hackF⟩⟩)⟩
   -- The log gains a clock tick; the host is `s` at clock `eff` with the row's clock moved.
-  let t := (tcpHostForm config.receive_bytes key).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   let ev : CallsEv Msg := .clockTick t
   have heff : eff.val = max s.clock.val (callTime now) := by rw [F.eff_eq, Nat.max_comm]
   obtain ⟨hRel1, hAt, hOT, reads1, rows1, nb1, due1⟩ := TcpLayerTopHandshakeSpecs.step_noop_event_with

@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Frame.Trans
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,13 +35,15 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A live row in a slot of a host meeting `RowsInv` has its send bounds. -/
 theorem rowBounds_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (hrows : RowsInv mem laws config key s cs l) {i : Usize} {row : conn.Conn Bf Rn}
+    (hrows : RowsInv mem laws config key cookieKey s cs l) {i : Usize} {row : conn.Conn Bf Rn}
     (hs : SlotSome mem s i row) : HasFourTuple row.state → RowBounds row := by
   intro hft
   have h2 := ((hrows.slot_wf i row hs).connected hft).iss_le_una
@@ -50,6 +53,8 @@ theorem rowBounds_of_rowsInv {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨h2, le_trans h3 h4, span_of_room h6⟩
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -282,7 +287,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrame
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -390,7 +399,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopFrame
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}

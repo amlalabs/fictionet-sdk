@@ -41,6 +41,7 @@ import TcpLayer.Effect.Tcp.OfferAfterTick
 import TcpLayer.Effect.Tcp.ChooseLen
 import TcpLayer.Effect.Tcp.ChooseLenFirstLoop
 import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -57,7 +58,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 section QuietHost
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -390,7 +395,7 @@ in `s'` has `owes = false` (so `¬ Hot row p` for every `p`), `timers.wake > max
 theorem prepare_none_quiet {laws : TcpStorageLaws mem} {config : memory.Config}
     {key : Std.Array U8 32#usize} {s s' : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s')) :
     ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row →
@@ -590,21 +595,23 @@ end QuietHost
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Discharges `hquiet` of `progress_clause4_advance` completely from `prepare_none_quiet`. -/
-theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
+theorem progress_clause4_quiet [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
     (hwake : (tcpTakes mem).LayerInst.wake s' = ok w)
     (hw_ne : w.val ≠ U64.max)
-    (hclk_lt : (tcpHostForm config.receive_bytes key).clock l now < U64.max / 2)
+    (hclk_lt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now < U64.max / 2)
     (hplan_s' : ∀ (j : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s' j row → ∃ p, planOf mem row = ok p) :
     let r := tcpHostForm config.receive_bytes key
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hmax_lt : max s.clock.val (callTime now) < seq.FAR.val := by
     unfold Machines.Rfc.clock at hclk_lt
     rw [← hRel.clock_inv.clock_eq] at hclk_lt

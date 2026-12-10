@@ -45,6 +45,7 @@ import TcpLayer.Lemmas.RowsInvPlus.TwRecords.SavedEstTwReopen
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Rel.Out
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -62,15 +63,19 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusClose
 
+variable {cookieKey : Option TcpCookieKey}
+
 section TwStay
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- The `time_wait_stay` field of `CloseArrivalInputs` from `TcpTopInvPlus`. -/
 theorem time_wait_stay_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {b : Bl}
-    (H : TcpTopInvPlus mem laws config key s l h) :
-    ∀ i row hasFin, TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin →
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    ∀ i row hasFin, TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → ¬ TcpLayerTopCloseArrivalRoute.TimeWaitArrivalDue s row now →
       ∀ cs0 inc (after : conn.Conn Bf Rn) (rx : Rx) (clock : U64),
         ActiveRowInc mem laws s cs0 l i row inc → TwStayRel row after clock inc rx →
@@ -95,11 +100,11 @@ theorem time_wait_challenge_of_recordsInv {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
 /-- The `time_wait_challenge` bound directly from `TcpTopInvPlus`. -/
 theorem time_wait_challenge_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {i : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s i row) (htw : row.state = .TimeWait) :
     ∃ cs pre inc,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs ∧
-      RowsInvPlus mem laws config key s cs l ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
+      RowsInvPlus mem laws config key cookieKey s cs l ∧
       cs (slotRecordId i row) = pre ++ [inc] ∧
       row.challenge.window_ms.val ≤ row.now.val ∧
       row.challenge.count.val ≤
@@ -123,6 +128,8 @@ theorem time_wait_challenge_of_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv M
 end TwStay
 
 section TwLeaves
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -146,17 +153,17 @@ theorem recordsInv_listener_stay {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → Li
 /-- `TcpLayerTopCloseArrivalRoute.arrive_close_transport` at a named witness: the group
 discard keeps the row table at `cs` (`arrive_transport_group_records`), and the unicast
 branch is given at the witness. -/
-theorem arrive_close_transport_records
+theorem arrive_close_transport_records [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (phase : IsPhase3Arrival mem s b)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
-    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key s cs l h now b) :
-    ArriveOblRecords mem laws config key s cs l h now b :=
+    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
+    ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
   TcpLayerTopCloseArrivalRoute.arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by
@@ -168,6 +175,8 @@ theorem arrive_close_transport_records
 end TwLeaves
 
 section ClosingLastAck
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -186,11 +195,11 @@ theorem lastRecords_lastAck_closed
 
 /-- `RecordsInv` preserved when `tick_row_for_take` closes a due `CLOSING` / `LAST-ACK` row
 before the second lookup (`TickRowOut ... true s'`). -/
-theorem recordsInv_closing_due_closed {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
+theorem recordsInv_closing_due_closed [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64}
     (hold : RecordsInv laws s cs)
     (hslot : SlotSome mem s at_ row)
-    (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s l h at_ row now true s')
+    (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now true s')
     (hclosed : ∀ r, SlotSome mem s' at_ r → r.state = .Closed)
     (cs'_other : ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) :
     RecordsInv laws s' cs' :=

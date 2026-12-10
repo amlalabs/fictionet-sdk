@@ -7,6 +7,7 @@ import TcpLayer.Lemmas.Data.General.Env.Trace.Syn
 import TcpLayer.Lemmas.Data.General.Rx.Action
 import TcpLayer.Lemmas.Tier1.ListenSynWouldOweResetDecoded
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The receive observation of a SYN the TIME-WAIT donor discards
 
@@ -31,6 +32,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTimeWait
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A SYN the TIME-WAIT donor discards is a silent drop that reads the offer the
@@ -45,8 +48,8 @@ theorem time_wait_discard_observation
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {decoded : fictionet_proto_tcp.segment.Decoded} {seg : arrive.Seg}
     {segSpec : TcpProtoSpec.Segment} {now : U64} {offers : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l) (notBefore : NotBeforeInv mem laws s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l) (notBefore : NotBeforeInv mem laws s cs l)
     (active : ActiveRowInc mem laws s cs l i row inc) (inTimeWait : row.state = .TimeWait)
     (wire : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
     (options : TcpSegmentRfc.Rep decoded.options segSpec.options)

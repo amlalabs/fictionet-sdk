@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the unified native tick shape for unheld and heldExpiry -/
 
@@ -72,9 +73,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 2: Unified native tick shape for `unheld` and `heldExpiry` -/
 
 section UnifiedShape
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -327,7 +332,7 @@ theorem ready_isn_chosen_at {row rowI ready : conn.Conn Bf Rn} {now : U64}
 theorem tick_deferred_unheld_shape_exact
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (hnow : now = clk)
     (branch : TickDeferredDue row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -433,7 +438,7 @@ theorem tick_deferred_unheld_shape_exact
 theorem tick_deferred_unheld_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (hnow : now = clk)
     (branch : TickDeferredDue row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -467,7 +472,7 @@ theorem tick_deferred_unheld_shape
 theorem tick_deferred_heldExpiry_shape_exact
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (hnow : now = clk)
     (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -547,7 +552,7 @@ theorem tick_deferred_heldExpiry_shape_exact
 theorem tick_deferred_heldExpiry_shape
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row after : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row) (hnow : now = clk)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (hnow : now = clk)
     (branch : TickHeldDeferred row now ∧ DeferredDeadlineDue row now)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

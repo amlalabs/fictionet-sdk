@@ -87,6 +87,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Stream.CwndBnd.Row
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The loss-recovery record of the processed SYN-RECEIVED row (route 1)
 
@@ -118,6 +119,8 @@ open TcpLayerTopRowsInvPlusArriveSynRecvGoRows
 set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerSackInv (boardOf RunsInv)
 open TcpLayerTopDataRunsMem (inBoard)
@@ -408,7 +411,9 @@ theorem synRecv_go_recovery_native {M B E Rw Ow : Type}
 
 
 /-- **The loss-recovery record of the processed SYN-RECEIVED row.** -/
-theorem goRowRecovery : GoRowRecovery := by
+theorem goRowRecovery [noCookie : NoCookieKey cookieKey] : (GoRowRecovery cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   unfold GoRowRecovery
   intro M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce segIn
     decoded seg at_ row eff s0 s2 back2 sg ends cs init inc rs reply c' sack sack_len ce'

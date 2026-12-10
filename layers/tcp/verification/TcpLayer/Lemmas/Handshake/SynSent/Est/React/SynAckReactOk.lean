@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,9 +43,13 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstReact
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFacts)
 
 section RttOn
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
@@ -264,6 +269,8 @@ end RttOn
 
 section BareRecords
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentAgreedBase (NoProc)
 open TcpLayerTopHandshakeSynSentEstFacts (stampedBy)
 open TcpLayerTopHandshakeSynSentEstArrive (synAckSample SynAckBareReact)
@@ -275,9 +282,11 @@ variable {M Bf Rn Rw Ow : Type}
 last log: the RTT inputs by `synAck_rtt` (Timestamps off from the row reads'
 `SynSentFresh`) and the SMSS cap by `synAck_smss_le_cap` (the learned path
 from `RowPathCong`). -/
-theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synAck_bare_react [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize} :
-    SynAckBareReact mem laws config key (fun r inc => RowRecords (runsLaw laws) r inc) := by
+    SynAckBareReact mem laws config key cookieKey (fun r inc => RowRecords (runsLaw laws) r inc) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ _ c _ _ net _ x m _ _ _ seg _ ack _ _ _ _ _ _ _ _ _ _ _ _ records hm hst sent maxBound una _ noProc htr hnet hroute _ _ good hf valid
     bounded hdata ha hact hackf hsyn hrr hackw htime htsHead htv hsamp htsOk ht offset ports
   have stampsOff : c.agreed.stamps = .Off := (records.2.1.syn_sent hst).stamps_off
@@ -314,8 +323,8 @@ theorem synAck_bare_react {mem : memory.Memory M Bf Rn Rw Ow}
       (TcpLayerTopHandshakeSynSentAgreedBase.peerSyn_none_of_noProc noProc) hf ha hsyn hact hrr⟩
 
 /-- **`SynAckReactOk`**: `synAck_bare_react` for every memory. -/
-theorem synAckReactOk : TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk :=
-  synAck_bare_react
+theorem synAckReactOk [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentEstArrive.SynAckReactOk cookieKey) :=
+  synAck_bare_react (cookieKey := cookieKey)
 
 end BareRecords
 

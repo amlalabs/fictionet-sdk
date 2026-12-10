@@ -33,6 +33,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Cong.Gate.Plan
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Effect.Output.PlanAgain
 import TcpLayer.Effect.Output.PlanFirst
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! The recovery round bound at a send, before assembling the emitted row's records. -/
 
@@ -49,6 +50,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRoundEmit
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopRoundPlan (FastPlanKind plan_fast_kind)
 
@@ -158,6 +161,8 @@ private theorem plan_first_fin_at {B E : Type}
   exact go _ ((TcpEffect.plan_first_effect iR iM eR eM c _).mp h) rfl ht
 
 section Emit
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
   {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -298,6 +303,8 @@ end Emit
 
 section RowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopRowReads (RowReads)
 open TcpLayerTopTimersBurstHost (PreparedRowReady)
 open TcpLayerTopTimersRowEmitResidual (FastRow)
@@ -310,7 +317,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The prepared plan in fast recovery comes from the native planner. -/
 theorem round_plan_of_emit
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (reads : RowReads row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -388,7 +395,7 @@ theorem round_plan_of_emit
 
 /-- Preserve the recovery round bound at a row emit from the open rounds on the old row. -/
 theorem row_recovery_round_ok {nm : Nat}
-    (rows : RowsInv mem laws config key s' cs l) (slot : SlotSome mem s' at_ row)
+    (rows : RowsInv mem laws config key cookieKey s' cs l) (slot : SlotSome mem s' at_ row)
     (four : HasFourTuple row.state) (reads : RowReads row inc)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

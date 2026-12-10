@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffTiming
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffRel
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std fictionet_layer_tcp
 open Machines Machines.Calls
@@ -11,6 +12,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveHandoff
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Array U8 32#usize}
   {host final : Tcp M B E R O} {donor listener : Usize}
@@ -19,12 +22,12 @@ variable {M B E R O : Type} {mem : memory.Memory M B E R O} {laws : TcpStorageLa
   {ce : Bool} {clock : U64} {previous next closed prepared accepted : conn.Conn B E}
   {cs after : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
 
-theorem handoff_onTime
+theorem handoff_onTime [noCookie : NoCookieKey cookieKey]
     (run : AcceptedHandoff mem host final donor listener net bytes decoded seg ce clock
       previous next closed prepared accepted)
-    (beforeClock : ClockInv mem laws config.receive_bytes key host l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key host cs l)
+    (beforeClock : ClockInv mem laws config.receive_bytes key cookieKey host l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey host cs l)
     (donorSlot : SlotSome mem host donor previous) (listenerSlot : SlotSome mem host listener next)
     (pair : Lookup.Pair AddressesRoutes.Address) (rx : Rx) (more : RecvMore)
     {donorPre listenerPre : List (Inc Msg)} {priorDonor waiting opened : Inc Msg}
@@ -34,8 +37,8 @@ theorem handoff_onTime
     (listenerBefore : cs (slotRecordId listener next) = listenerPre ++ [waiting])
     (donorLive : ended priorDonor.proto = false)
     (openedProto : opened.proto = [.received rx])
-    (boundBefore : (tcpHostForm config.receive_bytes key).latest l ≤ rx.t)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l) :
+    (boundBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ rx.t)
+    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
     let calls := handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
     let lf := l ++ calls
     let retired := extendMany priorDonor [closeEv rx.t .handOff, (reportTag rx.t .closedNormally).ev]
@@ -44,12 +47,14 @@ theorem handoff_onTime
     after (slotRecordId donor previous) = donorPre ++ [retired] →
     after (slotRecordId listener next) = listenerPre ++ [opened] →
     ActiveRowOwns mem laws final lf (slotRecordId listener next) opened →
-    ClockInv mem laws config.receive_bytes key final lf →
-    (tcpHostForm config.receive_bytes key).latest lf ≤ rx.t →
+    ClockInv mem laws config.receive_bytes key cookieKey final lf →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest lf ≤ rx.t →
     HostQueueInv mem laws final lf →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after →
-    RowsInv mem laws config key final after lf →
-    OnTime (tcpHostForm config.receive_bytes key) l calls rx.t rx.t := by
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey final after lf →
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l calls rx.t rx.t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   intro frame donorAfter listenerAfter recipient afterClock boundAfter afterQueue afterReads afterRows recovery
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recovery beforeClock reads rows

@@ -619,17 +619,18 @@ TCP packet whose 4-tuple (`icmpQuotedPair`) no TCB holds, under every reading
 of the log before it. An error about a connection's own packet goes to that
 connection (`HostForm.EvOk`), never aside. -/
 def UnmatchedIcmpOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) : Prop :=
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
+    (cookies : Option Cookie.Tag := none) : Prop :=
   ∀ i t e, log[i]? = some (.unmatchedIcmp t e) → e.protocol = 6 →
     ∀ p, icmpQuotedPair e = some p →
-      ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs →
+      ∀ cs, HostReads cfgOf secret tolPpm cfg (toHostLog (log.take i)) cs cookies →
         p ∉ (held cs (toHostLog (log.take i))).tcbs
 
 theorem unmatchedIcmpOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)}
-    (h : UnmatchedIcmpOk cfgOf secret tolPpm cfg l)
+    {tolPpm : Nat} {cfg : EndpointConfig} {l d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
+    (h : UnmatchedIcmpOk cfgOf secret tolPpm cfg l cookies)
     (hd : ∀ x ∈ d, ∀ t e, x ≠ .unmatchedIcmp t e) :
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ d) := by
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg (l ++ d) cookies := by
   intro i t e hi hp p hq cs hr
   by_cases hlt : i < l.length
   · rw [List.getElem?_append_left hlt] at hi
@@ -640,19 +641,19 @@ theorem unmatchedIcmpOk_append {Secret : Type} {cfgOf : Secret → LocalConfig} 
 
 /-- A log with no `unmatchedIcmp` event meets `UnmatchedIcmpOk`. -/
 theorem unmatchedIcmpOk_of_none {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret}
-    {tolPpm : Nat} {cfg : EndpointConfig} {d : List (CallsEv Message)}
+    {tolPpm : Nat} {cfg : EndpointConfig} {d : List (CallsEv Message)} {cookies : Option Cookie.Tag}
     (hd : ∀ x ∈ d, ∀ t e, x ≠ .unmatchedIcmp t e) :
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg d := by
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg d cookies := by
   have h := unmatchedIcmpOk_append (cfgOf := cfgOf) (secret := secret) (tolPpm := tolPpm)
-    (cfg := cfg) (l := []) (fun i _ _ h => by simp at h) hd
+    (cfg := cfg) (l := []) (cookies := cookies) (fun i _ _ h => by simp at h) hd
   simpa using h
 
 /-- RFC 9293 §3.9.2.2 (MUST-54), positive: before any connection record
 exists no TCB holds any 4-tuple, so the host may set an ICMP error aside. -/
 theorem rfc9293_3_9_2_2_unmatched_before_any_record {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
-    (t : Nat) (e : IcmpError Message) :
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg [.unmatchedIcmp t e] := by
+    {cookies : Option Cookie.Tag} (t : Nat) (e : IcmpError Message) :
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg [.unmatchedIcmp t e] cookies := by
   intro i t' e' hi _ p _ cs _
   match i with
   | 0 => simp [toHostLog, held, names]
@@ -718,9 +719,10 @@ on any of its connections, were answered with a challenge ACK less than
 challenge ACK of RFC 5961 §3.2 step 3 and §4.2 step 1 ("TCP MUST send an
 acknowledgment") is sent, unless the connection's own limit applies. -/
 def HostChallengeThrottleOk {Secret : Type} (cfgOf : Secret → LocalConfig) (secret : Secret)
-    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message)) : Prop :=
+    (tolPpm : Nat) (cfg : EndpointConfig) (log : List (CallsEv Message))
+    (cookies : Option Cookie.Tag := none) : Prop :=
   let hl := toHostLog log
-  ∀ cs, HostReads cfgOf secret tolPpm cfg hl cs →
+  ∀ cs, HostReads cfgOf secret tolPpm cfg hl cs cookies →
     ∀ i nm x r m, hl[i]? = some (.conn nm x) → x.ev = .entry (.received r m) →
       r.d.hostThrottled = true →
       ∃ n ms, (cfgOf secret).hostChallengeLimit = some (n, ms) ∧
@@ -738,8 +740,8 @@ theorem hostChallengeThrottleOk_of_none {Secret : Type} {cfgOf : Secret → Loca
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig} {log : List (CallsEv Message)}
     (h : ∀ (i nm : Nat) (x : Tagged Message) (r : Rx) (m : RecvMore),
       (toHostLog log)[i]? = some (HostEv.conn nm x) → x.ev = Ev.entry (Entry.received r m) →
-      r.d.hostThrottled = false) :
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg log := by
+      r.d.hostThrottled = false) {cookies : Option Cookie.Tag} :
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies := by
   intro _ _ i nm x r m hi hx hth
   rw [h i nm x r m hi hx] at hth
   cases hth
@@ -807,8 +809,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     (∃ st, owedState log = some st) ∧
     (∃ prs, pendingReports log = some prs) ∧
     NonDecreasing log ∧
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg log ∧
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg log
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies
   Finished log :=
     (∃ cs, HostReads cfgOf secret tolPpm cfg (toHostLog log) cs cookies ∧
       (∀ nm ∈ names (toHostLog log), ∀ c ∈ cs nm,
@@ -819,8 +821,8 @@ def form {Secret : Type} (Message : Type) (cfgOf : Secret → LocalConfig) (secr
     owedState log = some OwedState.empty ∧
     pendingReports log = some [] ∧
     NonDecreasing log ∧
-    UnmatchedIcmpOk cfgOf secret tolPpm cfg log ∧
-    HostChallengeThrottleOk cfgOf secret tolPpm cfg log
+    UnmatchedIcmpOk cfgOf secret tolPpm cfg log cookies ∧
+    HostChallengeThrottleOk cfgOf secret tolPpm cfg log cookies
   below := CallsEv.below
   above := CallsEv.above
   up := CallsEv.up
@@ -975,7 +977,8 @@ theorem form_finished_allowed {log : List (CallsEv Message)}
   exact ⟨⟨cs, hreads⟩, ⟨OwedState.empty, howed⟩, ⟨[], hprs⟩, hnd, hicmp, hch⟩
 
 /-- The empty log is `Allowed`. -/
-theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
+theorem form_allowed_nil {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Allowed [] :=
   ⟨HostForm.form_allowed_nil, ⟨OwedState.empty, rfl⟩, ⟨[], rfl⟩, List.Pairwise.nil,
     fun i _ _ h => by simp at h, fun _ _ i _ _ _ _ h => by simp [toHostLog] at h⟩
 
@@ -1148,8 +1151,8 @@ theorem drainReports_pendingReports (t : Nat) (prs : List (Nat × Report)) :
     exact ih
 
 theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t : Nat}
-    (he : e ∈ l) (ht : e.time = some t) :
-    t ≤ (form Message cfgOf secret tolPpm cfg).latest l := by
+    {cookies : Option Cookie.Tag} (he : e ∈ l) (ht : e.time = some t) :
+    t ≤ (form Message cfgOf secret tolPpm cfg cookies).latest l := by
   induction l with
   | nil => cases he
   | cons x xs ih =>

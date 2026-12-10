@@ -72,6 +72,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -94,6 +95,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! # The SYN-SENT arrival over the carried relation, unsent and due arms included
 
 `connected_synSent_plus` proves `ConnectedHandshakeArrival ... .SynSent` over
@@ -104,7 +107,7 @@ the unheld deferred-expiry receipt (`SelectedDeferredTickReceiptPlus`), and the 
 -/
 
 /-- The crossing `<SYN>`'s row clauses, from the row records. -/
-theorem crossingRowOk_of_records : TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk :=
+theorem crossingRowOk_of_records [noCookie : NoCookieKey cookieKey] : (TcpLayerTopHandshakeSynSentCrossingArrive.CrossingRowOk cookieKey) :=
   TcpLayerTopHandshakeSynSentCrossingCompose.crossingRowOk_of
     TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
     TcpLayerTopHandshakeSynSentCrossingCompose.crossingSynSentExtra_of_records
@@ -513,17 +516,17 @@ theorem crossing_recovery_unsent {B E : Type}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem synSent_unsent_after_quiet_native_tick
+theorem synSent_unsent_after_quiet_native_tick [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s0 after : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l events : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn} {closed : Bool}
     {extra : conn.Conn Bf Rn → Prop}
-    (rel : TcpTopRel mem laws config key s0 l h)
+    (rel : TcpTopRel mem laws config key cookieKey s0 l h)
     (reads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs')
-    (rows : RowsInv mem laws config key s0 cs l)
+      (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s0 cs l)
     (nb : NotBeforeInv mem laws s0 cs l) (due : DueInv mem laws s0 cs l)
     (selected : SlotSome mem s0 slot row)
     (state : row.state = .SynSent) (unsent : row.send.max = row.send.iss)
@@ -540,9 +543,9 @@ theorem synSent_unsent_after_quiet_native_tick
       ¬ (current.timers.ack.val ≤ s0.clock.val ∧ current.timers.ack.val < seq.FAR.val) ∧
       ¬ (current.timers.persist.val ≤ s0.clock.val ∧ current.timers.persist.val < seq.FAR.val))
     (tick : Tcp.tick_row_for_take mem s0 slot s0.clock = ok (closed, after))
-    (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key s0 l h slot row s0.clock
+    (out : TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s0 l h slot row s0.clock
       closed after)
-    (rows' : RowsInv mem laws config key after cs' (l ++ events))
+    (rows' : RowsInv mem laws config key cookieKey after cs' (l ++ events))
     (nb' : NotBeforeInv mem laws after cs' (l ++ events)) :
     closed = false ∧ after.clock = s0.clock ∧
       ∃ current, SlotSome mem after slot current ∧
@@ -551,6 +554,8 @@ theorem synSent_unsent_after_quiet_native_tick
         extra current ∧
         ¬ (current.timers.wake.val ≤ s0.clock.val ∧ current.timers.wake < seq.FAR) ∧
         current.incarnation.tw_at_far = false := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows nb due selected
   obtain ⟨row1, back, _, _, run, read, tick', direct⟩ :=
@@ -592,7 +597,7 @@ theorem synSent_deferred_retry_waiting_fields
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn}
-    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l now ro ao i row)
+    (inv : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l now ro ao i row)
     (state : row.state = .SynSent)
     (empty : row.send.max = row.send.una)
     (defDue : TcpLayerTopTimersTickRtoOk.TickDeferredDue row now)

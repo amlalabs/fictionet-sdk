@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Effect.Conn.RtoMs
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -77,7 +78,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Infrastructure
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -91,11 +96,11 @@ the ACK check keeps the timer or arms it at now plus the RTO (`handle_ece`, RFC 
 6.1.2), keeps the estimator and the FIN, and never clears the timer hold (`same_ack_ecn_walk`,
 `same_ack_handle_ece`, `duplicate_ecn`). The receive tail keeps the timer, the estimator, the
 hold and the send record, and raises `owes`. -/
-theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem peerFin_retransmit_armed [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {sg : arrive.Seg} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
-    (hRows : RowsInv mem laws config key s cs l) (hDue : DueInv mem laws s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c) (hst : IsOpenDataState c.state)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
@@ -111,6 +116,8 @@ theorem peerFin_retransmit_armed {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (
     (hrt_eq : c'.state ≠ .TimeWait → c'.timers.retransmit = c2.timers.retransmit) :
     c'.state ≠ .TimeWait → c'.send.una.val < c'.send.max.val →
       c'.timers.retransmit ≠ seq.FAR ∨ RtoProgressClock c' s'.clock := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hntw hlt
   have hft : HasFourTuple c.state := open_data_has_four_tuple hst
   have hncl : c.state ≠ .Closed := (open_data_state_ne hst).1

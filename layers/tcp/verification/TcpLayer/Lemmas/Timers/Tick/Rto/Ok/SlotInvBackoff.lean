@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickRtoShape
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.RowClauses.Frame
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -51,6 +52,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRtoOk
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopFrame
 open TcpLayerTopTimersTickCloseLog (closeEv toHostLog_closeEvs)
 open TcpLayerTopTimersTickLogParts (awaitsAt_append_conns names_subset_append)
@@ -58,6 +61,8 @@ open TcpLayerTopTimersTickRtoRmiLog
 open TcpLayerTopTimersTickRtoRmiQuiet
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopTimersTickRtoShape
 open TcpLayerTopTimersTickSlot
@@ -69,7 +74,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 backoff. Its new incarnation is the one installed by the host step. -/
 theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cs l clk ro ao i r)
+    (slot : SlotInv laws config key cookieKey cs l clk ro ao i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -196,10 +201,10 @@ theorem slot_wf_backoff {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv 
 
 /-- The actual live timeout installs a well-formed, ready slot whose
 incarnation is the one extended by the host write. -/
-theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
+theorem slot_inv_backoff [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow}
     {cs cs' : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {init : List (Inc Msg)}
     {clk : U64} {i : Usize} {r row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (slot : SlotInv laws config key cs l clk s.reports_owed s.advice_owed i r)
+    (slot : SlotInv laws config key cookieKey cs l clk s.reports_owed s.advice_owed i r)
     (branch : TickRtoBackoff r clk)
     (run : output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -213,8 +218,10 @@ theorem slot_inv_backoff {s s' : Tcp M Bf Rn Rw Ow}
     (matched : let es := rtoEntries inc r row.congestion clk
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es.map (closeEv (slotRecordId i r) inc.pair))
         (slotRecordId i r) row (Inc.appendOwn inc (es.map Ev.entry))) :
-    SlotInv laws config key cs' (l ++ (rtoEntries inc r row.congestion clk).map
+    SlotInv laws config key cookieKey cs' (l ++ (rtoEntries inc r row.congestion clk).map
       (closeEv (slotRecordId i r) inc.pair)) clk s'.reports_owed s'.advice_owed i row := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only at step matched
   let es := rtoEntries inc r row.congestion clk
   let after := Inc.appendOwn inc (es.map Ev.entry)

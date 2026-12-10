@@ -1216,7 +1216,8 @@ theorem form_finished_allowed {log : List (HostEv Message)}
   exact ⟨cs, r⟩
 
 /-- The empty log is allowed: a host that has done nothing holds no record. -/
-theorem form_allowed_nil : (form Message cfgOf secret tolPpm cfg).Allowed [] :=
+theorem form_allowed_nil {cookies : Option Cookie.Tag} :
+    (form Message cfgOf secret tolPpm cfg cookies).Allowed [] :=
   ⟨fun _ => [], ⟨fun _ h => by simp [names] at h, ⟨fun _ _ h => by simp at h,
     ⟨fun _ _ _ h => by simp at h, fun _ _ _ _ h => by simp at h⟩,
     fun _ _ _ _ _ h => by simp [recordAt, stateOf, current] at h,

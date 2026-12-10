@@ -37,6 +37,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -71,7 +72,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PerSlice
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -281,7 +286,7 @@ theorem peerFin_fw1_iss_ack {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8} {ack pos : U64}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)

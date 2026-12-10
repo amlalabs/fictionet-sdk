@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.Now
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickEcnSlot`): the slot facts after an ECN timer-hold release
 
@@ -55,7 +56,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickEcnSlot
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -77,7 +82,7 @@ theorem slotInv_ecn_release
     {cs cs' : Nat → List (Inc Msg)} {l es : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {deadline w reducedUntil : U64}
     {pre : List (Inc Msg)} {inc inc' : Inc Msg}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max) (owes : row.owes = true)
     (deadlineSpec : deadline = seq.FAR ∨
       deadline.val = min (row.retrans.retry_since.val + row.rtt.rto.val) seq.FAR.val)
@@ -100,7 +105,7 @@ theorem slotInv_ecn_release
         incarnation.ecn := { row.ecn with timer_hold := false, reduced_until := reducedUntil } } →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row)
         { r with incarnation.timers := { r.timers with wake := w } } inc') :
-    SlotInv laws config key cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
+    SlotInv laws config key cookieKey cs' (l ++ es) clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
       incarnation.cold_mask := r.cold_mask,
       incarnation.timers := { row.timers with retransmit := deadline },
@@ -127,7 +132,7 @@ theorem slotInv_ecn_release
       (min row.timers.persist.val row.timers.idle.val))) := hw
   have hrm2 : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId i row) row' inc' :=
     hrm
-  show SlotInv laws config key cs' (l ++ es) clk ro ao i row'
+  show SlotInv laws config key cookieKey cs' (l ++ es) clk ro ao i row'
   have hrd := rrd_of_bit (r := row) (r' := row') rfl hbit'
   have hid : slotRecordId i row' = slotRecordId i row := rfl
   have hne : row.state ≠ .Closed := ne_closed_of_ft hft

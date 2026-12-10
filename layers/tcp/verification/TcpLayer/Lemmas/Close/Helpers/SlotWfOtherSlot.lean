@@ -41,6 +41,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseHelpers
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 private theorem prefixesAux_mem_of_getElem? {α : Type} (acc xs : List α) (k : Nat) (x : α)
     (hk : xs[k]? = some x) :
     (acc ++ xs.take k, x) ∈ prefixesAux acc xs := by
@@ -64,6 +66,8 @@ private theorem mem_prefixes_of_getElem? {α : Type} {xs : List α} {k : Nat} {x
   prefixesAux_mem_of_getElem? [] xs k x hk
 
 section other_slots
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -150,7 +154,7 @@ end other_slots
 theorem entries_time_le_of_host {Secret M : Type} {L : List (HostEv M)}
     {cs : Nat → List (Inc M)} {cfgOf : Secret → LocalConfig} {secret : Secret}
     {tolPpm : Nat} {cfg : EndpointConfig}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
     {c : Inc M} (hc : c ∈ cs nm) {t : Nat}
     (ht : ∀ e ∈ L, ∀ ta, e.time = some ta → ta ≤ t) :
     ∀ x ∈ entries c.log, x.time ≤ t := by

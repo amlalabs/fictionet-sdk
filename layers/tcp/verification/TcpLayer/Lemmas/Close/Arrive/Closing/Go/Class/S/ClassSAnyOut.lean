@@ -76,6 +76,8 @@ import TcpLayer.Lemmas.Stream.Closed.Close
 import TcpLayer.Lemmas.Stream.Closed.IdleExpiry
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuiltKeyless
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -101,7 +103,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClassS
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Classes
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -114,11 +120,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -130,7 +136,7 @@ local notation "NM" => slotRecordId at_ c
 most the old window (`classS_stage`), within the initial window of its SMSS and at one SMSS after
 a lost SYN or SYN,ACK (`RowReads.fw1_syn_cong`, RFC 5681 section 3.1); no `cwndReduced`: at
 SND.UNA = ISS there is no ECN-Echo cut (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1). -/
-theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classS_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
@@ -146,7 +152,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
     hc'last, hc'cold⟩ := adv_tail_iss H hS hadv
   have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [H.cs_nm]; simp
   obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   rw [H.net_eq] at hnet'
   obtain rfl := Option.some.inj hnet'
   have hss0 := H.match0.snd_sync hft hiss_max
@@ -174,7 +180,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -272,7 +278,7 @@ theorem classS_adv_out (H : CTX) (hS : ClassS c c2 sg ack) (hadv : c.send.una.va
 (`fw1_iss_dup_cong`), so the log stays unestablished: no congestion record, `cong_sync` holds
 vacuously; no ECN-Echo cut at SND.UNA = ISS (`not_eceCut_of_una_iss`, RFC 3168 section 6.1.1), so
 no `cwndReduced` (`same_ack_ecn_sync_open`). -/
-theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
+theorem classS_nonadv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   have hcl := classS_closing H hS
   have hft : HasFourTuple c.state := by rw [hcl]; trivial
@@ -306,7 +312,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     unfold established; rw [hss0.2.2.2.1, hS]; simp
   have hmem : inc ∈ cs (slotRecordId at_ c) := by rw [H.cs_nm]; simp
   obtain ⟨net', -, -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have noCong : ∀ j, congestionNow ((entries inc.log).take j) = none :=
     TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
       htr.congestion_records hnest
@@ -440,7 +446,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     (by rw [decide_eq_false hnc]; exact TcpLayerTopCloseArriveClosingGoClasses.quiet_es_closed _ _)⟩
 
 /-- **Class S**: SND.UNA = ISS, with or without an ECN-Echo cut. -/
-theorem classS_any_out (H : CTX) (hS : ClassS c c2 sg ack) :
+theorem classS_any_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hS : ClassS c c2 sg ack) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   by_cases hadv : c.send.una.val < ack.val
   · exact classS_adv_out H hS hadv

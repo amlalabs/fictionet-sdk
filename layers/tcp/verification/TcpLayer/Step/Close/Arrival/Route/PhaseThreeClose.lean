@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Close.Call.Records.CallClose
 import TcpLayer.Lemmas.Close.Pull.Step.PullStep
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -41,19 +42,23 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivalRoute
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Dispatch the public close arrival. TIME-WAIT uses the translated deadline
 checks and the live hand-off or donor receive. -/
-private theorem arrive_phase_three_unicast
+private theorem arrive_phase_three_unicast [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
-    (inputs : CloseArrivalInputs mem laws config key s l h now b)
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
+    (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b)
     (unicast : DestinationUnicast b) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨i, row, hasFin, target, kind⟩ := phase
   have four : HasFourTuple row.state := by
     rcases kind with closing | ⟨openRow, _⟩
@@ -82,25 +87,26 @@ private theorem arrive_phase_three_unicast
     exact inputs.peer_fin i row selected openRow
 
 /-- Dispatch the unicast close branches and the native group discard. -/
-theorem arrive_phase_three
+theorem arrive_phase_three [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (rel : TcpTopRel mem laws config key s l h) (phase : IsPhase3Arrival mem s b)
-    (inputs : CloseArrivalInputs mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b :=
+    (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
+    (inputs : CloseArrivalInputs mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b :=
   arrive_close_transport now b rel phase (arrive_phase_three_unicast now b rel phase inputs)
 
 /-- Assemble the close phase once its remaining receive producers are given. -/
-theorem phase_three_close
+theorem phase_three_close [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     (receive : ∀ {s l h} (now : U64) (b : Bl),
-      TcpTopRel mem laws config key s l h →
-      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key s l h now b) :
-    Phase3Close mem laws config key where
-  arrive_close_fin := fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
+      TcpTopRel mem laws config key cookieKey s l h →
+      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b) :
+    Phase3Close mem laws config key cookieKey where
+  arrive_close_fin :=
+  fun now b rel phase => arrive_phase_three now b rel phase (receive now b rel phase)
   call_close := TcpLayerTopCloseCall.call_close
   call_release := TcpLayerTopCloseCall.call_release
   call_abort := TcpLayerTopCloseAbort.call_abort

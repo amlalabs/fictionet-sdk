@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmpEnd: OnTime, kept, frame, lifecycle, queue and the due, row and not-before checks after the path reduction -/
 
@@ -49,34 +50,38 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmpEnd
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- A path reduction adds a timed protocol event without introducing an ACK
 obligation or changing which incarnation is live. -/
-theorem onTime_path_reduction
+theorem onTime_path_reduction [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)}
     {h finalHistory : List LayerEv} {cs : Nat → List (Inc Msg)}
     {slot : Usize} {row : conn.Conn Bf Rn} {last next : Inc Msg}
     {init : List (Inc Msg)} {t limit : Nat}
-    (old : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (old : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (active : ActiveRowInc mem laws s cs l slot row last)
     (selected : cs (slotRecordId slot row) = init ++ [last])
     (projected : next.proto = last.proto ++ [.pathMtuReduced t limit])
     (agreed : next.agreed = last.agreed)
     (oldClock : s.clock.val ≤ t) (newClock : after.clock.val ≤ t)
     (retainedNames : ∀ n ∈ names (toHostLog (l ++ es)), n ∈ names (toHostLog l))
-    (post : TcpTopRel mem laws config key after (l ++ es) finalHistory)
+    (post : TcpTopRel mem laws config key cookieKey after (l ++ es) finalHistory)
     (nextReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])))
-    (nextRows : RowsInv mem laws config key after
+      (toHostLog (l ++ es)) (Function.update cs (slotRecordId slot row) (init ++ [next])) (tcpCookieTags cookieKey))
+    (nextRows : RowsInv mem laws config key cookieKey after
       (Function.update cs (slotRecordId slot row) (init ++ [next])) (l ++ es)) :
-    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro recoverable
   let nm := slotRecordId slot row
   have lastName : nm ∈ names (toHostLog l) := active.2.2.2.in_names
@@ -171,7 +176,7 @@ theorem emptyOptionNotSome {α : Type} {value : α}
 
 theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {h : List LayerEv}
-    (old : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (old : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (p : U8) (error : fictionet_interface_datagrams.Errored (Slice U8))
     (recordId time limit : Nat) (pair : Lookup.Pair Address) (current : Option CongestionVars) :
     let tags : List (Tagged Msg) :=
@@ -179,8 +184,8 @@ theorem kept_after_path_reduction {receiveBytes : Usize} {key : Std.Array U8 32#
         ⟨none, none, .entry (.wire (.pathMtuReduced time limit))⟩] ++
         (current.toList.map (Entry.congestion time)).map (fun entry => ⟨none, none, .entry entry⟩)
     let batch : List (CallsEv Msg) := .clockTick time :: tags.map (fun tag => .host (.conn recordId tag))
-    (tcpHostForm receiveBytes key).Allowed (l ++ batch) →
-      Kept (tcpHostForm receiveBytes key) tcpReading (l ++ batch) (h ++ [.below (.Upward (.Error p error))]) := by
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ batch) →
+      Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ batch) (h ++ [.below (.Upward (.Error p error))]) := by
   intro tags batch allowed
   refine ⟨allowed, ?_, ?_, ?_, ?_⟩
   · rw [List.flatMap_append, old.below, tookBelow_append, List.nil_append]
@@ -567,7 +572,7 @@ theorem path_reduction_row_checks
     {pathMss sendMss congestionMss congestionWindow : U64} {owes : Bool} {stored : flight.Flight Rn}
     (step : TcpLayerTopFrameHost.SlotStep mem laws sClock final cs csNext
       clockLog batch t at_ row row1 init incPath next)
-    (pathRows : RowsInv mem laws config key sClock cs clockLog)
+    (pathRows : RowsInv mem laws config key cookieKey sClock cs clockLog)
     (rowShape : row1 = { row with
       owes := owes,
       incarnation.agreed := { row.agreed with send_mss := sendMss },
@@ -582,7 +587,7 @@ theorem path_reduction_row_checks
       row.send_buffer.len)
     (postMatch : RowMatchesInc (bufLaw laws) (runsLaw laws)
       (clockLog ++ batch) (slotRecordId at_ row) row1 next) :
-    TcpLayerTopFrameHostRows.ChangedRows mem laws config key final csNext
+    TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey final csNext
       (clockLog ++ batch) at_ row1 next := by
   have selectedPath := step.slot
   have matchedPath := step.match0

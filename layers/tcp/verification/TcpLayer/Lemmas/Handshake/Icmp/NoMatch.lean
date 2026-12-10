@@ -18,6 +18,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Host.Specs.CallOpenActiveRefusedListen
 import TcpLayer.Lemmas.Handshake.Open.Helpers
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 (`Handshake`): an ICMP error no TCB holds (RFC 9293 §3.9.2.2)
 
@@ -44,6 +45,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeIcmpNoMatch
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Each record's last log in the invariant's reading has ended, is in
@@ -51,8 +54,8 @@ LISTEN with no protocol event, or holds its own pair as a TCB. -/
 theorem canonical_last {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     {nm : Nat} (named : nm ∈ names (toHostLog l)) {c : Inc Msg} (last : (cs nm).getLast? = some c) :
     ended c.proto = true ∨ (c.proto = [] ∧ listens c.log = true) ∨ Uniq.tcbsOf c = [c.pair] := by
   by_cases owns : ActiveRowOwns mem laws s l nm c
@@ -76,15 +79,17 @@ theorem canonical_last {mem : memory.Memory M Bf Rn Rw Ow}
 /-- RFC 9293 §3.9.2.2 (MUST-54): when no row of the native table holds the
 pair `p` as a TCB, no reading of the host log holds `p` as a TCB, so an ICMP
 error quoting `p` may be set aside (`UnmatchedIcmpOk`). -/
-theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {p : Lookup.Pair AddressesRoutes.Address}
     (noSlot : ∀ i row, SlotSome mem s i row → HasFourTuple row.state → endsToPair row.ends ≠ p) :
-    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' →
+    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       p ∉ (held cs' (toHostLog l)).tcbs := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro cs' reads' held'
   obtain ⟨cs, hreads, hrows, -, -⟩ := hRel.witness
   have heldCs := Uniq.held_tcbs_sub hreads reads'
@@ -98,14 +103,14 @@ theorem icmp_unmatched_of_no_slot {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `icmp_unmatched_of_no_slot` in the form `connection_spec` gives when no
 row holds the quoted ends. -/
-theorem icmp_unmatched_of_no_connection {mem : memory.Memory M Bf Rn Rw Ow}
+theorem icmp_unmatched_of_no_connection [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (openFirst : ∀ nm, Uniq.OpenFirst (subLog nm (toHostLog l)))
     {ends : conn.Ends}
     (noConnection : ∀ j r, SlotSome mem s j r → ¬ (HasFourTuple r.state ∧ r.ends = ends)) :
-    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' →
+    ∀ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs' (tcpCookieTags cookieKey) →
       endsToPair ends ∉ (held cs' (toHostLog l)).tcbs :=
   icmp_unmatched_of_no_slot hRel openFirst fun i row slot hft pair =>
     noConnection i row slot ⟨hft, TcpLayerTopHandshakeOpen.endsToPair_inj pair⟩

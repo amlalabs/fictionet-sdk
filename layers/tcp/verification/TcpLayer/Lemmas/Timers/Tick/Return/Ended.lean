@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Reads.Lists
 import TcpLayer.Lemmas.Timers.Tick.Return.Reads.HostReadsAppendReincarnateEntriesOfMidTcbs
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickReturnEnded`): the log an R2 return ends
 
@@ -60,6 +61,8 @@ open TcpLayerTopHandshakeReclaim (ended_snoc_closed owedReplies_snoc_closed
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickReturnEnded
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- The entries an R2 return logs at `t` before the deletion: the R1 negative advice, the R1
 report when `fresh`, the expiry. -/
@@ -139,6 +142,8 @@ theorem proto_endIncListen (c : Inc Msg) (t : Nat) (fresh : Bool) (abandoned : O
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **The ended log of an R2 return.** Record `nm`'s logs are `pre ++ [inc]`; the tick logs
@@ -150,14 +155,14 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     {pre : List (Inc Msg)} {inc : Inc Msg} {E : List (Entry Msg)}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = pre ++ [inc])
     (hcl : Uniq.AllReopenClean (cs nm))
     (hls : Uniq.AllListenStartClean (cs nm))
     (hws : Uniq.SynsWsConsistent inc.proto)
     (hne_end : ended inc.proto = false)
-    (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
+    (hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t)
     (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hE : ∀ e ∈ E ++ [closedTL t], CloseEntry t e)
     (hEp : proj E = [])
@@ -172,7 +177,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
       TcpProtoSpec.proj (TcpProtoSpec.entries
         (TcpProtoSpec.startPrefix (endInc inc E t).agreed (endInc inc E t).log)) = []) :
     (endInc inc E t).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig ∧
-    ClosedIncOk config key (l ++ (E ++ [closedTL t]).map (closeEv nm p)) nm (endInc inc E t) ∧
+    ClosedIncOk config key cookieKey (l ++ (E ++ [closedTL t]).map (closeEv nm p)) nm (endInc inc E t) ∧
     IncFacts (endInc inc E t) := by
   have hent := entries_endInc inc E t
   have hproto := proto_endInc inc t hEp
@@ -199,7 +204,7 @@ theorem ended_record {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {nm 
     ⟨fun y m h => hcl inc hinc_mem y m h, hlsc, ?_⟩⟩
   · intro hrec
     have hown_es : ∀ e ∈ (E ++ [closedTL t]).map (closeEv nm p),
-        (tcpHostForm config.receive_bytes key).Own e :=
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
     have hrec0 := recoverable_back_list ((E ++ [closedTL t]).map (closeEv nm p)) l hown_es
       hframe.2.2.2.2.1 (le_of_eq hlat) hrec
@@ -224,14 +229,14 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     {pre : List (Inc Msg)} {inc : Inc Msg} {fresh : Bool} {abandoned : Option Nat}
     {p : Lookup.Pair AddressesRoutes.Address} {net : Network}
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs nm = pre ++ [inc])
     (hcl : Uniq.AllReopenClean (cs nm))
     (hls : Uniq.AllListenStartClean (cs nm))
     (hws : Uniq.SynsWsConsistent inc.proto)
     (hne_end : ended inc.proto = false)
-    (hlat : (tcpHostForm config.receive_bytes key).latest l = t)
+    (hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = t)
     (ht : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t)
     (hnet : network inc.pair = some net)
     {offer : Nat → List (Option Bool)} {handed : Bool}
@@ -246,7 +251,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
           (endIncListen inc t fresh abandoned).log)) = []) :
     (endIncListen inc t fresh abandoned).Ok (tcpLocalConfigOf config.receive_bytes) key 0
       tcpEndpointConfig offer handed ∧
-    ClosedIncOk config key (l ++ (retListenAll t fresh abandoned).map (closeEv nm p)) nm
+    ClosedIncOk config key cookieKey (l ++ (retListenAll t fresh abandoned).map (closeEv nm p)) nm
       (endIncListen inc t fresh abandoned) ∧
     IncFacts (endIncListen inc t fresh abandoned) := by
   have hent := entries_endIncListen inc t fresh abandoned
@@ -279,7 +284,7 @@ theorem ended_record_listen {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
     ⟨fun y m h => hcl inc hinc_mem y m h, hlsc, ?_⟩⟩
   · intro hrec
     have hown_es : ∀ e ∈ (retListenAll t fresh abandoned).map (closeEv nm p),
-        (tcpHostForm config.receive_bytes key).Own e :=
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
       fun e he => ⟨(hframe.2.2.2.1 e he).1, (hframe.2.2.2.1 e he).2.1⟩
     have hrec0 := recoverable_back_list ((retListenAll t fresh abandoned).map (closeEv nm p)) l hown_es
       hframe.2.2.2.2.1 (le_of_eq hlat) hrec

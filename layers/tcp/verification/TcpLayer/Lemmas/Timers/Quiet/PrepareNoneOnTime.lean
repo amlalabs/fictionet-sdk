@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Progress.ProgressClause3
 import TcpLayer.Lemmas.Timers.Quiet.ProgressClause4Quiet
 import TcpLayer.Lemmas.Timers.Wake.Step.RecoverableOfRelDueAtSync
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,23 +39,27 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersQuiet
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- For the `o = none` branch of `prepare_step`: `OnTime r l es (r.clock l now + 1) (r.clock l now)`
 follows directly from `prepare_none_quiet` + `recoverable_of_rel_due_at_sync`. -/
-theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepare_none_onTime [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (none, s'))
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h)
-    (hot0 : OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now)
-      ((tcpHostForm config.receive_bytes key).clock l now)) :
-    OnTime (tcpHostForm config.receive_bytes key) l es
-      ((tcpHostForm config.receive_bytes key).clock l now + 1)
-      ((tcpHostForm config.receive_bytes key).clock l now) := by
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
+    (hot0 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now + 1)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   have hrec' := hot0 hrec
   obtain ⟨cs', hR', hRows', _, hDue'⟩ := hRel'.witness
@@ -64,12 +69,12 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
   obtain ⟨hclk'_le, _, hdef_clk', _, _⟩ := hnone rfl
-  have hrclk : (tcpHostForm config.receive_bytes key).clock l now = max s.clock.val (callTime now) := by
+  have hrclk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max s.clock.val (callTime now) := by
     unfold Machines.Rfc.clock; rw [← hRel.clock_inv.clock_eq]; omega
-  have hclk'_le_r : s'.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+  have hclk'_le_r : s'.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     rw [hrclk]; exact hclk'_le
-  have hrec_lat : (tcpHostForm config.receive_bytes key).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key).latest (l ++ es)) :=
+  have hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es)) :=
     recoverable_mono_le (by rw [← hRel'.clock_inv.clock_eq]; exact hclk'_le_r) hrec'
   apply recoverable_of_rel_due_at_sync hRel'.clock_inv hRel'.host_queue hR' hRows' hDue'
     (by omega) hrec_lat

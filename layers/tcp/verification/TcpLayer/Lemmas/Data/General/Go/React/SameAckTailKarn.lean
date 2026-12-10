@@ -46,6 +46,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -59,6 +60,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralGoReact
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGo
 open TcpLayerTopDataGeneralGoReads (reactTag)
@@ -275,26 +278,26 @@ theorem go_slice_acks_react {mem : memory.Memory M Bf Rn Rw Ow}
     {init : List (Inc Msg)} {inc : Inc Msg} {x : Rx} {m : RecvMore} {optUrg : Option Nat}
     {rs : List (Entry Msg)} (rest : List (CallsEv Msg))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
-    (hfresh : (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).clock l now) →
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hfresh : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
         needsAck inc.agreed (inc.proto.take idx) r = true →
-        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key).clock l now →
+        r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < inc.proto.length ∧ inc.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx inc.agreed (inc.proto.take idx) r tx = true) ∨
         AckDeferredBelow l (slotRecordId at_ c) r) :
-    let t := (tcpHostForm config.receive_bytes key).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
     let es : List (Entry Msg) :=
       TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n)) ++ rs
     let inc' := procInc inc (Entry.received x m :: es)
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
-    (tcpHostForm config.receive_bytes key).Recoverable l t →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t →
       AckDeadlinesOkCalls l' (slotRecordId at_ c) inc'.agreed inc'.proto ∧
       ∀ idx r, inc'.proto[idx]? = some (.received r) →
         needsAck inc'.agreed (inc'.proto.take idx) r = true → r.t + ackDelayMs ≤ t →
@@ -325,6 +328,8 @@ theorem go_slice_acks_react {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms go_slice_acks_react
 
 section ThirdDuplicate
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -566,6 +571,8 @@ theorem empty_ack_peerFinSeq_none (lwB : PoolProofs.Lawful iR iM) (lwE : PoolPro
 end ThirdDuplicate
 
 section Karn
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}

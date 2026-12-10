@@ -28,6 +28,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopFrameHostNoProcAgreed
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Message : Type}
 
 /-- A log that processed no segment holds no hand-off close: the hand-off is
@@ -109,6 +111,8 @@ theorem hostHandedOff_false_of_noProc {log : List (HostEv Message)}
 
 section Readings
 
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
 variable {Secret : Type} {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat}
   {cfg : EndpointConfig}
 
@@ -169,7 +173,7 @@ variable {log : List (HostEv Message)} {cs cs' : Nat → List (Inc Message)} {nm
 /-- At every hand-off close the donor reads the same log: the changed log
 holds no hand-off close. -/
 theorem donor_current_swapped
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (old : cs nm = init ++ [last]) (new : cs' nm = init ++ [{ last with agreed := a' }])
     (other : ∀ n, n ≠ nm → cs' n = cs n) (quiet : NoProc last.proto)
     {i n t : Nat} {x : Tagged Message} (atClose : log[i]? = some (.conn n x))
@@ -188,7 +192,7 @@ theorem donor_current_swapped
 
 /-- Every other record reads as before. -/
 theorem recReads_other
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (old : cs nm = init ++ [last]) (new : cs' nm = init ++ [{ last with agreed := a' }])
     (other : ∀ n, n ≠ nm → cs' n = cs n) (quiet : NoProc last.proto)
     (records : ∀ pre n, recordAt cs' pre n = recordAt cs pre n)
@@ -206,7 +210,7 @@ theorem recReads_other
 
 /-- The logs of the changed record are correct under the new readings. -/
 theorem incOk_swapped
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (old : cs nm = init ++ [last]) (new : cs' nm = init ++ [{ last with agreed := a' }])
     (other : ∀ n, n ≠ nm → cs' n = cs n) (quiet : NoProc last.proto)
     (clock : ∀ net, network last.pair = some net → a'.tsOk = true →
@@ -232,7 +236,7 @@ theorem incOk_swapped
 
 /-- Every completed hand-off keeps its donor, its listener and its floor. -/
 theorem handOffsOk_swapped
-    (reads : HostReads cfgOf secret tolPpm cfg log cs) (named : nm ∈ names log)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies) (named : nm ∈ names log)
     (old : cs nm = init ++ [last]) (new : cs' nm = init ++ [{ last with agreed := a' }])
     (other : ∀ n, n ≠ nm → cs' n = cs n) (quiet : NoProc last.proto)
     (records : ∀ pre n, recordAt cs' pre n = recordAt cs pre n) :

@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -72,6 +73,8 @@ set_option autoImplicit false
 open TcpLayerTopCloseArriveClosingDueClose (ClosingTickCloses ClosingDeferredDue)
 
 namespace TcpLayerTopCloseArriveOpenDueClose
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): an open data row whose due tick closes it at the arrival
 
@@ -129,7 +132,7 @@ theorem open_next_listener
     {s after : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i j : Usize} {old closed listener : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {source destination : U16}
-    (rows : RowsInv mem laws config key s cs l) (frame : TickFrame mem s after i)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (frame : TickFrame mem s after i)
     (oldSlot : SlotSome mem s i old) (oldFour : HasFourTuple old.state)
     (closedSlot : SlotSome mem after i closed) (closedState : closed.state = .Closed)
     (nextSlot : SlotSome mem after j listener)
@@ -194,12 +197,12 @@ theorem open_next_listener
 /-- A non-reset segment targeting a connection row is `controlOnly`
 on the pre-arrival log when outstanding data, idle settings, or a released
 FIN-WAIT-2 row allow a timeout to close the connection. -/
-theorem open_due_controlOnly
+theorem open_due_controlOnly [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (four : HasFourTuple row.state)
     (guard : (row.send.una.val < row.send.max.val ∨
       ((row.user_timeout_ms ≠ seq.FAR ∨ 2 ≤ row.probes_unanswered.val) ∧ row.keep_alive_ms ≠ seq.FAR)) ∨
@@ -215,8 +218,10 @@ theorem open_due_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some i))
     (selected : SlotSome mem s i row)
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have hiss_le_una := ((rows.slot_wf i row selected).connected four).iss_le_una
   have huna_le_nxt := ((rows.slot_wf i row selected).connected four).una_le_next
@@ -320,12 +325,12 @@ theorem open_due_controlOnly
 selected connection row: either another slot holds a matching
 listener, or `find_for` returns `none` and `take_general` continues on the
 closed-port path (`restart`, `receiveReset`, or `untaken`). -/
-theorem open_after_closing_tick_lookup
+theorem open_after_closing_tick_lookup [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
     (step : Tcp.step_clock mem s now = ok (effNow s now, stepped s now))
@@ -361,6 +366,8 @@ theorem open_after_closing_tick_lookup
         (∀ ce, after.owed_len = Slice.len ((owedLaw laws).view after.owed) →
           ((seg.flags &&& arrive.RST) != 0#u8) = false →
           Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, after)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
   let clock := effNow s now
   let steppedHost := stepped s now
@@ -451,7 +458,7 @@ theorem open_tick_closes
     {config : memory.Config} {key : Array U8 32#usize}
     {s after : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {eff : U64} {closed : Bool}
-    (rel : TcpTopRel mem laws config key s l h)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row)
     (openRow : IsOpenDataState row.state)
     (tick : Tcp.tick_row_for_take mem s i eff = ok (closed, after)) :

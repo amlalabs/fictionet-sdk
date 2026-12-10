@@ -57,6 +57,7 @@ import TcpLayer.Effect.Tcp.RowWouldOweReset
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Lemmas.Cookie.NoKey
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -76,10 +77,12 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTwListener
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The selected listener's reset writeback and records after TIME-WAIT expiry. -/
-theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_reset_ack_after_timeout [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -106,21 +109,23 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs)
-    (rows : RowsInv mem laws config key after cs (l ++ events))
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events)) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
-      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+      TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
-      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -202,7 +207,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :)
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stamps find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds true roomNe
@@ -250,7 +255,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     rstFormOk_of_listen_ack seg wireSegment item reply (by rw [header, ackField]) wireAck
       itemReply.1 itemReply.2.2 sp dp sq replyFlags
   -- The host record, at the effective clock after the timeout.
-  let form := tcpHostForm config.receive_bytes key
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let log := l ++ events
   have suffixClock : form.clock log clock = clock.val := by
     unfold form Rfc.clock
@@ -308,7 +313,7 @@ theorem listener_reset_ack_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (by change ¬ HasFourTuple row.state; rw [listens]; exact id) (fun _ _ => rfl)
 
 /-- A listener selected after the timeout answers a non-reset ACK with a reset. -/
-theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_reset_ack [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -335,13 +340,15 @@ theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
     (noRst : (seg.flags &&& arrive.RST) = 0#u8) (ackSet : (seg.flags &&& arrive.ACK) ≠ 0#u8)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_reset_ack_after_timeout now clock proto dg addresses network data syns decode segment admitted
@@ -352,7 +359,7 @@ theorem finish_listener_reset_ack {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms finish_listener_reset_ack
 
 /-- The listener's zero-MSS reset writeback keeps its records after TIME-WAIT expiry. -/
-theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_zero_mss_after_timeout [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -382,21 +389,23 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs)
-    (rows : RowsInv mem laws config key after cs (l ++ events))
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events)) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
-      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+      TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
-      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨src', dst', net', bytes', _, _, input, addresses', network', data',
     _, _, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below, _, _⟩ :=
       arrive_transport_setup mem proto dg h
@@ -521,7 +530,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     exact (Nat.ne_of_lt room) lengths
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :)
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_room_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false roomNe
@@ -565,7 +574,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       rfl
     · exact Bool.or_true _
   -- The host record, at the effective clock after the timeout.
-  let form := tcpHostForm config.receive_bytes key
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let log := l ++ events
   have suffixClock : form.clock log clock = clock.val := by
     unfold form Rfc.clock
@@ -631,7 +640,7 @@ theorem listener_zero_mss_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [state]; exact id) (fun _ _ => rfl)
 
 /-- A listener selected after the timeout resets a SYN with no send room. -/
-theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_zero_mss [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -661,13 +670,15 @@ theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
     (rejected : ¬ TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (room : after.owed_len.val < ((owedLaw laws).view after.owed).length)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_zero_mss_after_timeout offerRead now clock proto dg addresses network data syns decode
@@ -678,7 +689,7 @@ theorem finish_listener_zero_mss {mem : memory.Memory M Bf Rn Rw Ow}
 #print axioms finish_listener_zero_mss
 
 /-- The selected listener installs the child and its records after TIME-WAIT expiry. -/
-theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
+theorem listener_accept_after_timeout [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -706,21 +717,23 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final))
     {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs)
-    (rows : RowsInv mem laws config key after cs (l ++ events))
+      (toHostLog (l ++ events)) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events)) :
     ∃ final suffix, (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) ∧
-      TcpTopRel mem laws config key final (l ++ events ++ suffix)
+      TcpTopRel mem laws config key cookieKey final (l ++ events ++ suffix)
         (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
-      (tcpHostForm config.receive_bytes key).At clock.val suffix ∧
-      OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val ∧
-      RecordsStep mem laws config key after cs final (l ++ events ++ suffix) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val ∧
+      RecordsStep mem laws config key cookieKey after cs final (l ++ events ++ suffix) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let bR := mem.coreconvertAsRefSelf_BufferSliceU8Inst
   let bM := mem.coreconvertAsMutSelf_BufferSliceU8Inst
   let eR := mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -871,7 +884,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
   have startingNoKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
-      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans prior.clock_inv.cookies_none
+      (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl :)
   have take := TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec mem laws
     starting net bytes sy ce now clock decoded seg initial index clocked after row back ends present echo
     advance decode segment admitted stampMarks find tick next mutate (by change row.state ≠ .TimeWait; rw [listens]; exact conn.State.noConfusion) readEnds false false
@@ -912,7 +925,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
       sameCount (by rw [rowReads index, ite_eq_left rfl])
       (fun j other => by rw [rowReads j, ite_eq_right other])
       reads rows notBefore due
-  let form := tcpHostForm config.receive_bytes key
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   have suffixClock : form.clock (l ++ events) clock = clock.val := by
     unfold form Rfc.clock
     rw [← prior.clock_inv.clock_eq, clockAfter]
@@ -921,7 +934,7 @@ theorem listener_accept_after_timeout {mem : memory.Memory M Bf Rn Rw Ow}
   exact ⟨final, suffix, arrived, related, atTime, onTime, records⟩
 
 /-- A listener selected after the timeout accepts a SYN with usable MSS. -/
-theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
+theorem finish_listener_accept [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s starting clocked after : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     {initial index : Usize} {row : conn.Conn Bf Rn}
@@ -949,13 +962,15 @@ theorem finish_listener_accept {mem : memory.Memory M Bf Rn Rw Ow}
     (synSet : (seg.flags &&& arrive.SYN) ≠ 0#u8) (noFin : (seg.flags &&& arrive.FIN) = 0#u8)
     (usable : TcpLayerTopHandshakeArriveListenSyn.ListenSynMssUsable row decoded)
     (clockAfter : after.clock = clock)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (prior : TcpTopRel mem laws config key after (l ++ events) h)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (prior : TcpTopRel mem laws config key cookieKey after (l ++ events) h)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (publicRun : ∀ r final, Tcp.take_general mem starting net bytes sy ce now = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final)) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨_, reads, rows, notBefore, due⟩ := prior.witness
   obtain ⟨_, _, arrived, related, atTime, onTime, _⟩ :=
     listener_accept_after_timeout now clock proto dg addresses network data syns decode

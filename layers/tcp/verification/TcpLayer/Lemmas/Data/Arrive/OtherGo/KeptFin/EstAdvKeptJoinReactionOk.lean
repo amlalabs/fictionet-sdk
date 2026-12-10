@@ -73,6 +73,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -107,6 +108,8 @@ open TcpLayerTopHandshakeSynRecvEndNextDefs (slotWf_of_rowsInv)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFin
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -183,7 +186,7 @@ theorem kept_join_tail_keep
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (_hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
@@ -226,22 +229,22 @@ Reno or CUBIC without growth past slow start; no SACK entry, no ECN-Echo cut), a
 `TcpLayerTopDataArriveQuietResidual.adv_open_reaction_ok_any` for the tails
 that keep the row ESTABLISHED; the text stage that takes the retained FIN
 keeps the congestion state the ACK stage left. -/
-theorem est_adv_kept_join_reaction_ok
+theorem est_adv_kept_join_reaction_ok [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false)
     (hsyn : arv.segment.header.flags.syn = false)
@@ -268,6 +271,8 @@ theorem est_adv_kept_join_reaction_ok
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   obtain ⟨hest, -, hverd, -, hadv, -⟩ := hslice
@@ -339,13 +344,13 @@ with the FIN taken, RCV.NXT one past the FIN, the early runs cleared, the
 window edge, IRS, reports and clock kept, the ACK owed, the unacknowledged
 count stepped by the text (`text_taken`, saturating), and the ring holding
 the octets through the FIN (`BackedFinReceiveBytes`). -/
-theorem kept_join_step
+theorem kept_join_step [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)
@@ -388,6 +393,8 @@ theorem kept_join_step
         beforeFin sg bytes textPosition ∧
       c'.recv_buffer = beforeFin.recv_buffer ∧
       ((runsLaw laws).view c'.early.rows).length = ((runsLaw laws).view c.early.rows).length := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hest, hkept, hverd, position, textPosition, lifted, textLifted,
     inOrder, newText, reaches⟩ := hslice
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -555,23 +562,23 @@ theorem kept_join_step
 retained FIN (`TcpLayerTopDataGeneralGoTextOpen.retained_fin_receive_of_row`), no
 close was requested on the ESTABLISHED row and our FIN is not queued, so the log
 after the receive is in CLOSE-WAIT. -/
-theorem kept_join_state_sync
+theorem kept_join_state_sync [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (_hNB : NotBeforeInv mem laws s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (_hNB : NotBeforeInv mem laws s cs l)
     (_hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (_hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -601,10 +608,12 @@ theorem kept_join_state_sync
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     let samp := sampOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     StateSyncAt inc.agreed (inc.proto ++ [.received x]) c'.state := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ x
   have hest : c.state = .Established := hslice.1
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hest]
@@ -625,23 +634,23 @@ theorem kept_join_state_sync
 
 /-- **`ts_sync` of the CLOSE-WAIT row** (item 4): the receive tail keeps the
 Timestamps state `note_timestamp` left (`ts_recent`, `recv_cold.ts_recent_at`). -/
-theorem kept_join_ts_sync
+theorem kept_join_ts_sync [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (_hrel : TcpTopRel mem laws config key s l h)
-    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (_hNB : NotBeforeInv mem laws s cs l)
+    (_hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (_hNB : NotBeforeInv mem laws s cs l)
     (_hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (_hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (_hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -673,11 +682,13 @@ theorem kept_join_ts_sync
     (samp : Option UInt32) (es : List (Entry Msg)) (rest : List (CallsEv Msg))
     (hes : ∀ e ∈ es, ReactEntry e)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
     let inc' := procInc inc (Entry.received x m :: es)
     Fld.ts_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ _ _
   have hest : c.state = .Established := hslice.1
   have hkept : TcpLayerArrive.KeptFin c := hslice.2.1
@@ -708,23 +719,23 @@ theorem kept_join_ts_sync
 /-- **The receive ring of the CLOSE-WAIT row** (item 5): `BackedFinReceiveBytes`
 keeps the storage and writes the octets up to the FIN, so the shift and capacity
 carry and the window to the old edge fits the free room. -/
-theorem kept_join_ring
+theorem kept_join_ring [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64} {tv : U32}
-    (_hrel : TcpTopRel mem laws config key s l h)
-    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (_hNB : NotBeforeInv mem laws s cs l)
+    (_hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (_hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (_hNB : NotBeforeInv mem laws s cs l)
     (_hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (_hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (_hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (_hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (_hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (_hrecv : Received net bts (.accept arv.segment))
     (hseg : SegRel sg arv.segment)
     (hbytes : sg.at.val + sg.text.val ≤ bytes.length)
@@ -754,13 +765,15 @@ theorem kept_join_ring
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hslice : KeptJoinText laws c arv sg)
-    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now) :
+    (_hclk : s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) :
     tcpShiftFor ((bufLaw laws).view c'.recv_buffer.storage).length =
         tcpShiftFor config.receive_bytes.val ∧
       RingWf (bufLaw laws) c'.recv_buffer ∧
       config.receive_bytes.val ≤ ((bufLaw laws).view c'.recv_buffer.storage).length ∧
       c'.recv.edge.val - c'.recv.next.val ≤
         ((bufLaw laws).view c'.recv_buffer.storage).length - c'.recv_buffer.len.val := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨-, -, -, -, hnext', -, hedge', -, -, -, -, -, _, _, beforeFin, -, -, hb, hring, -⟩ :=
     kept_join_step hRows hslot env hseg hrst hsyn hack hfin hgo hrun hbytes hslice
   obtain ⟨hwf', hlen, -, hblen, -⟩ := hb

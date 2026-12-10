@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Handshake.Specs.ListenerTakes
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: Kept, ClockInv, HostQueueInv, HostReads, At and OnTime -/
 
@@ -58,6 +59,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 4: `Kept`, `ClockInv`, `HostQueueInv`, `HostReads`, `At`, and `OnTime` -/
@@ -70,7 +73,7 @@ private theorem recordAt_empty_of_nil (cs : Nat → List (Inc Msg)) (P : List (H
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_listen_syn_host_and_ontime [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s2 : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
@@ -80,9 +83,9 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (net : fictionet_proto_tcp.segment.Network) (_bytes : Slice U8) (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (rx : Rx) (more : RecvMore) (agreed' : Agreed)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hclean : ListenClean l (slotRecordId at_ row) row.bound inc)
@@ -90,8 +93,8 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hnet_of : network_of srcA dstA = ok (some net))
     (heff : eff.val = max s.clock.val (callTime now))
     (hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key).clock l now)
-    (hrx_t : rx.t = (tcpHostForm config.receive_bytes key).clock l now)
+      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (hrx_t : rx.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hrx_arr : rx.arrival =
       ({ segment := seg, broadcastDestination := segIn.facts.broadcastDestination,
          sourceValid := segIn.facts.sourceValid, more := segIn.facts.more,
@@ -154,20 +157,22 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }]
         else if n ∈ names (toHostLog l) then cs n else []
     let xs : List LayerEv := .below (.Upward (.Transport proto dg)) :: answer .Done
-    Kept (tcpHostForm config.receive_bytes key) tcpReading (l ++ [.host he]) (h ++ xs) ∧
-    ClockInv mem laws config.receive_bytes key s2 (l ++ [.host he]) ∧
+    Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [.host he]) (h ++ xs) ∧
+    ClockInv mem laws config.receive_bytes key cookieKey s2 (l ++ [.host he]) ∧
     HostQueueInv mem laws s2 (l ++ [.host he]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock l now) [.host he] ∧
-    (RowsInv mem laws config key s2 cs' (l ++ [.host he]) →
-      OnTime (tcpHostForm config.receive_bytes key) l [.host he]
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now)) := by
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
+    (RowsInv mem laws config key cookieKey s2 cs' (l ++ [.host he]) →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro pair' nm he cs' xs
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let cs0 : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs n else []
-  have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 :=
+  have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags none) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hreads
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -254,7 +259,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [recordAt_empty_of_nil cs0 _ nm' (by simp [cs0, hnm'])] at hmem; cases hmem
   have hproto_inc' := proto_accept_listen_syn inc pair' agreed' rx more hclean.1
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [.host he])) cs' := by
+      (toHostLog (l ++ [.host he])) cs' (tcpCookieTags none) := by
     rw [hthl]
     exact hostReads_snoc_listen_syn hreads0 nm row.bound pair' agreed' rx more init inc
       hrm_old.in_names hcs0_nm hclean.1 hclean.2.1 hclean.2.2.1 hclean.2.2.2
@@ -311,7 +316,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         simp [xs, answer, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
           TcpProtoSpec.Ev.down, he])
   -- `ClockInv`
-  have hclk_inv' : ClockInv mem laws config.receive_bytes key s2 (l ++ [.host he]) := by
+  have hclk_inv' : ClockInv mem laws config.receive_bytes key none s2 (l ++ [.host he]) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs2_clk]; exact hclk_le

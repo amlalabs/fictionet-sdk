@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Open
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -44,6 +45,8 @@ open TcpLayerTopDataGeneralGo
 set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynRecvProcGo
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # The process arm of the SYN-RECEIVED arrival, split at the ACK stage (`TcpLayerTopHandshakeSynRecvProcGo`)
 
@@ -67,7 +70,7 @@ with its own SACK blocks and CE bit), so a producer can follow the actual run.
 /-- The `Go` half of `SynRecvProcArm`, row-level: with `accept_ack` answering
 `Go` and the run answering no reply, the processed row meets `ProcOut` against
 the host the take leaves (the row written back, its report flag noted). -/
-def SynRecvGoStep : Prop :=
+def SynRecvGoStep (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -81,11 +84,11 @@ def SynRecvGoStep : Prop :=
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c' : conn.Conn Bf Rn}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce' : Bool},
-    SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends →
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    TcpLayerTopRowsInvPlus.RowsInvPlus mem laws config key cookieKey s cs l →
     NotBeforeInv mem laws s cs l →
     DueInv mem laws s cs l →
     SlotSome mem s at_ row →
@@ -149,10 +152,10 @@ def SynRecvGoStep : Prop :=
     TcpLayerTopDataGeneralRxBridge.SegRel sg seg →
     ∃ (ceHon : Bool) (q : List UInt32) (samp : Option UInt32) (rest : List (CallsEv Msg))
       (inc' : Inc Msg) (urg : Option Nat),
-      ProcOut mem laws config key
+      ProcOut mem laws config key cookieKey
         ({ ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
           reports_owed := c'.reports.pending || s2.reports_owed })
-        cs l ((tcpHostForm config.receive_bytes key).clock l now) at_ row c' init inc
+        cs l ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ row c' init inc
         (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           .process ceHon q samp) segIn.ip rest inc' urg
 

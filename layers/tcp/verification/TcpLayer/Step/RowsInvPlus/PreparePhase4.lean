@@ -55,6 +55,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.Timers.Wake
 import TcpLayer.Lemmas.Timers.Wake.Step.WakeStep
 import TcpLayer.Effect.Tcp.Offer
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusPrepare: PrepareStepPlus, Phase4TimersPlus and the live producer bridges -/
 
@@ -78,9 +79,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusPrepare
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 6: Unified `PrepareStepPlus` & `Phase4TimersPlus` -/
 
 section PrepareStepPlusAndPhase4TimersPlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -88,12 +93,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopPhases.PrepareStep`: preserves `TcpTopInvPlus`
 across `Layer.prepare` and its `emit`, `unsent`, `deferred`, and `none` continuations. -/
 def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s l h} (now : U64),
-    TcpTopInvPlus mem laws config key s l h →
+    TcpTopInvPlus mem laws config key cookieKey s l h →
     let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key
-    let Rel := TcpTopInvPlus mem laws config key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let Rel := TcpTopInvPlus mem laws config key cookieKey
     ∃ o s' es, m.LayerInst.prepare s now = ok (o, s') ∧
       Rel s' (l ++ es) h ∧ r.At (r.clock l now) es ∧
       (∀ hd, o = some hd → hd.len.val ≤ TcpProtoSpec.maxIpPayload ∧ True ∧
@@ -120,9 +125,9 @@ def PrepareStepPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws m
 
 /-- Project `PrepareStepPlus` onto `TcpTopRel` given a `RecordsInv` bridge. -/
 theorem PrepareStepPlus.toPrepareStep
-    (hprep : PrepareStepPlus mem laws config key)
-    (hplus : ∀ {s l h}, TcpTopRel mem laws config key s l h → TcpTopInvPlus mem laws config key s l h) :
-    TcpLayerTopPhases.PrepareStep mem laws config key := by
+    (hprep : PrepareStepPlus mem laws config key cookieKey)
+    (hplus : ∀ {s l h}, TcpTopRel mem laws config key cookieKey s l h → TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpLayerTopPhases.PrepareStep mem laws config key cookieKey := by
   intro s l h now rel
   obtain ⟨o, s', es, hrun, hP', hat, hsome, hnone⟩ := hprep now (hplus rel)
   refine ⟨o, s', es, hrun, hP'.toRel, hat, fun hd ho => ?_, hnone⟩
@@ -137,10 +142,10 @@ theorem PrepareStepPlus.toPrepareStep
 
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopTimersProgressWrap.TimerProgress`. -/
 abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop :=
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop :=
   let m := tcpTakes mem
-  let r := tcpHostForm config.receive_bytes key
-  let Rel := TcpTopInvPlus mem laws config key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let Rel := TcpTopInvPlus mem laws config key cookieKey
   ∃ (rk bs : Tcp M Bf Rn Rw Ow → Nat),
     (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Taken, s') → rk s' < rk s) ∧
     (∀ {s l h} (now : U64) s', Rel s l h → m.pull s now = ok (.Nothing, s') → rk s' ≤ rk s) ∧
@@ -165,12 +170,14 @@ abbrev TimerProgressPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageL
       bs s'' < bs s)
 
 /-- Assemble `TimerProgressPlus` from `TcpTopInvPlus` preservation across `Layer.prepare`. -/
-theorem progress_step_of_prepare_step_plus
+theorem progress_step_of_prepare_step_plus [noCookie : NoCookieKey cookieKey]
     (hprep_plus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
-      TcpTopInvPlus mem laws config key s l h →
+      TcpTopInvPlus mem laws config key cookieKey s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
-        TcpTopInvPlus mem laws config key s' (l ++ es) h) :
-    TimerProgressPlus mem laws config key := by
+        TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h) :
+    TimerProgressPlus mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine ⟨TcpLayerTopTimersProgress.rank, TcpLayerTopTimersBurst.retryBurst mem,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause1 now H.toRel hpull,
     fun now _ H hpull => TcpLayerTopTimersProgress.progress_clause2 now H.toRel hpull,
@@ -205,24 +212,25 @@ theorem progress_step_of_prepare_step_plus
 /-- `TcpTopInvPlus` analogue of `TcpLayerTopAssembly.Phase4Timers`: complete Phase 4 interface
 over `Rel := TcpTopInvPlus mem laws config key`. -/
 structure Phase4TimersPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize) : Prop where
-  prepare_step : PrepareStepPlus mem laws config key
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) : Prop where
+  prepare_step : PrepareStepPlus mem laws config key cookieKey
   unblocked_step : ∀ {s l h},
-    TcpTopInvPlus mem laws config key s l h →
+    TcpTopInvPlus mem laws config key cookieKey s l h →
     ∃ s', (tcpTakes mem).LayerInst.unblocked s = ok s' ∧
-      TcpTopInvPlus mem laws config key s' l h
+      TcpTopInvPlus mem laws config key cookieKey s' l h
   wake_step : ∀ {s l h},
-    TcpTopInvPlus mem laws config key s l h →
-    let r := tcpHostForm config.receive_bytes key
+    TcpTopInvPlus mem laws config key cookieKey s l h →
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     ∃ w : U64, (tcpTakes mem).LayerInst.wake s = ok w ∧
       (r.Recoverable l (r.latest l) → ∀ t, ¬ r.Recoverable l t → w.val ≠ U64.max ∧ w.val < t)
-  progress_step : TimerProgressPlus mem laws config key
+  progress_step : TimerProgressPlus mem laws config key cookieKey
 
 /-- Build `Phase4TimersPlus` directly from `PrepareStepPlus`: `unblocked_step_plus` (Section 1),
 `wake_step`, and `progress_step_of_prepare_step_plus` are all unconditional! -/
-theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key) :
-    Phase4TimersPlus mem laws config key where
-  prepare_step := prepare
+theorem phase_four_timers_plus [noCookie : NoCookieKey cookieKey] (prepare : PrepareStepPlus mem laws config key cookieKey) :
+    Phase4TimersPlus mem laws config key cookieKey where
+  prepare_step :=
+  prepare
   unblocked_step := unblocked_step_plus
   wake_step := fun H => TcpLayerTopTimersWakeStep.wake_step H.toRel
   progress_step :=
@@ -236,13 +244,15 @@ theorem phase_four_timers_plus (prepare : PrepareStepPlus mem laws config key) :
 `timerResetColdFallback_plus` (Section 2), `timer_row_emit_plus` (Section 5),
 `timerRowDeferred_plus` (**100% unconditional**, Section 3), and
 `prepare_none_continuations_plus` (Section 4)! -/
-theorem prepareStepPlus_of_plus_inputs
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (rowEmitResidual : RowEmitPlusResidual mem laws config key)
-    (timerRowUnsent : TimerRowUnsentPlus mem laws config key) :
-    PrepareStepPlus mem laws config key := by
-  have dueOffer : DueOfferReceiptPlus mem laws config key :=
+theorem prepareStepPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
+    (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
+    (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
+    PrepareStepPlus mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  have dueOffer : DueOfferReceiptPlus mem laws config key none :=
     dueOfferPlus_of_plus_inputs tickDeferred
   intro s l h now H
   have rel := H.toRel
@@ -304,12 +314,12 @@ theorem prepareStepPlus_of_plus_inputs
       exact prepare_none_continuations_plus now H run kept onTime
 
 /-- Complete `Phase4TimersPlus` builder from the minimal Phase 4 `RowsInvPlus` inputs. -/
-theorem phaseFourTimersPlus_of_plus_inputs
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key)
-    (rowEmitResidual : RowEmitPlusResidual mem laws config key)
-    (timerRowUnsent : TimerRowUnsentPlus mem laws config key) :
-    Phase4TimersPlus mem laws config key :=
+theorem phaseFourTimersPlus_of_plus_inputs [noCookie : NoCookieKey cookieKey]
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config key cookieKey)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
+    (rowEmitResidual : RowEmitPlusResidual mem laws config key cookieKey)
+    (timerRowUnsent : TimerRowUnsentPlus mem laws config key cookieKey) :
+    Phase4TimersPlus mem laws config key cookieKey :=
   phase_four_timers_plus
     (prepareStepPlus_of_plus_inputs tickDeferred idleRestart
       rowEmitResidual timerRowUnsent)
@@ -317,19 +327,23 @@ theorem phaseFourTimersPlus_of_plus_inputs
 /-! ### Live Phase-4 Producer Bridges (`IdleRestart`, `HeldFuture`, & `MeetsRfc`) -/
 
 /-- `IdleRestartReceiptPlus`, from `TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus`. -/
-theorem idleRestartReceiptPlus : IdleRestartReceiptPlus mem laws config key := by
+theorem idleRestartReceiptPlus [noCookie : NoCookieKey cookieKey] : IdleRestartReceiptPlus mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s cs l h i row restarted back plan now hRel hR hPlus hnb hdue hslot hmut hclk _ _ _
     hplan hpos hrun
   exact TcpLayerTopTimersIdleRestart.idleRestartReceipt_plus now hRel hR hPlus hnb hdue hslot hmut
     hclk hplan hpos hrun
 
 /-- Record the pacing expiry without recording a retransmission timeout. -/
-theorem heldFuturePlus :
-    SelectedTickReceiptPlus (mem := mem) laws config key
+theorem heldFuturePlus [noCookie : NoCookieKey cookieKey] :
+    SelectedTickReceiptPlus (mem := mem) laws config key cookieKey
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now)
       (some fun es => ∀ nm pair t,
         TcpLayerTopTimersTickCloseLog.closeEv nm pair (.timerExpired t) ∉ es) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s s' cs l h i r closed rel reads rows notBefore dueBefore present guard tick
   have inv := TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue
     rows.1 notBefore dueBefore present

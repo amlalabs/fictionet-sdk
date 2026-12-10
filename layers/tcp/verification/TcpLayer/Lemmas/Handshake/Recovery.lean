@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 1 recovery from the actual step
 
@@ -46,31 +47,35 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeRecovery
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The timed part of `closed_inc_ended` after a step, for an ended
 incarnation whose record the step left alone (`cs' nm = cs nm`). It holds
 under the post log's own recoverability. -/
-theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
+theorem closed_inc_timed_of_old [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
-    (hclock : ClockInv mem laws config.receive_bytes key s l)
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
-    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs')
+    (hclock : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
+    (hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey))
     {nm : Nat} (hnm : nm ∈ names (toHostLog l)) (hnm' : nm ∈ names (toHostLog l'))
     (hcs : cs' nm = cs nm) {inc : Inc Msg} (hinc : inc ∈ cs nm) (hend : ended inc.proto = true)
-    (hle : (tcpHostForm config.receive_bytes key).latest l ≤
-      (tcpHostForm config.receive_bytes key).latest l') :
-    (tcpHostForm config.receive_bytes key).Recoverable l'
-        ((tcpHostForm config.receive_bytes key).latest l') →
+    (hle : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
       AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧
       FinishedAckOkCalls l' nm inc.agreed inc.proto := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hpost
   have hhost : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta →
-      ta ≤ (tcpHostForm config.receive_bytes key).latest l := fun e he ta hta => by
+      ta ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l := fun e he ta hta => by
     rw [← hclock.clock_eq]; exact hclock.host_time_le e he ta hta
-  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key).latest l' :=
+  have hproto : ∀ e ∈ inc.proto, e.time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' :=
     fun e he => Nat.le_trans
       (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le hreads hhost hnm inc hinc e he) hle
   exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable hpost hreads' hnm'
@@ -80,22 +85,24 @@ theorem closed_inc_timed_of_old {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `OnTime` for events `es` that keep `cs` and the host log's names (a
 non-connection host event, or events with no host part). The old log's
 recoverability, which `OnTime` supplies, finishes the new log. -/
-theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_rel_names [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
-    (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hRows' : RowsInv mem laws config key s' cs (l ++ es))
+      (toHostLog (l ++ es)) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hRows' : RowsInv mem laws config key cookieKey s' cs (l ++ es))
     (hnames : names (toHostLog (l ++ es)) = names (toHostLog l))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es)) :
-    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+      (l ++ es) (tcpCookieTags cookieKey)) :
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=

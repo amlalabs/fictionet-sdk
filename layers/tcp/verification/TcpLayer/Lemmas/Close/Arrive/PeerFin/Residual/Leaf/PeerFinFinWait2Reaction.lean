@@ -80,6 +80,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -119,14 +120,18 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section LeafResidual
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopCloseArrivePeerFinResidual: the drop-in assembly of PeerFinGoInputsResidual from the leaf residual -/
 
 /-- **The reaction step of a non-advancing bare in-order peer `<FIN>` on ESTABLISHED** (the field
 `est_bare_nonAdv_leaf` had): `peerFin_nonAdv_reaction_step`, the tail keeping the ACK check's
 state (`TcpLayerTopCloseArrivePeerFinInOrder.peerFin_in_order_step`), our FIN unsent (`est_fin_none`). -/
-theorem peerFin_est_bare_nonAdv_reaction :
+theorem peerFin_est_bare_nonAdv_reaction [noCookie : NoCookieKey cookieKey] :
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -135,9 +140,9 @@ theorem peerFin_est_bare_nonAdv_reaction :
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {ack : U64},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .Established → c.recv.fin = false →
     TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -145,7 +150,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -183,6 +188,8 @@ theorem peerFin_est_bare_nonAdv_reaction :
     let rs := pinReaction c c2 c' ack sg c.now.val
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) rs := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack hrel hR hRows hNB hDue hslot hest hfresh hnoKept hcs_nm hmatch0 hrec
     env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
@@ -200,7 +207,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -233,7 +240,7 @@ theorem peerFin_est_bare_nonAdv_reaction :
 and the ACK check keeps the recovery state (no SACK entry), and the pinned reaction is the quiet
 one (`peerFin_nonAdv_reaction_step`; a cut on the way into TIME-WAIT is the receive's,
 `eventOk_cwndReduced_of_rx`). We closed first, so the receive leaves the log outside LAST-ACK. -/
-theorem peerFin_finWait2_reaction :
+theorem peerFin_finWait2_reaction [noCookie : NoCookieKey cookieKey] :
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -242,9 +249,9 @@ theorem peerFin_finWait2_reaction :
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {ack : U64} {tv : U32},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .FinWait2 → c.recv.fin = false →
     TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
     cs (slotRecordId at_ c) = init ++ [inc] →
@@ -252,7 +259,7 @@ theorem peerFin_finWait2_reaction :
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -292,6 +299,8 @@ theorem peerFin_finWait2_reaction :
         (decide (TcpLayerTopDataGeneralGoSameAckFields.eceCut c sg))
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) rs := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw2 hfresh hnoKept hcs_nm hmatch0 hrec
     env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn
@@ -369,7 +378,7 @@ theorem peerFin_finWait2_reaction :
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -447,7 +456,7 @@ cut (`pin_facts`). The old log is not established, so the record is the first on
 ISS + 1, or SND.MAX is ISS + 1), so cwnd does not grow and stays within the initial window, one
 SMSS after a lost SYN or SYN,ACK. A cut needs the window not yet reduced
 (`cut_not_reduced_of_una_iss`); we closed first, so the log after the arrival is not LAST-ACK. -/
-theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
+theorem peerFin_fw1_iss_adv_reaction [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
@@ -455,14 +464,14 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {tv : U32} {ceHon : Bool} {q : List UInt32} {optUrg : Option Nat}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
-    (hnow : c.now.val = (tcpHostForm config.receive_bytes key).clock l now)
+    (hnow : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hseg : SegRel sg arv.segment)
     (hrst : arv.segment.header.flags.rst = false) (hsyn : arv.segment.header.flags.syn = false)
     (hack : arv.segment.header.flags.ack = true)
@@ -486,6 +495,8 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hiss_max : c.send.iss.val < c.send.max.val := by
@@ -541,7 +552,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -589,7 +600,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
 (the field `finWait1_bare` had): the arrival acknowledges our SYN (`peerFin_adv_of_syn_unacked`),
 the bare FIN's tail keeps the ACK check's congestion state (`FinTailKeep`), and the log after it
 is established: `peerFin_fw1_iss_adv_reaction`. -/
-theorem peerFin_finWait1_bare_adv_reaction :
+theorem peerFin_finWait1_bare_adv_reaction [noCookie : NoCookieKey cookieKey] :
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -598,9 +609,9 @@ theorem peerFin_finWait1_bare_adv_reaction :
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg} {bytes : Slice U8}
     {netR : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
     {ack : U64} {tv : U32},
-    TcpTopRel mem laws config key s l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
+    TcpTopRel mem laws config key cookieKey s l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey s cs l → NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
     SlotSome mem s at_ c → c.state = .FinWait1 → c.send.una = c.send.iss →
     c.recv.fin = false →
     TcpLayerTopCloseArriveFinTakeKept.KeptDirect c sg →
@@ -609,7 +620,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
     RowRecords (runsLaw laws) c inc →
     OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0 →
     TcpLayerTopDataGeneralEnvTrace.CrossingOffers c inc.agreed inc.proto →
-    c.now.val = (tcpHostForm config.receive_bytes key).clock l now →
+    c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     Received net bts (.accept arv.segment) →
     fictionet_proto_tcp.segment.decode_received netR bytes = ok (.Ok decoded) →
     arrive.seg_of decoded (Slice.len bytes) = ok sg →
@@ -648,7 +659,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
     established inc.agreed
       (inc.proto ++ [.received (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) []
         (sampOf c sg.stamps ack tv))]) = true →
-    s'.clock.val = (tcpHostForm config.receive_bytes key).clock l now →
+    s'.clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
     s'.owed = s.owed → s'.owed_start = s.owed_start → s'.owed_len = s.owed_len →
     s'.key = s.key → s'.turn = s.turn →
     s'.reports_owed = (s.reports_owed || c.reports.pending || c'.reports.pending) →
@@ -666,6 +677,8 @@ theorem peerFin_finWait1_bare_adv_reaction :
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded ack tv hrel hR hRows hNB hDue hslot hfw1 hui hfresh hnoKept hcs_nm hmatch0
     hrec env offers hnow hrecv hdec hsg hbts hrep hseg hdisc hnc hnet hloc hdst hsrc hrr hverd hrst hsyn

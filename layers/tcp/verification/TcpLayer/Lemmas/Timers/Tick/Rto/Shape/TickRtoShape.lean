@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Congestion.CubicTimeout
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -47,6 +48,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickRtoShape
+
+variable {cookieKey : Option TcpCookieKey}
 
 private local instance : DecidableEq conn.State := fun a b => by
   cases a <;> cases b <;> first | exact isTrue rfl | exact isFalse (fun h => by cases h)
@@ -217,6 +220,8 @@ private theorem congestion_backoff_values {B E : Type} (row : conn.Conn B E)
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -300,7 +305,7 @@ theorem tick_rto_shape_with_estimate
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickRtoBackoff row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
@@ -832,7 +837,7 @@ theorem tick_rto_shape
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hnow : now = clk)
     (hbr : TickRtoBackoff row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :

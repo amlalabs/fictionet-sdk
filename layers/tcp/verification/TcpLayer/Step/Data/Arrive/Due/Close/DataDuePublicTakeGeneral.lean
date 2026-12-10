@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.Base.TakesArriveOfTakeWithCe
 import TcpLayer.Lemmas.Handshake.RowSpecs.CallSetRefused
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -42,24 +43,26 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveDueClose
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The public arrival of a data segment on an open data row due at the
 arrival clock is the general take on rows equal to the host's
 (`take_with_ce_due_to_general_received`), with the same selected slot. -/
-theorem data_due_public_take_general
+theorem data_due_public_take_general [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (target : TargetsRow mem s b i row false)
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (unicast : DestinationUnicast b) :
     ∃ net bytes sy ce rows,
       let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-      TcpTopRel mem laws config key start l h ∧
+      TcpTopRel mem laws config key cookieKey start l h ∧
       (∃ proto dg src dst decoded,
         b = .Upward (.Transport proto dg) ∧
         fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -72,6 +75,8 @@ theorem data_due_public_take_general
       TargetsRow mem start b i row false ∧
       ∀ r after, Tcp.take_general mem start net bytes sy ce now = ok (r, after) →
         (tcpTakes mem).arrive s now b = ok (.Done, after) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, input, addresses, network, datagram,
     decode, syns, keep, find, slot, fin⟩ := target
   let ce := dgCeBit dg
@@ -79,9 +84,9 @@ theorem data_due_public_take_general
   obtain ⟨rows, same, raw⟩ :=
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
-  have started : TcpTopRel mem laws config key start l h :=
+  have started : TcpTopRel mem laws config key none start l h :=
     TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv (s0 := start) (s := s)
-      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩ rel
+      ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩ rel
   have found : Tcp.find_for mem start net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_congr_ok mem same net _ _ find

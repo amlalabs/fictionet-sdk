@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.NotBefore
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Changed.Rows
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.SentPostSpec.SentPostSpec
 import TcpLayer.Lemmas.Timers.Tick.Reads
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowEmitResidual: the unconditional post_slot discharge -/
 
@@ -68,12 +69,16 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PostSlot
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Combined `post_slot` discharge (`ChangedRows ∧ ChangedNotBefore ∧ ChangedDue`) across `Layer.emit`. -/
-theorem post_slot_after_emit
+theorem post_slot_after_emit [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -81,7 +86,7 @@ theorem post_slot_after_emit
     {row row' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {tx : Tx} {more : SendMore} {end1 : U64}
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hNB : NotBeforeInv mem laws s' cs l)
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
@@ -133,7 +138,7 @@ theorem post_slot_after_emit
     let sfx : List (Ev Msg) := [.entry (.sent tx more)]
     let inc2 := Inc.appendOwn inc sfx
     let cs' := TcpLayerTopTimersTickReads.csAppend cs nm init inc sfx
-    ChangedRows mem laws config key s'' cs' (l ++ evs) at_ row' inc2 ∧
+    ChangedRows mem laws config key cookieKey s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedNotBefore mem laws s'' cs' (l ++ evs) at_ row' inc2 ∧
     ChangedDue mem laws s'' cs' (l ++ evs) at_ row' inc2 :=
   ⟨changedRows_after_emit hRows hslot hslot'' ready hfinOk hspan hnow hsent hcore hcur hpost hff

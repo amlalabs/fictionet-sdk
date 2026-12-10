@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Timers.Burst.TakeOwedBurstLt
 import TcpLayer.Effect.Tcp.TxIpFields
 import TcpLayer.Effect.Tcp.LayerPrepare
 import TcpLayer.Effect.Conn.TxTos
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersRowUnsent: the cold IP fields and the origin of prepare_row -/
 
@@ -43,7 +44,11 @@ set_option quotPrecheck false
 
 namespace TcpLayerTopTimersRowUnsent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Section2_PrepareAndWrite
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- `tx_ip_fields` with `COLD_TX = 0` matches `(0#u8, none)` under `ColdMaskSound`. -/
 theorem cold_tx_zero_ip_fields {B E : Type}
@@ -82,10 +87,10 @@ theorem prepare_row_origin {mem : memory.Memory M Bf Rn Rw Ow}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit))
     (at_ : Usize)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hprep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (hsel : s'.prepared = Prepared.Row at_)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ es) h) :
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
     ∃ (row : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
       SlotSome mem s' at_ row ∧
       PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst

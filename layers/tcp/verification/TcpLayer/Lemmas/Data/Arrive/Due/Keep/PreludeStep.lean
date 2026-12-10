@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,7 +50,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveDueKeep
 
+variable {cookieKey : Option TcpCookieKey}
+
 section tick
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopTimersTickRow
 
@@ -481,6 +486,8 @@ end tick
 
 section arm
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -489,17 +496,19 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- The arrival's clock event, when the take does not mark the segment CE:
 the host keeps `TcpTopRel`, the event is at the clock and on time, and the
 clock does not move. -/
-theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
+theorem prelude_step [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
+    (rel : TcpTopRel mem laws config key cookieKey s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
     (P : List (CallsEv Msg))
-    (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock L n)]) :
-    TcpTopRel mem laws config key s (L ++ P) h ∧
-    (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).clock L n) P ∧
-    OnTime (tcpHostForm config.receive_bytes key) L P
-      ((tcpHostForm config.receive_bytes key).clock L n)
-      ((tcpHostForm config.receive_bytes key).clock L n) ∧
-    (tcpHostForm config.receive_bytes key).clock (L ++ P) n =
-      (tcpHostForm config.receive_bytes key).clock L n := by
+    (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)]) :
+    TcpTopRel mem laws config key cookieKey s (L ++ P) h ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) P ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L P
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ P) n =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hst : TcpLayerStepClock.stepped s n = s :=
     TcpLayerStepClock.stepped_of_le s n (by rw [hc]; exact TcpLayerStepClock.callTime_le n)
   cases ce
@@ -508,9 +517,9 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
     obtain ⟨c1, c2, c3⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core n []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
     refine ⟨by simpa only [hst, List.append_nil] using c1, c2, c3, ?_⟩
-    have hl : (tcpHostForm config.receive_bytes key).latest
-        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock L n)]) =
-        (tcpHostForm config.receive_bytes key).clock L n :=
+    have hl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest
+        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n)]) =
+        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) L n) rfl
     unfold Machines.Rfc.clock at hl ⊢
@@ -525,8 +534,8 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
 
 /-- A host related to its log is at the log's clock. -/
 theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopRel mem laws config key s L h) {n : U64} (hc : s.clock = n) :
-    (tcpHostForm config.receive_bytes key).clock L n = n.val := by
+    (rel : TcpTopRel mem laws config key cookieKey s L h) {n : U64} (hc : s.clock = n) :
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n = n.val := by
   unfold Machines.Rfc.clock
   rw [← rel.clock_inv.clock_eq, hc]
   have := TcpLayerStepClock.callTime_le n
@@ -534,23 +543,25 @@ theorem clock_of_rel {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
 
 /-- The take's answer after the clock, tick and re-entered take, as one
 step on the original host. -/
-theorem keep_finish {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
+theorem keep_finish [noCookie : NoCookieKey cookieKey] {base A A' : Tcp M Bf Rn Rw Ow} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {sy : Syns} {ce : Bool} {effective : U64} {i' : Usize}
     {L0 E1 P es' : List (CallsEv Msg)} {h : List LayerEv} {b : Bl} {t τ1 τ2 : Nat}
     (htake : Tcp.take_general mem base net bytes sy ce effective = ok (.Row i', A))
     (obs : TcpObsEq mem A A')
-    (relA : TcpTopRel mem laws config key A' (((L0 ++ E1) ++ P) ++ es') (h ++ [.below b]))
-    (at1 : (tcpHostForm config.receive_bytes key).At τ1 E1)
-    (on1 : OnTime (tcpHostForm config.receive_bytes key) L0 E1 τ1 τ1)
-    (atP : (tcpHostForm config.receive_bytes key).At τ2 P)
-    (onP : OnTime (tcpHostForm config.receive_bytes key) (L0 ++ E1) P τ2 τ2)
-    (atA : (tcpHostForm config.receive_bytes key).At τ2 es')
-    (onA : OnTime (tcpHostForm config.receive_bytes key) ((L0 ++ E1) ++ P) es' τ2 τ2)
+    (relA : TcpTopRel mem laws config key cookieKey A' (((L0 ++ E1) ++ P) ++ es') (h ++ [.below b]))
+    (at1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At τ1 E1)
+    (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L0 E1 τ1 τ1)
+    (atP : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At τ2 P)
+    (onP : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (L0 ++ E1) P τ2 τ2)
+    (atA : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At τ2 es')
+    (onA : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) ((L0 ++ E1) ++ P) es' τ2 τ2)
     (h1 : τ1 = t) (h2 : τ2 = t) :
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-      TcpTopRel mem laws config key after (L0 ++ es) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key).At t es ∧
-      OnTime (tcpHostForm config.receive_bytes key) L0 es t t := by
+      TcpTopRel mem laws config key cookieKey after (L0 ++ es) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L0 es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst h1 h2
   refine ⟨i', A, E1 ++ (P ++ es'), htake,
     tcpTopRel_of_obsEq obs (by simpa only [List.append_assoc] using relA), ?_, ?_⟩

@@ -44,6 +44,7 @@ import TcpLayer.Lemmas.OpenGo.Settle
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Text that reaches a retained FIN on a FIN-WAIT-1 or FIN-WAIT-2 row: the receive
 (`TcpLayerTopDataArriveOtherGoKeptFinWait`)
@@ -70,6 +71,8 @@ open TcpLayerTopDataArriveOtherGoKeptFin (sat_unack_bounds)
 set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveOtherGoKeptFinWait
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -119,7 +122,7 @@ theorem kept_join_step_fw
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hseg : SegRel sg arv.segment)

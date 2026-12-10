@@ -15,6 +15,7 @@ import Sockets.Spec.Core
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeStatusSet: ACK deadlines, latest times and entry times over appended calls -/
 
@@ -28,6 +29,10 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeStatusSet
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 theorem ackDeferredBelow_append_left {M : Type} {l es : List (CallsEv M)} {nm : Nat} {rx : Rx}
@@ -51,10 +56,10 @@ theorem finishedAckOkCalls_append_left {M : Type} {l es : List (CallsEv M)} {nm 
 
 theorem latest_append_eq_clock {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l : List (CallsEv Msg)) (ev : CallsEv Msg) (now : U64)
-    (ht : ev.time = some ((tcpHostForm receiveBytes key).clock l now)) :
-    (tcpHostForm receiveBytes key).latest (l ++ [ev]) =
-      (tcpHostForm receiveBytes key).clock l now := by
-  let r := tcpHostForm receiveBytes key
+    (ht : ev.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [ev]) =
+      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
   have hlat_app : ∀ (a b : List (CallsEv Msg)), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with
@@ -151,7 +156,7 @@ theorem lastKeepAliveTime_mem {a : Agreed} {p : List Event} {t0 : Nat}
 theorem mem_inc_entries_time_le {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     {nm : Nat} {inc : Inc M} {t : Nat}
     (hmem : nm ∈ names log) (hinc : inc ∈ cs nm)
     (ht : ∀ e ∈ log, ∀ ta, e.time = some ta → ta ≤ t) :

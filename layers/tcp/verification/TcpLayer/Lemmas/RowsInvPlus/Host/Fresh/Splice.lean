@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame.Log
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: TcpTopInvPlus after splicing in a fresh opened row -/
 
@@ -40,7 +41,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 section OpenCalls
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -78,11 +83,11 @@ single-slot open (`ev = .host (.conn nm' tg)`, `nm' ∉ names (toHostLog l)`, sl
 replaces `.Closed` `row` with `row'` where `slotRecordId at_ row' = nm'`, and `cs_rel' nm' = [inc']`),
 splicing `cs_comb n := if n = nm' then [inc'] else cs n` lifts `hRel'` to `TcpTopInvPlus`
 given `HostReads` on `cs_comb` and `LastRecords` on `(row', [inc'])`. -/
-theorem tcpTopInvPlus_of_fresh_open_splice
+theorem tcpTopInvPlus_of_fresh_open_splice [noCookie : NoCookieKey cookieKey]
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm' : Nat} {tg : Tagged Msg}
-    (H : TcpTopInvPlus mem laws config key s l h)
-    (hRel' : TcpTopRel mem laws config key s' (l ++ [.host (.conn nm' tg)]) h')
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h')
     (hslot : SlotSome mem s at_ row) (hcl : row.state = .Closed)
     (hcnt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
@@ -94,22 +99,24 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     (hnot_open_other : ∀ n, n ≠ nm' → awaitsAt n (toHostLog l ++ [.conn nm' tg]) = awaitsAt n (toHostLog l))
     (hsplice : ∀ cs cs_rel',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
-        (fun n => if n ∈ names (toHostLog l) then cs n else []) →
-      RowsInv mem laws config key s cs l →
+        (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s cs l →
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ [.host (.conn nm' tg)])) cs_rel' →
-      RowsInv mem laws config key s' cs_rel' (l ++ [.host (.conn nm' tg)]) →
+        (toHostLog (l ++ [.host (.conn nm' tg)])) cs_rel' (tcpCookieTags cookieKey) →
+      RowsInv mem laws config key cookieKey s' cs_rel' (l ++ [.host (.conn nm' tg)]) →
       ∃ inc', cs_rel' nm' = [inc'] ∧
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ [.host (.conn nm' tg)]))
-          (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) ∧
+          (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
         LastRecords (runsLaw laws) row' [inc']) :
-    TcpTopInvPlus mem laws config key s' (l ++ [.host (.conn nm' tg)]) h' := by
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness
   have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
-      (fun n => if n ∈ names (toHostLog l) then cs n else []) :=
+      (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags none) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hR
   obtain ⟨inc', hcs_rel'_nm, hR_comb, hlast_new⟩ := hsplice cs cs_rel' hR_clean hRows hR_rel' hRows_rel'
   let cs_comb : Nat → List (Inc Msg) := fun n =>
@@ -263,7 +270,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice
     · intro i after donor x t at0 row0 inc0 y _ _ _ bound
       rw [hthl, List.length_append, List.length_singleton] at bound
       omega
-  have hRows' : RowsInv mem laws config key s' cs_comb (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key none s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
       (floor := hfloor') (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok

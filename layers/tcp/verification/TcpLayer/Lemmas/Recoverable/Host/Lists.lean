@@ -22,6 +22,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRecoverable: lists of host events: names, subLog and the close origin -/
 
@@ -30,6 +31,10 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Message : Type}
 
 /-! ## Lists of host events -/
@@ -95,7 +100,7 @@ theorem wire_close_origin_of_calls {Secret : Type} {cfgOf : Secret → LocalConf
     {secret : Secret} {tolerance : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
-    (reads : HostReads cfgOf secret tolerance cfg (toHostLog l) cs)
+    (reads : HostReads cfgOf secret tolerance cfg (toHostLog l) cs cookies)
     (named : nm ∈ names (toHostLog l)) (present : inc ∈ cs nm)
     (wireClose : Entry.wire (.closeRequested t) ∈ entries inc.log) :
     ∃ tag, CallsEv.host (.conn nm tag) ∈ l ∧ tag.ev = .entry (.wire (.closeRequested t)) := by
@@ -115,10 +120,10 @@ theorem established_no_close_requested
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (rows : RowsInv mem laws config key s cs l)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc mem laws s cs l i row inc) (established : row.state = .Established)
-    (rel : TcpTopRel mem laws config key s l h) :
+    (rel : TcpTopRel mem laws config key cookieKey s l h) :
     ∀ t, Event.closeRequested t ∉ inc.proto := by
   obtain ⟨slot, _, last, matched⟩ := active
   have tuple : HasFourTuple row.state := by rw [established]; trivial

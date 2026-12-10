@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.Log.LastCallAppendNoUser
 import TcpLayer.Lemmas.Frame.Outer.OpenGeneralKeepsBinding
 import TcpLayer.Inv.TopInv.SynAckHeldReads
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -92,7 +93,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoRest
 
+variable {cookieKey : Option TcpCookieKey}
+
 section FinRows
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -336,6 +341,8 @@ end FinRows
 
 section SentBefore
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -511,6 +518,8 @@ theorem close_go_sent_before (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProofs.L
 end SentBefore
 
 section Assemble
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -869,6 +878,8 @@ end Assemble
 
 section ProcRow
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataGeneralProcRow (ProcRowOk)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -909,8 +920,8 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {rs : ReceiveState} {arv : Arrival} {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8} {ce : Bool}
     {x : Rx} {m : RecvMore} {es : List (Entry Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
@@ -963,7 +974,7 @@ theorem close_go_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     (hscEs : ∀ j e, es[j]? = some e → TcpLayerTopStreamClosed.QuietEntry e ∨
       TcpLayerTopStreamClosed.CongClosed inc.agreed (entries inc.log) (Entry.received x m :: es)
         (j + 1) e) :
-    ProcRowOk mem laws config key s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
+    ProcRowOk mem laws config key cookieKey s' (l ++ r) at_ c' (procInc inc (Entry.received x m :: es)) := by
   have k := close_go_keep_any (bufLaw laws) (runsLaw laws) env hst hrfin (TcpLayerTopCloseArriveClosingGoTailAny.closeWait_fin_of_match hmatch0 hrfin) hseg hrst hsyn hack hverd
     hgo hrun
   have hft : HasFourTuple c.state := by rcases hst with h | h | h <;> rw [h] <;> trivial

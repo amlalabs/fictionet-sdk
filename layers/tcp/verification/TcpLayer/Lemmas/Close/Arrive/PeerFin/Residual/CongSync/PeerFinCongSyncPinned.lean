@@ -78,6 +78,7 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -114,11 +115,17 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section PerSlice
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 section AdvCongAny
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopDataGeneralGoAdvCong (headEs headEs_quiet3)
 
@@ -144,7 +151,7 @@ across ALL four advancing-ACK congestion paths — ordinary outside recovery wit
 entry `advEntered` (`adv_entry_row` + `adv_cong_sync_entry` with `entryReaction`, the episode's
 segment budget from `adv_entry_budget` over the record's `FlightCover`); `hsaved` from
 `est_adv_saved_loss_flight`, SND.UNA after the arrival from `go_snd_sync_open`. -/
-theorem peerFin_est_bare_adv_cong_sync_any
+theorem peerFin_est_bare_adv_cong_sync_any [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
@@ -152,7 +159,7 @@ theorem peerFin_est_bare_adv_cong_sync_any
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {t : Nat} {optRtt : Option Nat} {reduced : Bool} {ceHon : Bool}
     {samp : Option UInt32} {q : List UInt32} {optUrg : Option Nat}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
@@ -181,6 +188,8 @@ theorem peerFin_est_bare_adv_cong_sync_any
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
         (procInc inc (Entry.received x m :: (burstEs t optRtt optUrg (exitCong c2) false ++
           entryReaction c' t reduced)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   have hft : HasFourTuple c.state := (by rcases hopen with h | h | h | h | h | h <;> rw [h] <;> trivial)
   have hlim : c.send.una.val < seq.LIMIT.val := Nat.lt_of_le_of_lt env.una_le_max env.max_lim
@@ -583,14 +592,14 @@ theorem peerFin_est_bare_adv_cong_sync_any
 `pinCwndRed`, `pinReaction`): with the SACK entry, the entry's reaction after the RTT sample
 (`peerFin_est_bare_adv_cong_sync_any`, its second half); without it, the congestion record of the
 row's values, and `cwndReduced` after it on the ECN-Echo cut (`cong_sync_snoc_cwndReduced`). -/
-theorem peerFin_adv_cong_sync_pinned
+theorem peerFin_adv_cong_sync_pinned [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {optRtt : Option Nat} {ceHon : Bool} {samp : Option UInt32}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
@@ -609,6 +618,8 @@ theorem peerFin_adv_cong_sync_pinned
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t optRtt optUrg (pinCong c c2 c' ack)
         (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   have hany := peerFin_est_bare_adv_cong_sync_any (l' := l') (nm' := nm') (m := m)
     (t := c.now.val) (optRtt := optRtt) (reduced := pinEntryRed c c2 sg) (bts := bts)
@@ -638,14 +649,14 @@ open-data state past our SYN, for any receive tail that keeps the ACK check's se
 congestion state: the RTT sample and the arrival's sample are the run's (`rttOf`, `sampOf`, none
 on an ACK that does not advance); advancing, `peerFin_adv_cong_sync_pinned`; not advancing,
 `peerFin_est_bare_nonAdv_cong_sync`. -/
-theorem peerFin_cong_sync_pinned
+theorem peerFin_cong_sync_pinned [noCookie : NoCookieKey cookieKey]
     {cs : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)} {nm' : Nat}
     {at_ : Usize} {c c2 c' : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs0 : ReceiveState} {bts : Bytes} {arv : Arrival} {m : RecvMore}
     {sg : arrive.Seg}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sackLen : U8}
     {ack : U64} {tv : U32} {ceHon : Bool}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (hrec : RowRecords (runsLaw laws) c inc)
@@ -665,6 +676,8 @@ theorem peerFin_cong_sync_pinned
     Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' nm' c'
       (procInc inc (Entry.received x m :: (burstEs x.t (rttOf c sg.stamps ack tv) optUrg
         (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) ++ pinReaction c c2 c' ack sg c.now.val))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro x
   by_cases hadv : c.send.una.val < ack.val
   · exact peerFin_adv_cong_sync_pinned (l' := l') (nm' := nm') (m := m) (bts := bts)

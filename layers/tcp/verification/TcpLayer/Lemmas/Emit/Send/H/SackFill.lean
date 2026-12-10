@@ -26,6 +26,7 @@ import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowMatchesIncAfterEmit
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the SACK-block and held clauses of `SendRules`
 
@@ -51,6 +52,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHSackFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -62,7 +65,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 /-- The held clause of `SendRules`: every octet the emitted segment's witness holds is queued
 above RCV.NXT and is not the peer's FIN. -/
 theorem held_of_ctx
-    (_C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (_C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ (y : UInt32), (emitTx s' row inc hd out' seg).loc.held y = true →
       ∃ q, receiveState inc.agreed inc.proto = some q ∧ y ∈ q.queued ∧ q.fin ≠ some y :=
   TcpLayerTopTimersRowEmitInputs.emitSendLocal_held_ok inc.agreed inc.proto row
@@ -79,7 +82,7 @@ theorem synced_of_row {Bf Rn : Type} (a : Agreed) (tr : List Event) (row : conn.
 
 /-- The SACK-block clause of `SendRules` (RFC 2018 sections 4 and 8). -/
 theorem sackBlocks_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     ∀ bs ∈ (emitTx s' row inc hd out' seg).seg.sackValues,
       synced inc.agreed inc.proto = true ∧
         (emitTx s' row inc hd out' seg).seg.header.flags.ack = true ∧

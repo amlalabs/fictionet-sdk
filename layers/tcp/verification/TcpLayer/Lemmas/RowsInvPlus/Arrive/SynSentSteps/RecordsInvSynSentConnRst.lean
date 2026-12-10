@@ -71,6 +71,7 @@ import TcpLayer.Effect.Seq.Min64
 import TcpLayer.Effect.Seq.Sub0
 import TcpLayer.Effect.Conn.SynTimestampOffer
 import TcpLayer.Inv.PathRetry.Kept
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -104,7 +105,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveSynSent
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -137,11 +142,13 @@ theorem netSwap_eq_untaken (n : TcpProtoSpec.Network) :
 
 /-- Every `SYN-SENT` row under `TcpTopInvPlus` has `12 < row.send_cold.path_mss.val`
 from `RowPathCong.path_floor12`, discharging `PathRoomOk` automatically. -/
-theorem pathRoom_of_rowsInvPlus {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem pathRoom_of_rowsInvPlus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {slot : Usize} {row : conn.Conn Bf Rn}
-    (rows : RowsInv mem laws config key s cs l) (records : RecordsInv laws s cs)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (records : RecordsInv laws s cs)
     (hslot : SlotSome mem s slot row) (hst : row.state = .SynSent) :
     12 < row.send_cold.path_mss.val := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have four : HasFourTuple row.state := by rw [hst]; trivial
   obtain ⟨inc, hlast, -, -⟩ := TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows hslot four
   have hpath : RowPathCong row inc := ((records slot row hslot).last inc hlast).2.2.1
@@ -648,7 +655,7 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
     {init : List (Inc Msg)} {inc inc' : Inc Msg} {x : Rx} {m : RecvMore} {tx : Tx} {more : SendMore}
     (eff : U64) (ow : Bool)
     (hold : RecordsInv laws s cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (count : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s'.rows =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows)
     (other : ∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
@@ -697,7 +704,7 @@ theorem recordsInv_synSent_connRst {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → 
 theorem start_not_reopened_not_resumed_of_synSent
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hst : row.state = .SynSent)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc) :
@@ -797,14 +804,14 @@ theorem bad_ack_iff_loc (iss ak : Nat) (hge : 4294967296 ≤ iss) (hak : ak < 42
 
 theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow}
     {l events suffix : List (CallsEv Msg)} {h : List LayerEv} (now clock : U64) (b : Bl)
-    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key).clock l now)
-    (priorAt : (tcpHostForm config.receive_bytes key).At clock.val events)
-    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key) l events clock.val clock.val)
+    (clockBefore : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (priorAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val events)
+    (priorOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events clock.val clock.val)
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, final))
-    (related : TcpTopInvPlus mem laws config key final (l ++ events ++ suffix) (h ++ [.below b]))
-    (atTime : (tcpHostForm config.receive_bytes key).At clock.val suffix)
-    (onTime : OnTime (tcpHostForm config.receive_bytes key) (l ++ events) suffix clock.val clock.val) :
-    ArriveOblPlus mem laws config key s l h now b :=
+    (related : TcpTopInvPlus mem laws config key cookieKey final (l ++ events ++ suffix) (h ++ [.below b]))
+    (atTime : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val suffix)
+    (onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ events) suffix clock.val clock.val) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b :=
   arriveOblPlus_of_takenArriveOblPlus
     ⟨final, events ++ suffix, arrived, by simpa only [← List.append_assoc] using related,
       by
@@ -819,8 +826,8 @@ theorem finish_after_tick_plus {s final : Tcp M Bf Rn Rw Ow}
 
 theorem tcpTopInvPlus_of_offered {s : Tcp M Bf Rn Rw Ow}
     {l : List (CallsEv Msg)} {h : List LayerEv} {b : Bl}
-    (H : TcpTopInvPlus mem laws config key s l h) :
-    TcpTopInvPlus mem laws config key s l (h ++ [.offered b]) := by
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    TcpTopInvPlus mem laws config key cookieKey s l (h ++ [.offered b]) := by
   refine { H with kept := { H.kept with below := ?_, above := ?_, up := ?_, down := ?_ } }
   · simpa [tookBelow_append, tookBelow] using H.kept.below
   · simpa [tookAbove_append, tookAbove] using H.kept.above

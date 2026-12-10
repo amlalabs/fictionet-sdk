@@ -36,6 +36,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT `<SYN,ACK>` to ESTABLISHED: the bare arrival
 
@@ -84,9 +85,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstArrive
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## The native row -/
 
 section
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
     {eR : core.convert.AsRef Rn (Slice assemble.Run)} {eM : core.convert.AsMut Rn (Slice assemble.Run)}
@@ -197,15 +202,15 @@ structure SynSentFacts {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : 
 /-- Named: `SynSentFacts` and the SACK scoreboard of every quiet SYN-SENT row
 whose SYN was sent, against its record's last log, from the records of the
 witness. -/
-def SynSentFactsOk : Prop :=
+def SynSentFactsOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key base cs l →
+    TcpTopRel mem laws config key cookieKey base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey base cs l →
     TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
@@ -400,14 +405,14 @@ variable {M Bf Rn Rw Ow : Type}
 log, at every witness with its records: `SynSentFacts`, the SACK scoreboard
 and the further row facts `R`. -/
 def SynSentFactsAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key base cs l →
+    TcpTopRel mem laws config key cookieKey base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey base cs l →
     TcpLayerTopRowsInvPlus.RecordsInv laws base cs →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
@@ -430,7 +435,7 @@ the native RTT sample (`synAckSample`, RFC 7323 section 4.1), the row's
 timestamp offset the configuration gives the connection (`RowsInv`'s
 `ts_offset_sync`), and the log's ports through the arrival. -/
 def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (_cookieKey : Option TcpCookieKey)
     (R : conn.Conn Bf Rn → Inc Msg → Prop) : Prop :=
   ∀ {l : List (CallsEv Msg)} {nm : Nat} {c after : conn.Conn Bf Rn} {inc : Inc Msg}
     {net : Network} {a' : Agreed} {x : Rx} {m : RecvMore}
@@ -503,10 +508,10 @@ def SynAckBareReact (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- Named: `SynAckBareReact` from the row records (`RowRecords`), for every
 memory. Proved by `TcpLayerTopHandshakeSynSentEstReact.synAckReactOk`. -/
-def SynAckReactOk : Prop :=
+def SynAckReactOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize},
-    SynAckBareReact mem laws config key
+    SynAckBareReact mem laws config key cookieKey
       (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
 
 /-! ## The arrival -/

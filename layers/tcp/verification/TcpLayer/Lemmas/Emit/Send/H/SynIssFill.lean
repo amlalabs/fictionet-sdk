@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Emit.Send.Ctx
 import TcpLayer.Lemmas.Emit.Send.Header
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Row emit: the SYN-at-ISS clause of `SendRules`
 
@@ -36,6 +37,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopEmitSendHSynIssFill
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -46,12 +49,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
 
 /-- The row's ISS is at or below its highest sequence sent. -/
 theorem iss_le_max_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     row.send.iss.val ≤ row.send.max.val :=
   le_trans C.ready.iss_una C.ready.una_max
 
 theorem synIss_of_ctx
-    (C : EmitSendCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg end1) :
+    (C : EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg end1) :
     (emitTx s' row inc hd out' seg).seg.header.flags.syn = true →
       ∀ (i : UInt32), (sndState inc.agreed inc.proto).iss = some i →
         (emitTx s' row inc hd out' seg).seg.header.seq = i :=

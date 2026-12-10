@@ -24,6 +24,7 @@ import TcpLayer.Lemmas.Row.Recovery.RtoSyncReceived
 import TcpLayer.Lemmas.Row.Recovery.TimeoutsOfPartialEpisode
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -34,6 +35,8 @@ open TcpLayerTopInv
 set_option autoImplicit false
 
 namespace TcpLayerTopRowRecoveryAck
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopRowRecovery
 
@@ -600,7 +603,7 @@ one open after the arrival. -/
 (the log's endpoint trace). -/
 theorem congestionRecords_of_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (hR : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hnm : nm ∈ names (toHostLog l)) (hinc : inc ∈ cs nm) :
     ∃ net, CongestionRecordsOk (tcpLocalConfigOf rb key) tcpEndpointConfig.rto net inc.agreed
       (entries inc.log) := by

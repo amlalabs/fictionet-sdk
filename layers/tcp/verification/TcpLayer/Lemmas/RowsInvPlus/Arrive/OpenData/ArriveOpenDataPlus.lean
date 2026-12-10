@@ -133,6 +133,7 @@ import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Flow.WithFlowsPlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataQuietArrivePlus
 import TcpLayer.Lemmas.RowsInvPlus.Arrive.OpenData.OpenDataDueArrivePlus
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -185,26 +186,28 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusArriveOpenData
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Drop-in `openData` matched-arrival leaf over `TcpTopInvPlus`:**
 the open-data leaf of `TcpLayerTopRowsInvPlusArrive.recordsPreserved_arrive_of_leaves`. -/
-theorem arrive_openData_plus
-    (res : OpenDataArriveResidual mem laws config key)
+theorem arrive_openData_plus [noCookie : NoCookieKey cookieKey]
+    (res : OpenDataArriveResidual mem laws config key cookieKey)
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
+      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (deferred : TickDeferredPlusReceipt laws config key)
-    (quietGo : DataQuietGoPlusStep)
-    (peerFinGo : PeerFinGoPlusStep)
+    (deferred : TickDeferredPlusReceipt laws config key cookieKey)
+    (quietGo : (DataQuietGoPlusStep cookieKey))
+    (peerFinGo : (PeerFinGoPlusStep cookieKey))
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
     (net : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
     (decoded : fictionet_proto_tcp.segment.Decoded)
     (sy : Syns) (slot : Usize) (row : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
     (hnet : network_of src dst = ok (some net))
     (hbytes : fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes)
@@ -216,14 +219,16 @@ theorem arrive_openData_plus
     (hfind : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (hslot : SlotSome mem s slot row)
     (hopen : IsOpenDataState row.state) :
-    ArriveOblPlus mem laws config key s l h now (.Upward (.Transport proto dg)) := by
+    ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let hasFin : Bool := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   by_cases hq : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true
   · have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
       ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, haddr, hnet, hbytes, hdec, hsy, hign,
         hfind, hslot, rfl⟩
     exact openData_quiet_arrive_plus now (.Upward (.Transport proto dg)) H target hopen hq
-      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
+      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key _ res)
   · have hdue : TcpEffect.tickWakeDue row (effNow s now) = true := by
       rw [← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow]
       exact Classical.not_not.mp hq
@@ -251,7 +256,7 @@ theorem arrive_openData_plus
       (fun defDue _ _ =>
         TcpLayerTopCloseArriveDeferredControl.fourTuple_deferred_controlOnly_of_plus reads rowsPlus
           unheldDeferred target four defDue)
-      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key res)
+      quietGo peerFinGo (@OpenDataArriveResidual.goRecords M Bf Rn Rw Ow mem laws config key _ res)
 
 #print axioms arrive_openData_plus
 

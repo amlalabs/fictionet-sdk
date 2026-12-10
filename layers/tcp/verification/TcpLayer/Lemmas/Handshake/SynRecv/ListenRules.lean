@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Effect.Tcp.FindFor
 import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Lemmas.Dispatch.AcceptSynZero
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A record's listening entries read off the rows
 
@@ -41,6 +42,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveDispatch
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopHandshakeSpecs (MatchesPeerListen)
 
@@ -114,6 +117,8 @@ end TcpLayerTopHandshakeArriveDispatch
 
 namespace TcpLayerTopHandshakeSynRecvListenRules
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- A listening entry of `stateOf` is the binding it was given. -/
 theorem stateOf_listening_some {M : Type} (cs : List (Inc M)) (k : Nat)
     (awo : Option (Lookup.Awaits AddressesRoutes.Address)) (aw : Lookup.Awaits AddressesRoutes.Address)
@@ -163,8 +168,8 @@ variable {M Bf Rn Rw Ow : Type}
 theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     {nm : Nat} {aw : Lookup.Awaits AddressesRoutes.Address}
     (h : aw ∈ (recordAt cs (toHostLog l) nm).listening) :
     ∃ i row, SlotSome mem s i row ∧ slotRecordId i row = nm ∧ row.state = .Listen ∧
@@ -181,13 +186,13 @@ theorem listening_row {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Native listener-only selection and the host's minimum record name agree
 for the same addresses and decoded ports. -/
-theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
+theorem firstMatchingListener_of_find [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {source destination : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {i : Usize}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs)
-    (rows : RowsInv mem laws config key host cs log)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey host cs log)
     (netRead : network_of source destination = ok (some net))
     (find : Tcp.find_for_with true mem host net sp dp = ok (some i)) :
     let pair : Lookup.Pair AddressesRoutes.Address :=
@@ -196,6 +201,8 @@ theorem firstMatchingListener_of_find {mem : memory.Memory M Bf Rn Rw Ow}
       (⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩ :
         Lookup.Awaits AddressesRoutes.Address).takes pair ∧
       firstMatchingListener cs (toHostLog log) pair = some (slotRecordId i row) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let pair : Lookup.Pair AddressesRoutes.Address :=
     ⟨⟨tcpToAddr destination, UInt16.ofNat dp.val⟩, ⟨tcpToAddr source, UInt16.ofNat sp.val⟩⟩
   have matching (row : conn.Conn Bf Rn) :

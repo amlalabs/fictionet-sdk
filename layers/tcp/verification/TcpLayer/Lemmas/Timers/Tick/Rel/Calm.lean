@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.IdleDueTrueRfc
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickRelCalm`): a due tick that logs nothing gives `TickRowOut`
 
@@ -64,14 +65,18 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickRelCalm
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hdue : TickDue row now) :
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hdue : TickDue row now) :
     HasFourTuple row.state := by
   have inactive (timersOff : ClosingTimerInactive row)
       (wake : row.timers.wake = seq.FAR) : False := by
@@ -88,7 +93,7 @@ theorem hasFourTuple_of_due {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg
 /-- When neither closing timer has expired, a due tick has a finite wake. -/
 theorem finite_wake_before_close {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
-    (slot : SlotInv laws config key cs l clk ro ao i row) (due : TickDue row now)
+    (slot : SlotInv laws config key cookieKey cs l clk ro ao i row) (due : TickDue row now)
     (noTimeWait : ¬ (row.state = .TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
         (now = seq.FAR ∧ row.incarnation.tw_at_far = true))))
@@ -110,7 +115,7 @@ theorem output_tick_exists
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state) :
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state) :
     ∃ row1, output.Conn.tick bR bM eR eM row now = ok row1 := by
   obtain ⟨iss, una, flight, mss, configEq, valid, bounded, rtoMin, rtoMax, idle⟩ := tick_premises h hft
   obtain ⟨row1, htick, _⟩ := TcpLayerTopTimersTickRto.output_tick_spec bR bM eR eM row now
@@ -125,7 +130,7 @@ theorem arrival_row_tick_exists
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} (now : U64)
-    (slot : SlotInv laws config key cs l clk ro ao i row) :
+    (slot : SlotInv laws config key cookieKey cs l clk ro ao i row) :
     ∃ ready, TcpLayerTopDataGeneralRowWith.rowTick bR bM eR eM row now = ok ready ∧
       ((row.timers.wake ≤ now ∧ row.timers.wake < seq.FAR) →
         output.Conn.tick bR bM eR eM row now = ok ready) ∧
@@ -146,21 +151,23 @@ theorem arrival_row_tick_exists
 #print axioms arrival_row_tick_exists
 
 /-- The due tick with no host events keeps the same incarnation histories. -/
-theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm_with_records [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
     {cs : Nat → List (Inc Msg)}
-    (hRel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      TcpTopRel mem laws config key s' l h ∧ RowsInv mem laws config key s' cs l ∧
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+      TcpTopRel mem laws config key cookieKey s' l h ∧ RowsInv mem laws config key cookieKey s' cs l ∧
       NotBeforeInv mem laws s' cs l ∧ DueInv mem laws s' cs l := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨o, back, hrd, hmut⟩ := laws.rows.1 s.rows at_
   have hmut' : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
       ok (some row, back) := by
@@ -202,7 +209,7 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
   obtain ⟨_, hst, _, _, _⟩ :=
     slotInv_tick_calm _ _ _ _ (slotInv_now_bump hsi hle hclk) hft hnow.symm hcalm hrun0
   have kept := tick_row_calm_rel hRel reads rows notBefore due hnow hslot hmut' hft hcalm hrun0
-  have result : TickRowOut mem laws config key s l h at_ row now closed s' := by
+  have result : TickRowOut mem laws config key none s l h at_ row now closed s' := by
     apply tick_row_out_of_due hslot hmut' trigger hrunT (Or.inl hst) _ htick
     exact ⟨[], by simpa only [List.append_nil] using kept.1,
       fun e he => absurd he List.not_mem_nil, fun e he => absurd he List.not_mem_nil⟩
@@ -213,15 +220,17 @@ theorem tick_row_out_calm_with_records {s s' : Tcp M Bf Rn Rw Ow} {l : List (Cal
 #print axioms tick_row_out_calm_with_records
 
 /-- A due tick that logs nothing gives the row outcome. -/
-theorem tick_row_out_calm {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem tick_row_out_calm [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn} {now : U64} {closed : Bool}
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnow : s.clock = now)
     (hslot : SlotSome mem s at_ row)
     (hdue : TickDue row now)
     (hcalm : TickCalm { row with now := if now > row.now then now else row.now } now)
     (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
-    TickRowOut mem laws config key s l h at_ row now closed s' := by
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (tick_row_out_calm_with_records hRel reads rows notBefore due hnow hslot hdue hcalm htick).1
 
@@ -232,7 +241,7 @@ theorem tick_row_for_take_due_exists
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {at_ : Usize} {row : conn.Conn Bf Rn}
     (s : Tcp M Bf Rn Rw Ow) (now : U64)
-    (inv : SlotInv laws config key cs l clk ro ao at_ row)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao at_ row)
     (slot : SlotSome mem s at_ row) (due : TickDue row now) :
     ∃ row1 back closed after,
       output.Conn.tick mem.coreconvertAsRefSelf_BufferSliceU8Inst

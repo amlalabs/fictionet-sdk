@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Handshake.TakeRow
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Frame
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -55,6 +56,8 @@ open TcpLayerTopHandshakeSynRecvTake (StampMarks ResetMarks)
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingArms
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): the arms of a CLOSING or LAST-ACK arrival
 
@@ -91,20 +94,22 @@ theorem arrivalClock_val (s : Tcp M Bf Rn Rw Ow) (now : U64) :
 /-- The clock tick at the call's clock, then the selected row's clock moved
 to the arrival clock: `TcpTopRel` holds of the host this leaves, whose slot
 `i` holds the ticked row. -/
-theorem bumped_rel
+theorem bumped_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} (hslot : SlotSome mem s i row) :
     ∃ (s1 : Tcp M Bf Rn Rw Ow) (L : List (CallsEv Msg)),
-      TcpTopRel mem laws config key s1 L h ∧
+      TcpTopRel mem laws config key cookieKey s1 L h ∧
       SlotSome mem s1 i { row with now := arrivalClock s now } := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨relC, -, -⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core now []
     (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
   let sC : Tcp M Bf Rn Rw Ow := TcpLayerStepClock.stepped s now
-  have relC' : TcpTopRel mem laws config key sC
-      (l ++ [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]) h := by
+  have relC' : TcpTopRel mem laws config key none sC
+      (l ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)]) h := by
     simpa only [List.append_nil] using relC
   have hrows : sC.rows = s.rows := by dsimp only [sC, TcpLayerStepClock.stepped]; split <;> rfl
   have hclk : sC.clock = arrivalClock s now := by
@@ -149,17 +154,19 @@ theorem bumped_rel
 /-- **The native run on the ticked row returns** (`close_quiet`'s
 `returns`): on a selected CLOSING or LAST-ACK row, the open-row arrival of
 every decoding of `b`, on the row ticked to the arrival clock, returns. -/
-theorem close_returns
+theorem close_returns [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key s l h)
+    (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck) :
     ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
       ∃ (reply : arrive.Reply) (final : conn.Conn Bf Rn),
         CloseRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now) reply final := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro dg src dst net bytes decoded sg harr
   obtain ⟨-, -, -, -, hdec, hseg⟩ := harr
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot, _⟩ := selected.target

@@ -95,6 +95,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Lemmas.Close.Arrive.Closing.Go.Classes.ProcAdvRestAwaits
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -120,7 +121,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveClosingGoClassS
 
+variable {cookieKey : Option TcpCookieKey}
+
 section Native
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {Bf Rn : Type}
     {bR : core.convert.AsRef Bf (Slice U8)} {bM : core.convert.AsMut Bf (Slice U8)}
@@ -201,6 +206,8 @@ end Native
 
 section Classes
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -212,11 +219,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -511,7 +518,7 @@ theorem adv_tail_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (show c'.last_rx_ack_window = c2.last_rx_ack_window by rw [hshape]).trans kept.last_rx_ack_window,
     by rw [hshape]⟩
 
-theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
+theorem out_of_parts_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.send.una = c.send.iss)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hepoch : c'.state ≠ .TimeWait → c'.cc.cubic.epoch_active = false)
     (hretx : RetxArmed c' s'.clock)
@@ -641,7 +648,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
@@ -718,7 +725,7 @@ theorem out_of_parts_iss (H : CTX) (hui : c.send.una = c.send.iss)
     (Or.inr hepoch) (fun _ => hsingle)
     (fun hf => absurd hf hnf) hscRx hscEs
 
-theorem adv_ecn_iss (H : CTX) (hui : c.send.una = c.send.iss)
+theorem adv_ecn_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.send.una = c.send.iss)
     (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
     (hnoCong : congestionNow (entries inc.log) = none)

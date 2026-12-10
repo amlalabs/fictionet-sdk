@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Burst.Host.WaitingBackoffPreservesWf
 import TcpLayer.Lemmas.Timers.Row.Emit.EmitCallsEvsProjections
 import TcpLayer.Lemmas.Timers.Row.Emit.Inputs.RowSackCongAfterEmit
 import TcpLayer.Lemmas.Timers.Row.Emit.Residual.Bits
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `EmitStreamOblResidual.first_syn_isn` at the row emit
 
@@ -44,6 +45,8 @@ open TcpLayerTopTimersRowEmit (rowNet emitIsnChosenAt)
 set_option autoImplicit false
 
 namespace TcpLayerTopStreamFirstSyn
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- A SYN planned at SND.MAX = ISS goes from SYN-SENT or SYN-RECEIVED. -/
 theorem first_syn_pending {B E : Type}
@@ -99,8 +102,8 @@ theorem emit_first_syn_isn {mem : memory.Memory M Bf Rn Rw Ow}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {pl : output.Plan} {seg : Segment} (tx : Tx)
-    (hRows : RowsInv mem laws config key s' cs l)
-    (hclk : ClockInv mem laws config.receive_bytes key s' l)
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
+    (hclk : ClockInv mem laws config.receive_bytes key cookieKey s' l)
     (hslot : SlotSome mem s' at_ row)
     (hft : HasFourTuple row.state)
     (hseated : TcpLayerTopTimersBurstHost.SynSeated row)

@@ -67,6 +67,7 @@ import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Conn.RtoMs
 import TcpLayer.Effect.Arrive.ArriveAckWith
 import TcpLayer.Effect.Arrive.AcceptAck
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -105,27 +106,31 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveQuietInputs
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Advancing the host clock to `max now s.clock` with `.clockTick` preserves
 `TcpTopInvPlus`. -/
-theorem tcpTopInvPlus_clock_step
+theorem tcpTopInvPlus_clock_step [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (hRel : TcpTopInvPlus mem laws config key s l h) :
-    let r := tcpHostForm config.receive_bytes key
+    (hRel : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let sClk := if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s
-    TcpTopInvPlus mem laws config key sClk (l ++ [.clockTick t]) h ∧
+    TcpTopInvPlus mem laws config key cookieKey sClk (l ++ [.clockTick t]) h ∧
       r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t sClk
   obtain ⟨cs, hR, hRows, hNb, hDue, hRec⟩ := hRel.witness_records
   obtain ⟨relC, atC, onC, hRC, hRowsC, hNbC, hDueC⟩ :=
     TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core_with now []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs])
       hRel.toRel hR hRows hNb hDue
-  have relC' : TcpTopRel mem laws config key sClk (l ++ [.clockTick t]) h := by
+  have relC' : TcpTopRel mem laws config key none sClk (l ++ [.clockTick t]) h := by
     simpa only [List.append_nil, TcpLayerStepClock.stepped] using relC
   have hRecC : RecordsInv laws sClk cs := by
     dsimp only [sClk]
@@ -134,6 +139,8 @@ theorem tcpTopInvPlus_clock_step
     ⟨cs, hRC, ⟨hRowsC, hRecC⟩, hNbC, hDueC⟩, relC'.no_wire_close, relC'.no_rtt_cleared, relC'.open_first⟩, atC, onC⟩
 
 section EstablishedDischarges
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -371,7 +378,7 @@ theorem est_adv_rto_hold {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {inc : Inc Msg} {rs0 : ReceiveState} {arv : Arrival} {sg : arrive.Seg}
     {bytes : Slice U8} {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize}
     {sack_len : U8} {ce : Bool} {ack : U64}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ c)
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)

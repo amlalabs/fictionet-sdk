@@ -42,6 +42,7 @@ import TcpLayer.Lemmas.Timers.Tick.Calm.Mask
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Max64
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -61,6 +62,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowEmitRecords
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopRowEmitRecordsRecoveryA: `newreno_sync` and `flight_cover` of the changed row across a row emit
 
@@ -82,6 +85,8 @@ theorem ofNat_ne_sub_one' (m : Nat) :
   omega
 
 section Native
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -297,6 +302,8 @@ theorem sent_largest (now : U64) (old sent : conn.Conn B E) (built : output.Buil
 end Native
 
 section LimitedNative
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   (iR : core.convert.AsRef B (Slice U8)) (iM : core.convert.AsMut B (Slice U8))
@@ -581,6 +588,8 @@ end LimitedNative
 
 section Emit
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
   {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -590,7 +599,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {tx : Tx} {more : SendMore} {end1 : U64}
 
 /-- The end of the emitted segment's sequence space from its SYN and FIN bits. -/
-theorem emit_end_val (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_end_val (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     end1.val = s'.built.plan.seq.val + s'.built.plan.text.val +
       (if s'.built.plan.flags.val.testBit 1 then 1 else 0) +
       (if s'.built.plan.flags.val.testBit 0 then 1 else 0) := by
@@ -599,7 +608,7 @@ theorem emit_end_val (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
   exact hev
 
 /-- The emitted segment's sequence space is the plan's: from SND of the plan up to `end1`. -/
-theorem emit_segLen (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_segLen (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     tx.seg.segLen + s'.built.plan.seq.val = end1.val := by
   have htxseg : tx.seg = seg := by rw [C.htx]
   rw [emit_end_val C, htxseg]
@@ -608,7 +617,7 @@ theorem emit_segLen (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row'
   split_ifs <;> omega
 
 /-- The SND fields of the old row its slot invariant bounds. -/
-theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_send_wf (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     row.send.iss.val ≤ row.send.una.val ∧ row.send.una.val ≤ row.send.next.val ∧
       row.send.next.val ≤ row.send.max.val ∧ row.send.max.val < seq.LIMIT.val ∧
       row.send.max.val - row.send.una.val ≤ 1073741826 := by
@@ -620,19 +629,19 @@ theorem emit_send_wf (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row
   exact ⟨h1, h2, h3, h4, (span_of_room h5)⟩
 
 /-- The old row's reads. -/
-theorem emit_old_reads (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_old_reads (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     RowReads row inc :=
   C.hRowsP.reads C.hslot (by rw [C.hcs_nm]; simp)
 
 /-- A row whose SYN is unacknowledged is in SYN-SENT, SYN-RECEIVED, FIN-WAIT-1 or CLOSING. -/
-theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_syn_unacked_state (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (hui : row.send.una = row.send.iss) :
     row.state = .SynSent ∨ row.state = .SynReceived ∨ row.state = .FinWait1 ∨
       row.state = .Closing :=
   (C.hRowsP.1.syn_una_iss_sync at_ row C.hslot C.hfour).2 hui
 
 /-- `Conn::sent` does not lower `largest_flight_segment` and raises it to the segment's text. -/
-theorem emit_largest (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
+theorem emit_largest (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1) :
     row.send_cold.largest_flight_segment.val ≤ row'.send_cold.largest_flight_segment.val ∧
       (0 < s'.built.plan.text.val →
         s'.built.plan.text.val ≤ row'.send_cold.largest_flight_segment.val) :=
@@ -752,7 +761,7 @@ theorem u32_sub_toNat {x y : Nat} (hle : y ≤ x) (hlt : x - y < 2 ^ 32) :
 /-- **`RowRecovery.dup_idle` across the emit.** A send is no receipt and no timeout, so the
 count is kept; SND.UNA is kept and SND.MAX does not shrink, so nothing outstanding after the
 send means nothing outstanding before it. -/
-theorem emit_dup_idle (C : EmitRecCtx mem laws config key s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
+theorem emit_dup_idle (C : EmitRecCtx mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out out' seg tx more end1)
     (h : RowRecovery row inc) :
     TcpLayerTopRowRecovery.DupIdle row' (Inc.appendOwn inc [.entry (.sent tx more)]) := by
   intro _ hidle

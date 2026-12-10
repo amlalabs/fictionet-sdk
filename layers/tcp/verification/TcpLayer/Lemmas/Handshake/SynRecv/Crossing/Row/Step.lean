@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Crossing.Row.Native
 import TcpLayer.Lemmas.Handshake.SynRecv.Front
 import TcpLayer.Lemmas.Handshake.SynSent.Crossing.Step
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The SYN-RECEIVED crossing SYN,ACK: `ProcRowOk` of the arm's final row
 
@@ -74,6 +75,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvCrossingRowStep
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- A crossing SYN,ACK (RFC 7323 section 3.2) is a SYN,ACK without RST. -/
 theorem crossing_spec_facts {p : List Event} {x : Rx} (hc : crossingSynAck p x = true) :
     x.seg.isSynAck = true ∧ x.seg.header.flags.rst = false := by
@@ -94,6 +97,8 @@ theorem established_false_of_sr {a : Agreed} {p : List Event} (h : phase a p = .
     simp at h
 
 section native
+
+variable {cookieKey : Option TcpCookieKey}
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
   {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
@@ -166,7 +171,7 @@ Inputs beyond the arm's premises:
 * `hmay`: the SYN,ACK does not make ECN marking allowed where it was not;
 * `hquiet`: the awaited row owes no ECN-Echo and its log has sent no ECT
   (read where a non-ECN-setup SYN,ACK turns ECN off). -/
-theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
+theorem synRecvCrossing_procRowOk [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {srcA dstA : fictionet_core.addresses.Address}
@@ -177,10 +182,10 @@ theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
     {rs : ReceiveState} {reply : arrive.Reply} {c1 c' : conn.Conn Bf Rn} {a' : Agreed}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -211,7 +216,7 @@ theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         rs.queued)]) = true → ecnMayMark inc.proto = true)
     (hquiet : row.ecn.ece_owed = false ∧ ectEver inc.proto = false) :
-    ProcRowOk mem laws config key
+    ProcRowOk mem laws config key cookieKey
       { ({ s2 with rows := back2 (some c') } : Tcp M Bf Rn Rw Ow) with
         reports_owed := c'.reports.pending || s2.reports_owed }
       (l ++ [procEv (slotRecordId at_ row) inc.pair
@@ -221,6 +226,8 @@ theorem synRecvCrossing_procRowOk {mem : memory.Memory M Bf Rn Rw Ow}
       (crossingInc inc a'
         (crossingDecision { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
           rs.queued) segIn.ip) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hle : row.now.val ≤ eff.val := by
     have := hRel.clock_inv.row_now_le at_ row hslot
     rw [F.eff_eq]; omega

@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Arms.UnsentArmNonProcTaken
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Env
 import TcpLayer.Lemmas.Handshake.SynRecv.Unsent.Rfc
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -49,12 +50,14 @@ set_option linter.unusedVariables false
 
 namespace TcpLayerTopHandshakeSynRecvUnsentArms
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerArrive (ok_inj)
 
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_nonProc [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -65,11 +68,11 @@ theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -116,14 +119,14 @@ theorem unsent_arm_nonProc {mem : memory.Memory M Bf Rn Rw Ow}
             !TcpEffect.invalidAckWithinPace { row with now := eff } then
           eff
         else row.incarnation.recv_cold.invalid_ack_at) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-    (@unsent_arm_nonProc_taken M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  (@unsent_arm_nonProc_taken _ M Bf Rn Rw Ow _ mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc F hRel hR hRows hNB
     hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot c'
     rs uenv hopen act throttled hact hchallenge hrecvN hrow hece hreply hinv_at).toArriveObl
 
 /-- The taken step supplies the public arrival obligation. -/
-theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
+theorem unsent_arm_reset [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {proto : U8} {dg : fictionet_interface_datagrams.Datagram (Slice U8)}
@@ -134,11 +137,11 @@ theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
     {eff : U64} {s0 s2 : Tcp M Bf Rn Rw Ow} {back2 : Option (conn.Conn Bf Rn) → Rw}
     {sg : arrive.Seg} {ends : conn.Ends}
     {cs : Nat → List (Inc Msg)} {init : List (Inc Msg)} {inc : Inc Msg}
-    (F : SynRecvFront mem laws config key s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
+    (F : SynRecvFront mem laws config key cookieKey s l now srcA dstA net bytes syns ce segIn decoded seg at_ row
       eff s0 s2 back2 sg ends)
-    (hRel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -170,8 +173,8 @@ theorem unsent_arm_reset {mem : memory.Memory M Bf Rn Rw Ow}
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
     (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
-    ArriveObl mem laws config key s l h now (.Upward (.Transport proto dg)) :=
-    (@unsent_arm_reset_taken M Bf Rn Rw Ow mem laws config key s l h now proto dg srcA dstA net bytes syns ce
+    ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
+  (@unsent_arm_reset_taken _ M Bf Rn Rw Ow _ mem laws config key s l h now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row eff s0 s2 back2 sg ends cs init inc F hRel hR hRows hNB
     hDue hslot hsr hcs_nm hm hloc_eq hret hbelow_eq hnet_pair htake_arr wr hrw hnot rs m
     rs' uenv hopen hrecvN hcold hm0).toArriveObl

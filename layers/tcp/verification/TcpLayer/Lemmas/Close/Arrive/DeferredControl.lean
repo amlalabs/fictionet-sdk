@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Ecn.Shape.TickEcnShape
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -48,17 +49,19 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveDeferredControl
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Core `controlOnly` builder for any four-tuple row with a witnessed `HostReads`
 and `(earliestRtoPosition ...).isSome = true`. -/
-private theorem fourTuple_deferred_controlOnly_core
+private theorem fourTuple_deferred_controlOnly_core [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (target : TargetsRow mem s b i row hasFin)
     (four : HasFourTuple row.state)
     (rtoPos : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
@@ -70,8 +73,10 @@ private theorem fourTuple_deferred_controlOnly_core
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro proto dg net bytes decoded seg hb hdata hdec hseg hnoRst
   obtain ⟨proto0, dg0, src0, dst0, net0, bytes0, decoded0, _, hb0, haddr0, hnet0, hdata0,
     hdec0, _, _, hfind0, hslot0, _⟩ := target
@@ -182,14 +187,14 @@ private theorem rtoPos_of_deferredDue {Bf Rn : Type} {row : conn.Conn Bf Rn} {in
 /-- A due deferred RTO supplies the pre-arrival control position for a segment
 targeting a four-tuple row. The unheld case reads the deferred first handoff
 from the same incarnation that supplies row recovery. -/
-theorem fourTuple_deferred_controlOnly_of_plus
+theorem fourTuple_deferred_controlOnly_of_plus [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
     {b : Bl} {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool} {eff : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rowsPlus : RowsInvPlus mem laws config key s cs l)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rowsPlus : RowsInvPlus mem laws config key cookieKey s cs l)
     (unheldDeferred : SlotSome mem s i row → ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
       HasFourTuple row.state → row.send.una = row.send.max →
       row.timers.retransmit ≠ seq.FAR → row.ecn.timer_hold = false →
@@ -203,8 +208,10 @@ theorem fourTuple_deferred_controlOnly_of_plus
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       arrive.seg_of decoded (Slice.len bytes) = ok seg →
       ((seg.flags &&& arrive.RST) != 0#u8) = false →
-      (tcpHostForm config.receive_bytes key).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have slot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := target
     exact slot

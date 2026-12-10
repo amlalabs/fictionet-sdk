@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.RetransmitsOfPlan
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -99,7 +100,11 @@ open TcpLayerTopCloseArriveDuePlus
 
 namespace TcpLayerTopRowsInvPlusArriveClosing
 
+variable {cookieKey : Option TcpCookieKey}
+
 section ClosingDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -108,18 +113,18 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 obligation over the carried relation given `OpenGoRowRecords`. Quiet and state-keeping due ticks
 go through `closing_due_kept_plus`; closing ticks through `finish_open_after_closing_tick_plus`
 (which needs no `OpenGoRowRecords`). -/
-theorem closing_due_unicast_plus
+theorem closing_due_unicast_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key)
+      TickDeferredPlusReceipt laws config key cookieKey)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -129,12 +134,14 @@ theorem closing_due_unicast_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
     (unicast : DestinationUnicast b) :
-    ArriveObl mem laws config key s l h now b ∧
-      (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
-        ArriveOblPlus mem laws config key s l h now b) := by
+    ArriveObl mem laws config key cookieKey s l h now b ∧
+      ((TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords cookieKey) →
+        ArriveOblPlus mem laws config key cookieKey s l h now b) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel := relPlus.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
@@ -165,7 +172,7 @@ theorem closing_due_unicast_plus
       have closes : ClosingTickCloses row (effNow start now) :=
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
       have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-      have plus : ArriveOblPlus mem laws config key s l h now b := by
+      have plus : ArriveOblPlus mem laws config key none s l h now b := by
         refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
@@ -270,18 +277,18 @@ discharges quiet ticks, closing ticks, and state-keeping due ticks from `TcpTopI
 `deferredControl`, and `CloseGoInputs` — eliminating `PrepareTotal`, `rowReads`,
 `challengeCountOk`, `unaIssCrossingOffers`, `lastAckFinAckedLog`, `timerTickRecordInputs`,
 and `timerTickDeferredReceipt`. -/
-theorem closing_due_arrive_plus
+theorem closing_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key)
+      TickDeferredPlusReceipt laws config key cookieKey)
     (deferredControl : ClosingDeferredDue row (effNow s now) →
       TcpLayerTopTimersTickReturnRun.R2Hit row (effNow s now) →
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) →
@@ -291,9 +298,9 @@ theorem closing_due_arrive_plus
         fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
-        (tcpHostForm config.receive_bytes key).controlOnly l
+        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
       (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
@@ -303,17 +310,17 @@ theorem closing_due_arrive_plus
 requires **zero** `TickDeferredPlusReceipt` and **zero**
 `deferredControl`, **zero** `PrepareTotal`, **zero** `rowReads`, **zero** `challengeCountOk`,
 **zero** `unaIssCrossingOffers`, and **zero** `lastAckFinAckedLog`. -/
-theorem lastAck_due_arrive_plus
+theorem lastAck_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (closeGoInputs : TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs)
+    (closeGoInputs : (TcpLayerTopCloseArriveClosingGoStep.CloseGoInputs cookieKey))
     (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key s l h)
+    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
-    (selected : SelectedCloseArrival mem laws config key s l b i row hasFin)
+    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .LastAck) :
-    ArriveObl mem laws config key s l h now b :=
+    ArriveObl mem laws config key cookieKey s l h now b :=
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs

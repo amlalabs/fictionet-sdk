@@ -53,6 +53,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -75,6 +76,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentPlusJoin
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- On an unsent `SYN-SENT` row whose first-segment handoff is `.Deferred`, every
@@ -84,7 +87,7 @@ theorem synSent_unsent_deferred_controlOnly
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
@@ -100,7 +103,7 @@ theorem synSent_unsent_deferred_controlOnly
     (find : Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port =
       ok (some slot))
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
@@ -165,12 +168,12 @@ theorem synSent_unsent_deferred_controlOnly
 
 /-- On an unsent `SYN-SENT` row, an incoming bare `<SYN>` leaving effective send MSS `0`
 satisfies `controlOnly` via `synSentSynNeedsReset`. -/
-theorem synSent_unsent_zeroMss_controlOnly
+theorem synSent_unsent_zeroMss_controlOnly [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {slot : Usize} {row : conn.Conn Bf Rn}
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (selected : SlotSome mem s slot row)
     (state : row.state = .SynSent)
     (unsent : row.send.max.val ≤ row.send.iss.val)
@@ -191,8 +194,10 @@ theorem synSent_unsent_zeroMss_controlOnly
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok 0#u64) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, rowsPlus, _, _⟩ := H.witness
   have rows := rowsPlus.1
   have four : HasFourTuple row.state := by rw [state]; trivial
@@ -291,8 +296,8 @@ theorem slotInv_seat_syn_iss_unsent_synSent
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row seated : conn.Conn Bf Rn}
     {start chosenAt : U64}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hState : row.state = .SynSent)
     (hMaxIss : row.send.max = row.send.iss)
     (hStartLo : seq.CYCLE.val ≤ start.val) (hStartHi : start.val < seq.LIMIT.val - 1)
@@ -316,7 +321,7 @@ theorem slotInv_seat_syn_iss_unsent_synSent
         else row.incarnation.send_cold })
     (hFresh : row.reopen.from_tw = false →
       FreshIssSelected key seated ∧ chosenAt.val ≤ clk.val) :
-    TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clk ro ao i seated := by
+    TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clk ro ao i seated := by
   have four : HasFourTuple row.state := by rw [hState]; trivial
   have hOrState : row.state = .SynSent ∨ row.state = .SynReceived := Or.inl hState
   have hUnaIss : row.send.una = row.send.iss := (h.syn_una_iss_sync four).1 hOrState
@@ -517,14 +522,14 @@ theorem slotInv_seat_syn_iss_unsent_synSent
 unsent `SYN-SENT` row `row` on `base` at `nativeClock` for a bare `<SYN>` arrival. -/
 structure SeatedUnsentBase
     (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
-    (config : memory.Config) (key : Std.Array U8 32#usize)
+    (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (base baseSeated : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg))
     (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row rowSeat : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (bytes : Slice U8)
     (net : fictionet_proto_tcp.segment.Network) (ce : Bool) (nativeClock : U64) : Prop where
-  rel : TcpTopRel mem laws config key baseSeated l h
-  rows : RowsInv mem laws config key baseSeated cs l
+  rel : TcpTopRel mem laws config key cookieKey baseSeated l h
+  rows : RowsInv mem laws config key cookieKey baseSeated cs l
   notBefore : NotBeforeInv mem laws baseSeated cs l
   due : DueInv mem laws baseSeated cs l
   slot : SlotSome mem baseSeated at_ rowSeat

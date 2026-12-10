@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.RefreshColdMaskSpec
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Inv.TopInv.SynAckHeldReads
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,7 +39,11 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCalmTail
 
+variable {cookieKey : Option TcpCookieKey}
+
 section
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -57,7 +62,7 @@ theorem slotInv_ecn_hold_clear
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row r : conn.Conn Bf Rn} {w : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (hmax : row.send.una = row.send.max) (hhold : row.ecn.timer_hold = false)
     (hr : conn.Conn.refresh_cold_mask bR bM eR eM
       { row with
@@ -66,7 +71,7 @@ theorem slotInv_ecn_hold_clear
     (hw : w.val = min r.timers.retransmit.val
       (min r.timers.ack.val (min r.timers.time_wait.val
         (min r.timers.persist.val r.timers.idle.val)))) :
-    SlotInv laws config key cs l clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
+    SlotInv laws config key cookieKey cs l clk ro ao i { r with incarnation.timers := { r.timers with wake := w } } ∧
     r = { row with
       incarnation.cold_mask := r.cold_mask,
       incarnation.timers := { row.timers with retransmit := seq.FAR },
@@ -89,7 +94,7 @@ theorem slotInv_ecn_hold_clear
         incarnation.ecn := { row.ecn with timer_hold := false } } : conn.Conn Bf Rn) := hsound
   have hw' : w.val = min seq.FAR.val (min row.timers.ack.val (min row.timers.time_wait.val
       (min row.timers.persist.val row.timers.idle.val))) := hw
-  show SlotInv laws config key cs l clk ro ao i
+  show SlotInv laws config key cookieKey cs l clk ro ao i
     { row with
       incarnation.cold_mask := mask,
       incarnation.timers := { row.timers with retransmit := seq.FAR, wake := w },

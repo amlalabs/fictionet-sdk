@@ -35,6 +35,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Arrive.EchoesUnsent
 import TcpLayer.Effect.Arrive.Has
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -53,6 +54,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentEstTextArrive
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # SYN-SENT `<SYN,ACK>` carrying text to ESTABLISHED: the arrival
 
@@ -171,15 +174,15 @@ def SynSentSynAckFinInGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 /-- Our last SYN offered min(C, 65535), C the receive buffer of every
 quiet SYN-SENT row whose SYN was sent (output.rs `window_field` on a SYN: the
 room of the empty buffer, unscaled, RFC 7323 section 2.2). -/
-def SynWindowOk : Prop :=
+def SynWindowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {base : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {cs : Nat → List (Inc Msg)} {at_ : Usize} {row : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg},
-    TcpTopRel mem laws config key base l h →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs →
-    RowsInv mem laws config key base cs l →
+    TcpTopRel mem laws config key cookieKey base l h →
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
+    RowsInv mem laws config key cookieKey base cs l →
     SlotSome mem base at_ row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
     cs (slotRecordId at_ row) = init ++ [inc] →
     RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
@@ -189,7 +192,7 @@ def SynWindowOk : Prop :=
 /-- `SynWindowOk` holds: the row's match gives the window of every SYN of ours
 (`RowMatchesInc.syn_sent_syns`), and a SYN-SENT row whose SYN was sent
 (ISS < SND.MAX, phase `synSent`) has one in its log. -/
-theorem synWindowOk : SynWindowOk := by
+theorem synWindowOk : (SynWindowOk cookieKey) := by
   intro M Bf Rn Rw Ow mem laws config key base l h cs at_ row init inc _rel _reads _rows _slot
     hst hsent _hcs hm
   have hph : phase inc.agreed inc.proto = .synSent := by
@@ -215,7 +218,7 @@ theorem synWindowOk : SynWindowOk := by
 /-- Named: `TcpLayerTopHandshakeSynSentEstProcRow.synAck_procRowOk` for a
 `<SYN,ACK>` with URG, text or FIN (`Textual seg = true` in place of
 `Textual seg = false`). -/
-def SynAckTextProcRowOk : Prop :=
+def SynAckTextProcRowOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -226,8 +229,8 @@ def SynAckTextProcRowOk : Prop :=
     {shift : U8} {ack : U64} {rep : arrive.Reply} {dataRtt : fictionet_core.rtt.Tcp}
     -- the relation before the arrival, at the SYN-SENT row's slot
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l) (hNB : NotBeforeInv mem laws s cs l)
+      (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hNB : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hcs : cs (slotRecordId at_ row) = init ++ [inc])
     (hm : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (hsack : TcpLayerTopRowSack.RowSackCong (runsLaw laws) row inc)
@@ -273,7 +276,7 @@ def SynAckTextProcRowOk : Prop :=
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))
       (slotRecordId at_ row) after (synAckInc inc a' x m rtt cg none)),
-    ProcRowOk mem laws config key s'
+    ProcRowOk mem laws config key cookieKey s'
       (l ++ TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair x m ::
         (estTail Msg x.t rtt cg none).map
           (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ row)))

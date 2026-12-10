@@ -242,3 +242,29 @@ theorem confirms_of_validate (codec : cookie.CookieCodec) (ends : conn.Ends) (x 
     exact hmss
 
 end TcpLayerCookieTag
+
+/-- A host's cookie key: the 32 octets `set_cookie_key` installs. -/
+abbrev TcpCookieKey : Type := Aeneas.Std.Array Aeneas.Std.U8 32#usize
+
+/-- The cookie tag the TCP host form reads for a host whose cookie key is
+`cookieKey` (none: a host that answers no SYN with a cookie). -/
+@[reducible] noncomputable def tcpCookieTags : Option TcpCookieKey → Option TcpProtoSpec.Cookie.Tag
+  | none => none
+  | some k => some (TcpLayerCookieTag.tcpCookieTag k)
+
+/-- The cookie codec `Tcp::set_cookie_key` installs for a key (`codecOf`
+keeps its seed). -/
+@[reducible] def tcpCodecs : Option TcpCookieKey → Option fictionet_layer_tcp.cookie.CookieCodec
+  | none => none
+  | some k => some { key := k }
+
+@[simp] theorem tcpCookieTags_none : tcpCookieTags none = none := rfl
+@[simp] theorem tcpCodecs_none : tcpCodecs none = none := rfl
+
+/-- The relation's cookie key is none: what a step still reads of a host
+without a cookie key (the take hooks with no cookie outcome, the logs with no
+rebuilt entry) carries this premise until it is proved for a key too. -/
+class NoCookieKey (cookieKey : Option TcpCookieKey) : Prop where
+  eq : cookieKey = none
+
+instance : NoCookieKey none := ⟨rfl⟩

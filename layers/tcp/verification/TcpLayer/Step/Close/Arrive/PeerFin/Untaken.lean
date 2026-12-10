@@ -66,6 +66,7 @@ import TcpLayer.Lemmas.Row.Sack
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopCloseArrivePeerFinUntaken: a peer FIN the run leaves untaken
 
@@ -118,6 +119,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseArrivePeerFinUntaken
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- The ESTABLISHED arm at an accepted advancing ACK without SACK entry or ECN-Echo cut, whose
@@ -132,7 +135,9 @@ abbrev EstAdvNoCutSlice {mem : memory.Memory M Bf Rn Rw Ow}
 /-- **The ESTABLISHED accepted advancing ACK without SACK entry or cut**: the advancing producer
 `est_adv_procOut_no_cut`, with `AdvReactionOk` in fast recovery (`adv_fast_reaction_ok_any`) and
 outside it (`adv_open_reaction_ok_any`). -/
-theorem estAdvNoCutStep : OtherGoKeptStepOf @EstAdvNoCutSlice := by
+theorem estAdvNoCutStep [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf cookieKey @EstAdvNoCutSlice := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded sack sack_len ce ack hcase
     hrel hR hRows hNB hDue hslot hopen hcs_nm hmatch0 hrec env hnow hrecv hdec hsg hbts harv hrep
@@ -191,7 +196,9 @@ theorem estAdvNoCutStep : OtherGoKeptStepOf @EstAdvNoCutSlice := by
 
 /-- **`PeerFinGoPlusStep` on a peer `<FIN>` the run leaves untaken** (`PeerFinUntakenCase`), by
 state and ACK class through the `other_go` slices (module docstring). -/
-theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
+theorem peerFinUntakenStep_holds [noCookie : NoCookieKey cookieKey] : (PeerFinUntakenStep cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg
     bytes netR decoded
     hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env offers hnow hrecv hdec hsg hbts harv
@@ -213,10 +220,10 @@ theorem peerFinUntakenStep_holds : PeerFinUntakenStep := by
   have call : ∀ (S : (M Bf Rn Rw Ow : Type) → (mem : memory.Memory M Bf Rn Rw Ow) →
       TcpStorageLaws mem → conn.Conn Bf Rn → conn.Conn Bf Rn → conn.Conn Bf Rn → Arrival →
       arrive.Seg → U64 → Prop),
-      OtherGoKeptStepOf S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
+      OtherGoKeptStepOf none S → S M Bf Rn Rw Ow mem laws c c2 c' arv sg ack →
       ∃ ceHon q samp rest inc' urg,
-        ProcOut mem laws config key s' cs l
-          ((tcpHostForm config.receive_bytes key).clock l now) at_ c c' init inc
+        ProcOut mem laws config key none s' cs l
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) at_ c c' init inc
           (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg :=
     fun S step hS => step hS hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0 hrec env hnow hrecv hdec
       hsg hbts harv hrep hdisc hceF hceB hnet hloc hdst hsrc hrr hv1 hv2 hrst hsyn hack hfinOk

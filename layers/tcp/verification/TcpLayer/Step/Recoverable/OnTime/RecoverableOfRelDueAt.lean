@@ -23,15 +23,20 @@ import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.OnTime.OnTimeOfRelSameHost
 import TcpLayer.Lemmas.Recoverable.Recoverable
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open TcpProtoSpec TcpProtoSpec.HostForm TcpProtoSpec.HostCalls TcpProtoSpec.Lookup
 set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRecoverable
+
+variable {cookieKey : Option TcpCookieKey}
 variable {Message : Type}
 
 section OnTimeHelpers
+
+variable {cookieKey : Option TcpCookieKey}
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
 open Machines Machines.Calls
@@ -45,22 +50,24 @@ variable {M Bf Rn Rw Ow : Type}
 If `TcpTopRel` holds with `Recoverable l (latest l)`, and at target time `t ≥ s.clock.val`
 every active row with an armed ACK deadline satisfies `¬ (row.ack_owed ∧ row.owes)` and
 `(row.timers.ack ≠ FAR → t ≤ row.timers.ack.val)`, then `Recoverable l t` holds! -/
-theorem recoverable_of_rel_due_at {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_due_at [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
     (hQ : HostQueueInv mem laws s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hDue : DueInv mem laws s cs l)
     (ht : s.clock.val ≤ t)
-    (hrec_lat : (tcpHostForm config.receive_bytes key).Recoverable l
-      ((tcpHostForm config.receive_bytes key).latest l))
+    (hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hrows_ok : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
       ¬ (row.ack_owed = true ∧ row.owes = true) ∧
       (row.timers.ack ≠ seq.FAR → t ≤ row.timers.ack.val)) :
-    (tcpHostForm config.receive_bytes key).Recoverable l t := by
-  have hrec_clk : (tcpHostForm config.receive_bytes key).Recoverable l s.clock.val := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

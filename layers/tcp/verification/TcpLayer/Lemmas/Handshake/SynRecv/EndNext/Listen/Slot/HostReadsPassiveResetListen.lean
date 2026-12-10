@@ -38,6 +38,7 @@ import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Conn.Constants
 import TcpLayer.Effect.Conn.TimersNone
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,6 +51,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextListenSlot
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # A passive SYN-RECEIVED back to LISTEN: the step's facts
 
@@ -107,7 +110,7 @@ open TcpLayerTopTimersTickReads (tickTag tagOk_tickTag extendMany extendMany_log
 open TcpLayerTopTimersTickReturnReads (csEnd endIncWith) in
 /-- A passive reset and its abandoned SEND report end the old host record
 before its listener resumes. -/
-theorem hostReads_passive_reset_listen {B E : Type}
+theorem hostReads_passive_reset_listen [noCookie : NoCookieKey cookieKey] {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -115,7 +118,7 @@ theorem hostReads_passive_reset_listen {B E : Type}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {row : conn.Conn B E} {inc : Inc Msg} {init : List (Inc Msg)}
     {x : Rx} {m : RecvMore} (octets : Nat)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (oldRecord : cs nm = init ++ [inc])
     (matched : RowMatchesInc lwB lwE l nm row inc)
     (state : row.state = .SynReceived) (passive : row.opened = .Passive)
@@ -135,7 +138,9 @@ theorem hostReads_passive_reset_listen {B E : Type}
     let after := endIncWith inc [.received x m] report
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
-      (csEnd cs nm init after [listenNext inc x m]) := by
+      (csEnd cs nm init after [listenNext inc x m]) (tcpCookieTags cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro report after
   let next := listenNext inc x m
   let final := csEnd cs nm init after [next]

@@ -470,7 +470,7 @@ theorem flush_row_reset_none_spec {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [ho] at hr'; obtain rfl := Option.some.inj (ok_inj hr')
       simp only [hrst]
       obtain ⟨hcnt', hrow'⟩ := hRows.2.1 s.rows at_ row back hmut row
-      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl⟩, rfl⟩
+      refine ⟨{ s with rows := back (some row) }, rfl, ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl⟩, rfl⟩
       rw [hrow' j]
       by_cases hja : j = at_
       · subst hja; simp [ho]

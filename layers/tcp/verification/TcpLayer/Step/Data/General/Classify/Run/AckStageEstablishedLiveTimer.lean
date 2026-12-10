@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.SackEcn.FillSackRfc
 import TcpLayer.Lemmas.SackEcn.JoinEarlyHeldEcnEq
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +46,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataGeneralClassifyRun
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {B E : Type}
   {iR : core.convert.AsRef B (Slice U8)} {iM : core.convert.AsMut B (Slice U8)}
@@ -195,6 +198,8 @@ theorem text_open_post_retransmit
 
 section ActualReceiver
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpProtoSpec.HostForm
 
 variable {M Rw Ow : Type} {mem : memory.Memory M B E Rw Ow} {laws : TcpStorageLaws mem}
@@ -208,7 +213,7 @@ local notation "rM" => mem.coreconvertAsMutSelf_RunsSliceRunInst
 
 /-- An actual established receive slot supplies the text phase's physical bounds. -/
 private theorem receiver_inputs {c : conn.Conn B E}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ c)
     (established : c.state = .Established) :
     RingWf (bufLaw laws) c.recv_buffer ∧
     TcpLayerSackInv.RunsInv (runsLaw laws) c.early c.recv.next.val
@@ -229,7 +234,7 @@ theorem ack_stage_established_timer
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ce : Bool} {reply : arrive.Reply} {ack : U64}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
     (established : c.state = .Established) (_fresh : c.recv.fin = false)
     (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))
@@ -318,7 +323,7 @@ theorem ack_stage_established_live_timer
     {sg : arrive.Seg} {bytes : Slice U8}
     {sack : Array fictionet_proto_tcp.segment.SackBlock 4#usize} {sack_len : U8}
     {ce : Bool} {reply : arrive.Reply} {ack : U64}
-    (rows : RowsInv mem laws config key s cs l) (slot : SlotSome mem s at_ c)
+    (rows : RowsInv mem laws config key cookieKey s cs l) (slot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c a p rs)
     (established : c.state = .Established) (fresh : c.recv.fin = false)
     (run : arrive.Conn.arrive_open_general_with bR bM rR rM c sg bytes sack sack_len ce = ok (reply, final))

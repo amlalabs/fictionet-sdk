@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Close.Arrive.Reopen.HandoffSelected
 import TcpLayer.Lemmas.Close.Arrive.Tw.Classify.LiveStep.TakeGeneralTwNoReopenSpec
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The retained TIME-WAIT donor's run, read at the host before the arrival
 
@@ -22,6 +23,8 @@ open TcpLayerTopCloseArriveHandoff
 set_option autoImplicit false
 
 namespace TcpLayerTopCloseArriveTwClassify
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
@@ -120,15 +123,15 @@ theorem tick_row_for_take_timeWait_live_step
 runs its wake check and the open-row receive under the offer the host read; the
 received row is written to slot `i` and the host owes reports when the row does. A
 segment the donor discards leaves the row as its wake check left it. -/
-theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
+theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {s : Tcp M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {input : Bl} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (frame : RetainedTimeWait mem laws config key s cs l h now input i row inc)
-    (rel : TcpTopRel mem laws config key s l h)
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (rows : RowsInv mem laws config key s cs l)
+    (frame : RetainedTimeWait mem laws config key cookieKey s cs l h now input i row inc)
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (timing : NotBeforeInv mem laws s cs l)
     (active : ActiveRowInc mem laws s cs l i row inc) (state : row.state = .TimeWait)
     (notDue : isTimeWaitDue row (effNow s now) = false)
@@ -151,6 +154,8 @@ theorem _root_.TcpLayerTopCloseArriveHandoff.RetainedTimeWait.donor_run
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal i = ok (some after) ∧
       (∀ j, j ≠ i → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rowsFinal j =
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨start, stepped, ticked, proto, dg, src, dst, net, bytes, syns, ce, decoded, seg, offers,
     events, transport, addresses, network, payload, readSyns, readCe, startHost, sameRows, startSlot,
     quietEvents,

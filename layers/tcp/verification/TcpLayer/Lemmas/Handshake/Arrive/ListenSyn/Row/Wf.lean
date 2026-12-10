@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Conn.ChallengeLimitDefault
 import TcpLayer.Lemmas.Handshake.Conn.Ops.StartSendingFlight
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the new row's well-formedness and NotBeforeInv -/
 
@@ -53,6 +54,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! ## Part 2: Per-row well-formedness & `NotBeforeInv` for `row'` -/
@@ -197,7 +200,7 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {mss : Option U16} {ws : Option U8} {sack_perm : fictionet_proto_tcp.segment.Permitted}
     {sg : arrive.Seg} {ends : conn.Ends} {eff : U64}
-    (hrows : RowsInv mem laws config key s cs l)
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
     (hlis : row.state = .Listen)
@@ -299,13 +302,13 @@ theorem accept_syn_row_wf {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- The ordinary accepted SYN installs the same row clauses and storage
 bounds whether the listener was selected directly or by a handoff. -/
-theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
+theorem accepted_syn_row_frame [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l finalLog : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc' : Inc Msg}
     {decoded : fictionet_proto_tcp.segment.Decoded} {sg : arrive.Seg} {ends : conn.Ends}
     {eff : U64} {ts_off : U32} {last : Option (Inc Msg)} {recordId : Nat}
-    (hrows : RowsInv mem laws config key s cs l) (hnb : NotBeforeInv mem laws s cs l)
+    (hrows : RowsInv mem laws config key cookieKey s cs l) (hnb : NotBeforeInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row) (hlis : row.state = .Listen)
     (hacc : user.Conn.accept_syn
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
@@ -317,9 +320,11 @@ theorem accepted_syn_row_frame {mem : memory.Memory M Bf Rn Rw Ow}
     let finalRow := { row' with incarnation.send_cold.ts_offset := listenOffset row' ts_off }
     RowMatchesInc (bufLaw laws) (runsLaw laws) finalLog recordId finalRow inc' →
     RowClauses laws config key finalRow ∧ RowSlotWf laws config last finalLog recordId finalRow := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro finalRow matchedFinalRow
   have rowFacts :=
-    @accept_syn_row_wf M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
+    @accept_syn_row_wf _ M Bf Rn Rw Ow mem laws config key s cs l at_ row row'
       decoded.options.mss decoded.options.window_scale decoded.options.sack_permitted
       sg ends eff hrows hnb hslot hlis hacc
   obtain ⟨_, _, _, _, hgen_pos⟩ := (hrows.slot_wf at_ row hslot).listener hlis

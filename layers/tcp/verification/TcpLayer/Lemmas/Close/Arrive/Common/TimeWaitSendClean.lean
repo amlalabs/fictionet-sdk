@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Seq.Constants
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,6 +40,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveCommon
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 3 (close): shared arrival bridge lemmas (`TcpLayerTopCloseArriveCommon`)
 
@@ -71,19 +74,19 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch. -/
 def TimeWaitTaken (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
-  let form := tcpHostForm config.receive_bytes key
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-    TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
 theorem TimeWaitTaken.toArriveObl {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key s l h now b) :
-    ArriveObl mem laws config key s l h now b := by
+    {now : U64} {b : Bl} (taken : TimeWaitTaken mem laws config key cookieKey s l h now b) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
   obtain ⟨final, es, run, related, atTime, onTime⟩ := taken
   exact ⟨.Done, final, run, trivial,
     Or.inl ⟨es, related, atTime, onTime, (fun h => by cases h), (fun _ h => by cases h)⟩⟩
@@ -91,20 +94,20 @@ theorem TimeWaitTaken.toArriveObl {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A TIME-WAIT arrival consumed by the native host, with its event batch and the
 records step from the witness `cs` it was proved at. -/
 def TimeWaitTakenRecords (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) : Prop :=
-  let form := tcpHostForm config.receive_bytes key
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-    TcpTopRel mem laws config key final (l ++ es) (h ++ [.below b]) ∧
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key s cs final (l ++ es) ∧
+    TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final (l ++ es) ∧
     form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now)
 
 theorem TimeWaitTakenRecords.toTaken {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
-    TimeWaitTaken mem laws config key s l h now b := by
+    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b) :
+    TimeWaitTaken mem laws config key cookieKey s l h now b := by
   obtain ⟨final, es, run, related, _, atTime, onTime⟩ := taken
   exact ⟨final, es, run, related, atTime, onTime⟩
 
@@ -112,8 +115,8 @@ theorem TimeWaitTakenRecords.toArriveOblRecords
     {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key s cs l h now b) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key s cs l h now b := by
+    {now : U64} {b : Bl} (taken : TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
   obtain ⟨final, es, run, related, step, atTime, onTime⟩ := taken
   exact TcpLayerTopRowsInvPlus.arriveOblRecords_of_done run related step atTime onTime
 
@@ -549,8 +552,8 @@ theorem timeWait_send_facts
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = .TimeWait) :
@@ -682,7 +685,7 @@ theorem time_wait_freshness_history
     {config : memory.Config} {key : Array U8 32#usize}
     {host : Tcp M B R O S} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)}
     {i : Usize} {row : conn.Conn B R} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc mem laws host cs l i row inc) (timeWait : row.state = .TimeWait) :
     TcpProtoSpec.timeWait inc.agreed inc.proto = true ∧
     peerFinSeq inc.agreed inc.proto = some (UInt32.ofNat row.recv.next.val - 1) ∧
@@ -726,8 +729,8 @@ theorem timeWait_send_clean
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {cs : Nat → List (Inc Msg)} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNb : NotBeforeInv mem laws s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = .TimeWait) :

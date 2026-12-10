@@ -30,6 +30,7 @@ import TcpLayer.Effect.Tcp.HostOpenActive
 import TcpLayer.Effect.Tcp.RowReusable
 import TcpLayer.Effect.Tcp.ConnectConflicts
 import TcpLayer.Effect.Tcp.OwedMatchesEnds
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,18 +51,20 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeOpen
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_fresh_open_active [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s_in : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize)
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (net : fictionet_proto_tcp.segment.Network) (data : Slice U8) (row : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (heq_in : TcpRowsEquiv mem s_in { s with clock := eff })
     (hnet : network_of la ra = ok (some net))
@@ -73,7 +76,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
     (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
     let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       s_in.generation + 1#u64 = ok g ∧
@@ -83,13 +86,15 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key
+      TcpTopRel mem laws config key cookieKey
         { s_in with rows := back (some row'),
                     generation := g }
         (l ++ [ev])
         (h ++ [.above (.call (.OpenActive at_ la lp ra rp, data)),
                .up (.answer (.Named { row := at_, generation := g }, []))]) ∧
       OnTime r l [ev] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href
@@ -98,7 +103,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
 initial SYN row and its forward timing, including the timestamp offset. -/
-theorem call_open_active_fresh
+theorem call_open_active_fresh [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -106,7 +111,7 @@ theorem call_open_active_fresh
     (la : fictionet_core.addresses.Address) (lp : U16)
     (ra : fictionet_core.addresses.Address) (rp : U16)
     (data : Slice U8) (net : fictionet_proto_tcp.segment.Network) (c : conn.Conn Bf Rn)
-    (hRel : TcpTopRel mem laws config key s l h)
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hnet : network_of la ra = ok (some net)) (hslot : SlotSome mem s row c)
     (hcl : c.state = .Closed) (hrst : c.reset = conn.Reset.None)
     (hgen : s.generation ≠ core.num.U64.MAX) (hrep0 : c.reports.pending = false)
@@ -116,9 +121,11 @@ theorem call_open_active_fresh
       { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s
       { network := net, local_port := lp, remote_port := rp } = ok false) :
-    CallObl mem laws config key s l h now (.OpenActive row la lp ra rp, data) := by
+    CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := by
     obtain ⟨_, _, _, read⟩ := hslot

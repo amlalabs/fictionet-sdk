@@ -68,6 +68,7 @@ import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.ArriveOpenGeneralWith
 import TcpLayer.Effect.Arrive.TakeWindow
 import TcpLayer.Effect.Arrive.UpdateWindowScaled
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -116,7 +117,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataArriveQuietResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 section DischargedSubObligations
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -129,7 +134,7 @@ a CLOSE in SYN-RECEIVED left keeps SYN-RECEIVED's congestion state, outside fast
 theorem takesText_iss_lt_una_of_fast {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {at_ : Usize} {c : conn.Conn Bf Rn} {inc : Inc Msg}
     {rs0 : ReceiveState}
-    (hRows : RowsInv mem laws config key s cs l) (hslot : SlotSome mem s at_ c)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) (hslot : SlotSome mem s at_ c)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs0)
     (hrec : RowRecords (runsLaw laws) c inc)
     (ht : TcpLayerTopDataGeneralGoTakesText.TakesText c.state)
@@ -744,6 +749,8 @@ end DischargedSubObligations
 
 #print axioms record_repair_cubic
 section RunVerdict
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}

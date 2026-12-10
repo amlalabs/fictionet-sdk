@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Base
 import TcpLayer.Lemmas.Handshake.SynSent.Agreed.Ok
 import TcpLayer.Lemmas.Handshake.SynSent.Drop.Row
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT: a crossing `<SYN>` (simultaneous open), the host step
 
@@ -61,6 +62,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynSentCrossingStep
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- An arrival that is not processed needs no ACK (RFC 9293 section 3.8.6.3:
 only taken segments are acknowledged). -/
@@ -161,7 +164,7 @@ variable {M Bf Rn Rw Ow : Type}
 /-- The host step of a crossing `<SYN>` on a SYN-SENT row whose SYN was sent:
 the row `row'` the native arrival writes back, the record's last log
 `crossingInc inc a' x m`. -/
-theorem synSent_crossing_step_rel
+theorem synSent_crossing_step_rel [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -169,9 +172,9 @@ theorem synSent_crossing_step_rel
     {at_ : Usize} {row row' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg}
     {x : Rx} {m : RecvMore} {a' : Agreed}
-    (hrel : TcpTopRel mem laws config key s l h)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
     (hslot : SlotSome mem s at_ row)
@@ -182,13 +185,13 @@ theorem synSent_crossing_step_rel
     (hproc : x.d.action = .process)
     (hsyn : x.seg.isSyn = true)
     -- The arrival on the host.
-    (hxt : x.t = (tcpHostForm config.receive_bytes key).clock l now)
+    (hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (hb : tcpReading.below (downs h) (.record b) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input m)))
     -- Named: the record's reads after the event, with the new `Agreed`.
     (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [procEv (slotRecordId at_ row) inc.pair x m]))
-      (Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m])))
+      (Function.update cs (slotRecordId at_ row) (init ++ [crossingInc inc a' x m])) (tcpCookieTags cookieKey))
     -- Host-state update on `s'` (`take_general_synSent_crossing`):
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
@@ -215,16 +218,18 @@ theorem synSent_crossing_step_rel
     (hrep_row : row'.reports = row.reports)
     (hadv_row : row'.retrans.negative_advice_owed = row.retrans.negative_advice_owed)
     -- Named: every per-slot clause for the row after the arrival.
-    (hok : ProcRowOk mem laws config key s'
+    (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let es := [procEv (slotRecordId at_ row) inc.pair x m]
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧
     OnTime r l es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple row.state := by rw [hst]; trivial
   have hps : peerSyn inc.proto = none :=
     TcpLayerTopHandshakeSynSentDropRow.peerSyn_none_of_synSent hst hmatch0

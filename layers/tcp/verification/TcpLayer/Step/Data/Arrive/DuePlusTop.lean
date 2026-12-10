@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rel.Out
 import TcpLayer.Lemmas.Timers.Tick.Residual.DeferredHostInputsOfRowsInvPlus
 import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Effect.Tcp.TakeGeneral
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataArriveDuePlus: dataDue_plus from the residuals -/
 
@@ -90,21 +91,27 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 section TopPlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- Compose the selected open-data tick with the closed or kept arrival. -/
-theorem dataDue_plus_of_residuals
+theorem dataDue_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     (prepareTotal : ∀ {s0 : Tcp M Bf Rn Rw Ow} {l0 : List (CallsEv Msg)} {h0 : List LayerEv}
-      (now0 : U64), TcpTopInvPlus mem laws config key s0 l0 h0 →
+      (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
-    (goPlus : DataQuietGoPlusStep) :
+    (goPlus : (DataQuietGoPlusStep cookieKey)) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key s l h →
+      (now : U64) (b : Bl), TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
       (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key s l h now b := by
+      ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b H at_ row target openRow due
   have rel := H.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
@@ -119,8 +126,8 @@ theorem dataDue_plus_of_residuals
     take_with_ce_due_to_general_received mem laws s net bytes sy ce now decode find slot openRow due
   let start : Tcp M Bf Rn Rw Ow := { s with rows := rows }
   have eqStart : TcpLayerTopHandshakeRowSpecs.TcpRowsEquiv mem start s :=
-    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl⟩
-  have startInvPlus : TcpTopInvPlus mem laws config key start l h := by
+    ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, same.1, same.2, rfl, rfl, rfl⟩
+  have startInvPlus : TcpTopInvPlus mem laws config key none start l h := by
     have startRel := TcpLayerTopHandshakeRowSpecs.tcpTopRel_of_rowsEquiv eqStart rel
     have startRowsPlus := TcpLayerTopHandshakeSynSentDuePlus.rowsInvPlus_of_rowsEquiv eqStart rowsPlus
     have startNB := TcpLayerTopHandshakeSynSentDue.notBeforeInv_of_rowsEquiv eqStart nb

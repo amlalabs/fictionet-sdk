@@ -25,6 +25,7 @@ import TcpLayer.Lemmas.Data.User.Helpers.RetransRtoSnocDataUser
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -38,18 +39,20 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataUserHelpers
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- `tcpTopRel_snoc_hostRefused` from a named witness: the refusal keeps the
 record logs, so the witness reads the grown log. -/
-theorem tcpTopRel_snoc_hostRefused_with
+theorem tcpTopRel_snoc_hostRefused_with [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (hrel : TcpTopRel mem laws config key s l h)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
     {cs : Nat → List (Inc Msg)}
-    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hrows : RowsInv mem laws config key s cs l)
+    (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (now now1 : U64) (q : HostQ)
     (err : fictionet_interface_streams.tcp.TcpError) (why : CallError)
@@ -73,20 +76,22 @@ theorem tcpTopRel_snoc_hostRefused_with
           ok (some { row0 with now := if now1 > row0.now then now1 else row0.now })))
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .hostRefused t (tcpReading.above (ups h) (.call q)) why
-    TcpTopRel mem laws config key s' (l ++ [ev])
+    TcpTopRel mem laws config key cookieKey s' (l ++ [ev])
       (h ++ [.above (.call q), .up (.answer (.Refused err, out'))]) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs ∧
-    RowsInv mem laws config key s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+    RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧ NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
     DueInv mem laws s' cs (l ++ [ev]) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t ev
   have ht_eq : now1.val = t := by
     rw [hnow1, hrel.clock_inv.clock_eq]; rfl
   obtain ⟨hkept', hat'⟩ := kept_snoc_hostRefused hrel.kept now q err why out' nm herr hask_call
-  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (l := l)
+  have hontime' := onTime_snoc_hostRefused (receiveBytes := config.receive_bytes) (key := key) (cookieKey := none) (l := l)
     now (tcpReading.above (ups h) (.call q)) why
   have hto_eq : toHostLog (l ++ [ev]) = toHostLog l := by
     rw [toHostLog_append]; simp [ev, toHostLog]
@@ -121,7 +126,7 @@ theorem tcpTopRel_snoc_hostRefused_with
   have clockLe : s.clock.val ≤ s'.clock.val := by
     rw [hclk, hnow1]
     exact Nat.le_max_right _ _
-  have hclock'_clean : ClockInv mem laws config.receive_bytes key s' (l ++ [ev]) := by
+  have hclock'_clean : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
     refine hrel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -265,9 +270,9 @@ theorem tcpTopRel_snoc_hostRefused_with
               simpa only [hto_eq] using hm.syn_recv_listen_carried hst hop }⟩
       · exact absurd hcl0 hne
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs := by
+      (toHostLog (l ++ [ev])) cs (tcpCookieTags none) := by
     rw [hto_eq]; exact hreads
-  have hrows' : RowsInv mem laws config key s' cs (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key none s' cs (l ++ [ev]) := by
     refine hrows.keep_of_host_append (suffix := []) (gen := hhost_gen) (fun n hnm => by
       rw [hto_eq] at hnm
       exact hnm)

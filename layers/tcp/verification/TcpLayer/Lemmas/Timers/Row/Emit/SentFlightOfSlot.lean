@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Lemmas.Timers.Row.Emit.SentTotalAndCore
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # The flight table of a seated row after `Conn::sent`
 
@@ -19,13 +20,15 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersRowEmit
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 theorem sent_flight_post_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {i len : Usize} {row after : conn.Conn Bf Rn} {built : output.Built} {now : U64}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     (present : SlotSome mem s i row)
     (ready : PreparedRowReady mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst

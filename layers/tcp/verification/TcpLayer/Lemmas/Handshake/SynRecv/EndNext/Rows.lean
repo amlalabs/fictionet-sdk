@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Handshake.SynRecv.ToListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # A record's log ends and the next one starts: `RowsInv`, `NotBeforeInv`, `DueInv`
 
@@ -49,6 +50,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeSynRecvEndNextRows
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -129,20 +132,20 @@ theorem endCs_ne (cs0 : Nat → List (Inc Msg)) {nm n : Nat} (h : n ≠ nm) :
 theorem endInc_proto : (endInc inc x m).proto = inc.proto ++ [.received x] :=
   proto_snoc_rx inc.toConn x m
 
-theorem endNext_ended (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d) :
+theorem endNext_ended (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d) :
     ended (endInc inc x m).proto = true := by
   rw [endInc_proto]; exact ended_snoc_toListen inc.proto x H.act
 
 /-- The row after the step matches the next log. -/
-theorem endNext_match (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d) :
+theorem endNext_match (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d) :
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
       (slotRecordId at_ row) row' d :=
   slotWf_match H.slot_wf rfl H.not_closed
 
 /-- An active slot after the step: the slot `at_` with the next log, or an
 untouched slot as it was. -/
-theorem endNext_active (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hRows : RowsInv mem laws config key s cs l) :
+theorem endNext_active (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) :
     ∀ i r0 inc0, ActiveRowInc mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
         (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) i r0 inc0 →
       (i = at_ ∧ r0 = row' ∧ inc0 = d) ∨ (i ≠ at_ ∧ ActiveRowInc mem laws s cs l i r0 inc0) := by
@@ -161,7 +164,7 @@ theorem endNext_active (H : EndNextStep mem laws config key s s' cs l now at_ ro
       slotWf_match (slotWf_of_rowsInv hRows hs) hgl hact_i.2.1⟩
 
 /-- Membership in the record's logs after the step. -/
-theorem endNext_mem_cases (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
+theorem endNext_mem_cases (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
     {nm0 : Nat} {inc0 : Inc Msg}
     (hinc0 : inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0) :
     (nm0 = slotRecordId at_ row ∧ inc0 = endInc inc x m) ∨
@@ -180,8 +183,8 @@ theorem endNext_mem_cases (H : EndNextStep mem laws config key s s' cs l now at_
 
 /-! ## `RowsInv` -/
 
-theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hRows : RowsInv mem laws config key s cs l) :
+theorem endNext_reopClean (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0,
       ∀ y m0, (inc0.start = .reopened ∧ inc0.carried.getLast? = some (.entry (.received y m0))) →
@@ -195,8 +198,8 @@ theorem endNext_reopClean (H : EndNextStep mem laws config key s s' cs l now at_
 
 /-- Every log of the records after the step whose next log returns to LISTEN
 began with no protocol event (`RowsInv.listen_start_clean`). -/
-theorem endNext_listenClean (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hRows : RowsInv mem laws config key s cs l) :
+theorem endNext_listenClean (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key cookieKey s cs l) :
     ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       Uniq.AllListenStartClean (endCs cs (slotRecordId at_ row) init inc x m d nm0) := by
   intro nm0 hnm0 inc0 hinc0 hns
@@ -207,20 +210,20 @@ theorem endNext_listenClean (H : EndNextStep mem laws config key s s' cs l now a
       (by rw [H.d_not_ended]; intro h; cases h)
   · exact hRows.listen_start_clean _ hnm_l inc0 hold hns
 
-theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
+theorem endNext_rowsInv (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (htimed : ∀ nm0 ∈ names (toHostLog (l ++ [endEv (slotRecordId at_ row) inc.pair x m])),
       ∀ inc0 ∈ endCs cs (slotRecordId at_ row) init inc x m d nm0, ended inc0.proto = true →
-      ((tcpHostForm config.receive_bytes key).Recoverable
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable
           (l ++ [endEv (slotRecordId at_ row) inc.pair x m])
-          ((tcpHostForm config.receive_bytes key).latest
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest
             (l ++ [endEv (slotRecordId at_ row) inc.pair x m])) →
         AckDeadlinesOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
           inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) nm0
           inc0.agreed inc0.proto)) :
-    RowsInv mem laws config key s' (endCs cs (slotRecordId at_ row) init inc x m d)
+    RowsInv mem laws config key cookieKey s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
   set nm := slotRecordId at_ row with hnm_def
   set l' := l ++ [endEv nm inc.pair x m]
@@ -410,8 +413,8 @@ theorem endNext_rowsInv (H : EndNextStep mem laws config key s s' cs l now at_ r
 
 /-! ## `NotBeforeInv` -/
 
-theorem endNext_notBefore (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hRows : RowsInv mem laws config key s cs l)
+theorem endNext_notBefore (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l) :
     NotBeforeInv mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by
@@ -464,8 +467,8 @@ theorem endNext_notBefore (H : EndNextStep mem laws config key s s' cs l now at_
 
 /-! ## `DueInv` -/
 
-theorem endNext_due (H : EndNextStep mem laws config key s s' cs l now at_ row row' init inc x m d)
-    (hRows : RowsInv mem laws config key s cs l)
+theorem endNext_due (H : EndNextStep mem laws config key cookieKey s s' cs l now at_ row row' init inc x m d)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hDue : DueInv mem laws s cs l) :
     DueInv mem laws s' (endCs cs (slotRecordId at_ row) init inc x m d)
       (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) := by

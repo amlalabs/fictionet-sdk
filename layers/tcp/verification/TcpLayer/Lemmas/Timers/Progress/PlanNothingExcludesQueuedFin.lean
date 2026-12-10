@@ -44,6 +44,7 @@ import TcpLayer.Effect.Output.PlanSyn
 import TcpLayer.Effect.Output.PlanSynReceived
 import TcpLayer.Effect.Output.PlanOpen
 import TcpLayer.Effect.Output.Plan
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -63,7 +64,11 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersProgress
 
+variable {cookieKey : Option TcpCookieKey}
+
 section WalkFacts
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
@@ -98,8 +103,8 @@ theorem plan_nothing_no_reply
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {inc : Inc Msg}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (active : ActiveAt laws cs l i row inc)
     (nothing : planOf mem row = ok .Nothing) :
     owedReplies inc.agreed inc.proto = [] := by
@@ -204,8 +209,8 @@ theorem plan_nothing_excludes_queued_fin
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)} {i : Usize}
     {row : conn.Conn Bf Rn} {inc : Inc Msg} {clock : U64} {reports advice : Bool}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cs l clock reports advice i row)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (invariant : TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs l clock reports advice i row)
     (active : TcpLayerTopTimersTickSlot.ActiveAt laws cs l i row inc)
     (queued : row.send.fin = conn.Fin.Queued) (empty : row.send_buffer.len = 0#usize)
     (noOutstanding : row.send.una = row.send.max) (notHeld : row.ecn.timer_hold = false)
@@ -291,7 +296,7 @@ theorem plan_nothing_no_buffered
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (invariant : SlotInv laws config key cs l clk ro ao i row)
+    (invariant : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (four : HasFourTuple row.state) (notTimeWait : row.state ≠ .TimeWait)
     (nothing : planOf mem row = ok .Nothing)
     (same : row.send.next = row.send.una) (buffered : 0 < row.send_buffer.len.val) : False := by
@@ -337,11 +342,11 @@ theorem row_matches_planner_writeback
 
 /-- A selected fallback acknowledgment keeps the slot ready while denial clears
 only resend and a reached persist deadline. No send event is credited here. -/
-theorem slotInv_denied_ack_selected
+theorem slotInv_denied_ack_selected [noCookie : NoCookieKey cookieKey]
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (ready : row.owes = true) (four : HasFourTuple row.state)
     (eff wake : U64) (clock : clk.val ≤ eff.val)
     (whenReached : row.timers.persist.val ≤ eff.val ∧ row.timers.persist.val < seq.FAR.val →
@@ -356,7 +361,9 @@ theorem slotInv_denied_ack_selected
       incarnation.timers := { row.timers with
         persist := if reached then seq.FAR else row.timers.persist
         wake := wake } }
-    SlotInv laws config key cs l eff ro ao i after := by
+    SlotInv laws config key cookieKey cs l eff ro ao i after := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have nowLe : row.now.val ≤ eff.val := h.row_now_le.trans clock
   have clockEq : (if eff > row.now then eff else row.now) = eff := by
     split
@@ -489,7 +496,7 @@ buffered data, which the hold operation preserves. -/
 theorem held_fin_queued_ready
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
-    (rows : RowsInv mem laws config key s cs l)
+    (rows : RowsInv mem laws config key cookieKey s cs l)
     {i : Usize} {row : conn.Conn Bf Rn} (slot : SlotSome mem s i row)
     (held : planOf mem row = ok output.Planned.Held) (persist wake : U64) :
     let after := { row with
@@ -510,6 +517,8 @@ end WalkFacts
 
 section Clauses
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -517,14 +526,14 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Clause 1 of `progress_step`: `Takes.pull` never returns `.Taken`. -/
 theorem progress_clause1 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (_hRel : TcpTopRel mem laws config key s l h)
+    (now : U64) (_hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hpull : (tcpTakes mem).pull s now = ok (.Taken, s')) :
     rank s' < rank s :=
   False.elim (pull_ne_taken mem hpull)
 
 /-- Clause 2 of `progress_step`: `Takes.pull` returning `.Nothing` never increases `rank`. -/
 theorem progress_clause2 {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (_hRel : TcpTopRel mem laws config key s l h)
+    (now : U64) (_hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hpull : (tcpTakes mem).pull s now = ok (.Nothing, s')) :
     rank s' ≤ rank s := by
   have hle := pull_clock_le mem hpull

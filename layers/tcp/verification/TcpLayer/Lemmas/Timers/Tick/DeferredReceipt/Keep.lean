@@ -32,6 +32,7 @@ import TcpLayer.Lemmas.Timers.Tick.Return.Run
 import TcpLayer.Lemmas.Timers.Tick.Rto.Ok.IdleBoundsBackoff
 import TcpLayer.Lemmas.Timers.Tick.Rto.Shape.TickUnheldRetransmitShape
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the records each retransmit_timeout branch keeps -/
 
@@ -91,9 +92,13 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersTickDeferredReceipt
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 3: The 4 unified `retransmit_timeout` branches (`unheld` + `heldExpiry`) -/
 
 section UnifiedBranches
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -115,36 +120,38 @@ inductive DeferredR2Installed (mem : memory.Memory M Bf Rn Rw Ow)
 /-- `TickRowRecords` of the tick of slot `at_` (row `row`) whose new records keep
 `RecordsInv`. -/
 def TickRowRecordsKeep (laws : TcpStorageLaws mem) (config : memory.Config)
-    (key : Std.Array U8 32#usize) (s s' : Tcp M Bf Rn Rw Ow)
+    (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey) (s s' : Tcp M Bf Rn Rw Ow)
     (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (at_ : Usize) (row : conn.Conn Bf Rn) (clock : U64) : Prop :=
-  ∃ es, TcpTopRel mem laws config key s' (l ++ es) h ∧
-    (tcpHostForm config.receive_bytes key).At clock.val es ∧
-    (∀ e ∈ es, (tcpHostForm config.receive_bytes key).Own e) ∧
+  ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val es ∧
+    (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
     ∃ cs',
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key s' cs' (l ++ es) ∧
+        (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
       (∀ n, n ≠ slotRecordId at_ row → cs' n = cs n) ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key) l es clock.val clock.val ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es clock.val clock.val ∧
       (RecordsInv laws s cs → RecordsInv laws s' cs')
 
 theorem TickRowRecordsKeep.records {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
-    {clock : U64} (keep : TickRowRecordsKeep laws config key s s' cs l h at_ row clock) :
-    TickRowRecords laws config key s' cs l h (slotRecordId at_ row) clock := by
+    {clock : U64} (keep : TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row clock) :
+    TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) clock := by
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed, _⟩ := keep
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩
 
 /-- A tick that leaves no connection in its slot keeps the records. -/
-theorem keep_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_of_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
-    (out : TickRowOut mem laws config key s l h at_ row now closed s')
-    (rec : TickRowRecords laws config key s' cs l h (slotRecordId at_ row) now)
+    (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')
+    (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
-    TickRowRecordsKeep laws config key s s' cs l h at_ row now := by
+    TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed⟩ := rec
   exact ⟨es, rel, atNow, own, cs', reads, rows, nb, due, off, timed,
     fun hold => TcpLayerTopRowsInvPlusTimers.recordsInv_out_gone hold hslot out gone off⟩
@@ -158,14 +165,14 @@ theorem slot_eq {s : Tcp M Bf Rn Rw Ow} {at_ : Usize} {a b : conn.Conn Bf Rn}
   exact Option.some.inj (ok_inj rb)
 
 /-- `keep_of_gone` paired with its tick outcome. -/
-theorem keep_pair_of_gone {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem keep_pair_of_gone [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {at_ : Usize} {row : conn.Conn Bf Rn}
     {now : U64} {closed : Bool} (hslot : SlotSome mem s at_ row)
-    (out : TickRowOut mem laws config key s l h at_ row now closed s')
-    (rec : TickRowRecords laws config key s' cs l h (slotRecordId at_ row) now)
+    (out : TickRowOut mem laws config key cookieKey s l h at_ row now closed s')
+    (rec : TickRowRecords laws config key cookieKey s' cs l h (slotRecordId at_ row) now)
     (gone : ∀ r, SlotSome mem s' at_ r → ¬ HasFourTuple r.state) :
-    TickRowOut mem laws config key s l h at_ row now closed s' ∧
-      TickRowRecordsKeep laws config key s s' cs l h at_ row now :=
+    TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
+      TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now :=
   ⟨out, keep_of_gone hslot out rec gone⟩
 
 /-- The slot's row after a slot update is the written row. -/
@@ -201,7 +208,7 @@ theorem r1Hit_ready_iff {row rowI ready : conn.Conn Bf Rn} {now : U64}
 theorem ready_retransmit_premises
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row rowI ready : conn.Conn Bf Rn} {now : U64}
-    (inv : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (inv : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (h : DeferredReady row rowI ready now) :
     ready.send.una.val ≤ ready.send.max.val ∧
     ready.send.max.val - ready.send.una.val ≤ 1073741826 ∧

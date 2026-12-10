@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
 import TcpLayer.Lemmas.Timers.Tick.Row.ArmIdleSpec
 import TcpLayer.Lemmas.Timers.Tick.Rto
 import TcpLayer.Lemmas.Timers.Tick.Slot
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalm`): a row tick that logs nothing keeps the slot facts
 
@@ -58,6 +59,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCalm
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- The branches of `output.Conn.tick` at `now` that log nothing (see the module
 docstring), as conditions on the row before the tick. -/
 structure TickCalm {B E : Type} (row : conn.Conn B E) (now : U64) : Prop where
@@ -77,6 +80,8 @@ theorem TickCalm.withNow {B E : Type} {row : conn.Conn B E} {now : U64}
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -86,17 +91,17 @@ runs at the host clock (`now = clk`) and takes a branch that logs nothing
 four-tuple, binding, state, reset, reports, advice flag and deferred bit, and matches
 every incarnation `row` matched. When the delayed-ACK timer fires, the newly owed ACK
 is backed by `RowMatchesInc.ack_timer_unacked`. -/
-theorem slotInv_tick_calm
+theorem slotInv_tick_calm [noCookie : NoCookieKey cookieKey]
     (bR : core.convert.AsRef Bf (Slice U8)) (bM : core.convert.AsMut Bf (Slice U8))
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hft : HasFourTuple row.state)
     (hnow : now = clk)
     (hcalm : TickCalm row now)
     (hrun : output.Conn.tick bR bM eR eM row now = ok row1) :
-    SlotInv laws config key cs l clk ro ao i row1 ∧
+    SlotInv laws config key cookieKey cs l clk ro ao i row1 ∧
     row1.state = row.state ∧ row1.generation = row.generation ∧ row1.ends = row.ends ∧
     row1.bound = row.bound ∧ row1.reset = row.reset ∧ row1.reports = row.reports ∧
     row1.retrans.negative_advice_owed = row.retrans.negative_advice_owed ∧
@@ -104,6 +109,8 @@ theorem slotInv_tick_calm
       (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ∧
     (∀ inc, RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId i row) row1 inc) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   subst hnow
   have hfr := h.slot_wf.connected
   obtain ⟨_, a2, a3, a4, _, a6, _, _, _, _, _, _, _, _, _, _, a17, a18, a19, a20, a21, _, _, _,
@@ -199,7 +206,7 @@ theorem tick_calm_tw_keep
     (eR : core.convert.AsRef Rn (Slice assemble.Run)) (eM : core.convert.AsMut Rn (Slice assemble.Run))
     {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row row1 : conn.Conn Bf Rn} {now : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row)
     (hft : HasFourTuple row.state)
     (hnow : now = clk)
     (hcalm : TickCalm row now)

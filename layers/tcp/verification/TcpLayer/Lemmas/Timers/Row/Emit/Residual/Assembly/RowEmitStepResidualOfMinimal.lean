@@ -95,6 +95,7 @@ import TcpLayer.Lemmas.Timers.Send.Rfc
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Arrive.Constants
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -133,6 +134,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersRowEmitResidual
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # TcpLayerTopTimersRowEmitResidual: the row-emit step and RecordsInv from the minimal residual -/
 
@@ -184,12 +187,14 @@ theorem syn_ack_ts_stamps_of_emit {B E : Type}
 
 section ValidSentAndMinimalResidual
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type}
 
 /-- **Build `RowEmitStepResidual`** for one prepared row emit, composing `SentPost`, `PostSlot`,
 `rowMatchesInc_after_emit_of_minimal` (`rowMatchesInc_frame`), `syn_ack_ts_after_emit`,
 `reopens_ok_after_emit`, `valid_sent_of_minimal`, and `sent_obl_of_minimal`! -/
-theorem rowEmitStepResidual_of_minimal
+theorem rowEmitStepResidual_of_minimal [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' s'' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
@@ -197,8 +202,8 @@ theorem rowEmitStepResidual_of_minimal
     {init : List (Inc Msg)} {inc : Inc Msg}
     {hd : fictionet_core.layer.Header (fictionet_interface_datagrams.IpSend U32 Unit)}
     {out out' : Slice U8} {seg : TcpProtoSpec.Segment} {end1 : U64}
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s' cs l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s' cs l)
     (hNB : NotBeforeInv mem laws s' cs l)
     (hDue : DueInv mem laws s' cs l)
     (hslot : SlotSome mem s' at_ row)
@@ -230,7 +235,7 @@ theorem rowEmitStepResidual_of_minimal
     (hdlen : seg.data.length = s'.built.plan.text.val)
     (hsyn : seg.header.flags.syn = s'.built.plan.flags.val.testBit 1)
     (hfin : seg.header.flags.fin = s'.built.plan.flags.val.testBit 0)
-    (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key s' l h)
+    (hrelE : ∃ h, TcpLayerTopInv.TcpTopRel mem laws config key cookieKey s' l h)
     (hprep : ∃ (s0 : Tcp M Bf Rn Rw Ow) (now0 : U64),
       (tcpTakes mem).LayerInst.prepare s0 now0 = ok (some hd, s'))
     (hsel : s'.prepared = .Row at_)
@@ -241,7 +246,9 @@ theorem rowEmitStepResidual_of_minimal
     (hpathRow : RowPathCong row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
     (hflightWf : RowFlightWf (runsLaw laws) row) :
-    RowEmitStepResidual mem laws config key s' s'' cs l at_ row row' init inc hd out' seg := by
+    RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
   let tx : Tx :=
@@ -262,7 +269,7 @@ theorem rowEmitStepResidual_of_minimal
     obtain ⟨s0, now0, hp0⟩ := hprep
     exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
-  have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key s' s'' cs l at_ row row' init
+  have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key none s' s'' cs l at_ row row' init
       inc hd out out' seg end1 :=
     ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
       hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,

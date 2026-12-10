@@ -19,6 +19,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Handshake.Icmp.Trace.ValidTraceUntimedSnocClosedAbort
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Recoverable.ConnLogs
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopHandshakeArriveIcmp: entry times, caSum, IncReopens and HostCalls helpers for two appended entries -/
 
@@ -37,6 +38,10 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveIcmp
+
+variable {cookies : Option TcpProtoSpec.Cookie.Tag}
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj)
 
 /-! ## Pure helpers for entry times, `caSum`, `IncReopens`, and `HostCalls` -/
@@ -44,7 +49,7 @@ open TcpLayerScoreboard (ok_inj)
 theorem inc_entries_time_le {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
     {nm : Nat} {inc : Inc M} {t : Nat}
     (hmem : nm ∈ names log) (hinc : inc ∈ cs nm)
     (ht : ∀ e ∈ log, ∀ ta, e.time = some ta → ta ≤ t) :
@@ -103,10 +108,10 @@ theorem finishedAckOkCalls_of_ended_of_ackDeadlinesOkCalls {Secret M : Type}
 
 theorem latest_append_const {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     (l es : List (CallsEv Msg)) (now : U64) (hne : es ≠ [])
-    (ht : ∀ e ∈ es, e.time = some ((tcpHostForm receiveBytes key).clock l now)) :
-    (tcpHostForm receiveBytes key).latest (l ++ es) =
-      (tcpHostForm receiveBytes key).clock l now := by
-  let r := tcpHostForm receiveBytes key
+    (ht : ∀ e ∈ es, e.time = some ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now)) :
+    (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ es) =
+      (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).clock l now := by
+  let r := tcpHostForm receiveBytes key (tcpCookieTags cookieKey)
   have hlat_app : ∀ a b : List (CallsEv Msg), r.latest (a ++ b) = max (r.latest a) (r.latest b) := by
     intro a b
     induction a with
@@ -133,21 +138,21 @@ theorem nonDecreasing_append2 {l : List (CallsEv Msg)} {e1 e2 : CallsEv Msg}
     {receiveBytes : Usize} {key : Std.Array U8 32#usize} {t : Nat}
     (hnd : NonDecreasing l)
     (ht1 : e1.time = some t) (ht2 : e2.time = some t)
-    (hle : (tcpHostForm receiveBytes key).latest l ≤ t) :
+    (hle : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest l ≤ t) :
     NonDecreasing (l ++ [e1, e2]) := by
   have h1 : NonDecreasing (l ++ [e1]) := nonDecreasing_snoc_ev hnd ht1 hle
   have hsp : l ++ [e1, e2] = (l ++ [e1]) ++ [e2] := by simp
   rw [hsp]
-  have hlat1 : (tcpHostForm receiveBytes key).latest (l ++ [e1]) ≤ t := by
+  have hlat1 : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (l ++ [e1]) ≤ t := by
     have hlat_app : ∀ a b : List (CallsEv Msg),
-        (tcpHostForm receiveBytes key).latest (a ++ b) =
-        max ((tcpHostForm receiveBytes key).latest a) ((tcpHostForm receiveBytes key).latest b) := by
+        (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest (a ++ b) =
+        max ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest a) ((tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest b) := by
       intro a b; induction a with
       | nil => simp [Rfc.latest]
       | cons x rest ih => simp only [List.cons_append, Rfc.latest, ih, Nat.max_assoc]
     rw [hlat_app]
-    have hs : (tcpHostForm receiveBytes key).latest [e1] = t := by
-      have : (tcpHostForm receiveBytes key).time e1 = some t := ht1
+    have hs : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).latest [e1] = t := by
+      have : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).time e1 = some t := ht1
       simp [Rfc.latest, this]
     rw [hs]; omega
   exact nonDecreasing_snoc_ev h1 ht2 hlat1

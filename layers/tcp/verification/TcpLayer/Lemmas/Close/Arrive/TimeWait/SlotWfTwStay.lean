@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.Handshake.Host.Log.WireCloseOrigin
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -50,6 +51,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveTimeWait
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # A `TIME-WAIT` row that stays in `TIME-WAIT`: slot well-formedness
 
@@ -346,7 +349,7 @@ theorem slotWf_tw_stay
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)} {l l' : List (CallsEv Msg)}
     {i : Usize} {row c' : conn.Conn Bf Rn} {inc : Inc Msg} {now1 : U64} {x : Rx} {m : RecvMore}
-    (hRows : RowsInv mem laws config key s cs l)
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hact : ActiveRowInc mem laws s cs l i row inc)
     (htw : row.state = conn.State.TimeWait)
     (hnow_le : row.now.val ≤ now1.val)
@@ -468,7 +471,7 @@ theorem timeWait_controlOnly
     {src dst : fictionet_core.addresses.Address}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8}
     {segment : TcpProtoSpec.Segment}
-    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
+    (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (active : ActiveRowInc mem laws s cs l i row inc)
     (last : cs (slotRecordId i row) = pre ++ [inc])
     (state : row.state = .TimeWait)
@@ -481,7 +484,7 @@ theorem timeWait_controlOnly
     (localPort : inc.pair.localSocket.port = segment.header.dstPort)
     (remotePort : inc.pair.remoteSocket.port = segment.header.srcPort)
     (noReset : segment.header.flags.rst = false) :
-    (tcpHostForm config.receive_bytes key).controlOnly l
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
   obtain ⟨input, read, dataRead, _⟩ := below_transport_eq h proto dg addr network data
   have header : parseHeader input.bytes = segment.header := by

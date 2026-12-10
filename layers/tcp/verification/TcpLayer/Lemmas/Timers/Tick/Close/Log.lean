@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Handshake.Reclaim.AgreedOkSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Reads.Entries
 import TcpLayer.Lemmas.Timers.Tick.Shared.EvTimeLeOfRecReads
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCloseLog`): what a closing tick logs
 
@@ -48,6 +49,8 @@ open TcpLayerTopTimersTickReads (tickTag QuietEntry)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCloseLog
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-- An entry a closing tick logs at time `t`: the expiry, the deletion, a report, or
 negative advice. -/
@@ -243,18 +246,18 @@ theorem closeEvs_prs {Bf Rn : Type} {row0 row1 : conn.Conn Bf Rn} {nm : Nat}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Timing for the exact call events of a closing row, using its selected histories and frame. -/
-theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
+theorem onTime_of_closeEvs [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {E : List (Entry Msg)} {cause : CloseCause}
     {cs cs' : Nat → List (Inc Msg)} {t : Nat}
     {nmRow : Usize} {r : conn.Conn Bf Rn} {pre : List (Inc Msg)} {inc inc' : Inc Msg}
-    (hClk : ClockInv mem laws config.receive_bytes key s l)
-    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs)
-    (hRows : RowsInv mem laws config key s cs l)
-    (hClk' : ClockInv mem laws config.receive_bytes key s' (l ++ es))
+    (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
+    (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
+    (hRows : RowsInv mem laws config key cookieKey s cs l)
+    (hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es))
     (hQ' : HostQueueInv mem laws s' (l ++ es))
-    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs')
-    (hRows' : RowsInv mem laws config key s' cs' (l ++ es))
+    (hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey))
+    (hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (hact0 : ActiveRowInc mem laws s cs l nmRow r inc)
     (hcs_eq : cs (slotRecordId nmRow r) = pre ++ [inc])
@@ -271,8 +274,10 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
     (hE : ∀ e ∈ E, CloseEntry t e)
     (hproj : proj E = [.closed t cause])
     (hproto : inc'.proto = inc.proto ++ proj E) :
-    (tcpHostForm config.receive_bytes key).At t es ∧
-    OnTime (tcpHostForm config.receive_bytes key) l es t t := by
+    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t es ∧
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hproto' : inc'.proto = inc.proto ++ [.closed t cause] := by rw [hproto, hproj]
   refine ⟨?_, ?_⟩
   · rw [hes]
@@ -293,6 +298,8 @@ theorem onTime_of_closeEvs {mem : memory.Memory M Bf Rn Rw Ow}
 end TcpLayerTopTimersTickCloseLog
 
 namespace TcpLayerTopTimersTickCloseRel
+
+variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopTimersTickCloseLog (CloseEntry)
 

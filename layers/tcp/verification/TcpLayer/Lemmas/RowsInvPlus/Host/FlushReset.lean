@@ -27,6 +27,7 @@ import TcpLayer.Lemmas.Timers.Tick.LogParts
 import TcpLayer.Inv.TopInv.RowsInvKeep
 import TcpLayer.Lemmas.Generation.Keep
 import TcpLayer.Lemmas.Frame.Rows.Parts
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopRowsInvPlusHost: flushing a row's owed reset -/
 
@@ -42,28 +43,32 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 6: `call_open_passive` & `call_open_active` (EXACT `RecordsPreserved` signatures) -/
 
 section OpenCalls
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `TcpTopInvPlus` lift for `TcpLayerTopHandshakeOpen.step_flush_row_reset_owed`
 (slot `at_` stays `.Closed`, `toHostLog` unchanged, `cs` unchanged). -/
-theorem step_flush_row_reset_owed_plus
+theorem step_flush_row_reset_owed_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (at_ : Usize) (row : conn.Conn Bf Rn)
     (ends : conn.Ends) (sq : U32) (tos : U8) (hop : Option U8)
     (ts_p : Bool) (ts_v ts_e : U32)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
     (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
     let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
@@ -72,12 +77,14 @@ theorem step_flush_row_reset_owed_plus
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
         if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
-      TcpTopInvPlus mem laws config key s_fl (l ++ [ev_fl]) h ∧
-      OnTime (tcpHostForm config.receive_bytes key) l [ev_fl]
-        ((tcpHostForm config.receive_bytes key).clock l now)
-        ((tcpHostForm config.receive_bytes key).clock l now) := by
+      TcpTopInvPlus mem laws config key cookieKey s_fl (l ++ [ev_fl]) h ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-  let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key).clock l now) (slotRecordId at_ row)
+  let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (slotRecordId at_ row)
   obtain ⟨s_fl, hfl, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel_fl, hOT_fl⟩ :=
     TcpLayerTopHandshakeOpen.step_flush_row_reset_owed now eff at_ row ends sq tos hop ts_p ts_v ts_e
       H.toRel heff hslot hcl hrst hcap
@@ -110,12 +117,12 @@ theorem step_flush_row_reset_owed_plus
       (by simpa [row_fl] using hrow_fl at_) (by simp [row_fl, HasFourTuple]) (fun _ _ => rfl)
   have hsub : ∀ t0 n0, CallsEv.deferred t0 n0 ∈ l → CallsEv.deferred t0 n0 ∈ (l ++ [ev_fl]) :=
     fun _ _ hx => List.mem_append_left _ hx
-  have hrecBack : (tcpHostForm config.receive_bytes key).Recoverable (l ++ [ev_fl])
-        ((tcpHostForm config.receive_bytes key).latest (l ++ [ev_fl])) →
-      (tcpHostForm config.receive_bytes key).Recoverable l
-        ((tcpHostForm config.receive_bytes key).latest l) := by
-    have hlat : (tcpHostForm config.receive_bytes key).latest l ≤
-        (tcpHostForm config.receive_bytes key).clock l now := Nat.le_max_right _ _
+  have hrecBack : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev_fl])
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev_fl])) →
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) := by
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤
+        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := Nat.le_max_right _ _
     exact TcpLayerTopTimersTickLogParts.recoverable_back_list [ev_fl] l
       (fun e he => by rw [List.mem_singleton] at he; subst he; exact ⟨rfl, rfl⟩)
       (fun e he => by rw [List.mem_singleton] at he; subst he; rfl) hlat

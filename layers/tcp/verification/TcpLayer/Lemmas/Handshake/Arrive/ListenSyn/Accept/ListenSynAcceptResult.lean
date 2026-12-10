@@ -23,6 +23,7 @@ import TcpLayer.Lemmas.Handshake.Listen.SynTrace.EndpointTraceUntimedAndNoPendin
 import TcpLayer.Lemmas.Recoverable.EndpointFinish.ValidTraceUntimedSnocClosed
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Tier1.OfferWakeActiveIff
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -45,6 +46,8 @@ set_option autoImplicit false
 set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopHandshakeArriveListenSyn
+
+variable {cookieKey : Option TcpCookieKey}
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 /-! # TcpLayerTopHandshakeArriveListenSyn: the complete ArriveObl for LISTEN + SYN to SYN-RECEIVED -/
@@ -258,31 +261,31 @@ def ListenSynAcceptFacts (mem : memory.Memory M Bf Rn Rw Ow)
 /-- The taken listener arrival carries the exact post-step witness for the
 selected record update. -/
 def ListenSynAcceptResult (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) : Prop :=
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   ∃ s' es cs', (tcpTakes mem).arrive s now b = ok (.Done, s') ∧
-    TcpTopRel mem laws config key s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ .below b :: answer .Done) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key s' cs' (l ++ es) ∧
+    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
     ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
 
 /-- `ListenSynAcceptResult` at the reached state `s'`, without the run that reaches it:
 the step's events, its relation and its exact post-step witness. -/
 def ListenSynAcceptAt (mem : memory.Memory M Bf Rn Rw Ow)
-    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize)
+    (laws : TcpStorageLaws mem) (config : memory.Config) (key : Std.Array U8 32#usize) (cookieKey : Option TcpCookieKey)
     (s : Tcp M Bf Rn Rw Ow) (cs : Nat → List (Inc Msg)) (l : List (CallsEv Msg)) (h : List LayerEv)
     (now : U64) (b : Bl) (at_ : Usize) (row : conn.Conn Bf Rn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (s' : Tcp M Bf Rn Rw Ow) : Prop :=
-  let r := tcpHostForm config.receive_bytes key
-  ∃ es cs', TcpTopRel mem laws config key s' (l ++ es) (h ++ .below b :: answer .Done) ∧
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  ∃ es cs', TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ .below b :: answer .Done) ∧
     r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' ∧
-      RowsInv mem laws config key s' cs' (l ++ es) ∧
+    (HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
       NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es)) ∧
     ListenSynAcceptFacts mem s s' cs cs' l at_ row decoded
 

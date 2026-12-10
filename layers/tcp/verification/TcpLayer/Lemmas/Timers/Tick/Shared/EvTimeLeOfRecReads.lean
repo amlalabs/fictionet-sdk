@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Data.Rfc.RecReadsSnocLastDataUser
 import TcpLayer.Lemmas.Recoverable.ConnLogs
 import TcpLayer.Lemmas.Recoverable.Entry
 import TcpLayer.Lemmas.Timers.Tick.Rfc.RmiEcnHoldClear
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -35,6 +36,8 @@ set_option linter.unusedSimpArgs false
 set_option quotPrecheck false
 
 namespace TcpLayerTopTimersTickShared
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-!
 # Phase 4 (`TcpLayerTopTimersTickShared`): Shared infrastructure for `tick_row_rel_step`
@@ -85,10 +88,10 @@ theorem latest_append_const {E B U W D : Type} (r : Rfc E B U W D)
 
 theorem kept_append_silent_list {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {l es : List (CallsEv Msg)} {h : List LayerEv}
-    (hKept : Kept (tcpHostForm receiveBytes key) tcpReading l h)
+    (hKept : Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading l h)
     (hsilent : ∀ e ∈ es, e.below = [] ∧ e.above = [] ∧ e.up = [] ∧ e.down = [])
-    (hallowed : (tcpHostForm receiveBytes key).Allowed (l ++ es)) :
-    Kept (tcpHostForm receiveBytes key) tcpReading (l ++ es) h := by
+    (hallowed : (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)).Allowed (l ++ es)) :
+    Kept (tcpHostForm receiveBytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es) h := by
   have hfm : ∀ {α : Type} (f : CallsEv Msg → List α) (ys : List (CallsEv Msg)),
       (∀ e ∈ ys, f e = []) → ys.flatMap f = [] := by
     intro α f ys hf

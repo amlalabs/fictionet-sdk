@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Seat.Swap
 import TcpLayer.Effect.Tcp.Unseat
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # `Tcp::unseat` keeps the invariant
 
@@ -30,19 +31,23 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerSeat
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv)
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
-theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem take_keeps [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {row : conn.Conn Bf Rn} {o : Option (conn.Conn Bf Rn)} {t : Rw} (p : Prepared)
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hrow : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (clean : ClosedClean row)
     (ht : mem.fictionet_corelayerPlacesSelf_RowsConnInst.take s.rows at_ = ok (o, t)) :
-    TcpTopInvPlus mem laws config key { s with rows := t, prepared := p } l h := by
+    TcpTopInvPlus mem laws config key cookieKey { s with rows := t, prepared := p } l h := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   cases o with
   | none =>
     obtain rfl := places.2.2.2 s.rows at_ t ht
@@ -63,19 +68,21 @@ theorem take_keeps {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List La
           exact Or.inr clean
         · exact Or.inl (by rw [rows j]; simp only [hj, ↓reduceIte]; exact hy))
 
-theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+theorem unseat_keeps [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {at_ : Usize} {o : Option (conn.Conn Bf Rn)}
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (run : Tcp.unseat mem s at_ = ok (o, s')) :
-    ∃ es, TcpTopInvPlus mem laws config key s' (l ++ es) h ∧
-      (tcpHostForm config.receive_bytes key).At ((tcpHostForm config.receive_bytes key).latest l) es ∧
-      OnTime (tcpHostForm config.receive_bytes key) l es
-        ((tcpHostForm config.receive_bytes key).latest l)
-        ((tcpHostForm config.receive_bytes key).latest l) := by
-  let r := tcpHostForm config.receive_bytes key
-  have unchanged : TcpTopInvPlus mem laws config key s l h →
-      ∃ es, TcpTopInvPlus mem laws config key s (l ++ es) h ∧ r.At (r.latest l) es ∧
+    ∃ es, TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) es ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  have unchanged : TcpTopInvPlus mem laws config key none s l h →
+      ∃ es, TcpTopInvPlus mem laws config key none s (l ++ es) h ∧ r.At (r.latest l) es ∧
         OnTime r l es (r.latest l) (r.latest l) := fun H' =>
     ⟨[], (by rw [List.append_nil]; exact H'), (fun _ he => nomatch he),
       (fun hrec => by rw [List.append_nil]; exact hrec)⟩

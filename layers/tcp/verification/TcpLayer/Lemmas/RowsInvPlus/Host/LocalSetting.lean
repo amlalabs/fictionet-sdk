@@ -1,5 +1,6 @@
 import TcpLayer.Lemmas.Handshake.StatusSet.StepLocal.StepLocalSetting
 import TcpLayer.Lemmas.RowsInvPlus.Kit
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -11,16 +12,18 @@ set_option autoImplicit false
 
 namespace TcpLayerTopRowsInvPlusHost
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-- A local setting keeps the protocol log and gives only the named slot a later clock
 and new idle settings. -/
-theorem step_local_setting_bump_plus
+theorem step_local_setting_bump_plus [noCookie : NoCookieKey cookieKey]
     {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (nm : fictionet_interface_streams.tcp.TcpName)
     (setting : fictionet_interface_streams.tcp.TcpSetting) (data : Slice U8)
     (row row' : conn.Conn Bf Rn)
-    (H : TcpTopInvPlus mem laws config key s l h)
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (heff : eff.val = max s.clock.val (callTime now))
     (hslot : SlotSome mem s nm.row row)
     (hgen : row.generation = nm.generation)
@@ -42,12 +45,14 @@ theorem step_local_setting_bump_plus
     (hask : tcpSettingAsk setting = .setLocal)
     (hhost_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let ev : CallsEv Msg := .localSetting t (tcpNameId nm)
     let xs : List LayerEv := [.above (.call (.Set nm setting, data)), .up (.answer (.Taken, []))]
-    TcpTopInvPlus mem laws config key s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, reads, ⟨rows, records⟩, notBefore, due⟩ := H.witness
   have offset : TsOffsetSync key row' := by
     rw [shape]

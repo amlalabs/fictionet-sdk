@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Close.Tw.Stay
 import TcpLayer.Lemmas.Row.Reads.OpenedPassiveOfListen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Effect.Conn.EcnStateOff
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -39,6 +40,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopCloseTwFacts
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerScoreboard (ok_inj bind_ok_inv ok_of_spec)
 
 variable {M Bf Rn Rw Ow : Type}
@@ -50,7 +53,7 @@ theorem twRowFacts_of_hostTwFacts
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
     (host : HostTwFacts mem s) :
-    TwRowFacts mem laws config key s l b where
+    TwRowFacts mem laws config key cookieKey s l b where
   idle_off_probes := fun i row _ selected state _ => by
     obtain ⟨_, _, _, _, _, _, slot, _, _, _⟩ := selected.active
     exact (host i row slot).tw_probes state
@@ -65,7 +68,7 @@ theorem twRowFacts_of_rowReads
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {b : Bl}
     (reads : ∀ i row cs inc, ActiveRowInc mem laws s cs l i row inc → RowReads row inc) :
-    TwRowFacts mem laws config key s l b where
+    TwRowFacts mem laws config key cookieKey s l b where
   idle_off_probes := fun i row _ selected state _ => by
     obtain ⟨cs, inc, _, _, _, _, active⟩ := selected.active
     exact (reads i row cs inc active).tw_probes_zero state

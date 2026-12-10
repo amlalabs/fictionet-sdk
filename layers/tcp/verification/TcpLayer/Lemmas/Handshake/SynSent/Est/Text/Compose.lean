@@ -28,6 +28,7 @@ import TcpLayer.Lemmas.Handshake.SynSent.Est.Text.SynAckOfferedReady
 import TcpLayer.Lemmas.Handshake.SynSent.Process.PathRoomOkOfPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # SYN-SENT `<SYN,ACK>` with URG, text or FIN: the arrival, by leaf
 
@@ -64,6 +65,8 @@ set_option autoImplicit false
 
 namespace TcpLayerTopHandshakeSynSentEstTextCompose
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopHandshakeSynSentEstArrive (SynSentFactsOk SynAckReactOk)
 open TcpLayerTopHandshakeSynSentEstTextArrive (SynWindowOk SynAckTextProcRowOk synWindowOk)
 
@@ -90,15 +93,15 @@ def SynSentSynAckLeafGuard (mem : memory.Memory M Bf Rn Rw Ow) (time : Nat)
 
 /-- The `<SYN,ACK>` of the leaf `P` (`P win sg`, `win` the window our SYN
 offered) as an arrival step, in the shape of `SynAckTextArriveOk`. -/
-def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
+def SynAckLeafArriveOk (cookieKey : Option TcpCookieKey) (P : Nat → arrive.Seg → Prop) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
     TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR) →
     (∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -106,21 +109,21 @@ def SynAckLeafArriveOk (P : Nat → arrive.Seg → Prop) : Prop :=
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes
+      SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes
         (P (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))) →
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b
 
 /-- `SynAckTextArriveOk` with the arrival taken over the carried relation
 (`TakenArriveOblPlus`): the textual `<SYN,ACK>` is taken, never offered. -/
-def SynAckTextTakenOk : Prop :=
+def SynAckTextTakenOk (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} {at_ : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool},
-    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key s l h →
+    TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
     TargetsRow mem s b at_ row hasFin →
     row.state = .SynSent → row.send.iss.val < row.send.max.val →
-    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key).clock l now ∧
+    ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR) →
     (∀ {proto dg src dst net bytes decoded},
       b = .Upward (.Transport proto dg) →
@@ -129,12 +132,12 @@ def SynAckTextTakenOk : Prop :=
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       TcpLayerTopHandshakeSynSentProcess.SynSentSynAckTextGuard mem
-        ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes) →
-    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key s l h now b
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes) →
+    TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b
 
 /-- The plain arrival of a taken textual `<SYN,ACK>`. -/
-theorem synAckTextArriveOk_of_taken (taken : SynAckTextTakenOk) :
-    TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk :=
+theorem synAckTextArriveOk_of_taken (taken : (SynAckTextTakenOk cookieKey)) :
+    (TcpLayerTopHandshakeSynSentProcess.SynAckTextArriveOk cookieKey) :=
   fun H target state sent quiet controls =>
     (TcpLayerTopRowsInvPlusArriveSynSent.arriveOblPlus_of_takenArriveOblPlus
       (taken H target state sent quiet controls)).toArriveObl
@@ -171,23 +174,23 @@ def urgFinLeaf (_win : Nat) (sg : arrive.Seg) : Prop :=
   ((sg.flags &&& arrive.URG) != 0#u8) = true ∧ ((sg.flags &&& arrive.FIN) != 0#u8) = true
 
 /-- `arrive_synSent_synAck_textOut` as the arrival of its leaf. -/
-theorem textOut_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckTextProcRowOk) : SynAckLeafArriveOk textOutLeaf :=
+theorem textOut_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) textOutLeaf :=
   fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_textOut rel target state sent
       quiet controls facts react synw procRow
 
 /-- `arrive_synSent_synAck_finIn` as the arrival of its leaf. -/
-theorem finIn_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckTextProcRowOk) : SynAckLeafArriveOk finInLeaf :=
+theorem finIn_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finInLeaf :=
   fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_finIn rel target state sent
       quiet controls facts react synw procRow
 
 /-- `arrive_synSent_synAck_past` as the arrival of the FIN with no text on a
 zero window. -/
-theorem finZero_arriveOk (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckTextProcRowOk) : SynAckLeafArriveOk finZeroLeaf :=
+theorem finZero_arriveOk [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey)) (synw : (SynWindowOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey)) : (SynAckLeafArriveOk cookieKey) finZeroLeaf :=
   fun rel target state sent quiet controls =>
     TcpLayerTopHandshakeSynSentEstTextArrive.arrive_synSent_synAck_past rel target state sent
       quiet
@@ -225,11 +228,13 @@ theorem leaf_cases (win : Nat) (sg : arrive.Seg)
 /-- `SynAckTextArriveOk` from the arrival of every leaf: the two proved here
 (`textOut_arriveOk`, `finIn_arriveOk`, their window input from `synWindowOk`)
 and the four named ones. -/
-theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
-    (procRow : SynAckTextProcRowOk)
-    (finZero : SynAckLeafArriveOk finZeroLeaf) (urgText : SynAckLeafArriveOk urgTextLeaf)
-    (urgZero : SynAckLeafArriveOk urgZeroLeaf) (urgFin : SynAckLeafArriveOk urgFinLeaf) :
-    SynAckTextTakenOk := by
+theorem synAckTextArriveOk_of [noCookie : NoCookieKey cookieKey] (facts : (SynSentFactsOk cookieKey)) (react : (SynAckReactOk cookieKey))
+    (procRow : (SynAckTextProcRowOk cookieKey))
+    (finZero : (SynAckLeafArriveOk cookieKey) finZeroLeaf) (urgText : (SynAckLeafArriveOk cookieKey) urgTextLeaf)
+    (urgZero : (SynAckLeafArriveOk cookieKey) urgZeroLeaf) (urgFin : (SynAckLeafArriveOk cookieKey) urgFinLeaf) :
+    (SynAckTextTakenOk cookieKey) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s l h now b at_ row hasFin rel target state sent quiet
     controls
   by_cases found : ∃ proto dg src dst net bytes decoded,
@@ -248,7 +253,7 @@ theorem synAckTextArriveOk_of (facts : SynSentFactsOk) (react : SynAckReactOk)
           network_of src dst = ok (some net) →
           fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
           fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key).clock l now) row decoded bytes Q := by
+          SynSentSynAckLeafGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) row decoded bytes Q := by
       intro Q hQ proto dg src dst net bytes decoded hb ha hn hd hdec
       have same := hb0.symm.trans hb
       cases same

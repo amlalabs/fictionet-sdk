@@ -1,5 +1,6 @@
 import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.Cookie.NoKey
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # Reading `cookies = none` off the relation
 
@@ -20,30 +21,34 @@ set_option autoImplicit false
 
 namespace TcpLayerTopInv
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
 
 theorem TcpTopInv.cookies_none_of {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (rel : TcpTopInv mem laws config key s l h) : s.cookies = none :=
-  rel.clock_inv.cookies_none
+    (rel : TcpTopInv mem laws config key cookieKey s l h) (noCookie : cookieKey = none) :
+    s.cookies = none := by
+  rw [rel.clock_inv.cookie_key_sync, noCookie]
 
 theorem ClockInv.cookies_none_of {receiveBytes : Usize} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
-    (clock : ClockInv mem laws receiveBytes key s l) : s.cookies = none :=
-  clock.cookies_none
+    (clock : ClockInv mem laws receiveBytes key cookieKey s l) (noCookie : cookieKey = none) :
+    s.cookies = none := by
+  rw [clock.cookie_key_sync, noCookie]
 
 end TcpLayerTopInv
 
 /-- Closes `s.cookies = none` from the relation or its clock group in context. -/
 macro "cookie_none" : tactic => `(tactic| first
   | assumption
-  | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
-  | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption)
+  | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq)
+  | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq)
   | (dsimp only; first
       | assumption
-      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
-      | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption))
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq))
   | (simp only [TcpLayerStepClock.stepped_eq]; first
       | assumption
-      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of; assumption)
-      | (apply TcpLayerTopInv.ClockInv.cookies_none_of; assumption)))
+      | (apply TcpLayerTopInv.TcpTopInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq)
+      | (apply TcpLayerTopInv.ClockInv.cookies_none_of <;> first | assumption | rfl | exact NoCookieKey.eq)))

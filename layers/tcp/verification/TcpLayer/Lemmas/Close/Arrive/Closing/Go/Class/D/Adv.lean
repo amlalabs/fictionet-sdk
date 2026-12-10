@@ -75,6 +75,8 @@ import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.Base
 import TcpLayer.Lemmas.Stream.Closed.Rx.Cut.EnterSackRecoveryEceLe
 import TcpLayer.Lemmas.Tier1.SynSentSynWouldOweResetSpec
 import TcpLayer.Lemmas.Cookie.NoRebuilt
+import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuiltKeyless
 
 /-! # Class D on an advancing ACK (`TcpLayerTopCloseArriveClosingGoClassDAdv`)
 
@@ -99,6 +101,8 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseArriveClosingGoClassDAdv
 
+variable {cookieKey : Option TcpCookieKey}
+
 open TcpLayerTopDataHostBurst
 open TcpLayerTopDataGeneralOpenBranch
 open TcpLayerTopDataGeneralProcEvs TcpLayerTopDataGeneralProcRow
@@ -114,6 +118,8 @@ open TcpLayerTopCloseArriveClosingGoClasses
 
 section Classes
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
   {config : memory.Config} {key : Std.Array U8 32#usize}
   {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -125,11 +131,11 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpS
   {ack : U64} {tv : U32}
 
 set_option hygiene false in
-local notation "CTX" => Ctx mem laws config key s s' cs l h now at_ c c2 c' init inc rs net bts arv
+local notation "CTX" => Ctx mem laws config key cookieKey s s' cs l h now at_ c c2 c' init inc rs net bts arv
   m sg bytes netR decoded sack sack_len ce ack tv
 
 set_option hygiene false in
-local notation "OUT" => Out mem laws config key s' l at_ c c' inc net bts arv m sg ack tv
+local notation "OUT" => Out mem laws config key cookieKey s' l at_ c c' inc net bts arv m sg ack tv
 
 set_option hygiene false in
 local notation "X" => xOf c bts arv sg ack tv
@@ -141,7 +147,7 @@ local notation "NM" => slotRecordId at_ c
 row whose ACK covers our FIN closes, which `Go` excludes (`close_go_keep_any`: TIME-WAIT is
 entered only from CLOSING), so SND.UNA after the arrival (the lifted ACK, `adv_tail`) stays at
 or below our FIN (`fin_sent_iff`, `state_flags_snoc_process_open_nofin`). -/
-theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
+theorem adv_lastAck_ofa [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hadv : c.send.una.val < ack.val) :
     lastAck inc.agreed (inc.proto ++ [.received X]) = true →
       ourFinAcked inc.agreed (inc.proto ++ [.received X]) = false := by
@@ -159,7 +165,7 @@ theorem adv_lastAck_ofa (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
   have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
   obtain ⟨_, -, -, htr⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hq0 : rs.queued = [] :=
     TcpLayerTopCloseArriveTwSpec.receiveState_queued_empty_of_finDone
       htr.events_ok H.env.rcv (hrfd.trans hrfin)
@@ -206,7 +212,7 @@ recovery. The record is the row's lowered congestion state (`adv_ece_congestion`
 receive (`adv_reaction_ece_cut` over `adv_reaction_ok_lower`); `cong_sync` is the ECN-Echo
 view (`adv_cong_sync_of_ack_view_ece`) with `cwndReduced` after it
 (`cong_sync_snoc_cwndReduced`); `ecn_sync` is `adv_ecn_cut`. -/
-theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
+theorem classD_adv_out [noCookie : NoCookieKey cookieKey] (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.val < ack.val) :
     ∃ optCong emit rr, OUT (rttOf c sg.stamps ack tv) optCong emit rr := by
   obtain ⟨hiu, hnf, hnf2, hcut⟩ := hD
   have hRows := H.rows
@@ -266,13 +272,13 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := H.rel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
         rw [H.rel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [H.now_eq]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads H.reads htimeH H.match0.in_names inc
       hmem
   obtain ⟨net', hnet', -, htr⟩ := (H.reads.1 _ H.match0.in_names).2.2.2.2.2.2.2.2 inc hmem
-  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htr := htr.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsynx : (X).seg.header.flags.syn = false := H.syn
   have hsyn' : (X).seg.isSyn = false := by simpa [Segment.isSyn] using hsynx
   have tsAfter : tsOkNow inc.agreed (inc.proto ++ [.received X]) = tsOkNow inc.agreed inc.proto := by
@@ -303,7 +309,7 @@ theorem classD_adv_out (H : CTX) (hD : ClassD c c2 sg ack) (hadv : c.send.una.va
   -- the cut's facts
   obtain ⟨_, -, -, htrU⟩ := (H.reads.1 (slotRecordId at_ c) H.match0.in_names).2.2.2.2.2.2.2.2 inc
     hmem
-  replace htrU := htrU.cookie_eq (TcpLayerCookie.own_rebuilt_false H.reads H.match0.in_names hmem)
+  replace htrU := htrU.cookie_eq (TcpLayerCookie.own_rebuilt_false_keyless H.reads H.match0.in_names hmem)
   have hsent := TcpLayerTopReducedWindowCut.sentNew_le_of_trace htrU H.match0 hft issMax
     H.env.una_le_max H.env.flight_le
   obtain ⟨hceX, hmay, hred⟩ := TcpLayerTopEceCutReaction.eceCut_facts H.match0 hrec.2.1 hft hnss

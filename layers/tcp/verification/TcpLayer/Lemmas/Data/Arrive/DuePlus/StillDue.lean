@@ -83,6 +83,7 @@ import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Effect.Tcp.FindFor
+import TcpLayer.Lemmas.Cookie.Tag
 
 /-! # TcpLayerTopDataArriveDuePlus: dataStillDue_plus and open_data_kept_arm_plus -/
 
@@ -122,17 +123,21 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataArriveDuePlus
 
+variable {cookieKey : Option TcpCookieKey}
+
 /-! ## Section 2: `dataStillDue_plus` and `open_data_kept_arm_plus` -/
 
 section StillDuePlus
+
+variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Still-due persist branch over `TcpTopInvPlus`**, powered by `DataQuietGoPlusStep`
 (eliminating `challengeCountOk`, `unaIssCrossingOffers`, and `OpenDataGoInputs`). -/
-theorem dataStillDue_plus
-    (goPlus : DataQuietGoPlusStep)
+theorem dataStillDue_plus [noCookie : NoCookieKey cookieKey]
+    (goPlus : (DataQuietGoPlusStep cookieKey))
     (now : U64) (b : Bl)
     (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address)
@@ -149,25 +154,27 @@ theorem dataStillDue_plus
     (unicast : DestinationUnicast b)
     (hclk_le : base.clock.val ≤ effective.val)
     (hfar : effective.val < seq.FAR.val)
-    (Hplus : TcpTopInvPlus mem laws config key base
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)])) h)
-    (clockP : (tcpHostForm config.receive_bytes key).clock
-      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock l now)]))
-      effective = (tcpHostForm config.receive_bytes key).clock l now)
+    (Hplus : TcpTopInvPlus mem laws config key cookieKey base
+      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)])) h)
+    (clockP : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock
+      (l ++ (if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)]))
+      effective = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (targets : TargetsRow mem base b at_ row false)
     (openRow : IsOpenDataState row.state)
     (hfixed : TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row effective row)
     (hper : row.timers.persist.val ≤ effective.val ∧ row.timers.persist.val < seq.FAR.val) :
-    let r := tcpHostForm config.receive_bytes key
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
     let t := r.clock l now
     let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
     ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-      TcpTopRel mem laws config key after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   dsimp only
-  let r := tcpHostForm config.receive_bytes key
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
   let L1 : List (CallsEv Msg) := l ++ prelude
@@ -407,7 +414,7 @@ theorem dataStillDue_plus
     let ev1 : CallsEv Msg :=
       .host (.conn (slotRecordId at_ row) ⟨some inc.pair, none, .entry (.received xR m)⟩)
     let ev2 : CallsEv Msg :=
-      .queueReport (slotRecordId at_ row) ((tcpHostForm config.receive_bytes key).clock l now) .aborted
+      .queueReport (slotRecordId at_ row) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) .aborted
     rw [clockP] at hR1 hAt hOT
     exact ⟨at_, afterR, [ev1, ev2], htake, hR1, hAt, hOT⟩
   | nonProc act ceHon throttled _ hact hrecvN hrowN hece hreply hthrottle hinv_at =>
@@ -601,7 +608,7 @@ theorem dataStillDue_plus
     let esP : List (CallsEv Msg) := TcpLayerTopDataGeneralProcEvs.procEv (slotRecordId at_ row) inc.pair
       (TcpLayerTopDataGeneralRx.openRx row row.now.val (tcpOcts bytes.val) arv .process ceHon q samp) m ::
       rest
-    have relA : TcpTopRel mem laws config key afterP (L1 ++ esP) (h ++ [.below b]) :=
+    have relA : TcpTopRel mem laws config key none afterP (L1 ++ esP) (h ++ [.below b]) :=
       TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq hobs' relS'
     rw [clockP] at atS' onS'
     exact ⟨at_, afterP, esP, htake, relA, atS', onS'⟩
@@ -609,15 +616,15 @@ theorem dataStillDue_plus
 /-- **Kept-tick arm over `TcpTopInvPlus`**: dispatches a non-closing due tick on
 an open data row (`Established`, `FinWait1`, `FinWait2`, `CloseWait`) to
 `dataStillDue_plus` or the shared quiet arrival at `after1`. -/
-theorem open_data_kept_arm_plus
-    (goPlus : DataQuietGoPlusStep)
+theorem open_data_kept_arm_plus [noCookie : NoCookieKey cookieKey]
+    (goPlus : (DataQuietGoPlusStep cookieKey))
     {s after1 : Tcp M Bf Rn Rw Ow} {l events : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {at_ : Usize} {row current : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (unicast : DestinationUnicast b)
-    (relS : TcpTopRel mem laws config key { s with rows := rows } l h)
+    (relS : TcpTopRel mem laws config key cookieKey { s with rows := rows } l h)
     (hex : ∃ proto dg src dst decoded,
       b = .Upward (.Transport proto dg) ∧
       fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst) ∧
@@ -640,13 +647,15 @@ theorem open_data_kept_arm_plus
     (frame : TickFrame mem (stepped ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now) after1 at_)
     (curSlot : SlotSome mem after1 at_ current)
     (curState : current.state = row.state)
-    (Hplus : TcpTopInvPlus mem laws config key after1 (l ++ events) h)
-    (at1 : (tcpHostForm config.receive_bytes key).At
+    (Hplus : TcpTopInvPlus mem laws config key cookieKey after1 (l ++ events) h)
+    (at1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val events)
-    (on1 : OnTime (tcpHostForm config.receive_bytes key) l events
+    (on1 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val
       (effNow ({ s with rows := rows } : Tcp M Bf Rn Rw Ow) now).val) :
-    ArriveObl mem laws config key s l h now b := by
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have rel1 := Hplus.toRel
   obtain ⟨cs1, reads1, rowsPlus1, nb1, due1⟩ := Hplus.witness
   have rows1 := rowsPlus1.1
@@ -658,7 +667,7 @@ theorem open_data_kept_arm_plus
     rw [heffs]; exact due
   have hstepped : stepped base now = { base with clock := effNow base now } := by
     unfold stepped effNow; split_ifs <;> rfl
-  have heffT : (effNow base now).val = (tcpHostForm config.receive_bytes key).clock l now := by
+  have heffT : (effNow base now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     rw [effNow_val]; unfold Machines.Rfc.clock; rw [← relS.clock_inv.clock_eq]
   have slotC : SlotSome mem (stepped base now) at_ row := by rw [hstepped]; exact hslot
   obtain ⟨oC, backC, hreadC, hmutC⟩ := laws.rows.1 (stepped base now).rows at_
@@ -744,8 +753,8 @@ theorem open_data_kept_arm_plus
     exact ⟨p', d', a', z', n', bs', dec', sy'', hb', ha', hn', hd', hdec', hsy', hign',
       hfindAfter n' _ _ hfind', cSlot1, hfin'⟩
   obtain ⟨relP, atP, onP, clockP⟩ := prelude_step rel1 hclk1 ce _ rfl
-  have HplusP : TcpTopInvPlus mem laws config key after1
-      ((l ++ events) ++ if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key).clock (l ++ events) (effNow base now))])
+  have HplusP : TcpTopInvPlus mem laws config key none after1
+      ((l ++ events) ++ if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ events) (effNow base now))])
       h := by
     cases ce with
     | true => simpa only [↓reduceIte, List.append_nil] using Hplus
@@ -811,6 +820,8 @@ theorem open_data_kept_arm_plus
 end StillDuePlus
 
 section TopPlus
+
+variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 

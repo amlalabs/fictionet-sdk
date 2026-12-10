@@ -22,6 +22,7 @@ import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Tick.Calm.Idle
 import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
+import TcpLayer.Lemmas.Cookie.Tag
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -36,6 +37,8 @@ open TcpLayerScoreboard (ok_inj)
 set_option autoImplicit false
 
 namespace TcpLayerTopTimersTickCalmTail
+
+variable {cookieKey : Option TcpCookieKey}
 
 /-! # Phase 4 (`TcpLayerTopTimersTickCalmTail`): the end of a tick that logs nothing
 
@@ -167,6 +170,8 @@ theorem rmi_tick_tail_of {Bf Rn : Type}
 
 section
 
+variable {cookieKey : Option TcpCookieKey}
+
 variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
@@ -178,7 +183,7 @@ SYN-SENT) holds a positive count of segments not yet acknowledged (`RowMatchesIn
 theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {clk : U64} {ro ao : Bool} {i : Usize} {row : conn.Conn Bf Rn} {now : U64}
     {ack_owed' : Bool} {ack_t' persist_t' wake_t' : U64}
-    (h : SlotInv laws config key cs l clk ro ao i row) (hft : HasFourTuple row.state)
+    (h : SlotInv laws config key cookieKey cs l clk ro ao i row) (hft : HasFourTuple row.state)
     (howes : row.owes = true)
     (hack : (row.timers.ack.val ≤ now.val ∧ row.timers.ack.val < seq.FAR.val ∧
         ack_owed' = true ∧ ack_t' = seq.FAR) ∨
@@ -186,7 +191,7 @@ theorem slotInv_tick_tail {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     (hpers : persist_t' = seq.FAR ∨ persist_t' = row.timers.persist)
     (hwake : wake_t'.val = min row.timers.retransmit.val
       (min ack_t'.val (min row.timers.time_wait.val (min persist_t'.val row.timers.idle.val)))) :
-    SlotInv laws config key cs l clk ro ao i
+    SlotInv laws config key cookieKey cs l clk ro ao i
       { row with
         incarnation.ack_owed := ack_owed',
         incarnation.timers := { row.timers with ack := ack_t', persist := persist_t', wake := wake_t' } } := by
