@@ -285,21 +285,21 @@ theorem envelope_none_not_carriesNd (b : _root_.Link.Bytes) (f : _root_.Link.Eth
   cases hfd
   exact hspec ip icmp ⟨hmatch, hkind⟩
 
-/-- Every typed span returned by `ethernet.decode` lies inside `sl` with `start ≤ end ≤ sl.length`. -/
-theorem eth_decode_typed_bounds (sl : Slice U8)
+/-- Every typed span returned by `ethernet.decode_up_to` lies inside `sl` with `start ≤ end ≤ sl.length`. -/
+theorem eth_decode_up_to_typed_bounds (sl : Slice U8) (longest : Usize)
     {frame : fictionet_proto_link.ethernet.Frame}
     {kind : U16} {span}
-    (hdec : fictionet_proto_link.ethernet.decode sl = ok (.Ok frame))
+    (hdec : fictionet_proto_link.ethernet.decode_up_to sl longest = ok (.Ok frame))
     (hpay : frame.payload = .Typed kind span) :
     span.start.val ≤ span.end.val ∧ span.end.val ≤ sl.val.length := by
   by_cases hs : sl.val.length < 60
-  · simp [fictionet_proto_link.ethernet.decode, show Slice.len sl < 60#usize from hs] at hdec
-  · by_cases hl : 1996 < sl.val.length
-    · simp [fictionet_proto_link.ethernet.decode, show ¬ Slice.len sl < 60#usize from hs,
-        show Slice.len sl > 1996#usize from hl] at hdec
+  · simp [fictionet_proto_link.ethernet.decode_up_to, show Slice.len sl < 60#usize from hs] at hdec
+  · by_cases hl : longest.val < sl.val.length
+    · simp [fictionet_proto_link.ethernet.decode_up_to, show ¬ Slice.len sl < 60#usize from hs,
+        show Slice.len sl > longest from hl] at hdec
     · have hh := LinkEthRead.header_spec sl (by omega)
-      simp only [fictionet_proto_link.ethernet.decode, show ¬ Slice.len sl < 60#usize from hs,
-        show ¬ Slice.len sl > 1996#usize from hl, ↓reduceIte, hh, Std.bind_ok, Pz.u16_get,
+      simp only [fictionet_proto_link.ethernet.decode_up_to, show ¬ Slice.len sl < 60#usize from hs,
+        show ¬ Slice.len sl > longest from hl, ↓reduceIte, hh, Std.bind_ok, Pz.u16_get,
         core.result.Result.Insts.CoreOpsTry.branch] at hdec
       have hpayload_typed : ∀ (lt : U16) (tagged : Bool) (out : core.result.Result fictionet_proto_link.ethernet.Payload fictionet_proto_link.ethernet.Error),
           fictionet_proto_link.ethernet.payload lt tagged (Slice.len sl) = ok out →
@@ -361,6 +361,15 @@ theorem eth_decode_typed_bounds (sl : Slice U8)
           subst hdec
           simp only at hpay
           exact hpayload_typed _ false (.Ok pl) hp (by rw [hpay])
+
+/-- Every typed span returned by `ethernet.decode` lies inside `sl` with `start ≤ end ≤ sl.length`. -/
+theorem eth_decode_typed_bounds (sl : Slice U8)
+    {frame : fictionet_proto_link.ethernet.Frame}
+    {kind : U16} {span}
+    (hdec : fictionet_proto_link.ethernet.decode sl = ok (.Ok frame))
+    (hpay : frame.payload = .Typed kind span) :
+    span.start.val ≤ span.end.val ∧ span.end.val ≤ sl.val.length :=
+  eth_decode_up_to_typed_bounds sl 1996#usize hdec hpay
 
 theorem eth_slice_range_spec (sl : Slice U8) (start «end» : Usize)
     (h1 : start.val ≤ «end».val) (h2 : «end».val ≤ sl.val.length) :

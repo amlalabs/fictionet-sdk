@@ -9,7 +9,9 @@ import LinkLayer.Lemmas.Eth.Arrive
 
 `Stack::deliver_frame_eth` hands a unicast IPv4 frame addressed to the
 link straight to IP, without calling the link, when it is 60 to 1996
-octets long and within the receive limit (IEEE 802.3 4.2.4.2.2: a shorter
+octets long and within the receive limit (1996 octets is never more than
+the link's `longest_frame`, on a device MTU of at most 65535 octets, the
+most `Link::new` takes) (IEEE 802.3 4.2.4.2.2: a shorter
 frame is the link's to pad or drop). That is what the link's `arrive`
 does with it at a time that does not move its clock (the stack's
 `Own.link_clock`): the octets after the 14-octet header go up as a
@@ -68,9 +70,11 @@ private theorem type_ipv4 (sl : Slice U8) (b12 : sl.val[12]! = 8#u8) (b13 : sl.v
 
 /-- **L4.** A unicast IPv4 frame of 60 to 1996 octets to the link's
 address, within the receive limit, at a time that does not move the
-link's clock: `arrive` hands the octets after the header up as a unicast
-IPv4 packet and leaves the link as it was. -/
-theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet) (now : U64)
+link's clock, on a device MTU of at most 65535 octets (what `Link::new`
+takes): `arrive` hands the octets after the header up as a unicast IPv4
+packet and leaves the link as it was. -/
+theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet)
+    (mtu : s.device_mtu.val ≤ 65535) (now : U64)
     (behind : (callNow now).val ≤ s.now.val) (below : fictionet_interface_frames.Wire (Slice U8))
     (long : 60 ≤ below.bytes.length) (short : below.bytes.length ≤ 1996)
     (fits : ¬ Slice.len below.bytes > s.receive_limit)
@@ -91,7 +95,9 @@ theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet) (now : 
     exact behind
   -- the frame: untagged, of type IPv4
   have kind := type_ipv4 below.bytes b12 b13
-  have dec := LinkEffect.decode_untagged_typed below.bytes (by omega) (by omega)
+  obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s mtu
+  have hlng := LinkEffect.longest_frame_envelope Mem s hlong
+  have dec := LinkEffect.decode_up_to_untagged_typed below.bytes lng (by omega) (by omega)
     (by rw [kind, ipv4_val]; omega)
     (by
       rw [kind]
@@ -139,6 +145,6 @@ theorem arrive_unicast_ipv4 (s : ArrayLink) (eth : s.medium = .Ethernet) (now : 
     omega
   have client := LinkEffect.client_of_run Mem (.up sentRun input notV6)
   refine ⟨sub, subDrop, LinkEffect.arrive_of_run Mem s now below _
-    (.eth (call_time_eq now) eth adv fits (.client dec rfl castRun neq rfl rfl slice client))⟩
+    (.eth (call_time_eq now) eth adv fits (.client (LinkEffect.decodeAt_of hlong dec) rfl castRun neq rfl rfl slice client))⟩
 
 end LinkDriven

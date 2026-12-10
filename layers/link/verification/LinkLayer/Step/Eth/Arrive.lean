@@ -100,10 +100,12 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have inv1 : StateInv c s1 q1 :=
     (inv.tick now1 hnow_le).with_missedDeadline m_tick (fun h => hm_tick.mpr (Or.inl h))
   -- Unfold arrive through medium check and advance
+  obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2
+  have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
   have harrive_unfold :
       linkTakes.arrive s now below =
       (do
-        let r ← fictionet_proto_link.ethernet.decode below.bytes
+        let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
         match r with
         | .Ok frame =>
           if core.option.Option.is_some frame.tag
@@ -132,9 +134,9 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
     have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
       rw [hs_eth, advance_spec, callNow_callNow]
-    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (call_time_eq now) inv.medium hadv hlim
+    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (call_time_eq now) inv.medium hadv hlim hlong
   rw [harrive_unfold]
-  obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
+  obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_up_to_rfc below.bytes lng hlng
   rw [hdec, Std.bind_ok]
   cases dec_out with
   | Err err =>
@@ -277,7 +279,7 @@ theorem arrive_eth_dispatch_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
           · exact Or.inl rfl
       | Typed kind span =>
         dsimp only
-        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_typed_bounds below.bytes hdec hpl
+        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_up_to_typed_bounds below.bytes lng hdec hpl
         obtain ⟨sub, hsub_ok, hsub_val⟩ := eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
         rw [hsub_ok, Std.bind_ok]
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by

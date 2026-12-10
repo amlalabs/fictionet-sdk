@@ -67,10 +67,12 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
     have := cleanAt_of_not_overdue inv1 hnm1 (by change ¬ q.nd.Overdue c now1.val; rw [hnow1_val]; exact hcl.2.1)
     simpa only [s1, hnow1_val] using this
   -- Unfold arrive through medium check and advance
+  obtain ⟨lng, hlong, -⟩ := LinkEffect.longest_frame_ok Mem s1 inv.device_mtu_bounds.2
+  have hlng := LinkEffect.longest_frame_envelope Mem s1 hlong
   have harrive_unfold :
       linkTakes.arrive s now below =
       (do
-        let r ← fictionet_proto_link.ethernet.decode below.bytes
+        let r ← fictionet_proto_link.ethernet.decode_up_to below.bytes lng
         match r with
         | .Ok frame =>
           if core.option.Option.is_some frame.tag then ok (.Done, s1)
@@ -91,11 +93,11 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       rw [inv.receive_limit_eq]; exact LinkEffect.slice_len_not_gt_max below.bytes
     have hadv : Link.advance Mem { s with medium := .Ethernet } (callNow now) = ok s1 := by
       rw [hs_eth, advance_spec, callNow_callNow]
-    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (call_time_eq now) inv.medium hadv hlim
+    exact LinkEffect.arrive_eth_eq Mem s now (callNow now) below s1 (call_time_eq now) inv.medium hadv hlim hlong
   obtain ⟨E, hE0⟩ : ∃ E, linkTakes.arrive s now below = E := ⟨_, rfl⟩
   have hE := hE0
   rw [harrive_unfold] at hE
-  obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_rfc below.bytes
+  obtain ⟨dec_out, hdec, hreceives⟩ := LinkRfc.eth_receives_up_to_rfc below.bytes lng hlng
   rw [hdec, Std.bind_ok] at hE
   -- Helper: any run of ARP events (`below = [.frame b]` where `f.payload = .typed etherTypeArp _`) contains no `.nd` event!
   have hno_nd_of_arp : ∀ (f : _root_.Link.Eth.Frame) (d_arp : _root_.Link.Bytes)
@@ -270,7 +272,7 @@ theorem arrive_dispatch_top_spec {c : _root_.Link.Calls.Config}
       | Typed kind span =>
         rw [hpl] at hE
         dsimp only at hE
-        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_typed_bounds below.bytes hdec hpl
+        obtain ⟨hb1_le, hb2_le⟩ := eth_decode_up_to_typed_bounds below.bytes lng hdec hpl
         obtain ⟨sub, hsub_ok, hsub_val⟩ := eth_slice_range_spec below.bytes span.start span.end hb1_le hb2_le
         rw [hsub_ok, Std.bind_ok] at hE
         have hf_typed : f.payload = .typed kind.val (sub.val.map _root_.Link.ofWire) := by simp [f, hpl, hsub_val]
