@@ -271,3 +271,26 @@ fn idle_public_views_and_release_at_two_sizes() {
         assert_eq!(count(|| link.wake()), (wake, 0, 0));
     }
 }
+
+#[test]
+fn configured_bare_header_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::{Layer, Sending};
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let link = make_link(size);
+        let (result, reads, writes) = count(|| link.header(&request));
+        let Sending::Now(header) = result else {
+            panic!("a configured bare link can carry the datagram");
+        };
+        // The bare medium adds neither a header nor a minimum frame length.
+        assert_eq!((header.len, header.least), (0, 0));
+        assert_eq!((reads, writes), (0, 0));
+    }
+}
