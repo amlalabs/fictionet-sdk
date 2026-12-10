@@ -79,19 +79,24 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
   obtain ⟨b2, hb2⟩ := TcpLayerTier1.reached_ok row.incarnation.timers.wake now
   obtain ⟨ack, hlift_ack, -⟩ := ok_of_spec (TcpLayerAcceptable.lift_seq_spec row.incarnation.send.una
     ack_wire huna)
-  rw [TcpEffect.Tcp.take_fast_ack_state_eq]
+  generalize hT : Tcp.take_fast_ack_state mem s at_ bytes now = T
+  have fin : ∀ (o : Option Arrived) (r : conn.Conn Bf Rn), (o = none ∨ o = some Arrived.Dropped) →
+      r = row → ok (o, ({ s with rows := back (some r) } : Tcp M Bf Rn Rw Ow)) = T →
+      ∃ o, (o = none ∨ o = some Arrived.Dropped) ∧ T = ok (o, { s with rows := back (some row) }) := by
+    rintro o r ho rfl h; exact ⟨o, ho, h.symm⟩
+  rw [TcpEffect.Tcp.take_fast_ack_state_eq] at hT
   simp only [hnl, ↓reduceIte, hseqw, hackw, hw3, hi3, hi4, hw4, hhlen, hlift, bind_ok, hmut,
-    uncurry_apply_pair, hwire, hb2]
-  cases hst : row.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair] <;>
+    uncurry_apply_pair, hwire, hb2] at hT
+  cases hst : row.incarnation.state <;> simp only [hst, bind_ok, uncurry_apply_pair] at hT <;>
     cases hidl : row.incarnation.idle <;>
     simp only [hidl, bind_ok, uncurry_apply_pair, Bool.true_and, Bool.and_true, Bool.and_false,
-      Bool.false_and, Bool.false_eq_true, ↓reduceIte]
-  all_goals try (refine ⟨none, Or.inl rfl, ?_⟩; rw [← hst, ← hidl]; done)
-  all_goals rw [← hst, ← hidl]
+      Bool.false_and, Bool.false_eq_true, ↓reduceIte] at hT
+  all_goals try (exact fin _ _ (Or.inl rfl) (by rw [← hst, ← hidl]) hT)
+  all_goals rw [← hst, ← hidl] at hT
   all_goals (
-  split
+  split at hT
   swap
-  · exact ⟨none, Or.inl rfl, rfl⟩
+  · exact fin _ _ (Or.inl rfl) rfl hT
   rename_i hg
   simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hg
   obtain ⟨⟨⟨⟨⟨⟨⟨⟨⟨hdo, hlen_eq⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩, -⟩ := hg
@@ -105,15 +110,15 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
       i3 (UScalar.cast .U8 (i4 &&& 255#u32)) header_len hdo hhl_val hhl_le_len
   have hopt := hopt_raw
   simp only [hlift, bind_ok, uncurry_apply_pair] at hopt
-  erw [hopt]
-  simp only [bind_ok, uncurry_apply_pair]
+  erw [hopt] at hT
+  simp only [bind_ok, uncurry_apply_pair] at hT
   cases opt_ok
-  · simp only [Bool.false_eq_true, ↓reduceIte]
-    exact ⟨none, Or.inl rfl, rfl⟩
-  simp only [↓reduceIte, hlift_ack, bind_ok]
-  split
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok] at hT
+    exact fin _ _ (Or.inl rfl) rfl hT
+  simp only [↓reduceIte, hlift_ack, bind_ok] at hT
+  split at hT
   swap
-  · exact ⟨none, Or.inl rfl, rfl⟩
+  · simp only [bind_ok] at hT; exact fin _ _ (Or.inl rfl) rfl hT
   -- the checksum, from the row's ends: the segment's own, and it does not check
   obtain ⟨hpc_flip, -, pc, hpc, hpc_lt⟩ :=
     TcpLayerTopHandshakeDiscardedHelpers.pseudo_const_flip_net net row.ends.network hmatch.2.2.2
@@ -136,7 +141,7 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopHandshakeDiscardedHelpers.fast_path_hdr_total_spec net bytes pc i19 w0 i1
       seq_wire ack_wire w3 w4 opt_sum header_len hge hmx65 hpc hpc_lt htxsum hw0v hi1v hsqm hakm hw3m hw4m
       hopt_lt (hopt_facts rfl).1 hhl_le_len hhl_cases
-  simp only [hpc_flip, hpc, hlift, hi17, hi19, hi20, hi22, hi24, hi26, hi28, hhdr_tot, bind_ok]
+  simp only [hpc_flip, hpc, hlift, hi17, hi19, hi20, hi22, hi24, hi26, hi28, hhdr_tot, bind_ok] at hT
   have htake_all : bytes.val.take header_len.val = bytes.val :=
     List.take_of_length_le (by show bytes.length ≤ header_len.val; omega)
   have hholds_all : CodecMeaning.Holds sum_hdr (TcpSegmentRfc.pseudoBytes net bytes.length ++ bytes.val) := by
@@ -146,8 +151,8 @@ theorem take_fast_ack_state_bad_sum (mem : memory.Memory M Bf Rn Rw Ow)
     TcpLayerTopHandshakeDiscardedHelpers.fast_path_value_ne0 net bytes w3 i3 header_len hspec_err hge hmax
       hw3v hi3v hhl_val hhl_le_len hhl_cases (hopt_facts rfl).2 sum_hdr v hholds_all hv
   have hne : (v != 0#u16) = true := by simpa using hv_ne
-  simp only [hsum_hdr, hv, hne, bind_ok, ↓reduceIte]
-  exact ⟨some Arrived.Dropped, Or.inr rfl, rfl⟩)
+  simp only [hsum_hdr, hv, hne, bind_ok, ↓reduceIte] at hT
+  exact fin _ _ (Or.inr rfl) rfl hT)
 
 end TcpLayerCalls
 
