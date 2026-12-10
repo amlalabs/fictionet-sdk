@@ -472,7 +472,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr2 := tr1 ++ optCongEntry t emitCong
   have hstep2 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr2 reopened ∧
+      NoPendingEndpointObligations cfg a tr2 reopened cookie ∧
       NotInRxOrLossReaction tr2 ∧
       (∀ y ∈ tr2, y.time ≤ t) ∧
       proj tr2 = proj tr ∧
@@ -512,7 +512,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr3 := tr2 ++ (if emitCwndRed then [.wire (.cwndReduced t)] else [])
   have hstep3 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr3 reopened ∧
+      NoPendingEndpointObligations cfg a tr3 reopened cookie ∧
       NotInRxOrLossReaction tr3 ∧
       (∀ y ∈ tr3, y.time ≤ t) ∧
       proj tr3 = (if emitCwndRed then proj tr ++ [.cwndReduced t] else proj tr) := by
@@ -541,7 +541,7 @@ theorem rto_backoff_burst_rfc {Secret M : Type}
   set tr4 := tr3 ++ (if emitNegAdv then [.negativeAdvice t] else [])
   have hstep4 :
       EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened offer handed cookie ∧
-      NoPendingEndpointObligations cfg a tr4 reopened ∧
+      NoPendingEndpointObligations cfg a tr4 reopened cookie ∧
       NotInRxOrLossReaction tr4 ∧
       (∀ y ∈ tr4, y.time ≤ t) ∧
       proj tr4 = proj tr3 := by
