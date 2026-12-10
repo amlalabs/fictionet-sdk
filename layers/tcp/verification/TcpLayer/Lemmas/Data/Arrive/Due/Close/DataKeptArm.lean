@@ -160,7 +160,7 @@ theorem take_with_ce_due_to_general_received
              rw [← hs, ← hfn, ← hid];
              rw [TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ i bytes now1 row back2
                w1 w2 w3 w4 i3 i4 hlen hge' hw1 hw2 hw3 hi3 hi4 hw4 hhlen hmut2 hbr];
-             simp only [bind_ok, uncurry_apply_pair]; rfl)
+             simp only [bind_ok, uncurry_apply_pair])
       all_goals
         refine ⟨back (some row), hsame_t, ?_⟩
         cases hfn : row.send.fin <;> cases hid : row.idle <;>
