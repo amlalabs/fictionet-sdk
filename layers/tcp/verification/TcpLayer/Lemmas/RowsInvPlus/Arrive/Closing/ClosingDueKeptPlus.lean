@@ -469,8 +469,8 @@ theorem closing_due_kept_plus
     arv hsr (congrArg UScalar.val hnow1).symm hrecv hdisc hrun hcT0_far
   -- one finisher for the plain relation and the carried one
   have finish : ∀ (Rel : Tcp M Bf Rn Rw Ow → List (CallsEv Msg) → List LayerEv → Prop),
-      (∀ {a b : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv},
-        TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := b.flows } b → Rel b l' h' → Rel a l' h') →
+      (∀ {a b : Tcp M Bf Rn Rw Ow} {f : FlowTable} {l' : List (CallsEv Msg)} {h' : List LayerEv},
+        TcpLayerTopDataGeneralDefs.TcpObsEq mem { a with flows := f } b → Rel b l' h' → Rel a l' h') →
       ∀ (afterF : Tcp M Bf Rn Rw Ow) (es' : List (CallsEv Msg)),
       Tcp.take_general mem start net bytes sy (dgCeBit dg) now = ok (.Row i, afterF) →
       Rel afterF (L1 ++ es') (h ++ [.below b]) →

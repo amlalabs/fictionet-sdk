@@ -17,6 +17,7 @@ import TcpLayer.Inv.TopInv.RowsInv
 import TcpLayer.Inv.TopInv.TaggedList
 import TcpLayer.Lemmas.Arrive.OfferSynWindowResult
 import TcpLayer.Lemmas.Close.Spec.HostAbortSpec
+import TcpLayer.Lemmas.Data.General.Defs
 import TcpLayer.Lemmas.Handshake.RowSpecs.SettingPreservesArmAfterSettle
 import TcpLayer.Lemmas.Handshake.Specs.MatchesPeerSpec
 import TcpLayer.Lemmas.Handshake.SynRecv.Take
@@ -101,8 +102,13 @@ structure SynRecvFront (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaw
     (sg : arrive.Seg) (ends : conn.Ends) : Prop where
   eff_eq : eff.val = max (callTime now) s.clock.val
   clock_eq : (tcpHostForm config.receive_bytes key).clock l now = eff.val
-  take_eq : (if ce then Tcp.take_with_ce mem s net bytes syns true now
-      else Tcp.take mem s net bytes syns now) = Tcp.take_general mem s0 net bytes syns ce eff
+  /-- The take answers what `take_general` on `s0` answers, up to the flow
+  table and the row table's representation (`take_fast_ack_state` files the
+  row of a pure ACK it takes). -/
+  take_fold : ∀ arr sg, Tcp.take_general mem s0 net bytes syns ce eff = ok (arr, sg) →
+    ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+      else Tcp.take mem s net bytes syns now) = ok (arr, sf) ∧
+      TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := sg.flows } sg
   step_clock0 : Tcp.step_clock mem s0 eff = ok (eff, { s0 with clock := eff })
   find0 : Tcp.find_for mem { s0 with clock := eff } net decoded.fields.source_port
     decoded.fields.destination_port = ok (some at_)
@@ -186,8 +192,9 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr) :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
-      (if ce then Tcp.take_with_ce mem s net bytes syns true now
-        else Tcp.take mem s net bytes syns now) = ok (.Untaken, s2)) ∧
+      ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+        else Tcp.take mem s net bytes syns now) = ok (.Untaken, sf) ∧
+        TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows } s2) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       ∀ (r1 : arrive.Reply) (row' : conn.Conn Bf Rn) (tos : U8) (hop : Option U8),
         arrive.Conn.arrive_open_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -198,25 +205,25 @@ theorem SynRecvFront.take_spec {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpSt
           mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
           mem.coreconvertAsMutSelf_RunsSliceRunInst row' tos hop →
         (r1 = .None →
-          (if ce then Tcp.take_with_ce mem s net bytes syns true now
-            else Tcp.take mem s net bytes syns now) =
-            ok (.Row at_, { s2 with
+          ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+            else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+            TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s2.flows } { s2 with
               rows := back2 (some row')
-              reports_owed := row'.reports.pending || s2.reports_owed })) ∧
+              reports_owed := row'.reports.pending || s2.reports_owed }) ∧
         (∀ s4, r1 ≠ .None →
           Tcp.owe_with_ts mem { s2 with
               rows := back2 (some row')
               reports_owed := row'.reports.pending || s2.reports_owed }
             ends r1 tos hop present (TcpLayerTopCloseSpec.resetTimestampValue row') ecr = ok s4 →
-          (if ce then Tcp.take_with_ce mem s net bytes syns true now
-            else Tcp.take mem s net bytes syns now) = ok (.Row at_, s4))) := by
-  rw [F.take_eq]
+          ∃ sf, (if ce then Tcp.take_with_ce mem s net bytes syns true now
+            else Tcp.take mem s net bytes syns now) = ok (.Row at_, sf) ∧
+            TcpLayerTopDataGeneralDefs.TcpObsEq mem { sf with flows := s4.flows } s4)) := by
   have H := TcpLayerTopHandshakeSynRecvTake.take_general_synReceived_spec mem laws s0 net bytes syns ce
     eff eff decoded sg at_ s2 { row with now := eff } back2 ends wr present ecr F.step_clock0 F.dec
     F.seg_of F.ign hmarks F.find0 F.tick F.mut2 hsr F.ends_of_eq hrw
-  refine ⟨H.1, fun hn r1 row' tos hop hopen => H.2 hn r1 row' tos hop ?_⟩
+  refine ⟨fun hU => F.take_fold _ _ (H.1 hU), fun hn r1 row' tos hop hopen hRM => ?_⟩
   have offerKept : TcpEffect.rowSynOffer { row with now := eff } sg = TcpEffect.rowSynOffer row sg := rfl
-  rw [offerKept, F.arrive_row]
-  exact hopen
+  have H2 := H.2 hn r1 row' tos hop (by rw [offerKept, F.arrive_row]; exact hopen) hRM
+  exact ⟨fun h1 => F.take_fold _ _ (H2.1 h1), fun s4 h1 h2 => F.take_fold _ _ (H2.2 s4 h1 h2)⟩
 
 end TcpLayerTopHandshakeSynRecvFront
