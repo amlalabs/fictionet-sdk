@@ -700,7 +700,7 @@ theorem arrive_synSent_zeroMss_bare_taken [noCookie : NoCookieKey cookieKey]
 
 #print axioms reset_for_noAck_spec
 #print axioms owedItem_rstTx_noAck
-theorem arrive_synSent_zeroMss_bare
+theorem arrive_synSent_zeroMss_bare [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
