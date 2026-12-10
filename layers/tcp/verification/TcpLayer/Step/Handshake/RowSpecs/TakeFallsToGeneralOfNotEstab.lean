@@ -46,7 +46,8 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot : ∀ (sp dp : U16) (i : Usize),
       Tcp.find_for mem s net sp dp = ok (some i) →
       ∀ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-        row.state ≠ .Established)
+        row.state ≠ .Established ∧ row.state ≠ .SynReceived ∧ row.state ≠ .FinWait1 ∧
+          row.state ≠ .CloseWait ∧ row.state ≠ .Closing ∧ row.state ≠ .LastAck)
     (hcnt : ∃ n, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok n)
     (one : ∀ sp dp, TcpLayerFlow.OneConnection mem s.rows net sp dp := by one_connection) :
     ∃ eff s0, Tcp.step_clock mem s now = ok (eff, { s with clock := eff }) ∧
@@ -135,9 +136,15 @@ theorem take_falls_to_general_of_not_estab {mem : memory.Memory M Bf Rn Rw Ow}
             · subst hja; simp [ho1]
             · simp [hja]
           refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
+          obtain ⟨hne, hsr, hfw1, hcw, hcl, hla⟩ := hne
           cases hst : row.state with
           | Established => exact absurd hst hne
-          | Closed | Listen | SynSent | SynReceived | FinWait1 | FinWait2 | CloseWait | Closing | LastAck | TimeWait =>
+          | SynReceived => exact absurd hst hsr
+          | FinWait1 => exact absurd hst hfw1
+          | CloseWait => exact absurd hst hcw
+          | Closing => exact absurd hst hcl
+          | LastAck => exact absurd hst hla
+          | Closed | Listen | SynSent | FinWait2 | TimeWait =>
             simp only [hst, bind_ok, uncurry_apply_pair, hwire]
             cases hfin : row.send.fin <;> (
               simp only [hfin, bind_ok, uncurry_apply_pair]

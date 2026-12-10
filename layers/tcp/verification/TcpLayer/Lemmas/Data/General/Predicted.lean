@@ -18,6 +18,7 @@ import TcpLayer.Lemmas.Close.Arrive.Ack.OfSynSpec
 import TcpLayer.Lemmas.Data.Arrive.Core.ArriveNoteUrgentSpec
 import TcpLayer.Lemmas.Data.General.Predicted.Ack
 import TcpLayer.Lemmas.Data.General.Predicted.General
+import TcpLayer.Lemmas.Data.General.Predicted.LiftAt
 import TcpLayer.Lemmas.Data.General.Predicted.Open
 import TcpLayer.Lemmas.Data.General.Predicted.Open.Ack
 import TcpLayer.Lemmas.Data.General.Predicted.Rxw
@@ -76,25 +77,6 @@ open TcpLayerAcceptable (ok_of_spec lift_seq_spec acceptable_spec lifted at_next
 open TcpLayerTopDataGeneralPredictedSpec TcpLayerTopDataGeneralPredictedOpen
   TcpLayerTopDataGeneralPredictedOpenAck TcpLayerTopDataGeneralPredictedAck
   TcpLayerTopDataGeneralPredictedGeneral TcpLayerTopDataGeneralPredictedRxw
-
-/-- A position at or past one cycle and below 2^62 lifts its own wire value to itself. -/
-theorem lift_at (b : U64) (s : U32) (hb : 4294967296 ≤ b.val) (hb2 : b.val < 2 ^ 62)
-    (hs : seq.wire b = ok s) : seq.lift_seq b s = ok b := by
-  obtain ⟨v, hv, hvv⟩ := ok_of_spec (lift_seq_spec b s hb2)
-  have hsv := TcpLayerSegmentOut.wire_val b s hs
-  have hslt : s.val < 4294967296 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
-  have hl : lifted b.val s.val = b.val := (at_next _ _ hb hslt).mpr hsv
-  rw [hv]
-  exact congrArg ok (UScalar.eq_of_val_eq (by rw [hvv, hl]))
-
-theorem lifted_self (b : U64) (s : U32) (hb : 4294967296 ≤ b.val) (hs : seq.wire b = ok s) :
-    lifted b.val s.val = b.val := by
-  have hsv := TcpLayerSegmentOut.wire_val b s hs
-  have hslt : s.val < 4294967296 := by rw [hsv]; exact Nat.mod_lt _ (by decide)
-  exact (at_next _ _ hb hslt).mpr hsv
-
-theorem ne_zero_of_gt (x : U64) (h : x > 0#u64) : x ≠ 0#u64 := by
-  intro h0; rw [h0] at h; have := (uscalar_lt_iff _ _).mp h; simp at this
 
 /-- The header-predicted data branch: `arrive_open` answers what
 `arrive_open_general` answers on the same row and segment. -/

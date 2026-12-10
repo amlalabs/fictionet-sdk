@@ -109,8 +109,7 @@ def filedFast (mem : memory.Memory M Bf Rn Rw Ow) (net : fictionet_proto_tcp.seg
     let o ← Tcp.find_filed mem self1 net source_port destination_port
     match o with
     | none =>
-      Tcp.take_scanned mem self1 net bytes syns source_port destination_port seq_wire ack_wire
-        w3 w4 data_offset header_len flags window now1
+      Tcp.take_scanned mem self1 net bytes syns now1
     | some «at» =>
       let (o1, self2) ←
         Tcp.take_fast mem self1 «at» bytes seq_wire ack_wire w3 w4 data_offset header_len flags
@@ -258,6 +257,7 @@ private theorem filedFast_eq_scanFast {mem : memory.Memory M Bf Rn Rw Ow}
     (hw0 : be32 bytes 0#usize = ok w0) (hsq : be32 bytes 4#usize = ok seq_wire)
     (hak : be32 bytes 8#usize = ok ack_wire) (hw3 : be32 bytes 12#usize = ok w3)
     (hi1 : w0 >>> 16#i32 = ok i1) (hi3 : w3 >>> 28#i32 = ok i3) (hi4 : w3 >>> 16#i32 = ok i4)
+    (hw4 : be32 bytes 16#usize = ok w4)
     (hhl : UScalar.cast .Usize i3 * 4#usize = ok header_len) :
     filedFast mem net bytes syns s1 now1 (UScalar.cast .U16 i1) (UScalar.cast .U16 (w0 &&& 65535#u32))
         seq_wire ack_wire w3 w4 (UScalar.cast .Usize i3) header_len (UScalar.cast .U8 (i4 &&& 255#u32))
@@ -281,6 +281,7 @@ private theorem filedFast_eq_scanFast {mem : memory.Memory M Bf Rn Rw Ow}
     | some taken => simp [uncurry_apply_pair, afterFast, filed]
   | none =>
     rw [filed, bind_ok, TcpEffect.Tcp.take_scanned_eq]
+    simp only [hw0, hi1, hsq, hak, hw3, hi3, hi4, hw4, hhl, lift, bind_ok]
     refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun o found => ?_)
     cases o with
     | none =>
@@ -324,10 +325,10 @@ theorem takeAfterClock_filed_scan {mem : memory.Memory M Bf Rn Rw Ow}
     refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w3 hw3 => ?_)
     refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i3 hi3 => ?_)
     refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun i4 hi4 => ?_)
-    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w4 _ => ?_)
+    refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun w4 hw4 => ?_)
     refine TcpLayerTakeGeneralLooked.bind_congr_of_ok (fun header_len hhl => ?_)
     congr 1
-    exact filedFast_eq_scanFast laws counted one clock hw0 hsq hak hw3 hi1 hi3 hi4 hhl
+    exact filedFast_eq_scanFast laws counted one clock hw0 hsq hak hw3 hi1 hi3 hi4 hw4 hhl
   · simp only [long, ↓reduceIte]
 
 /-- `take` through the scan: with one connection per segment, over lawful
