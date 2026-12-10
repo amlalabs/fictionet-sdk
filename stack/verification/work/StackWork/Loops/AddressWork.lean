@@ -85,7 +85,7 @@ theorem addresses_hash_work
     Bounded (addresses_hash addresses) 17 := by
   unfold addresses_hash
   have loop := addresses_hash_loop_rounds_le addresses.v4 addresses.v6 0#u64 0#usize
-  have cost : (fictionet_layer_udp.memory.ADDRESSES.val - (0#usize).val) * 4 = 16 := by decide
+  have cost : (fictionet_layer_udp.memory.ADDRESSES.val - (0#usize).val) * 4 = 16 := by unfold fictionet_layer_udp.memory.ADDRESSES; scalar_tac
   rw [cost] at loop
   bound_done
 
@@ -94,6 +94,7 @@ theorem select_source4_work (addrs : Slice fictionet_layer_ip.Cidr4)
     Bounded (select_source4 addrs len destination) (1 + len.val * 2) := by
   unfold select_source4
   apply Bounded.bind_tick
+  dsimp only
   by_cases h : len < Slice.len addrs
   · rw [ite_eq_left h, Counted.c_pure_bind_value]
     have loop := (select_source4_loop_rounds_le addrs destination len false 0#u32 false 0#u32 0#usize).mono
@@ -110,7 +111,7 @@ theorem Stack.all_addresses_work (self : Stack) :
   unfold Stack.all_addresses
   have loop := Stack.all_addresses_loop_rounds_le self.ip.host
     (Array.repeat 4#usize 0#u32) (Array.repeat 4#usize 0#u128) 0#usize
-  have cost : fictionet_layer_udp.memory.ADDRESSES.val - (0#usize).val = 4 := by decide
+  have cost : fictionet_layer_udp.memory.ADDRESSES.val - (0#usize).val = 4 := by unfold fictionet_layer_udp.memory.ADDRESSES; scalar_tac
   rw [cost] at loop
   bound_done
 
