@@ -460,6 +460,7 @@ input_file layerLinkAcceptancePins where
 @[default_target] lean_lib layerTcpWork where
   srcDir := "layers/tcp/verification/work"
   roots := #[`TcpWork]
+  globs := #[.andSubmodules `TcpWork]
   plugins := #[`@fictionet/FragileLint:shared]
 
 @[default_target] lean_lib layerTcp where
