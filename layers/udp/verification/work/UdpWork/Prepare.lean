@@ -57,7 +57,6 @@ theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepar
     · exact hc
     · exact hcd _ _ h'
   unfold fictionet_layer_udp.Counted.Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare
-  simp only [Counted.c_pure_bind_value]
-  bound_done
+  bound_done_split
 
 end fictionet_layer_udp.Counted
