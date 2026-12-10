@@ -7,11 +7,11 @@ hypothesis with `simp`: on a large twin (`output.Conn.sent`) that runs past
 `simp`'s step limit, and an `if` a bind runs (`let x ← if …`) is left whole.
 `run_tree h` takes the run `h` apart without `simp`, down every branch: an
 `if` (or a bound `if`) by `run_ite_inv` (`run_bind_ite_inv`), a bind of a
-bind or of a `pure` by reassociating, a `match` by casing its discriminant,
-any other bind by `run_bind_inv_explicit`, keeping what the bound step
-answered as `hpart`; the head of the action is reduced (beta, `let`, a
-`match` on a constructor) before each step. Each branch of the run becomes a
-goal. -/
+bind or of a `pure` by reassociating, a `match` the run continues with by
+casing its discriminant, any other bind (a bound `match` among them) by
+`run_bind_inv_explicit`, keeping the bound step's run as `hpart`; the head
+of the action is reduced (beta, `let`, a `match` on a constructor) before
+each step. Each branch of the run becomes a goal. -/
 
 open Aeneas Aeneas.Std Result
 
@@ -102,7 +102,6 @@ elab "run_tree " h:ident : tactic => do
           else if m.isAppOfArity ``dite 5 then ("bindDite", m)
           else if m.isAppOfArity ``Counted.C.bind 4 then ("bindBind", m)
           else if m.isAppOfArity ``Counted.C.pure 2 then ("bindPure", m)
-          else if (isMatcherAppCore? env m).isSome then ("match", m)
           else ("bind", m)
         else if act.isAppOfArity ``ite 5 then ("ite", act)
         else if act.isAppOfArity ``dite 5 then ("dite", act)
@@ -119,12 +118,7 @@ elab "run_tree " h:ident : tactic => do
         | "bind" =>
           evalTactic (← `(tactic| obtain ⟨_, _, _, hpart, $hi:ident, -⟩ :=
             Counted.run_bind_inv_explicit $hi:ident))
-          for g' in (← getGoals) do
-            setGoals [g']
-            try evalTactic (← `(tactic| replace hpart := Counted.run_lift_ok hpart)) catch _ =>
-              try evalTactic (← `(tactic| replace hpart := Counted.run_storage_ok hpart)) catch _ =>
-                pure ()
-            todo := todo ++ (← getGoals)
+          todo := todo ++ (← getGoals)
         | "bindIte" =>
           evalTactic (← `(tactic| rcases Counted.run_bind_ite_inv $hi:ident with
             ⟨_, $hi:ident⟩ | ⟨_, $hi:ident⟩))
