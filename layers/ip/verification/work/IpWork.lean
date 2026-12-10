@@ -34,3 +34,4 @@ import IpWork.NestedAddressCalls
 import IpWork.Loops.VariableScan
 import IpWork.ClockFrame
 import IpWork.Loops.OptionScans
+import IpWork.Loops.ChainScans
