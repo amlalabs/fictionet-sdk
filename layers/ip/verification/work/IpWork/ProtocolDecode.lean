@@ -1,3 +1,4 @@
+import Ipv6Walk
 import IpWork.ProtocolHelpers
 import IpWork.ProtocolStep
 
@@ -16,6 +17,7 @@ theorem ipv6.decode.work {R : Type _} (RecognizesInst : ipv6.Recognizes R) (p : 
     (W : Nat) (hWalk : ∀ bounds, bounds.end.val ≤ p.length →
       bounds.end.val = 40 + bounds.payload.val → Bounded (ipv6.walk RecognizesInst p bounds) W) :
     Bounded (ipv6.decode RecognizesInst p) (200 + 100 * p.length + W) := by
+  have hHeader : ipv6.HEADER.val = 40 := by rw [Ipv6Walk.k_header]; rfl
   unfold ipv6.decode
   bound_done_split
 

@@ -31,7 +31,6 @@ theorem icmp.Icmp.move_message_capacity_work
     Bounded (icmp.Icmp.move_message memoryMemoryInst self «from» «to») (3 + 3 * N) := by
   unfold icmp.Icmp.move_message
   bound_walk_split
-  bound_prep
   all_goals
     first
     | scalar_tac
