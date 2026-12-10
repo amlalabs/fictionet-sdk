@@ -132,9 +132,8 @@ fn retransmission(a: &mut Host) -> usize {
         lost += 1;
     }
     assert!(lost > 0, "text sent");
-    let flight = a.rows.0[0].as_ref().expect("row 0").flight.len();
-    std::println!("write: {lost} segments lost, {flight} flight groups");
-    let (len, _) = prepare(a, 600_000).expect("a retransmission");
+    std::println!("write: {lost} segments lost");
+    let (len, _) = prepare(a, 5_000).expect("a retransmission");
     len
 }
 
@@ -160,12 +159,12 @@ fn emit_writes_a_retransmission_and_a_reset() {
         let (mut a, _b) = connected(case);
         let len = retransmission(&mut a);
         let mut out = vec![0u8; len];
-        let (c, ()) = counted(|| Layer::emit(&mut a, 600_000, &mut out));
+        let (c, ()) = counted(|| Layer::emit(&mut a, 5_000, &mut out[..]));
         // A segment for a port no row has: the host owes a reset and writes it.
-        let _ = a.take(&B_TO_A, &stray(), Syns::Taken, 600_000);
-        let (reset_len, _) = prepare(&mut a, 600_000).expect("a reset");
+        let _ = a.take(&B_TO_A, &stray(), Syns::Taken, 5_000);
+        let (reset_len, _) = prepare(&mut a, 5_000).expect("a reset");
         let mut reset = vec![0u8; reset_len];
-        let (c1, ()) = counted(|| Layer::emit(&mut a, 600_000, &mut reset));
+        let (c1, ()) = counted(|| Layer::emit(&mut a, 5_000, &mut reset[..]));
         let (f, r, e) = places(case);
         std::println!(
             "emit: {len} octets: {c} callbacks, reset {reset_len} octets: {c1} callbacks"
@@ -181,7 +180,7 @@ fn unsent_drops_a_retransmission() {
     let one = |case: Case| {
         let (mut a, _b) = connected(case);
         retransmission(&mut a);
-        let (c, ()) = counted(|| Layer::unsent(&mut a, 600_000, SendRefusal::NoRoute));
+        let (c, ()) = counted(|| Layer::unsent(&mut a, 5_000, SendRefusal::NoRoute));
         let (f, r, _) = places(case);
         (c, unsent_bound(f, r))
     };
@@ -193,7 +192,7 @@ fn too_large_chosen_lowers_the_segment_size() {
     let one = |case: Case| {
         let (mut a, _b) = connected(case);
         retransmission(&mut a);
-        let (c, ()) = counted(|| a.too_large_chosen(600_000, 600));
+        let (c, ()) = counted(|| a.too_large_chosen(5_000, 600));
         let (f, r, _) = places(case);
         (c, too_large_chosen_bound(f, r))
     };

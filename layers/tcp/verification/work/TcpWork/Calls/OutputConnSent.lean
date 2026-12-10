@@ -29,13 +29,6 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) (built : output.Built) (now : Std.U64) :
     Bounded (output.Conn.sent i1 i2 i3 i4 self built now)
       (8000 + 30 * self.flight.len.val + 3 * self.sacked.len.val) := by
-  have retransmitted := flight.Flight.retransmitted_len i3 i4
-  have repaired := flight.Flight.repaired_len i3 i4
-  have resent := output.Conn.resent_flight i1 i2 i3 i4
-  have idle_sent := alive.Conn.idle_sent_flight i1 i2 i3 i4
-  have fin_recorded := flight.Flight.record_fin_len i3 i4
-  have after_fin := output.Conn.after_fin_sent_flight i1 i2 i3 i4
-  have karn := output.Conn.sent_karn_flight i1 i2 i3 i4
   unfold Counted.Bounded
   intro r c h
   unfold output.Conn.sent at h
@@ -52,6 +45,13 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k4 : c4 ≤ 1500 + 25 * self.flight.len.val := Counted.Bounded.run_le (by clear h_5; bound_done) h4
   have f4 : x.2.2.2.1.len.val ≤ self.flight.len.val + 5 := by
     clear h_5
+    have retransmitted := flight.Flight.retransmitted_len i3 i4
+    have repaired := flight.Flight.repaired_len i3 i4
+    generalize flight.Flight.retransmitted i3 i4 = RT at h4 retransmitted
+    generalize flight.Flight.repaired i3 i4 = RP at h4 repaired
+    generalize flight.Flight.has_retry (E := E) = HR at h4
+    generalize flight.Flight.retries_fin (E := E) = RF at h4
+    generalize seq.min64 = MIN at h4
     run_tree h4
     all_goals run_leaf h4
   obtain ⟨resend, agreed, congestion, f, repairs_fin⟩ := x
@@ -65,6 +65,9 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k8 : c8 ≤ 500 + 3 * self.sacked.len.val := Counted.Bounded.run_le (by clear h_9; bound_done) h8
   have f8 : self1.flight.len.val ≤ f.len.val := by
     clear h_9
+    have resent := output.Conn.resent_flight i1 i2 i3 i4
+    generalize output.Conn.resent i1 i2 i3 i4 = RS at h8 resent
+    generalize output.Conn.resend_waits i1 i2 i3 i4 = RW at h8
     run_tree h8
     all_goals run_leaf h8
   obtain ⟨i, c10, c11, h10, h_11, e11⟩ := Counted.run_bind_inv_explicit h_9
@@ -82,6 +85,8 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k16 : c16 ≤ 300 := Counted.Bounded.run_le (by clear h_17; bound_done) h16
   have f16 : self2.flight.len.val ≤ self1.flight.len.val := by
     clear h_17
+    have idle_sent := alive.Conn.idle_sent_flight i1 i2 i3 i4
+    generalize alive.Conn.idle_sent i1 i2 i3 i4 = IS at h16 idle_sent
     run_tree h16
     all_goals run_leaf h16
   -- A FIN recorded.
@@ -90,6 +95,10 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k18 : c18 ≤ 600 := Counted.Bounded.run_le (by clear h_19; bound_done) h18
   have f18 : y.1.flight.len.val ≤ self2.flight.len.val := by
     clear h_19
+    have fin_recorded := flight.Flight.record_fin_len i3 i4
+    have after_fin := output.Conn.after_fin_sent_flight i1 i2 i3 i4
+    generalize flight.Flight.record_fin i3 i4 = RF at h18 fin_recorded
+    generalize output.Conn.after_fin_sent i1 i2 i3 i4 = AF at h18 after_fin
     run_tree h18
     all_goals run_leaf h18
   obtain ⟨self3, «end»⟩ := y
@@ -100,6 +109,8 @@ theorem output.Conn.sent.work {B : Type _} {E : Type _}
   have k20 : c20 ≤ 300 := Counted.Bounded.run_le (by clear h_21; bound_done) h20
   have f20 : self4.flight.len.val ≤ self3.flight.len.val := by
     clear h_21
+    have karn := output.Conn.sent_karn_flight i1 i2 i3 i4
+    generalize output.Conn.sent_karn i1 i2 i3 i4 = SK at h20 karn
     run_tree h20
     all_goals run_leaf h20
   -- The new text recorded in the flight table, the timers and state.
