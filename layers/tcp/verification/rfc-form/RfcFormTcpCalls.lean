@@ -1161,9 +1161,9 @@ theorem latest_ge_of_mem {l : List (CallsEv Message)} {e : CallsEv Message} {t :
     · rw [ht]; exact Nat.le_max_left _ _
     · exact Nat.le_trans (ih hmem) (Nat.le_max_right _ _)
 
-theorem nonDecreasing_append_const {l extra : List (CallsEv Message)} {t : Nat}
+theorem nonDecreasing_append_const {cookies : Option Cookie.Tag} {l extra : List (CallsEv Message)} {t : Nat}
     (hnd : NonDecreasing l)
-    (ht : (form Message cfgOf secret tolPpm cfg).latest l ≤ t)
+    (ht : (form Message cfgOf secret tolPpm cfg cookies).latest l ≤ t)
     (hex : ∀ e ∈ extra, e.time = some t) :
     NonDecreasing (l ++ extra) := by
   unfold NonDecreasing at hnd ⊢
