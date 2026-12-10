@@ -132,8 +132,14 @@ pub mod smol {
     /// What `SocketSet::get_mut` gives for a TCP socket.
     type TcpMut = tcp::Socket<'static>;
 
-    /// smoltcp here is built with no congestion controller to choose.
-    const fn set_congestion(_: &mut TcpMut, _: crate::stack::Congestion) {}
+    /// No congestion controller, whatever the setting asks: the difftest
+    /// builds smoltcp without `socket-tcp-reno` and `socket-tcp-cubic`,
+    /// but a workspace build unifies features (the stack's benches turn
+    /// `socket-tcp-reno` on), and smoltcp's default controller follows
+    /// them. Set every time, a run is the same in every build.
+    fn set_congestion(socket: &mut TcpMut, _: crate::stack::Congestion) {
+        socket.set_congestion_control(tcp::CongestionControl::None);
+    }
 
     /// smoltcp takes no data before ESTABLISHED, so none goes back to LISTEN.
     const fn abandoned(_: &mut TcpMut) -> u64 {

@@ -364,6 +364,8 @@ impl Settings {
             f(TcpSetting::UserTimeoutMs(self.user_timeout_ms));
         }
         if self.keep_alive_ms != o.keep_alive_ms {
+            // The interval paces every keep-alive, as smoltcp's.
+            f(TcpSetting::KeepAliveIntvlMs(self.keep_alive_ms));
             f(TcpSetting::KeepAliveMs(self.keep_alive_ms));
         }
     }
@@ -998,7 +1000,8 @@ impl<'a> Socket<'a> {
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
-    /// 3.8.4).
+    /// 3.8.4): the idle time before the first keep-alive and the time
+    /// between unanswered ones, as smoltcp's.
     pub const fn set_keep_alive(&mut self, interval: Option<Duration>) {
         let s = &mut self.shell_mut().settings;
         s.keep_alive_ms = millis_or_far(interval);
