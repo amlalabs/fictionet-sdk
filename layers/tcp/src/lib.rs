@@ -1250,10 +1250,10 @@ impl<M: Memory> Tcp<M> {
 
     /// The header-predicted branch for a pure ACK (no text, no SYN, RST,
     /// FIN, URG, ECE or CWR, at RCV.NXT) on the row at `at` in SYN-RECEIVED
-    /// or in FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK, whose header `take`
-    /// checked (`bytes`, at least 20 octets): `None` when the segment is not
-    /// what it predicts, and
-    /// nothing was written. It makes the general path's steps for such an
+    /// or in FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK, at `now`, the host
+    /// clock `take` stepped. It checks the whole prediction itself; when the
+    /// segment is not what it predicts it answers `None` and writes nothing.
+    /// It makes the general path's steps for such an
     /// ACK (section 3.10.7.4, fifth check), in its order: the ACK of our
     /// SYN (`ack_of_syn`), SND.UNA and the send window as on an ESTABLISHED
     /// row, then the state's own step (`after_ack`): FIN-WAIT-1 to
