@@ -125,7 +125,7 @@ theorem Seat.synAck_ack
   simp
 
 /-- The seated row's state. -/
-theorem seatRow_state : (seatRow accepted ackOwed start sent).state = accepted.state := rfl
+theorem seatRow_state_accepted : (seatRow accepted ackOwed start sent).state = accepted.state := rfl
 
 /-- The seated row is SYN-RECEIVED. -/
 theorem Seat.state
