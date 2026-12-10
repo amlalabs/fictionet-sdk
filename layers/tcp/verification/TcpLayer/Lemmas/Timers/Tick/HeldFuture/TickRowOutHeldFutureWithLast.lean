@@ -56,6 +56,7 @@ import TcpLayer.Lemmas.Timers.Tick.Slot
 import TcpLayer.Effect.Tcp.TickRowForTake
 import TcpLayer.Effect.Conn.TimersSettle
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -369,7 +370,7 @@ theorem tick_row_held_future_rel_with_last [noCookie : NoCookieKey cookieKey] {s
         obtain ⟨w, _, hw⟩ := TcpEffect.settle_exists r2.timers
         have hC := (TcpLayerTopTimersTickEcnSlot.slotInv_ecn_release (es := [e0]) (cs' := newCs)
           (inc := inc) (inc' := inc') bR bM eR eM hB hftI hunaI keptIdleFields.owes (Or.inr hdeadI) hr2 hw
-          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr hno'
+          (by rw [hid]; exact hcs) (by rw [hid]; exact newLast) rfl hpr (by exact_flag hno')
           (fun mask' heq => by rw [hid]; exact hrm2 mask' heq w)).1
         have hT := slotInv_tick_tail hC (show HasFourTuple r2.state by rw [k1]; exact hft) k9
           (tick_ack_cases hack_s) hpers hwt

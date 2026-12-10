@@ -43,6 +43,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -206,7 +207,7 @@ theorem goStep_slice [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M B
       (entries inc'.log) inc'.start.isReopened (inc'.own.any Ev.isRebuilt) := by
     rw [show inc' = procInc inc [Entry.received x m] from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (by exact_flag hnp)
   refine ⟨hrecvx, hnp', fun hacks hok est => ?_⟩
   refine
     { time := hxt

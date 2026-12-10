@@ -50,6 +50,7 @@ import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Sack.Inv.PruneBelowLen
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -183,7 +184,7 @@ theorem go_slice_reads_react [noCookie : NoCookieKey cookieKey] (rb : Usize) (ke
     hm.in_names hcs hm.not_ended (by rw [env.phase]; intro hh; cases hh) htimeH hact
     hes hrest hfits hdispatch complete
     (fun n hn => by rw [hnet] at hn; obtain rfl := Option.some.inj hn; exact hT)
-  refine ⟨?_, hN⟩
+  refine ⟨?_, (by exact_flag hN)⟩
   cases optUrg <;> simpa only [ur, uEs] using h
 
 #print axioms go_slice_reads_react
@@ -343,7 +344,7 @@ theorem goStep_slice_react_reads [noCookie : NoCookieKey cookieKey] {mem : memor
   · cases optUrg <;> simpa only [es, rest] using hreads
   · rw [show inc' = procInc inc (Entry.received x m :: es) from rfl,
       TcpLayerTopDataGeneralGoLog.procInc_entries]
-    exact hnp
+    exact (by exact_flag hnp)
 
 #print axioms goStep_slice_react_reads
 

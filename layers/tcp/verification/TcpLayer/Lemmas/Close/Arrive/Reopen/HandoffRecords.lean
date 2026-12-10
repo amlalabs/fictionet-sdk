@@ -6,6 +6,7 @@ import TcpLayer.Lemmas.Handshake.Arrive.ListenSyn.Row.HistoryFacts
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
 import TcpLayer.Lemmas.Timers.Tick.Close.Inc
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open TcpProtoSpec TcpProtoSpec.HostForm
 open TcpLayerTopRecoverable
@@ -376,7 +377,7 @@ theorem handoff_donor_closed_inc [noCookie : NoCookieKey cookieKey]
       true := by
     rw [terminal]
     exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
-  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ done
+  refine TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended endedNow route ?_ ?_ (by exact_flag done)
     (fun _ _ _ _ _ => Or.inr (Or.inr endedNow)) (fun _ _ _ _ _ _ _ => Or.inr endedNow)
     (TcpLayerTopDataRelOnTime.closed_inc_ended_timed_of_rowsInv clock reads
       (fun n seen c inRecord => (facts n seen c inRecord).1)

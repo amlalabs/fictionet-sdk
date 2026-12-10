@@ -76,6 +76,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Effect.Arrive.Has
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -637,7 +638,7 @@ theorem arrive_synSent_zeroMss_synAck_taken [noCookie : NoCookieKey cookieKey]
         rw [← entriesA]; exact noPending
       obtain ⟨t1, t2, -, -, -, t6, t7⟩ := TcpLayerTopHandshakeSynSentZeroMssTrace.noRoomAbort_close_trace
         (tcpLocalConfigOf config.receive_bytes) key specNet 0 tcpEndpointConfig inc.agreed (entries inc.log)
-        inc.start.isReopened x m txA more nativeClock.val traceInc noPend timesInc abort
+        inc.start.isReopened x m txA more nativeClock.val traceInc (by exact_flag noPend) timesInc abort
         (by rw [← entriesA]; exact rmi.not_ended) (by rw [← entriesA]; exact rmi.not_awaiting_rst)
         (by rw [← entriesA]; exact phaseReply)
         (by rw [← entriesA]; exact laA) (by rw [← entriesA]; exact twA)
