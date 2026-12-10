@@ -28,7 +28,12 @@ fn opened() -> TestSocket {
 /// The connection of `opened` ESTABLISHED at time 0, the peer offering
 /// no Timestamps, nothing owed.
 fn established() -> TestSocket {
-    let mut s = opened();
+    handshake(opened())
+}
+
+/// `s`, its OPEN called, ESTABLISHED at time 0, the peer offering no
+/// Timestamps, nothing owed.
+fn handshake(mut s: TestSocket) -> TestSocket {
     let _ = s.pull(0).expect("SYN");
     s.send(
         0,
@@ -127,4 +132,52 @@ fn timestamps_setting_reaches_the_connection() {
     s.set_tsval_generator(None);
     assert!(!s.timestamp_enabled());
     assert!(s.pull(0).expect("SYN").timestamp.is_none());
+}
+
+/// The difftest's keepalive-dead-peer, from ESTABLISHED at 0 with a
+/// keep-alive interval of 1 s and a user timeout of 5 s, the peer heard
+/// last at 0 and answering nothing: as smoltcp 0.14's socket, whose
+/// keep-alive interval paces the first keep-alive and every one after it
+/// (`Timer::rewind_keep_alive` after each send), a keep-alive goes at 1, 2,
+/// 3 and 4 s, and the connection ends when the timeout has passed since
+/// the peer was last heard, at 5 s (`timed_out`). Ours sends no reset
+/// there: the user timeout deletes the connection (RFC 9293 section
+/// 3.10.8), where smoltcp sends one.
+fn dead_peer(mut s: TestSocket) {
+    assert_eq!(s.keep_alive(), Some(Duration::from_millis(1000)));
+    assert_eq!(s.timeout(), Some(Duration::from_millis(5000)));
+    for at in [1000, 2000, 3000, 4000] {
+        recv_nothing(&mut s, at - 1);
+        let probe = s.pull(at).expect("a keep-alive");
+        assert_eq!(probe.seq_number, LOCAL_SEQ, "SEG.SEQ = SND.NXT - 1");
+        assert_eq!(probe.ack_number, Some(REMOTE_SEQ + 1));
+        assert!(probe.payload.is_empty());
+    }
+    recv_nothing(&mut s, 4999);
+    assert_eq!(s.state(), State::Established);
+    recv_nothing(&mut s, 5000);
+    assert_eq!(s.state(), State::Closed);
+}
+
+/// `dead_peer` with both settings given before the OPEN, as the difftest
+/// gives them.
+#[test]
+fn keep_alive_set_before_open_paces_every_probe() {
+    let mut s = socket();
+    s.set_keep_alive(Some(Duration::from_millis(1000)));
+    s.set_timeout(Some(Duration::from_millis(5000)));
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    dead_peer(handshake(s));
+}
+
+/// `dead_peer` with both settings given once the connection is
+/// ESTABLISHED.
+#[test]
+fn keep_alive_set_when_established_paces_every_probe() {
+    let mut s = socket();
+    s.connect(REMOTE_END, LOCAL_END).unwrap();
+    let mut s = handshake(s);
+    s.set_keep_alive(Some(Duration::from_millis(1000)));
+    s.set_timeout(Some(Duration::from_millis(5000)));
+    dead_peer(s);
 }
