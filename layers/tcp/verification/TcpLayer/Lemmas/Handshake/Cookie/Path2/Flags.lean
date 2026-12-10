@@ -7,8 +7,8 @@ import TcpLayer.Lemmas.Cookie.Tag
 # Segments the confirm hook never seats
 
 `open_cookie_listener` seats only for a segment with ACK set and SYN and RST
-clear (`confirmBits flags = ACK`). A segment without ACK (a SYN, say) is never
-a confirmation.
+clear (`confirmBits flags = ACK`). A segment without ACK (a SYN, say), or with
+RST, is never a confirmation.
 -/
 
 open Aeneas Aeneas.Std Result
@@ -27,5 +27,14 @@ theorem confirmBits_ne_of_no_ack {flags : U8} (noAck : (flags &&& arrive.ACK) = 
   rw [TcpLayerHas.has_eq, noAck] at test
   rw [← (Result.ok_injective test)] at ack
   exact absurd ack (by decide)
+
+/-- A segment with RST is not a confirmation. -/
+theorem confirmBits_ne_of_rst {flags : U8} (rst : (flags &&& arrive.RST) ≠ 0#u8) :
+    TcpEffect.confirmBits flags ≠ arrive.ACK := by
+  intro bits
+  have noRst := (TcpLayerCookieTag.ack_only_flags flags bits).2.2
+  have test := TcpLayerArrive.has_rst flags
+  rw [TcpLayerHas.has_eq, bne_iff_ne.mpr rst, noRst] at test
+  cases Result.ok_injective test
 
 end TcpLayerCookieListenSplit

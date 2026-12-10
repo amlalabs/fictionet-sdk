@@ -2,6 +2,7 @@ import TcpLayer.Lemmas.Handshake.Cookie.SeatedRow
 import TcpLayer.Lemmas.Handshake.SynRecv.ProcGo.AcceptAckSynAckedGo
 import TcpLayer.Lemmas.Handshake.SynRecv.Go.Tail.FinTailAck
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Handshake.Cookie.SeatedGate
 
 /-!
 # The ACK check on the row a cookie confirmation seats
@@ -37,13 +38,6 @@ set_option autoImplicit false
 namespace TcpLayerCookieSeatedAck
 
 variable {M Bf Rn Rw Ow : Type}
-
-/-- SEG.ACK lifted against ISS = SEG.ACK-1 (one cycle up) is ISS+1. -/
-theorem lifted_after_iss (k : Nat) (hk : k < 4294967296) :
-    TcpLayerAcceptable.lifted (4294967296 + (k + 4294967296 - 1) % 4294967296) k =
-      4294967296 + (k + 4294967296 - 1) % 4294967296 + 1 := by
-  unfold TcpLayerAcceptable.lifted TcpLayerAcceptable.dist
-  split <;> omega
 
 /-- `accept_ack` answers on the row a SYN-RECEIVED row enters with an
 advancing ACK. -/
