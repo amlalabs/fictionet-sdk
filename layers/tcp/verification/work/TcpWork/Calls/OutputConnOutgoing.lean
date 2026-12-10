@@ -16,8 +16,6 @@ theorem output.Conn.outgoing.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) (plan : output.Plan) (window : Std.U16) :
     Bounded (output.Conn.outgoing i1 i2 i3 i4 self plan window) (50 + 8 * self.early.len.val) := by
   unfold output.Conn.outgoing
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done_split
 
 end fictionet_layer_tcp.Counted

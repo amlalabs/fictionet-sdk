@@ -18,8 +18,6 @@ theorem output.Conn.plan_open.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) :
     Bounded (output.Conn.plan_open i1 i2 i3 i4 self) (100 + 3 * self.sacked.len.val + (self.incarnation.send.max.val - self.incarnation.send.una.val + 1) * (13 + 15 * self.flight.len.val + 2 * self.sacked.len.val)) := by
   unfold output.Conn.plan_open
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done
 
 end fictionet_layer_tcp.Counted

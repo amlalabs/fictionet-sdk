@@ -18,8 +18,6 @@ theorem output.Conn.plan_first.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) :
     Bounded (output.Conn.plan_first i1 i2 i3 i4 self) (30 + 2 * self.sacked.len.val) := by
   unfold output.Conn.plan_first
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done
 
 end fictionet_layer_tcp.Counted

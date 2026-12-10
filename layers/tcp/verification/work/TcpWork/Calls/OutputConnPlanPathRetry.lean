@@ -22,8 +22,6 @@ theorem output.Conn.plan_path_retry.work {B : Type _} {E : Type _}
   have r1 := seq.min64_le_right
   have r2 := seq.min64_min64_le_right
   unfold output.Conn.plan_path_retry
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done_split
 
 end fictionet_layer_tcp.Counted

@@ -17,8 +17,6 @@ theorem output.Conn.options.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) (flags : Std.U8) (has_text : Bool) :
     Bounded (output.Conn.options i1 i2 i3 i4 self flags has_text) (40 + 8 * self.early.len.val) := by
   unfold output.Conn.options
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done
 
 end fictionet_layer_tcp.Counted

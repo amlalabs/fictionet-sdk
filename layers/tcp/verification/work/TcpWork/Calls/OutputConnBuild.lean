@@ -17,8 +17,6 @@ theorem output.Conn.build.work {B : Type _} {E : Type _}
     (self : conn.Conn B E) (plan : output.Plan) :
     Bounded (output.Conn.build i1 i2 i3 i4 self plan) (80 + 8 * self.early.len.val) := by
   unfold output.Conn.build
-  bound_walk
-  bound_prep
-  all_goals scalar_tac
+  bound_done
 
 end fictionet_layer_tcp.Counted
