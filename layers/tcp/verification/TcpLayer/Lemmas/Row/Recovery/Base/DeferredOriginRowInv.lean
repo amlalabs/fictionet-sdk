@@ -21,6 +21,7 @@ import TcpLayer.Lemmas.Row.Iw.Count
 import TcpLayer.Lemmas.Row.Recovery.Base.DupAcksSnocLtQuiet
 import TcpLayer.Lemmas.Row.Recovery.Base.RetryOwedKept
 import TcpLayer.Lemmas.Scoreboard
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 
 open Aeneas Aeneas.Std Result
@@ -58,13 +59,16 @@ def KarnEv (a : Agreed) (tr : List (Entry Msg)) (i : Nat) : Prop :=
 /-- Karn's algorithm with Timestamps off (RFC 6298 section 3, `output.rs` `sent_karn`,
 `arrive.rs` `sample_karn`): a once-sent stream send that occupies sequence space and has no
 RTT sample, loss, timeout or retransmission after it in the log was sent while the marker
-times a segment, at or after the timed send. So the marker is active, and of the outstanding
+times a segment, at or after the timed send. A record opened from a cookie
+(`inc.own.any Ev.isRebuilt`) does not time its rebuilt <SYN,ACK>, which was never really
+sent at its clock (the exemption `PendingRttSamplesOkWith` and `RttPerRttOkWith` carry). So the marker is active, and of the outstanding
 positions below the marker's end the send occupies only ones of the timed segment: then it
 also occupies the timed segment's last octet. (The timed send is named by its log history,
 not by its clock and 32-bit position: more than 2^32 octets can go at one clock value.) -/
 def KarnUnsampled {Bf Rn : Type} (row : conn.Conn Bf Rn) (inc : Inc Msg) : Prop :=
   HasFourTuple row.state → row.agreed.stamps = .Off →
     ∀ i s n, (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       0 < s.seg.segLen →
@@ -696,7 +700,7 @@ theorem karnUnsampled_of_ev {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Ms
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s → 0 < s.seg.segLen →
       KarnEv inc.agreed (entries inc.log) i) : KarnUnsampled row inc :=
-  fun _ _ i s n hi hs ho hl hne => absurd (h i s n hi hs ho hl) hne
+  fun _ _ i s n hi _ hs ho hl hne => absurd (h i s n hi hs ho hl) hne
 
 /-- A log with no send. -/
 theorem karnUnsampled_of_no_sends {Bf Rn : Type} {row : conn.Conn Bf Rn} {inc : Inc Msg}

@@ -227,7 +227,8 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (answered : row'.probe_answered = row.probe_answered := by rr_keep)
     (iwCount : TcpLayerTopRowIwCount.IwCount row inc → TcpLayerTopRowIwCount.IwCount row' inc')
-    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc') :
+    (ltCredit : TcpLayerTopRowIwCount.LtCredit row inc → TcpLayerTopRowIwCount.LtCredit row' inc')
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowRecovery.RowRecovery row' inc' := by
   obtain ⟨four0, _, _, ss', _, _⟩ := finQueued_facts sync state
   have four : HasFourTuple row'.state → HasFourTuple row.state := fun _ => four0
@@ -307,7 +308,7 @@ theorem rowRecovery_snoc_close {row row' : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact ⟨o, ho, hseq, htime, hpos, hcount⟩
   · intro hst
     exact absurd hst ss'
-  · exact TcpLayerTopRowRecovery.karnUnsampled_snoc h.karn_unsampled four (by rw [agreedRow]) karn
+  · exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) h.karn_unsampled four (by rw [agreedRow]) karn
       una smax agreed log (fun _ _ hs => by cases hs)
   · exact TcpLayerTopRowRecovery.rtoEst_of_same h.rto_est_sync four rtt
       (by rw [agreed, log, rtoAfter_snoc_close])

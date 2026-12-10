@@ -547,7 +547,7 @@ fast recovery does not yet prove, in `AdvReactionOk`'s words: the RTT
 witness, the growth budget of the record after a repair, and the RTT
 obligation of a once-sent segment. -/
 def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
-    (x : Rx) (m : RecvMore) (optRtt optUrg : Option Nat) (c : CongestionVars) : Prop :=
+    (x : Rx) (m : RecvMore) (optRtt optUrg : Option Nat) (c : CongestionVars) (cookie : Bool) : Prop :=
   (∀ r, optRtt = some r → ReceiveRttWitness a tr x r) ∧
   (let tr3 : List (Entry Message) := tr ++ Entry.received x m ::
       (optEntry optRtt (Entry.rtt x.t) ++ optEntry optUrg (fun n => Entry.report x.t (.urgent n)));
@@ -573,6 +573,7 @@ def AdvReactionRest {Message : Type} (a : Agreed) (tr : List (Entry Message))
           if cubicOn ((tr3 ++ [Entry.congestion x.t c]).take k) = false then c0.cwnd - pc.cwnd else 0
         | _, _ => 0).sum ≤ maxSmssInRange (tr3 ++ [Entry.congestion x.t c]) i' tr3.length)) ∧
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+    (cookie = false ∨ s.seg.header.flags.syn = false) →
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
@@ -727,9 +728,9 @@ theorem adv_reaction_ok_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
-      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
+      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt)) :
     AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
-      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
+      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨r4, r5, r8⟩ := hrest
   obtain ⟨record, hl4, -, hep⟩ := adv_open_record (m := m) (optRtt := optRtt)
     (optUrg := optUrg) lcfg net hm hft hestL hnf hnew hcubic_off hopen hcap

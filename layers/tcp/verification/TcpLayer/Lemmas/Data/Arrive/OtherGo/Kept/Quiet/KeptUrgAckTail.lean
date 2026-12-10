@@ -190,7 +190,7 @@ theorem kept_quiet_adv_reaction_ok
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hnadv : ¬ c.send.una.val < ack.val) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) none none false := by
+      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
   have hs0 : sampOf c sg.stamps ack tv = none := by unfold sampOf; simp [hnadv]
   have hr0 : rttOf c sg.stamps ack tv = none := by unfold rttOf; simp [hnadv]
   rw [hs0, hr0]
@@ -405,10 +405,10 @@ retained FIN. The urgent report the run queued is
 /-- With no congestion record and no window-reduction entry, `AdvReactionOk`
 does not read the urgent report (it only enters the trace the congestion
 record and the reduction clause look at). -/
-theorem advReactionOk_urg_of_noCong {Message : Type} {lcfg : LocalConfig} {net : Network}
+theorem advReactionOk_urg_of_noCong {cookie : Bool} {Message : Type} {lcfg : LocalConfig} {net : Network}
     {a : Agreed} {tr : List (Entry Message)} {x : Rx} {m : RecvMore} {optRtt : Option Nat}
-    (u : Option Nat) (hr : AdvReactionOk lcfg net a tr x m optRtt none none false) :
-    AdvReactionOk lcfg net a tr x m optRtt u none false := by
+    (u : Option Nat) (hr : AdvReactionOk lcfg net a tr x m optRtt none none false cookie) :
+    AdvReactionOk lcfg net a tr x m optRtt u none false cookie := by
   obtain ⟨h1, h2, h3, -, -, h6, h7⟩ := hr
   refine ⟨h1, h2, h3, ?_, ?_, h6, h7⟩
   · intro _ hc
@@ -516,7 +516,7 @@ theorem kept_urg_adv_reaction_ok [noCookie : NoCookieKey cookieKey]
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+        m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   obtain ⟨tailCong, tailSend, tailState⟩ :=

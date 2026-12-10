@@ -494,7 +494,7 @@ theorem peerFin_fw1_iss_adv_reaction [noCookie : NoCookieKey cookieKey] {mem : m
       ceHon q (sampOf c sg.stamps ack tv))]) = true) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+      (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
@@ -675,7 +675,7 @@ theorem peerFin_finWait1_bare_adv_reaction [noCookie : NoCookieKey cookieKey] :
     let emitCwndRed := pinCwndRed c c2 ack sg
     let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] samp
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      x m optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed := by
+      x m optRtt (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro M Bf Rn Rw Ow mem laws config key s s' cs l h now at_ c c2 c' init inc rs0 net bts arv m sg

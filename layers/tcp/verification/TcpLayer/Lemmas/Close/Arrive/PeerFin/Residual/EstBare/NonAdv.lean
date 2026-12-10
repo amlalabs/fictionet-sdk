@@ -225,7 +225,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk [noCookie : NoCookieKey cookieKey] {s 
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed ∧
+        x m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) optCong emitCwndRed)
@@ -249,7 +249,7 @@ theorem peerFin_est_bare_nonAdv_procRowOk [noCookie : NoCookieKey cookieKey] {s 
   have hrs_nortt : ∀ e ∈ rs, e.isRtt = false := fun e he => (hrs_all e he).2
   have hreact_full : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
       (entries inc.log) (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none)
-      m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false :=
+      m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false (inc.own.any Ev.isRebuilt) :=
     peerFin_nonAdv_advReactionOk_urg hmatch0 env hft hiss_max hseg hack hgo hlift hnadv _
   refine ⟨none, false, rs, hreact_full, hrs, hstep, ?_⟩
   let x := openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] none

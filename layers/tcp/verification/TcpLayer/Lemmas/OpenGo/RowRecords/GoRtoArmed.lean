@@ -427,7 +427,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
   have old := hrec.1.karn_unsampled
   by_cases act : c.karn.active = true
   · by_cases act2 : c2.karn.active = true
-    · exact karnUnsampled_frame old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
+    · exact karnUnsampled_frame (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps (fun _ => karnKeep act2) unaLe
         (Nat.le_of_eq (by rw [smax])) hagreed hlog nosend
     · intro f off
       have off' : c'.agreed.stamps = .Off := by rw [k.agreed]; exact off
@@ -527,7 +527,7 @@ theorem ack_karnUnsampled (k : TailKeep c2 c')
           (go_four hout) estNew (by rw [k.cong]; exact fast2) hagreed hlog noEp
         exact karnUnsampled_of_settle (row' := c2) (inc := inc) (es := .received x m :: es) hlog
           nosend ⟨_, List.mem_cons_of_mem _ hmem, Or.inr (Or.inl ⟨t, y, rfl⟩)⟩ f off
-  · exact karnUnsampled_of_old_idle old (fun _ => hst.four) stamps
+  · exact karnUnsampled_of_old_idle (flag := hout.own_rebuilt) old (fun _ => hst.four) stamps
       (fun _ _ => by simpa using act) hagreed hlog nosend
 
 omit hrel hR hRows hNB hDue hslot hst hcs hm hrun x hx es hlog hes in

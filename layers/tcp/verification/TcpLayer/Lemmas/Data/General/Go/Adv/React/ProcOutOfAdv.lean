@@ -64,7 +64,8 @@ segment an RTT sample since its send or in this reaction). -/
 def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agreed)
     (tr : List (Entry Message))
     (x : Rx) (m : RecvMore)
-    (optRtt optUrg : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool) : Prop :=
+    (optRtt optUrg : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
+    (cookie : Bool) : Prop :=
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
     streamSend a (proj (tr.take i)) s.seg = true →
     (∃ y, occupies s.seg y = true ∧ (∀ k, i < k → k ≤ tr.length → outstanding (sndState a (proj (tr.take k))) y = true) ∧
@@ -149,6 +150,7 @@ def AdvReactionOk {Message : Type} (lcfg : LocalConfig) (net : Network) (a : Agr
        reducedThisWindow a tr = false))) ∧
   (repairs a tr x = true → ∃ c, optCong = some c ∧ c.cwnd ≤ c.ssthresh) ∧
   (∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+    (cookie = false ∨ s.seg.header.flags.syn = false) →
     streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
     (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
       lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
@@ -210,7 +212,7 @@ theorem go_slice_trace_proc (rb : Usize) (key : Std.Array U8 32#usize) (net : Ne
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed) :
+      emitCwndRed (inc.own.any Ev.isRebuilt)) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
@@ -277,7 +279,7 @@ theorem go_slice_trace_open_compatible (rb : Usize) (key : Std.Array U8 32#usize
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed) :
+      emitCwndRed (inc.own.any Ev.isRebuilt)) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
@@ -350,7 +352,7 @@ theorem go_slice_trace_adv (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     (hlocal : m.localAddress = net.localAddress)
     (hret : x.arrival.returnRoute.isSome → m.ipOptions.any ipOptionUnderstood)
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed) :
+      emitCwndRed (inc.own.any Ev.isRebuilt)) :
     EndpointTraceUntimed (tcpLocalConfigOf rb) key net 0 tcpEndpointConfig inc.agreed
         (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
         inc.start.isReopened offer handed (inc.own.any Ev.isRebuilt) ∧
@@ -459,7 +461,7 @@ theorem go_slice_reads_proc [noCookie : NoCookieKey cookieKey] (rb : Usize) (key
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
@@ -562,7 +564,7 @@ theorem go_slice_reads_open_compatible [noCookie : NoCookieKey cookieKey] (rb : 
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)
@@ -650,7 +652,7 @@ theorem go_slice_reads_adv [noCookie : NoCookieKey cookieKey] (rb : Usize) (key 
       m.localAddress = inc.pair.localSocket.address)
     (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
     (hreact : AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed (entries inc.log) x m optRtt optUrg optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = x.t)
     (hstep : ReactionStep rb key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs x.t optRtt optUrg optCong emitCwndRed)

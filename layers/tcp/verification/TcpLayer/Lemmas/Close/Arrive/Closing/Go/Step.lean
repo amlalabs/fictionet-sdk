@@ -408,7 +408,7 @@ theorem close_go_procOut [noCookie : NoCookieKey cookieKey] {mem : memory.Memory
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) [] samp) m optRtt none optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
@@ -641,7 +641,7 @@ def CloseGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
         rr ∧
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m optRtt none optCong emitCwndRed ∧
+        x m optRtt none optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' ∧
       TcpLayerTopRowRecovery.RtoEst c' inc' ∧
       (∀ t y, Entry.lossDetected t y ∈ rr → y = UInt32.ofNat c'.send.una.val)
@@ -719,7 +719,7 @@ theorem close_go_procOut_of_parts [noCookie : NoCookieKey cookieKey] {mem : memo
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
         (TcpLayerTopDataGeneralGoRttInputs.sampOf c sg.stamps ack tv)) m optRtt none optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (hok : ProcRowOk mem laws config key cookieKey s'
       (l ++ procEv (slotRecordId at_ c) inc.pair
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []

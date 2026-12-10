@@ -233,6 +233,7 @@ theorem honce_open {rb : Usize} {key : Std.Array U8 32#usize} {net : Network}
       y = (x.seg.header.dstPort, x.seg.header.srcPort))
     (tsval : conn.Conn.tx_tsval iR iM eR eM c = ok tv) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce inc.agreed (entries inc.log) i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState inc.agreed (proj (entries inc.log))) y = true ∧

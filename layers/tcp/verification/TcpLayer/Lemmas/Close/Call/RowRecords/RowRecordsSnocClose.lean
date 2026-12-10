@@ -105,7 +105,8 @@ theorem rowRecords_snoc_close
     (resend : row'.incarnation.resend = row.incarnation.resend := by rfl)
     (settings : row'.settings.reports = row.settings.reports := by rr_keep)
     (limitedBit : (row.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 →
-      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h) :
+      (row'.cold_mask.val &&& conn.COLD_LIMITED.val) ≠ 0 := by intro h; exact h)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowsInvPlus.RowRecords lwE row' inc' := by
   obtain ⟨recovery, reads, path, sack⟩ := h
   obtain ⟨four0, _, tw0, _, _, _⟩ := finQueued_facts sync state
@@ -140,7 +141,7 @@ theorem rowRecords_snoc_close
     · rw [congestion]
       exact lost (by rwa [sameLost] at hs)
   refine ⟨?_, ?_, ?_, ?_⟩
-  · exact rowRecovery_snoc_close recovery sync state iss una smax congestion retrans
+  · exact rowRecovery_snoc_close (flag := flag) recovery sync state iss una smax congestion retrans
       (by rw [sendCold]) agreedRow karn rtt lastSend window retransmit (by rw [ecn]) agreed log finNone (by rw [sendCold])
       (by rw [sendCold])
       (fun o => TcpLayerTopRowRecovery.FastGate.snoc_same o (fun _ => four0)

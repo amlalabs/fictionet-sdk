@@ -59,10 +59,11 @@ theorem rowRecovery_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {
     (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto)
     (notFast : row.congestion.recovery ≠ .Fast)
     (recoverMax : row.congestion.recover.val + 1 = row.send.max.val)
-    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc')
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
-  have answered := rowRecovery_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff row.ack_owed
+  have answered := rowRecovery_synRecv_nonProc (flag := flag) (inc' := inc') (x := x) (m := m) eff row.ack_owed
     true row.challenge row.ecn.ece_owed row.cold_mask eff old hne (.inr (.inl hact)) hag hlog rfl
     hnest
   rw [passiveSynRetryRow_eq] at r1 ⊢
@@ -232,7 +233,8 @@ theorem rowRecords_synRecv_retry
     (sent : (ourSyns inc.proto).any (·.isSynAck) = true)
     (owed : Reply.synAck ∈ owedReplies inc'.agreed inc'.proto)
     (noFin : ourFinSeq inc.proto = none)
-    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    (r1 : R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc')
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords lwE (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
   obtain ⟨recovery, reads, path, sack⟩ := old
@@ -240,7 +242,7 @@ theorem rowRecords_synRecv_retry
   have recoverMax : row.congestion.recover.val + 1 = row.send.max.val := by
     have r := congrArg UScalar.val (fresh.recover_iss (Or.inr hsent))
     omega
-  refine ⟨rowRecovery_synRecv_retry eff recovery hact hag hlog hnest una hsent maxOne sent owed
+  refine ⟨rowRecovery_synRecv_retry (flag := flag) eff recovery hact hag hlog hnest una hsent maxOne sent owed
       fresh.not_fast recoverMax r1,
     rowReads_synRecv_retry eff reads hsr hle hact hnc hag hlog una hsent sent noFin, ?_, ?_⟩
   · rw [passiveSynRetryRow_eq]
@@ -262,10 +264,11 @@ theorem r1Row_synRecv_retry {row : conn.Conn Bf Rn} {inc inc' : Inc Msg} {x : Rx
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
     (hnest : established inc.agreed inc.proto = false)
-    (advice : R1Advice (TcpEffect.passiveSynRetryRow { row with now := eff }) inc') :
+    (advice : R1Advice (TcpEffect.passiveSynRetryRow { row with now := eff }) inc')
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     R1Row (TcpEffect.passiveSynRetryRow { row with now := eff }) inc' := by
   have hne : x.d.action ≠ .process := by rw [hact]; decide
-  have answered := rowRecovery_synRecv_nonProc (inc' := inc') (x := x) (m := m) eff row.ack_owed
+  have answered := rowRecovery_synRecv_nonProc (flag := flag) (inc' := inc') (x := x) (m := m) eff row.ack_owed
     true row.challenge row.ecn.ece_owed row.cold_mask eff old hne (.inr (.inl hact)) hag hlog rfl
     hnest
   rw [passiveSynRetryRow_eq] at advice ⊢

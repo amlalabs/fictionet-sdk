@@ -449,7 +449,8 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (old : RowRecovery row inc)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecovery { row with now := eff, owes := ow } inc' := by
   have hne : x.d.action ≠ .process := TcpLayerTopHandshakeSynSentDropSpec.ne_process_of_drop hact
   have hproto : inc'.proto = inc.proto ++ [.received x] := by
@@ -562,7 +563,7 @@ theorem rowRecovery_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     exact TcpLayerTopRowRecovery.synResentTimeout_of_same old id rfl
         (by rw [hproto, TcpLayerTopHandshakePreEstRxTrace.ourSyns_snoc_rx])
   case karn_unsampled =>
-    exact TcpLayerTopRowRecovery.karnUnsampled_snoc old.karn_unsampled id rfl rfl rfl rfl hag hlog
+    exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) old.karn_unsampled id rfl rfl rfl rfl hag hlog
         (fun _ _ h => by cases h)
   case rto_est_sync =>
     exact TcpLayerTopRowRecovery.rtoEst_of_same old.rto_est_sync id rfl
@@ -687,9 +688,10 @@ theorem rowRecords_synSent_drop {row : conn.Conn Bf Rn} {inc inc' : Inc Msg}
     (hle : row.now.val ≤ eff.val)
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
-    (hlog : entries inc'.log = entries inc.log ++ [.received x m]) :
+    (hlog : entries inc'.log = entries inc.log ++ [.received x m])
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     RowRecords (runsLaw laws) { row with now := eff, owes := ow } inc' :=
-  ⟨rowRecovery_synSent_drop eff ow h.1 hact hag hlog,
+  ⟨rowRecovery_synSent_drop (flag := flag) eff ow h.1 hact hag hlog,
    rowReads_synSent_drop eff ow h.2.1 hss hle hact hag hlog,
    h.2.2.1.of_append (TcpLayerTopRowPath.RowPathCong.same_state rfl) rfl rfl rfl rfl hlog
      (fun e he _ _ => by rw [List.mem_singleton] at he; subst he; exact ⟨nofun, nofun⟩),
@@ -713,10 +715,11 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
+    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
   h.of_snoc
-    (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
+    (fun hr => rowRecords_synSent_drop (flag := flag) eff ow hr hss hle hact hag hlog)
     (fun _ _ waiting => by
       change row.state = .FinWait2 at waiting
       rw [hss] at waiting

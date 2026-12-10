@@ -136,7 +136,8 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
     (hfloor : row.congestion.mss.val ≤ row.congestion.cwnd.val → cmss.val ≤ cwnd.val)
     (honeSegment : row.send.una.val = row.send.iss.val + 1 →
       row.congestion.cwnd.val ≤ row.congestion.mss.val → cwnd.val ≤ cmss.val)
-    (hsent : row.send.max ≠ row.send.iss) :
+    (hsent : row.send.max ≠ row.send.iss)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     TcpLayerTopRowsInvPlus.RowRecords lwE after inc' := by
   set e : Entry Msg := .wire (.pathMtuReduced t n)
   set ev : Event := .pathMtuReduced t n
@@ -325,7 +326,7 @@ theorem rowRecords_of_path_cut {Bf Rn : Type}
           rw [hos_eq] at hsyns
           exact hrec0.syn_resent_timeout hst hsyns
     case karn_unsampled =>
-      exact TcpLayerTopRowRecovery.karnUnsampled_snoc hrec0.karn_unsampled
+      exact TcpLayerTopRowRecovery.karnUnsampled_snoc (flag := flag) hrec0.karn_unsampled
           (by rw [ha_shape]; exact id) (by rw [ha_shape]) (by rw [ha_shape])
           (by rw [ha_shape]) (by rw [ha_shape]) hag' hent' (fun _ _ => nofun)
     case rto_est_sync =>

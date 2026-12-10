@@ -296,6 +296,7 @@ theorem adv_base_any [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} 
       inc.agreed (entries inc.log ++ Entry.received x m ::
         headEs x.t (rttOf c sg.stamps ack tv) optUrg)) ∧
     (∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -473,7 +474,7 @@ theorem adv_open_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Boo
     (hncut : ¬ eceCut c sg) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by
@@ -553,7 +554,7 @@ theorem adv_fast_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Boo
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by

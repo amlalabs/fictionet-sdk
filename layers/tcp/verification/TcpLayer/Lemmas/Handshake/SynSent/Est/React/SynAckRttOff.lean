@@ -488,6 +488,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
     (ht : ∀ e ∈ entries inc.log, e.time ≤ x.t)
     (sel : ¬ KarnSelected c ack) :
     ∀ i s n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
       streamSend a' (proj ((entries inc.log).take i)) s.seg = true →
       sentOnce a' (entries inc.log) i s →
       RttSamplingPossible a' (entries inc.log ++ [.received x m]) i (entries inc.log).length →
@@ -498,7 +499,7 @@ theorem synAck_karn_none (hm : RowMatchesInc lwB lwE l nm c inc) (hst : c.state 
   have hs := TcpLayerTopHandshakeSynSentEstFields.synSentSnd_of_match hm hst sent maxBound una
   have noProcE : NoProc (proj (entries inc.log)) := noProc
   have hunaEq : c.send.una.val = c.send.iss.val := congrArg UScalar.val una
-  intro i s n hi hget hss honce hsamp hcov
+  intro i s n hi hget _ hss honce hsamp hcov
   obtain ⟨y, hocc, hout, -⟩ := hcov
   have hssI : streamSend inc.agreed (proj ((entries inc.log).take i)) s.seg = true :=
     (TcpLayerTopHandshakeSynSentAgreedRttRules.take_streamSend inc.agreed a'
@@ -588,6 +589,7 @@ theorem synAck_rtt_off
       (rtt = none →
         let tr := entries inc.log
         ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+          (inc.own.any Ev.isRebuilt = false ∨ s.seg.header.flags.syn = false) →
           streamSend a' (proj (tr.take i)) s.seg = true → sentOnce a' tr i s →
           RttSamplingPossible a' (tr ++ [.received x m]) i tr.length →
           ¬ (∃ y, occupies s.seg y = true ∧ outstanding (sndState a' (proj tr)) y = true ∧

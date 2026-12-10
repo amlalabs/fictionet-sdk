@@ -106,7 +106,7 @@ theorem go_react_inputs_open {mem : memory.Memory M Bf Rn Rw Ow}
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : ∀ q (optUrg : Option Nat), AdvReactionRest inc.agreed (entries inc.log) (xOf q) m
-      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
+      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt)) :
     ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) →
       ∀ idx r, inc.proto[idx]? = some (.received r) →
@@ -117,7 +117,7 @@ theorem go_react_inputs_open {mem : memory.Memory M Bf Rn Rw Ow}
         AckDeferredBelow l (slotRecordId at_ c) r) ∧
     (∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        (xOf q) m optRtt optUrg (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false) ∧
+        (xOf q) m optRtt optUrg (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false (inc.own.any Ev.isRebuilt)) ∧
     (∀ e ∈ ([] : List (Entry Msg)), Reaction e ∧ e.time = c.now.val) ∧
     (∀ e ∈ ([] : List (Entry Msg)), e.isRtt = false) ∧
     (∀ tr : List (Entry Msg),

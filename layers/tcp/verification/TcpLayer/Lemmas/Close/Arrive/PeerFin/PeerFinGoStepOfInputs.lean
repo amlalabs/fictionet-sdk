@@ -147,7 +147,7 @@ structure PeerFinGoResult {M Bf Rn Rw Ow : Type}
   reaction :
     let x := peerFinRx c bts arv q sampled_timestamp
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-      x m rtt_report urgent_offset congestion emit_cwnd_reduced
+      x m rtt_report urgent_offset congestion emit_cwnd_reduced (inc.own.any Ev.isRebuilt)
   reaction_entries : ∀ e ∈ reactions, Reaction e ∧ e.time = c.now.val
   reaction_step :
     let x := peerFinRx c bts arv q sampled_timestamp

@@ -192,7 +192,7 @@ theorem peerFinGoInputsResidual_holds [noCookie : NoCookieKey cookieKey] : PeerF
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
           (openRx c c.now.val bts arv .process (arv.ce && rxInWin c arv.segment && ecnOn c) []
             (sampOf c sg.stamps ack tv)) m (rttOf c sg.stamps ack tv) none (pinCong c c2 c' ack)
-          (pinCwndRed c c2 ack sg) := by
+          (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
       by_cases hadv : c.send.una.val < ack.val
       · exact Or.inr (TcpLayerTopAdvReactionPinned.adv_reaction_ok_pinned_any (m := m) hrel hR hRows
           hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo htk.congestion
@@ -490,7 +490,7 @@ theorem peerFinGoInputsResidual_holds [noCookie : NoCookieKey cookieKey] : PeerF
             pinCwndRed c c2 ack sg = false) ∨
             AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
               (openRx c c.now.val bts arv .process (arv.ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m
-              (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+              (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) (inc.own.any Ev.isRebuilt) := by
           by_cases hadv : c.send.una.val < ack.val
           · exact Or.inr (TcpLayerTopAdvReactionPinned.adv_reaction_ok_pinned_any (m := m) hrel hR
               hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn hack hnet hdst hsrc hrr hgo

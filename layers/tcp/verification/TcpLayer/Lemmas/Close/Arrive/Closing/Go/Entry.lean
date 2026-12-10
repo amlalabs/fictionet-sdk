@@ -297,7 +297,7 @@ theorem adv_entry_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Bo
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false := by
+      (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by
@@ -479,7 +479,7 @@ theorem entry_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : c.sen
     (hadv : c.send.una.val < ack.val)
     (hent : TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none (exitCong c2) false := by
+      (rttOf c sg.stamps ack tv) none (exitCong c2) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   obtain ⟨-, -, -, -, -, -, hsend, -⟩ := adv_tail H hiu hadv

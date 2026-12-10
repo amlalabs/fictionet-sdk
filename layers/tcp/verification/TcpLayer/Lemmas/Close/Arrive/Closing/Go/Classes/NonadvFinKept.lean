@@ -242,7 +242,7 @@ def Out (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws mem)
     (entries inc.log ++ Entry.received (xOf c bts arv sg ack tv) m ::
       burstEs c.now.val optRtt none optCong emit) rr ∧
   AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-    (xOf c bts arv sg ack tv) m optRtt none optCong emit ∧
+    (xOf c bts arv sg ack tv) m optRtt none optCong emit (inc.own.any Ev.isRebuilt) ∧
   ProcRowOk mem laws config key cookieKey s'
     (logOf l (slotRecordId at_ c) inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) at_ c'
     (incOf inc (xOf c bts arv sg ack tv) m optRtt optCong emit rr) ∧
@@ -618,7 +618,7 @@ state). -/
 theorem nonadv_reaction (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
     (hle : ack.val ≤ c.send.una.val) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false := by
+      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) := by
   have hnadv : ¬ c.send.una.val < ack.val := Nat.not_lt.mpr hle
   have hr : rttOf c sg.stamps ack tv = none := by
     unfold TcpLayerTopDataGeneralGoRttInputs.rttOf; simp [hnadv]
@@ -698,7 +698,7 @@ theorem nonadv_fin_kept (H : CTX) (hle : ack.val ≤ c.send.una.val) :
 /-- `AdvReactionOk` of class E: no congestion record, no window cut. -/
 theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false :=
+      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hE.1 (Nat.le_of_eq hE.2.2.2.2)
 
 /-! ### Class F: SEG.ACK < SND.UNA, no SACK entry, no ECN-Echo cut -/
@@ -706,7 +706,7 @@ theorem classE_reaction (H : CTX) (hE : ClassE c c2 sg ack) :
 /-- `AdvReactionOk` of class F: no congestion record, no window cut. -/
 theorem classF_reaction (H : CTX) (hF : ClassF c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none none false :=
+      (rttOf c sg.stamps ack tv) none none false (inc.own.any Ev.isRebuilt) :=
   nonadv_reaction H hF.1 (Nat.le_of_lt hF.2.2.2.2)
 
 /-! ### Class E3: an ACK of nothing new entering fast recovery -/

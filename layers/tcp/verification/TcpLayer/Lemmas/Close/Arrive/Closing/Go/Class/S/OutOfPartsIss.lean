@@ -532,7 +532,7 @@ theorem out_of_parts_iss [noCookie : NoCookieKey cookieKey] (H : CTX) (hui : c.s
       (entries inc.log ++ Entry.received X m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) none optCong emit) rr)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit)
+      (entries inc.log) X m (rttOf c sg.stamps ack tv) none optCong emit (inc.own.any Ev.isRebuilt))
     (hcong : Fld.cong_sync.holds (bufLaw laws) (runsLaw laws)
       (logOf l NM inc X m (rttOf c sg.stamps ack tv) optCong emit rr) NM c'
       (incOf inc X m (rttOf c sg.stamps ack tv) optCong emit rr))

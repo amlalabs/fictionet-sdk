@@ -144,6 +144,7 @@ private theorem pendingRtt_snoc_process_react {cookie : Bool}
     (hreact : ∀ e ∈ rs, e.isReaction = true)
     (h10 : PendingRttSamplesOkWith cookie a tr)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →
@@ -200,7 +201,7 @@ private theorem pendingRtt_snoc_process_react {cookie : Bool}
         rw [List.append_assoc, List.singleton_append]
       rw [split] at hiff
       exact hiff.mp sampling
-    rcases hrtt_new i s n hij hi hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
+    rcases hrtt_new i s n hij hi hck hss hso hocc currentSampling with ⟨k, t', r, hik, hklt, hk⟩ | ⟨k', t', r, hk'lt, hk'⟩
     · refine ⟨k, hik, ?_, t', r, ?_⟩
       · rw [reactionEnd_at_head_of_all_react hreact]; omega
       · rw [hget_lt hklt]; exact hk
@@ -230,6 +231,7 @@ theorem noPendingEndpointObligations_snoc_process_react
     (hrep_new : repairs a tr x = true →
       ∃ k' t' c, k' < rs.length ∧ rs[k']? = some (.congestion t' c) ∧ c.cwnd ≤ c.ssthresh)
     (hrtt_new : ∀ i s n, i < tr.length → tr[i]? = some (.sent s n) →
+      (cookie = false ∨ s.seg.header.flags.syn = false) →
       streamSend a (proj (tr.take i)) s.seg = true → sentOnce a tr i s →
       (∃ y, occupies s.seg y = true ∧ outstanding (sndState a (proj tr)) y = true ∧
         lt32 y (sndState a (proj tr ++ [.received x])).una = true) →

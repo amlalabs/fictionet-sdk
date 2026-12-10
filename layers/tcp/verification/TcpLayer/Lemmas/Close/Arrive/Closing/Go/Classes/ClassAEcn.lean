@@ -294,7 +294,7 @@ theorem adv_tail (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
 (`close_tail_any`). -/
 theorem classA_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hA : ClassA c c2 sg ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none (some (congOf c')) false := by
+      (rttOf c sg.stamps ack tv) none (some (congOf c')) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hiu, hnf, hnf2, hncut, hadv⟩ := hA
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
@@ -562,7 +562,7 @@ theorem classB_adv_reaction [noCookie : NoCookieKey cookieKey] (H : CTX) (hiu : 
     (hf : c.congestion.recovery = .Fast) (hadv : c.send.una.val < ack.val)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log) X m
-      (rttOf c sg.stamps ack tv) none (some (congOf c')) false := by
+      (rttOf c sg.stamps ack tv) none (some (congOf c')) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨hseg, -, -, -⟩ := TcpLayerTopDataGeneralGo.segRel_of_take H.dec H.seg_of
     (by rw [← H.bts_eq]; exact H.recv) H.rep
   obtain ⟨hkeep, -, -, -, -, -, hsend, -⟩ := adv_tail H hiu hadv

@@ -158,6 +158,7 @@ theorem adv_cut_reaction_ok_core
       inc.agreed (entries inc.log ++ Entry.received x m :: headEs x.t optRtt optUrg))
     (hrtt : ∀ r, optRtt = some r → ReceiveRttWitness inc.agreed (entries inc.log) x r)
     (honce : ∀ i s0 n, i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
+      (inc.own.any Ev.isRebuilt = false ∨ s0.seg.header.flags.syn = false) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
       (∃ y, occupies s0.seg y = true ∧
@@ -170,7 +171,7 @@ theorem adv_cut_reaction_ok_core
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      false := by
+      false (inc.own.any Ev.isRebuilt) := by
   have hss0 := hmatch0.snd_sync hft (Nat.lt_of_lt_of_le hiu env.una_le_max)
   have hspan : c.send.max.val - c.send.una.val < 4294967296 := by have := env.flight_le; omega
   obtain ⟨record, -, hep⟩ := adv_cubic_record (m := m) (optRtt := optRtt)
@@ -367,7 +368,7 @@ theorem adv_cut_reaction_ok_any [noCookie : NoCookieKey cookieKey]
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))
       m (rttOf c sg.stamps ack tv) optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      (decide (eceCut c sg)) := by
+      (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by
@@ -481,7 +482,7 @@ theorem est_adv_cut_reaction_ok [noCookie : NoCookieKey cookieKey]
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        (decide (eceCut c sg)) := by
+        (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>

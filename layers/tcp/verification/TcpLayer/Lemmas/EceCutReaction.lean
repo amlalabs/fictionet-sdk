@@ -157,18 +157,18 @@ section Adv
 same record without the cut (`initial`, whose congestion record is the cut's) and, on a cut,
 the open-log flags and the cut's facts (`eceCut_facts`, `canReduce_of_row`):
 `adv_reaction_initial_ecn_cut`. -/
-theorem adv_reaction_ece_cut {M : Type} {lcfg : LocalConfig} {net : Network}
+theorem adv_reaction_ece_cut {cookie : Bool} {M : Type} {lcfg : LocalConfig} {net : Network}
     {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {cv : CongestionVars}
     {B E : Type} {c : conn.Conn B E} {sg : arrive.Seg}
-    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false)
+    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false cookie)
     (hcutOk : eceCut c sg →
       (let p := proj tr ++ [Event.received x]
        ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
          (lastAck a p = true → ourFinAcked a p = false)) ∧
       x.seg.header.flags.ece = true ∧ ecnMayMark (proj tr) = true ∧
       reducedThisWindow a tr = false) :
-    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) (decide (eceCut c sg)) := by
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) (decide (eceCut c sg)) cookie := by
   by_cases hc : eceCut c sg
   · rw [decide_eq_true hc]
     obtain ⟨canReduce, ece, mayMark, firstCut⟩ := hcutOk hc
