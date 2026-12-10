@@ -129,7 +129,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
       have vprior : v.prior_deferral = u.prior_deferral := by rw [ex.frame]
       have hdb : LinkEffect.deferredBefore v v.now = LinkEffect.deferredBefore u u.now := by
         unfold LinkEffect.deferredBefore; rw [vnow, vlast, vprior]
-      rw [vnow, hdb]; exact ex.anycast_fresh out hout t0 h
+      rw [hdb, vnow]; exact ex.anycast_fresh out hout t0 h
   cases tim with
   | due hdue run =>
     obtain ⟨t, es, qt, post⟩ := timers_quiescent_full inv1 hdue
