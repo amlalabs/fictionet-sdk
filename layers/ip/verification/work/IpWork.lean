@@ -10,3 +10,5 @@ import IpWork.Loops.RouteLookup
 import IpWork.Loops.MoreLists
 import IpWork.ScanCalls
 import IpWork.Loops.NextHop
+import IpWork.Loops.Direct
+import IpWork.NextHopCalls
