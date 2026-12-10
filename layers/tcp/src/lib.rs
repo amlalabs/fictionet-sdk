@@ -300,6 +300,16 @@ pub(crate) enum Arrived {
     Cookie,
 }
 
+/// Whether a host has written a cookie SYN,ACK since its cookie key was
+/// set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum CookieSent {
+    /// None yet.
+    Never,
+    /// At least one, the last at `Tcp::cookie_sent_at`.
+    Sent,
+}
+
 /// The segment `prepare` chose: a reply the host owes or a row's segment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Prepared {
@@ -335,7 +345,17 @@ pub struct Tcp<M: Memory> {
     /// 3, RFC 9293 section 3.4.1), from the caller's entropy.
     pub(crate) key: [u8; 32],
     cookies: Option<cookie::CookieCodec>,
-    cookie_sent_at: Option<u64>,
+    /// Whether a cookie SYN,ACK has been written since the key was set.
+    cookie_sent: CookieSent,
+    /// The host clock when the last cookie SYN,ACK was written, read only
+    /// when `cookie_sent` is [`CookieSent::Sent`]. Kept apart from that
+    /// state rather than as an `Option<u64>`, whose wider niche would make
+    /// the compiler lay it out ahead of `prepared` and move the fields
+    /// `prepare` and `emit` read.
+    cookie_sent_at: u64,
+    /// The device IP MTU a SYN cookie is confirmed at: zero, except while
+    /// `take_cookie_ack` takes a segment that may confirm one.
+    cookie_ack_mtu: u32,
     /// The generation of the last name an OPEN gave. Every OPEN takes the
     /// next one, so a name is never given twice in the host's life, even
     /// to a row seated again in the same place.
@@ -669,7 +689,9 @@ impl<M: Memory> Tcp<M> {
             owed_len: 0,
             key,
             cookies: None,
-            cookie_sent_at: None,
+            cookie_sent: CookieSent::Never,
+            cookie_sent_at: 0,
+            cookie_ack_mtu: 0,
             generation: 0,
             turn: 0,
             prepared: Prepared::Nothing,
@@ -690,7 +712,7 @@ impl<M: Memory> Tcp<M> {
     #[cfg(not(feature = "trace"))]
     pub const fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
-        self.cookie_sent_at = None;
+        self.cookie_sent = CookieSent::Never;
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
@@ -698,7 +720,7 @@ impl<M: Memory> Tcp<M> {
     #[traced(host::set_cookie_key)]
     pub fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
-        self.cookie_sent_at = None;
+        self.cookie_sent = CookieSent::Never;
     }
 
     /// Advances the host's monotonic clock to at least `now`, read by
@@ -1090,6 +1112,10 @@ impl<M: Memory> Tcp<M> {
     /// the header-predicted branch declines goes to the general path with
     /// that lookup (`Lookup`) and the clock already stepped, so neither is
     /// done twice.
+    #[allow(
+        clippy::too_many_lines,
+        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
+    )]
     #[cfg_attr(feature = "trace", traced(host::take))]
     pub(crate) fn take(
         &mut self,
@@ -1097,23 +1123,6 @@ impl<M: Memory> Tcp<M> {
         bytes: &[u8],
         syns: Syns,
         now: u64,
-    ) -> Arrived {
-        self.take_unmarked_with_mtu(network, bytes, syns, now, 0)
-    }
-
-    /// As [`Tcp::take`], with the device IP MTU for a segment `take_general` takes
-    /// (zero selects the standalone MSS defaults).
-    #[allow(
-        clippy::too_many_lines,
-        reason = "speculative fused RX fast path keeps header words in registers without spilling Seg or Decoded"
-    )]
-    fn take_unmarked_with_mtu(
-        &mut self,
-        network: &Network,
-        bytes: &[u8],
-        syns: Syns,
-        now: u64,
-        mtu: u32,
     ) -> Arrived {
         #[cfg(test)]
         self.assert_flights();
@@ -1157,7 +1166,7 @@ impl<M: Memory> Tcp<M> {
                             syns,
                             false,
                             now,
-                            mtu,
+                            0,
                             Lookup::Found(at),
                         );
                     }
@@ -1177,13 +1186,12 @@ impl<M: Memory> Tcp<M> {
                             flags,
                             window,
                             now,
-                            mtu,
                         );
                     }
                 }
             }
         }
-        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Unlooked)
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Unlooked)
     }
 
     /// The header-predicted branch on the row at `at`, for a segment whose
@@ -1378,18 +1386,9 @@ impl<M: Memory> Tcp<M> {
         flags: u8,
         window: u16,
         now: u64,
-        mtu: u32,
     ) -> Arrived {
         let Some(at) = self.find_for(network, source_port, destination_port) else {
-            return self.take_general_looked(
-                network,
-                bytes,
-                syns,
-                false,
-                now,
-                mtu,
-                Lookup::Missing,
-            );
+            return self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Missing);
         };
         if let Some(taken) = self.take_fast(
             at,
@@ -1409,7 +1408,7 @@ impl<M: Memory> Tcp<M> {
             }
             return taken;
         }
-        self.take_general_looked(network, bytes, syns, false, now, mtu, Lookup::Found(at))
+        self.take_general_looked(network, bytes, syns, false, now, 0, Lookup::Found(at))
     }
 
     /// As [`Tcp::take`], carrying IP's ECN Congestion Experienced (`ce`) bit
@@ -1452,18 +1451,47 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) -> Arrived {
+        if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
+            if matches!(self.cookie_sent, CookieSent::Never) {
+                return self.take_with_ce(network, bytes, syns, ce, now);
+            }
+            return self.take_cookie_ack(network, bytes, syns, ce, now, mtu);
+        }
         if mtu == 0 {
             return self.take_with_ce(network, bytes, syns, ce, now);
         }
-        if bytes.len() >= segment::FIXED_LEN && (bytes[13] & SYN) == 0 {
-            if self.cookie_sent_at.is_none() || bytes[13] & (ACK | RST) != ACK {
-                return self.take_with_ce(network, bytes, syns, ce, now);
-            }
-            if !ce {
-                return self.take_unmarked_with_mtu(network, bytes, syns, now, mtu);
-            }
-        }
         self.take_general_with_mtu(network, bytes, syns, ce, now, mtu)
+    }
+
+    /// A segment without SYN once a cookie SYN,ACK has been sent. With ACK
+    /// and without RST it may confirm the cookie, which seats it at the
+    /// device MTU: `take` takes it with `mtu` in `cookie_ack_mtu`, which only
+    /// the cookie's seating reads. Every other segment is taken as without
+    /// the MTU.
+    #[allow(
+        clippy::inline_always,
+        reason = "the caller ignores what take answers, so take need not compute it"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
+    fn take_cookie_ack(
+        &mut self,
+        network: &Network,
+        bytes: &[u8],
+        syns: Syns,
+        ce: bool,
+        now: u64,
+        mtu: u32,
+    ) -> Arrived {
+        if mtu == 0 || bytes[13] & (ACK | RST) != ACK {
+            return self.take_with_ce(network, bytes, syns, ce, now);
+        }
+        if ce {
+            return self.take_general_with_mtu(network, bytes, syns, ce, now, mtu);
+        }
+        self.cookie_ack_mtu = mtu;
+        let arrived = self.take(network, bytes, syns, now);
+        self.cookie_ack_mtu = 0;
+        arrived
     }
 
     /// General RFC 9293 segment reception path for handshake, control,
@@ -1579,7 +1607,14 @@ impl<M: Memory> Tcp<M> {
         } else {
             at
         };
-        self.open_cookie_listener(at, network, decoded, &seg, syns, now, mtu);
+        // A segment `take_cookie_ack` takes comes here through `take`, at MTU
+        // zero, with the device MTU in `cookie_ack_mtu`. The test is made
+        // here, not in the cold call: a call to a cold function on every
+        // segment's path would make the rest of that path cold too.
+        if self.cookies.is_some() && seg.flags & (SYN | ACK | RST) == ACK {
+            let cookie_mtu = if mtu == 0 { self.cookie_ack_mtu } else { mtu };
+            self.open_cookie_listener(at, network, decoded, &seg, syns, now, cookie_mtu);
+        }
         // A SYN that may reopen a TIME-WAIT row (RFC 9293 3.6.1 MAY-2, RFC
         // 6191) goes to a record in LISTEN on the port, as a new connection:
         // the TIME-WAIT record ends. When no listener can take the SYN,
@@ -2275,7 +2310,8 @@ impl<M: Memory> Tcp<M> {
         };
         let written = segment::write(&owed.ends.network, &outgoing, &[], owed.wire_len(), out);
         if written && owed.syn_mss != 0 {
-            self.cookie_sent_at = Some(self.clock);
+            self.cookie_sent = CookieSent::Sent;
+            self.cookie_sent_at = self.clock;
         }
     }
 
@@ -3615,11 +3651,7 @@ impl<M: Memory> Tcp<M> {
                             Syns::Taken
                         };
                         let bytes = d.datagram();
-                        if mtu == 0 {
-                            let _ = self.take(&network, bytes, syns, now);
-                        } else {
-                            let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
-                        }
+                        let _ = self.take_with_mtu(&network, bytes, syns, false, now, mtu);
                         return Arrival::Done;
                     }
                 }

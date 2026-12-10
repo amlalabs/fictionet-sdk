@@ -6,7 +6,9 @@ use fictionet_proto_tcp::segment::{Decoded, Network, Outgoing, Permitted, Summar
 
 use crate::arrive::{ACK, FIN, RST, SYN, Seg};
 use crate::conn::{DEFAULT_MSS_V4, DEFAULT_MSS_V6, State, device_mss};
-use crate::{Arrived, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, syn_ignored_at};
+use crate::{
+    Arrived, CookieSent, Ends, Memory, NO_RESET, Owed, Syns, Tcp, ends_of, syn_ignored_at,
+};
 use fictionet_core::layer::Rows;
 
 const EPOCH_MS: u64 = 60_000;
@@ -204,9 +206,10 @@ impl<M: Memory> Tcp<M> {
     }
 
     fn cookie_of(&self, ends: &Ends, seg: &Seg, now: u64) -> Option<u16> {
-        let Some(sent_at) = self.cookie_sent_at else {
+        if matches!(self.cookie_sent, CookieSent::Never) {
             return None;
-        };
+        }
+        let sent_at = self.cookie_sent_at;
         if seg.flags & (SYN | ACK | RST) != ACK || now.saturating_sub(sent_at) >= 2 * EPOCH_MS {
             return None;
         }
@@ -235,9 +238,6 @@ impl<M: Memory> Tcp<M> {
         now: u64,
         mtu: u32,
     ) {
-        if self.cookies.is_none() || seg.flags & (SYN | ACK | RST) != ACK {
-            return;
-        }
         let Some(row) = self.rows.row(at) else {
             return;
         };
