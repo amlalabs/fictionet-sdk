@@ -10,8 +10,8 @@ caches on Ethernet frames, and dispatches decoded, recognized Ethernet frames
 to `Link::client`.
 
 `arrive_effect` characterizes its run as `ArriveRun`, keeping callees
-(`call_time`, `arrive_ip`, `Link::advance`, `Link::longest_frame`,
-`ethernet::decode_up_to` (together `decodeAt`), `Link::client`)
+(`call_time`, `arrive_ip`, `Link::advance`, `Link::longest_frame` past the
+envelope and `ethernet::decode_up_to` (together `decodeAt`), `Link::client`)
 as abstract premises. This is the only file that unfolds
 `Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive`. -/
 
@@ -89,17 +89,6 @@ inductive ArriveEth
       (clientRun : Link.client mem s1 frame.source kind cast sub = ok (a, s2)) :
       ArriveEth mem s1 below (a, s2)
 
-/-- Every Ethernet dispatch ran `Link::longest_frame`. -/
-theorem ArriveEth.longest
-    {M A N O N6 R6 D6 Ow OU : Type} {mem : memory.Memory M A N O N6 R6 D6 Ow OU}
-    {s1 : Link M A N O N6 R6 D6 Ow OU} {below : fictionet_interface_frames.Wire (Slice U8)}
-    {res : ArriveOut M A N O N6 R6 D6 Ow OU} (h : ArriveEth mem s1 below res) :
-    ∃ l, Link.longest_frame mem s1 = ok l := by
-  cases h with
-  | decodeErr dec | tagged dec | otherUnicast dec | llc dec | client dec =>
-    obtain ⟨l, hl, -⟩ := decodeAt_inv dec
-    exact ⟨l, hl⟩
-
 /-- Complete branching effect relation of `Link::arrive`. -/
 inductive ArriveRun
     {M A N O N6 R6 D6 Ow OU : Type} (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
@@ -156,6 +145,58 @@ theorem arrive_ip_eq
   simp only [Std.bind_ok]
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
+fits within `receive_limit` and `advance` produces `s1`: the frame is
+decoded by `decodeAt`. -/
+theorem arrive_eth_eq_at
+    {M A N O N6 R6 D6 Ow OU : Type}
+    (mem : memory.Memory M A N O N6 R6 D6 Ow OU)
+    (self : Link M A N O N6 R6 D6 Ow OU) (now now1 : U64)
+    (below : fictionet_interface_frames.Wire (Slice U8))
+    (s1 : Link M A N O N6 R6 D6 Ow OU)
+    (htime : fictionet_core.layer.call_time now = ok now1)
+    (hmed : self.medium = .Ethernet)
+    (hadv : Link.advance mem { self with medium := .Ethernet } now1 = ok s1)
+    (hfits : ¬ Slice.len below.bytes > self.receive_limit) :
+    Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+      mem self now below =
+      (do
+        let r ← decodeAt mem s1 below.bytes
+        match r with
+        | .Ok frame =>
+          if core.option.Option.is_some frame.tag
+          then ok (.Done, s1)
+          else do
+            let cast ← cast_of frame.destination
+            let b1 ← match cast with
+              | .Unicast => ok true
+              | .Multicast => ok false
+              | .Broadcast => ok false
+            let b2 ← core.array.equality.PartialEqArray.ne core.cmp.PartialEqU8
+              frame.destination s1.address
+            if b1 && b2
+            then ok (.Done, s1)
+            else
+              match frame.payload with
+              | .Typed kind span =>
+                let sub ← core.slice.index.Slice.index
+                  (core.slice.index.SliceIndexRangeUsizeSlice U8) below.bytes
+                  { start := span.start, «end» := span.end }
+                Link.client mem s1 frame.source kind cast sub
+              | .Llc _ => ok (.Done, s1)
+        | .Err _ => ok (.Done, s1)) := by
+  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
+  rw [htime, Std.bind_ok, hmed]
+  dsimp only
+  simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
+  rw [hadv, Std.bind_ok, ite_eq_right hfits]
+  unfold decodeAt longestAt
+  by_cases hb : Slice.len below.bytes > ENVELOPE
+  · simp only [hb, ↓reduceIte]
+    cases Link.longest_frame mem s1 <;> rfl
+  · simp only [hb, ↓reduceIte]
+    try rfl
+
+/-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
 fits within `receive_limit` and `advance` produces `s1`. -/
 theorem arrive_eth_eq
     {M A N O N6 R6 D6 Ow OU : Type}
@@ -195,12 +236,7 @@ theorem arrive_eth_eq
                 Link.client mem s1 frame.source kind cast sub
               | .Llc _ => ok (.Done, s1)
         | .Err _ => ok (.Done, s1)) := by
-  unfold Link.Insts.Fictionet_coreLayerTakesAWireSharedASliceU8ToIpSharedASliceU8DeviceTakenFrameU32DeviceSendRefusalTuple.arrive
-  rw [htime, Std.bind_ok, hmed]
-  dsimp only
-  simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
-  rw [hadv, Std.bind_ok, ite_eq_right hfits, hlong, Std.bind_ok]
-  congr 1
+  rw [arrive_eth_eq_at mem self now now1 below s1 htime hmed hadv hfits, decodeAt_eq hlong]
 
 theorem arrive_to_run
     {M A N O N6 R6 D6 Ow OU : Type}
@@ -240,7 +276,7 @@ theorem arrive_to_run
     · rw [ite_eq_right hover] at h
       obtain ⟨l, hlong, h⟩ := Library.bind_ok_inv h
       obtain ⟨r, hdec, h⟩ := Library.bind_ok_inv h
-      replace hdec := decodeAt_of hlong hdec
+      replace hdec := decodeAt_of_at (mem := mem) (s := s1) (bytes := below.bytes) hlong hdec
       cases r with
       | Err err =>
         obtain rfl := Result.ok_injective h
@@ -310,23 +346,22 @@ theorem arrive_of_run
     simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
     rw [hadv, Std.bind_ok, ite_eq_left hover]
   | eth htime hmed hadv hover heth =>
-    obtain ⟨l, hl⟩ := heth.longest
-    rw [arrive_eth_eq mem self now _ below _ htime hmed hadv hover hl]
+    rw [arrive_eth_eq_at mem self now _ below _ htime hmed hadv hover]
     cases heth with
     | decodeErr hdec =>
-      rw [decodeAt_up_to hl hdec, Std.bind_ok]
+      rw [hdec, Std.bind_ok]
     | tagged hdec htag =>
-      rw [decodeAt_up_to hl hdec, Std.bind_ok]
+      rw [hdec, Std.bind_ok]
       dsimp only
       rw [htag, ite_eq_left rfl]
     | otherUnicast hdec htag hcast hneq =>
-      rw [decodeAt_up_to hl hdec, Std.bind_ok]
+      rw [hdec, Std.bind_ok]
       dsimp only
       rw [htag, ite_eq_right Bool.false_ne_true, hcast, Std.bind_ok]
       dsimp only
       rw [Std.bind_ok, hneq, Std.bind_ok, Bool.true_and, ite_eq_left rfl]
     | llc hdec htag hcast hneq hrec hpl =>
-      rw [decodeAt_up_to hl hdec, Std.bind_ok]
+      rw [hdec, Std.bind_ok]
       dsimp only
       rw [htag, ite_eq_right Bool.false_ne_true, hcast, Std.bind_ok]
       obtain ⟨c, hc⟩ : ∃ c, cast_of _ = ok c := ⟨_, hcast⟩
@@ -341,7 +376,7 @@ theorem arrive_of_run
       · dsimp only
         rw [Std.bind_ok, hneq, Std.bind_ok, Bool.false_and, ite_eq_right Bool.false_ne_true, hpl]
     | client hdec htag hcast hneq hrec hpl hsub hcli =>
-      rw [decodeAt_up_to hl hdec, Std.bind_ok]
+      rw [hdec, Std.bind_ok]
       dsimp only
       rw [htag, ite_eq_right Bool.false_ne_true, hcast, Std.bind_ok]
       obtain ⟨c, hc⟩ : ∃ c, cast_of _ = ok c := ⟨_, hcast⟩
