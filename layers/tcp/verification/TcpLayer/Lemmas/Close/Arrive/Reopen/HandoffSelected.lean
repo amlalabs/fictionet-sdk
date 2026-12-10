@@ -78,8 +78,7 @@ theorem public_handoff_of_selected_decoded [noCookie : NoCookieKey cookieKey]
     (prefixTime : clock.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
     (prefixAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At clock.val beforeEvents)
     (prefixOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l beforeEvents clock.val clock.val)
-    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs)
-    (noKey : start.cookies = none := by cookie_none) :
+    (prefixRecords : RecordsInv laws original cs → RecordsInv laws stepped cs) :
     TimeWaitTakenRecords mem laws config key cookieKey original cs l h now input := by
   have noCookieEq := noCookie.eq
   subst noCookieEq

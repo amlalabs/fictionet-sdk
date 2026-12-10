@@ -89,8 +89,7 @@ theorem take_general_silent_drop_row
       (Flags.ofNat sg.flags.val).rst = true ∧
         sg.seq.val ≠ c.recv.next.val % 4294967296 ∧
         ¬ rstInCurrentWindow 0 (c.recv.edge.val - c.recv.next.val)
-          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int))
-    (noKey : s.cookies = none := by cookie_none) :
+          ((UInt32.ofNat sg.seq.val - UInt32.ofNat c.recv.next.val).toNat : Int)) :
     ∃ sf, Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, sf) ∧
       TcpLayerTopDataGeneralDefs.TcpObsEq mem sf { s with clock := c.now } := by
   have run : arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
