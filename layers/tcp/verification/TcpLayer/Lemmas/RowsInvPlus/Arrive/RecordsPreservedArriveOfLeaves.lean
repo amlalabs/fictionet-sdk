@@ -1691,7 +1691,7 @@ theorem arrive_transport_listen_non_syn_plus {s : Tcp M Bf Rn Rw Ow} {l : List (
       reads rows notBefore due).over
 
 /-- A rejected zero-MSS SYN when the host's reset queue is full (`ArriveOblRecords`). -/
-theorem arrive_listener_zero_mss_full_records [noCookie : NoCookieKey cookieKey]
+theorem arrive_listener_zero_mss_full_records
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -1735,8 +1735,6 @@ theorem arrive_listener_zero_mss_full_records [noCookie : NoCookieKey cookieKey]
     (rows : RowsInv mem laws config key cookieKey host cs log)
     (notBefore : NotBeforeInv mem laws host cs log) (due : DueInv mem laws host cs log) :
     ArriveOblRecords mem laws config key cookieKey host cs log events now (.Upward (.Transport proto dg)) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨segment, received, header, options⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have receivedWire : Received (netOf net) (tcpOcts bytes.val) (.accept segment) := by
@@ -1772,8 +1770,7 @@ theorem arrive_listener_zero_mss_full_records [noCookie : NoCookieKey cookieKey]
       incoming incomingPair admitted unicast
   have ⟨_, _, _, rowRead⟩ := selected
   have initial : segment.isInitialSyn = true := by simp [Segment.isInitialSyn, flags, ack, syn]
-  refine arriveOblRecords_of_rowBump
-    (arrive_listen_reset_full_of_guard_with
+  refine (arrive_listen_reset_full_of_guard_with
       now proto dg src dst net bytes sy ce input decoded slot row rel prepare network decode admission find
       selected state full inputBytes below (Or.inr ?_) finish reads rows notBefore due)
   intro sg readSegment
@@ -1794,7 +1791,7 @@ theorem arrive_listener_zero_mss_full_records [noCookie : NoCookieKey cookieKey]
     rowRead state sgStamps options decodedFlags guard reads named dispatch
     (timestampOffer cs reads rows) inputLocal accepted initial⟩
 
-theorem arrive_listener_zero_mss_full_plus [noCookie : NoCookieKey cookieKey]
+theorem arrive_listener_zero_mss_full_plus
     {host : Tcp M Bf Rn Rw Ow} {log : List (CallsEv Msg)} {events : List LayerEv}
     (now : U64) (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
@@ -2066,7 +2063,8 @@ theorem arrive_transport_decoded_plus [noCookie : NoCookieKey cookieKey]
           · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
             exact arrive_listen_reset_full_plus now proto dg
               src dst net bytes sy ce input decoded slot row H prepare network decode ignored find
-              selected state full reset.1 reset.2 inputBytes below finishUnicast
+              selected state full reset.1 reset.2 addresses datagram synsRead unicast inputBytes below
+              finishUnicast
           · refine arrive_transport_listen_non_syn_plus now proto dg src dst net bytes sy ce input decoded seg
               slot row H network decode synsRead ignored find selected state nonSyn
               ?_ receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet

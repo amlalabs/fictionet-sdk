@@ -404,7 +404,8 @@ theorem arrive_phase_one_transport_decoded [noCookie : NoCookieKey cookieKey]
           · have full : host.owed_len.val = ((owedLaw laws).view host.owed).length := by omega
             exact TcpLayerTopHandshakeListenBackpressure.arrive_listen_reset_full now proto dg
               src dst net bytes sy ce input decoded slot row rel prepare network decode ignored find
-              selected state full reset.1 reset.2 inputBytes below finishUnicast
+              selected state full reset.1 reset.2 addresses datagram synsRead unicast inputBytes below
+              finishUnicast
           · refine arrive_transport_listen_non_syn now proto dg src dst net bytes sy ce input decoded seg
               slot row rel network decode synsRead ignored find selected state nonSyn
               ?_ receivedWire header inputBytes inputLocal (broadcast.trans unicast) broadcast sourceValid pairNet
