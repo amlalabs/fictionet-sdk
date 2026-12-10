@@ -349,7 +349,7 @@ open TcpLayerTopTimersTickReturnReads (endIncWith) in
 open TcpLayerTopTimersTickLogParts (ClosedIncOk) in
 /-- A validated report leaves the ended reset record's protocol and timer
 obligations closed. The timed checks read the actual post-arrival host log. -/
-theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8 32#usize}
+theorem passive_reset_closed_record [noCookie : NoCookieKey cookieKey] {config : memory.Config} {key : Std.Array U8 32#usize}
     {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {nm : Nat}
     {inc : Inc Msg} {x : Rx} {m : RecvMore} (octets : Nat)
     (action : x.d.action = .toListen)
@@ -362,6 +362,8 @@ theorem passive_reset_closed_record {config : memory.Config} {key : Std.Array U8
     (time : ∀ e ∈ toHostLog l, ∀ t, e.time = some t →
       t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :
     ClosedIncOk config key cookieKey l nm (endIncWith inc [.received x m] (.report x.t (.abandoned octets))) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let after := endIncWith inc [.received x m] (.report x.t (.abandoned octets))
   have afterLog : entries after.log = entries inc.log ++ [.received x m, .report x.t (.abandoned octets)] := by
     change entries (endIncWith inc [.received x m] (.report x.t (.abandoned octets))).log = _
