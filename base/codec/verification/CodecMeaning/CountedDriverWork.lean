@@ -72,4 +72,30 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
         Slice.length, nonempty, parsedChunk, skipped, notFull, read, parsed, fullResult,
         run, Std.bind_ok, Nat.add_assoc]
 
+/-- The counted driver inherits the existing FIFO and parser-law trace bound. -/
+theorem pull_counted_work {P I : Type} (parser : parse.Bytewise P)
+    (source : machine.Source I U8) (full : P → Bool) (byte : P → U8 → P)
+    (inv : P → Prop) (laws : LawfulOn parser full byte inv)
+    (held : I → List U8) (valid : I → Prop) (fifo : Fifo source held valid)
+    (state : P) (input : I) (now : fictionet_core.Time)
+    (stateValid : inv state) (inputValid : valid input) :
+    Bounded (fictionet_codec.Counted.parse.pull parser source state now input)
+      (2 + 8 * ((held input).length + 1)) := by
+  obtain ⟨_, last, rest, lastDid, rounds, _, trace, _⟩ :=
+    pull_work parser source full byte inv laws held valid fifo state input now stateValid inputValid
+  have roundsBound := pullRounds_bound held valid fifo trace inputValid
+  obtain ⟨work, loopRun, countedBound⟩ := pullRounds_counted trace
+  change fictionet_codec.Counted.parse.pull_loop _ _ _ _ _ _ = _ at loopRun
+  have initial := laws.full_eq state stateValid
+  have run : fictionet_codec.Counted.parse.pull parser source state now input =
+      ok ((if lastDid then some now else none, last, rest), 2 + work) := by
+    unfold fictionet_codec.Counted.parse.pull
+    cases lastDid <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
+      Counted.costed, Counted.lift, initial, loopRun, bool_not, Std.bind_ok, Nat.add_assoc]
+  intro result c hc
+  change fictionet_codec.Counted.parse.pull parser source state now input = _ at hc
+  rw [run] at hc
+  simp only [ok.injEq, Prod.mk.injEq] at hc
+  omega
+
 end CodecMeaning.Work
