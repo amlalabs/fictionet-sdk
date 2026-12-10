@@ -34,7 +34,7 @@ theorem open_cookie_listener_of_rowsEquiv {mem : memory.Memory M Bf Rn Rw Ow}
     ∃ a', TcpEffect.confirmStep mem a at_ network decoded sg syns now mtu = ok a' ∧
       TcpRowsEquiv mem a' b' := by
   have cookies : a.cookies = b.cookies := hobs.cookies
-  have sentAt : a.cookieSentAt = b.cookie_sent_at := hobs.cookieSentAt
+  have sentAt : a.cookieSentAt = b.cookieSentAt := hobs.cookieSentAt
   have sameRow : ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row a.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row b.rows j := hobs.row
   have quietA : TcpEffect.OpenCookieListenerRun mem a at_ network decoded sg syns now mtu a →

@@ -69,25 +69,27 @@ def confirmStep (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
   else ok s
 
 /-- The confirmation step as the translation writes it inside the general
-path, read back as `confirmStep`. -/
+path (the flags read from the segment, the call made on it with the stamps the
+path decoded), read back as `confirmStep`. -/
 theorem confirmStep_fold (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (network : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sg : arrive.Seg) (syns : Syns) (now : U64) (mtu : U32) :
+    (seg : arrive.Seg) (o : Option (U32 × U32)) (syns : Syns) (now : U64) (mtu : U32) :
     (if core.option.Option.is_some s.cookies
     then
       do
       let i1 ← lift (arrive.SYN ||| arrive.ACK)
       let i2 ← lift (i1 ||| arrive.RST)
-      let i3 ← lift (sg.flags &&& i2)
+      let i3 ← lift (seg.flags &&& i2)
       if i3 = arrive.ACK
       then
         let cookie_mtu ←
           if mtu = 0#u32
           then ok s.cookie_ack_mtu
           else ok mtu
-        cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now cookie_mtu
+        cookie.Tcp.open_cookie_listener mem s at_ network decoded { seg with stamps := o } syns now
+          cookie_mtu
       else ok s
-    else ok s) = confirmStep mem s at_ network decoded sg syns now mtu := rfl
+    else ok s) = confirmStep mem s at_ network decoded { seg with stamps := o } syns now mtu := rfl
 
 /-- The SYN a cookie confirmation `sg` stands for: one before its sequence
 number, SYN only, the confirmation's window, nothing else. -/

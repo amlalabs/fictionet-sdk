@@ -114,4 +114,12 @@ theorem Tcp.take_with_mtu_zero {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M B
     · rfl
   · simp only [len, ↓reduceIte]
 
+/-- At `mtu = 0`, an unmarked `Tcp::take_with_mtu` is `take`. -/
+theorem Tcp.take_with_mtu_zero_unmarked {M Bf Rn Rw Ow : Type _} (mem : memory.Memory M Bf Rn Rw Ow)
+    (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network) (bytes : Slice U8)
+    (syns : Syns) (now : U64) :
+    fictionet_layer_tcp.Tcp.take_with_mtu mem s network bytes syns false now 0#u32 =
+      Tcp.take mem s network bytes syns now := by
+  rw [Tcp.take_with_mtu_zero]; rfl
+
 end TcpEffect

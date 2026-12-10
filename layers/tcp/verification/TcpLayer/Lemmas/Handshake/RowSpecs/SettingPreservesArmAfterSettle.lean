@@ -239,7 +239,7 @@ def TcpRowsEquiv (mem : memory.Memory M Bf Rn Rw Ow)
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows ∧
   (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s0.rows j =
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
-  s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookie_sent_at = s.cookieSentAt
+  s0.generation = s.generation ∧ s0.cookies = s.cookies ∧ s0.cookieSentAt = s.cookieSentAt
 
 theorem TcpRowsEquiv.owed {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem s0 s) : s0.owed = s.owed := h.1
@@ -271,7 +271,7 @@ theorem TcpRowsEquiv.cookies {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M B
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.1
 
 theorem TcpRowsEquiv.cookieSentAt {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
-    (h : TcpRowsEquiv mem s0 s) : s0.cookie_sent_at = s.cookie_sent_at :=
+    (h : TcpRowsEquiv mem s0 s) : s0.cookieSentAt = s.cookieSentAt :=
   h.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2.2
 
 theorem TcpRowsEquiv.row {mem : memory.Memory M Bf Rn Rw Ow} {s0 s : Tcp M Bf Rn Rw Ow}
