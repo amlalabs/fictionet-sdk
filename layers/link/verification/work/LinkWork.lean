@@ -8,3 +8,4 @@ import LinkWork.Tables
 import LinkWork.IndexCalls
 import LinkWork.Loops.SearchMore
 import LinkWork.Loops.ShiftTable
+import LinkWork.ReportQuery
