@@ -54,7 +54,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -66,7 +66,7 @@ theorem endpointTraceUntimed_snoc_icmp_closed_abort
     (pmtu : IcmpPathMtuOk (cfgOf secret) a (tr ++ [.icmp t ie, .wire (.closed t .abort)])) :
     let tr' : List (Entry M) := tr ++ [.icmp t ie, .wire (.closed t .abort)]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧
@@ -108,7 +108,7 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
     (tr : List (Entry M)) (reopened : Bool) (t : Nat) (ie : IcmpError M) (passive : Bool)
     {offer : Nat → List (Option Bool)} {handed cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened offer handed cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hhard : ie.hard = true)
     (hinf : ie.seqInFlight a (proj tr) = true)
@@ -123,7 +123,7 @@ theorem endpointTraceUntimed_snoc_hard_icmp_close
       (tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))])) :
     let tr' := tr ++ [.icmp t ie, .wire (.closed t (.hardIcmp passive))]
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr' reopened offer handed cookie ∧
-    NoPendingEndpointObligations cfg a tr' reopened ∧
+    NoPendingEndpointObligations cfg a tr' reopened (cookie := cookie) ∧
     ended (proj tr') = true ∧
     owedReplies a (proj tr') = [] ∧
     pendingAbort a (proj tr') = false ∧

@@ -123,12 +123,12 @@ private theorem quietUser_congestion_history {B E : Type} {row : conn.Conn B E}
   exact prior
 
 /-- A status, setting or release entry keeps the observers shared by these calls. -/
-theorem quietUser_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
+theorem quietUser_log_kept {cookie : Bool}(nm : Nat) (l : List (CallsEv Msg)) (inc : Inc Msg) (t : Nat)
     {uc : UserCall} {es : List (CallsEv Msg)}
     (kind : IsStatusOrSetting uc ∨ uc = .release)
     (host : toHostLog es = [.conn nm ⟨none, none, .entry (.user t uc)⟩])
     (obligations : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries inc.log ++ [.user t uc]) inc.start.isReopened) :
+      (entries inc.log ++ [.user t uc]) inc.start.isReopened (cookie := cookie)) :
     ∀ o ∈ statusSetKept, o.Kept nm l inc (l ++ es) [Ev.entry (.user t uc)] := by
   have hnc : uc ≠ .close := kind.elim ne_close_of_isStatusOrSetting (by rintro rfl impossible; cases impossible)
   have htr : entries (TcpLayerTopFrame.Inc.appendOwn inc [Ev.entry (.user t uc)]).log =
