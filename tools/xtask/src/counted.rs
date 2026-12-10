@@ -676,26 +676,7 @@ fn retoken(text: &str, mut edit: impl FnMut(&str) -> Option<String>) -> String {
     out + &text[last..]
 }
 
-fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
-    let body = retoken(&f.body, |tok| {
-        if tok == "ok" {
-            return Some("pure".into());
-        }
-        if tok == "core.slice.Slice.copy_from_slice" {
-            return Some("_root_.Counted.copy_from_slice".into());
-        }
-        if tok == "core.slice.Slice.fill" {
-            return Some("_root_.Counted.fill".into());
-        }
-        if tok == "loop" {
-            return Some("_root_.Counted.loop".into());
-        }
-        // A function of another crate (or written in full): its twin's full name.
-        if tok.contains('.') && index.contains_key(tok) && !tok.starts_with(&format!("{}.", f.ns)) {
-            return Some(funs[index[tok]].twin_full());
-        }
-        None
-    });
+fn typed_boolean_branches(body: &str) -> String {
     // Rust Boolean returns must stay Bool even in nested binds where the
     // counted pure expression has no expected type during elaboration.
     let body = body.replace("pure (¬ ", "pure (Bool.not ");
@@ -720,7 +701,30 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
         }
         typed.push_str(part);
     }
-    let body = typed;
+    typed
+}
+
+fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
+    let body = retoken(&f.body, |tok| {
+        if tok == "ok" {
+            return Some("pure".into());
+        }
+        if tok == "core.slice.Slice.copy_from_slice" {
+            return Some("_root_.Counted.copy_from_slice".into());
+        }
+        if tok == "core.slice.Slice.fill" {
+            return Some("_root_.Counted.fill".into());
+        }
+        if tok == "loop" {
+            return Some("_root_.Counted.loop".into());
+        }
+        // A function of another crate (or written in full): its twin's full name.
+        if tok.contains('.') && index.contains_key(tok) && !tok.starts_with(&format!("{}.", f.ns)) {
+            return Some(funs[index[tok]].twin_full());
+        }
+        None
+    });
+    let body = typed_boolean_branches(&body);
     // The names under which the body calls a twin, as written in it.
     let mut twins = BTreeSet::new();
     for (s, e) in tokens(&body) {
