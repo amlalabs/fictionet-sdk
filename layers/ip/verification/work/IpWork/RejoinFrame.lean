@@ -13,7 +13,8 @@ private theorem update_length {T : Type _} (s : Slice T) (j : Usize) (x : T)
   unfold Slice.update at h
   split at h <;> simp_all [Slice.length]
   subst out
-  simp [Slice.from]
+  change (s.val.set j.val x).length = s.val.length
+  simp
 
 theorem ipv4.rejoin_length (unit : Slice U8) (hl : Usize) (ecn : U8)
     (out : Bool × Slice U8) (cost : Nat)
@@ -33,7 +34,9 @@ theorem ipv6.rejoin_length (unit : Slice U8) (field : Usize) (next ecn : U8)
   unfold ipv6.rejoin at h
   run_walk h
   all_goals rw [(Counted.run_pure_value_ok h).1]
-  all_goals try bound_back_len
+  all_goals
+    have hb := (Counted.len_index_mut_range (by assumption)).2.2
+    rw [hb]
   bound_sat3
   all_goals scalar_tac
 
