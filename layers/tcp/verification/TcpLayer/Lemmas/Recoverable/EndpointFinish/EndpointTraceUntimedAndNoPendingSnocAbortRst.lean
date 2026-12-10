@@ -615,7 +615,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     (normal : cause = .finished ∨ cause = .timeWaitDone ∨ cause = .handOff → rep = .closedNormally)
     (noQuench : ∀ code, rep ≠ .icmp false 4 code)
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.wire (.closed t cause)]) reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (sound : ∀ i u r, i = tr.length + 1 →
       let grown := tr ++ [.wire (.closed t cause)] ++ [.report t rep]
@@ -633,7 +633,7 @@ private theorem endpointTraceUntimed_and_noPending_snoc_report_after_close
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a
       (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened staleOffer handedOff cookie ∧
     NoPendingEndpointObligations cfg a
-      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened := by
+      (tr ++ [.wire (.closed t cause)] ++ [.report t rep]) reopened (cookie := cookie) := by
   set tr1 := tr ++ [.wire (.closed t cause)] with htr1_def
   let rpt : Entry Message := .report t rep
   let tr2 := tr1 ++ [rpt]
