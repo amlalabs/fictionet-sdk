@@ -75,7 +75,7 @@ theorem reasm.Reassembly.hold_count
     have hc := reasm.Reassembly.recount_count memoryMemoryInst _ h
     rw [hc]
     split at hOwned
-    · exact reasm.Reassembly.release_count memoryMemoryInst self _ _ hOwned
+    · exact reasm.Reassembly.release_count memoryMemoryInst self r _ hOwned
     · rw [(Counted.run_pure_value_ok hOwned).1]
 
 theorem reasm.Reassembly.abandon_count
