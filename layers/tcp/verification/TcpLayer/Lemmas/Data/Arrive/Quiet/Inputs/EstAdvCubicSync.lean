@@ -239,7 +239,7 @@ structure OpenGoRecordsBundle (_s : Tcp M Bf Rn Rw Ow) (l : List (CallsEv Msg))
       AckDeferredBelow l (slotRecordId at_ c) r
 
 /-- Unconditional discharge of `OpenGoRecordsBundle` from `RowRecords` and `TcpTopRel`. -/
-theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
+theorem open_go_records_bundle [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     {at_ : Usize} {c : conn.Conn Bf Rn} {init : List (Inc Msg)} {inc : Inc Msg}
     {net : Network} {bts : Bytes} {arv : Arrival} {m : RecvMore} {sg : arrive.Seg}
@@ -255,6 +255,8 @@ theorem open_go_records_bundle {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc M
     (hsyn : arv.segment.header.flags.syn = false) :
     OpenGoRecordsBundle (config := config) (key := key)
       s l now at_ c inc net bts arv m sg := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := by
     rcases hst with h0 | h0 | h0
     · exact open_data_has_four_tuple h0

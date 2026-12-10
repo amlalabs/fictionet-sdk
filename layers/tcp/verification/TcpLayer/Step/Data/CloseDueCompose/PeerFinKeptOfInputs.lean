@@ -138,7 +138,7 @@ theorem peerFinKept_of_inputs [noCookie : NoCookieKey cookieKey]
         { row with now := arrivalClock s now } inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers
         { row with now := arrivalClock s now } inc.agreed inc.proto) :
-    TcpLayerTopCloseArrivePeerFinDue.PeerFinKeptArm mem laws config key := by
+    TcpLayerTopCloseArrivePeerFinDue.PeerFinKeptArm mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro s l h now b i row net bytes sy ce rows after1 cT0 events cs1

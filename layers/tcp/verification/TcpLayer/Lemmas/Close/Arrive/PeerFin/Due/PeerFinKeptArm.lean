@@ -224,7 +224,7 @@ open data row through the R2 abort of a deferred first send (`SND.UNA =
 SND.MAX`, `ClosingDeferredDue`). `controlOnly` reads `earliestRtoPosition`,
 which holds the deferred first send's origin;
 The selected deferred origin supplies the pre-arrival control position. -/
-def PeerFinDeferredControl : Prop :=
+def PeerFinDeferredControl (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn},
     TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h →
@@ -248,7 +248,7 @@ to `after`, whose slot `i` holds `current` in the row's state, with the tick's
 events, records and timing. What remains is the peer-`<FIN>` segment on
 `current` (`arrive_row_with` ticks `current` again at the same clock, then runs
 the RFC 9293 3.10.7.4 checks). -/
-def PeerFinKeptArm : Prop :=
+def PeerFinKeptArm (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}

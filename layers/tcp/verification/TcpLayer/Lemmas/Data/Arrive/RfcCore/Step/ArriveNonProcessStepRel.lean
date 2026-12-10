@@ -57,7 +57,7 @@ abbrev arrive_nonProcess_step_rel [noCookie : NoCookieKey cookieKey]
     (hft : HasFourTuple row.state)
     (hnot_tw : row.state ≠ .TimeWait)
     (hph_ne : phase inc.agreed inc.proto ≠ .start) :=
-  @arrive_nonProcess_step_rel_of_tcb _ _ _ M Bf Rn Rw Ow mem laws config key s s' cs l h now b
+  @arrive_nonProcess_step_rel_of_tcb _ M Bf Rn Rw Ow _ mem laws config key s s' cs l h now b
     at_ row row' init inc x m hrel hR hRows hNB hDue hslot hft hnot_tw (.inl hph_ne)
 
 #print axioms arrive_nonProcess_step_rel

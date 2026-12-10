@@ -691,7 +691,7 @@ theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
     (finRes : PeerFinGoInputsResidual)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
-    (deferredControl : PeerFinDeferredControl mem laws config key)
+    (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

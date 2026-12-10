@@ -281,7 +281,7 @@ theorem peerFin_due_arrive_plus [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64}
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (deferredControl : PeerFinDeferredControl mem laws config key)
+    (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
     (kept : PeerFinKeptPlusArm mem laws config key cookieKey)
     (b : Bl)
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)

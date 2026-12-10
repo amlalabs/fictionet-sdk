@@ -211,7 +211,7 @@ state: the public take on `start` stepped the clock and ticked slot `i`
 (`closed = false`) to `after`, whose slot `i` holds `current` in the row's
 state, with the tick's events, records and timing. What remains is the data
 segment on `current`. -/
-def DataKeptArm : Prop :=
+def DataKeptArm (cookieKey : Option TcpCookieKey) : Prop :=
   ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) {i : Usize} {row : conn.Conn Bf Rn}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool}

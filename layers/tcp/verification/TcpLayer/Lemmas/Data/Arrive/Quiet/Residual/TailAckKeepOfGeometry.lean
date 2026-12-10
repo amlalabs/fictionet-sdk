@@ -681,7 +681,7 @@ theorem same_ack_no_eceCut_not_fast_quietReaction_nil_tail {B E : Type}
 /-- `est_same_ack_quiet_step_and_latch_of_no_eceCut` for any receive tail that keeps the send
 state, the congestion state, the agreement and the retransmission timer of the row `c2` the
 ACK check left and takes the tail's ECN steps. -/
-theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
+theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -730,6 +730,8 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
         [Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) q none)
           m]) = true →
       c.congestion.recovery = .Fast) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hft : HasFourTuple c.state := TcpLayerTopDataGeneralGoTakesText.TakesText.hasFourTuple hest
   let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
     (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -763,7 +765,7 @@ theorem est_same_ack_quiet_step_and_latch_of_no_eceCut_tail
         have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
           intro ev hev te hte
           have h1 := hrel.clock_inv.host_time_le ev hev te hte
-          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+          have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
             rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
           rw [hnow]; omega
         exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem

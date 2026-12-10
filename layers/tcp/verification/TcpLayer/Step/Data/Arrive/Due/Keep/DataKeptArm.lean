@@ -144,7 +144,7 @@ theorem data_kept_arm [noCookie : NoCookieKey cookieKey]
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t) :
-    TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key := by
+    TcpLayerTopDataArriveDueClose.DataKeptArm mem laws config key cookieKey := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   intro s l h now b at_ row net bytes sy ce rows after1 cT0 events cs' _ _ openRow due _ relS

@@ -232,8 +232,10 @@ theorem routes_of_rel [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M 
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc) :
-    returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none :=
-  TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR hmatch0.in_names inc
+    returnRoutes (entries inc.log) = [] ∧ userRoute (entries inc.log) = none := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
+  exact TcpLayerTopRouteFree.routeFree_of_kept hrel.kept.below hrel.kept.above hR hmatch0.in_names inc
     (by rw [hcs_nm]; exact List.mem_append_right _ (List.mem_singleton_self _))
 
 #print axioms routes_of_rel

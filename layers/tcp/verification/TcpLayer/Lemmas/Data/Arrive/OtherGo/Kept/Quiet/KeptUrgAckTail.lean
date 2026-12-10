@@ -278,7 +278,7 @@ the recovery state kept (`nonAdv_entered_of_nodup`; with an ECN-Echo cut
 `est_quiet_cut_step_and_latch_tail`, without one
 `est_same_ack_quiet_step_and_latch_of_no_eceCut_tail`). The text carries octets, so it is no
 duplicate ACK. -/
-theorem kept_reaction_step
+theorem kept_reaction_step [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64} {at_ : Usize} {c c2 c' : conn.Conn Bf Rn}
     {init : List (Inc Msg)} {inc : Inc Msg} {rs0 : ReceiveState}
@@ -317,6 +317,8 @@ theorem kept_reaction_step
         Entry.received (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c) [] none) m ::
           burstEs c.now.val none u none false)
       (TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨hest, -, -, -, textPosition, -, -, -, newText, -⟩ := htext
   have hnoadv := peerFin_noadv_of_le env hseg hlift hle
   have htext0 : sg.text ≠ 0#usize := by
@@ -358,7 +360,7 @@ theorem kept_reaction_step
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
