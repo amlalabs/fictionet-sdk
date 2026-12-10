@@ -359,7 +359,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]
   -- A SYN-RECEIVED row seats no cookie connection, whatever the key (RFC 4987 §3.6).
-  have quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg now1 0#u32 = ok s2 :=
+  have quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg sy now1 0#u32 = ok s2 :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem selected
       (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun))
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →

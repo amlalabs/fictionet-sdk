@@ -99,7 +99,7 @@ theorem seatOut_of_datagram {cookieKey : Option TcpCookieKey} (seat : CookieSeat
     (rows : RowsInv mem laws config key cookieKey after cs (l ++ events))
     (notBefore : NotBeforeInv mem laws after cs (l ++ events))
     (due : DueInv mem laws after cs (l ++ events))
-    (seated : SeatedRun mem after at_ net decoded sg clock) :
+    (seated : SeatedRun mem after at_ net decoded sg sy clock) :
     SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
       net bytes sy ce := by
   obtain ⟨segIn, seg, front⟩ := seatFront_of_datagram addresses network data syns decode segment

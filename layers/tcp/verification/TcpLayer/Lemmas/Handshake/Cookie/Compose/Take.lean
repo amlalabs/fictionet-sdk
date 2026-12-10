@@ -65,7 +65,7 @@ theorem seat_take {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem
     (ign : syn_ignored sg.flags syns net = ok false)
     (run : Run mem laws config key cookieKey after cs l at_ row clock sg ends peerMss accepted
       (TcpEffect.cookieAckOwed accepted free) seatedRow sent)
-    (confirm : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg clock 0#u32 =
+    (confirm : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg syns clock 0#u32 =
       ok { after with rows := back (some (TcpEffect.cookieSynAckSent seatedRow sent)) })
     (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some row, back))

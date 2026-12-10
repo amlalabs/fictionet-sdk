@@ -28,12 +28,12 @@ variable {M Bf Rn Rw Ow : Type}
 segment, the row, the time and the route. -/
 theorem cookie_absent_rfc {mem : memory.Memory M Bf Rn Rw Ow} (s : Tcp M Bf Rn Rw Ow)
     (noKey : s.cookies = none) (network : fictionet_proto_tcp.segment.Network)
-    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (now : U64) (mtu : U32)
-    (at_ : Usize) :
+    (decoded : fictionet_proto_tcp.segment.Decoded) (seg : arrive.Seg) (syns : Syns) (now : U64)
+    (mtu : U32) (at_ : Usize) :
     cookie.Tcp.cookie_overflow mem s network decoded seg now mtu = ok (none, s) ∧
-      cookie.Tcp.open_cookie_listener mem s at_ network decoded seg now mtu = ok s :=
+      cookie.Tcp.open_cookie_listener mem s at_ network decoded seg syns now mtu = ok s :=
   ⟨TcpLayerCookie.cookie_overflow_no_key mem network decoded seg now mtu noKey,
-    TcpEffect.open_cookie_listener_no_key mem s at_ network decoded seg now mtu noKey⟩
+    TcpEffect.open_cookie_listener_no_key mem s at_ network decoded seg syns now mtu noKey⟩
 
 #print axioms cookie_absent_rfc
 

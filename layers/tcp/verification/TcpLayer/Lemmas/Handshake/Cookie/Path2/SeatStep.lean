@@ -129,7 +129,7 @@ of `s` at `eff` (mtu 0): the fields of `OpenCookieListenerRun.seated`. The hook
 leaves `{ s with rows := back (some (cookieSynAckSent seatedRow sent)) }`. -/
 inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) (at_ : Usize)
     (net : fictionet_proto_tcp.segment.Network) (decoded : fictionet_proto_tcp.segment.Decoded)
-    (sg : arrive.Seg) (eff : U64) : Prop
+    (sg : arrive.Seg) (syns : Syns) (eff : U64) : Prop
   | mk {codec : cookie.CookieCodec} {row2 listener accepted seatedRow : conn.Conn Bf Rn}
       {ends : conn.Ends} {peerMss : U16} {back : Option (conn.Conn Bf Rn) → Rw} {free sent : U64}
       (key : s.cookies = some codec)
@@ -139,6 +139,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
       (readEnds : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
       (cookie : cookie.Tcp.cookie_of mem s ends sg eff = ok (some peerMss))
       (route : TcpEffect.deviceMss ends.network 0#u32 ≠ 0#u64)
+      (admitted : syn_ignored_at syns net = ok false)
       (slotMut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows at_ =
         ok (some listener, back))
       (acceptSyn : user.Conn.accept_syn_with_mtu mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -155,7 +156,7 @@ inductive SeatedRun (mem : memory.Memory M Bf Rn Rw Ow) (s : Tcp M Bf Rn Rw Ow) 
         (TcpEffect.cookieAnnounced accepted (TcpEffect.cookieAckOwed accepted free))
         (core.num.U32.wrapping_sub sg.ack 1#u32) = ok seatedRow)
       (synAckEnd : seatedRow.incarnation.send.iss + 1#u64 = ok sent) :
-      SeatedRun mem s at_ net decoded sg eff
+      SeatedRun mem s at_ net decoded sg syns eff
 
 /-- What a step from after the lookup and the tick gives: the take on `start`
 at `startNow` answers, the host it leaves is related with the arrival's
@@ -198,7 +199,7 @@ def CookieSeatStep (cookieKey : Option TcpCookieKey) : Prop :=
     RowsInv mem laws config key cookieKey after cs (l ++ events) →
     NotBeforeInv mem laws after cs (l ++ events) →
     DueInv mem laws after cs (l ++ events) →
-    SeatedRun mem after at_ net decoded sg clock →
+    SeatedRun mem after at_ net decoded sg syns clock →
     SeatOut mem laws config key cookieKey after cs l events h start startNow clock proto dg
       net bytes syns ce
 

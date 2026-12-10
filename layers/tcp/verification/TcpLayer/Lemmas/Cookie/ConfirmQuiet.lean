@@ -28,10 +28,10 @@ def ConfirmQuiet (s : Tcp M Bf Rn Rw Ow) (row : conn.Conn Bf Rn) (sg : arrive.Se
 leaves the host as it is. -/
 theorem open_cookie_listener_quiet {s : Tcp M Bf Rn Rw Ow} {at_ : Usize}
     {network : fictionet_proto_tcp.segment.Network} {decoded : fictionet_proto_tcp.segment.Decoded}
-    {sg : arrive.Seg} {now : U64} {mtu : U32} {row : conn.Conn Bf Rn}
+    {sg : arrive.Seg} {syns : Syns} {now : U64} {mtu : U32} {row : conn.Conn Bf Rn}
     (slot : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at_ = ok (some row))
     (quiet : ConfirmQuiet s row sg) :
-    cookie.Tcp.open_cookie_listener mem s at_ network decoded sg now mtu = ok s := by
+    cookie.Tcp.open_cookie_listener mem s at_ network decoded sg syns now mtu = ok s := by
   apply TcpEffect.open_cookie_listener_of_run
   cases key : s.cookies with
   | none => exact .noKey key

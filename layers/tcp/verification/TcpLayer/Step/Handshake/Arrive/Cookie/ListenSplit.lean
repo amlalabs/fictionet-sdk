@@ -265,7 +265,7 @@ theorem arrive_transport_listen_non_syn_split (seat : CookieSeatStep cookieKey)
       segIn decoded seg at_ row) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
   obtain ⟨eff, s0, s2, sg, row2, R, slot2⟩ := listenRun_exists F
-  rcases confirm_cases laws (net := net) (decoded := decoded) (sg := sg) (eff := eff) slot2 with
+  rcases confirm_cases laws (net := net) (decoded := decoded) (sg := sg) (syns := syns) (eff := eff) slot2 with
     confirm | seated
   · exact quiet F R confirm
   · obtain ⟨events, row1, front, priorAt, priorOnTime, clockBefore⟩ := seatFront_of_listen F R

@@ -76,7 +76,9 @@ ends `ends`) that `Lookup.Dispatch` gives to the row `r` in LISTEN at `i`,
 with no row below `i` in LISTEN awaiting it, is looked up to row `i`
 (`Tcp.find_for`); and when it is a cookie confirmation on a host with a key
 (an <ACK> without SYN or RST that `cookie_of` reads a cookie from, over a
-route with room for a segment), `open_cookie_listener` on that row seats it
+route with room for a segment, whose rebuilt <SYN> TCP would not ignore at
+IP's verdicts `syns`: RFC 9293 §3.9.2.3, MUST-57 and MUST-63),
+`open_cookie_listener` on that row seats it
 there: the row `r` accepts the rebuilt <SYN> with the cookie's MSS, announces
 its window, takes SEG.ACK-1 as its ISS, has its <SYN,ACK> sent, and is
 written back to slot `i`. -/
@@ -95,7 +97,8 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     (lowest : ∀ (j : Nat) (r' : conn.Conn Bf Rn), j < i.val → rs[j]? = some (some r') →
       r'.incarnation.state = .Listen → ¬ (rowAwaits r').takes (endsPair ends)) :
     Tcp.find_for mem s net sp dp = ok (some i) ∧
-    ∀ (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (now : U64) (mtu : U32)
+    ∀ (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg) (syns : Syns) (now : U64)
+      (mtu : U32)
       (codec : cookie.CookieCodec) (peerMss : U16) (route : U64) (s' : Tcp M Bf Rn Rw Ow),
       Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst →
       decoded.fields.source_port = sp → decoded.fields.destination_port = dp →
@@ -103,7 +106,8 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
       sg.flags &&& ((arrive.SYN ||| arrive.ACK) ||| arrive.RST) = arrive.ACK →
       cookie.Tcp.cookie_of mem s ends sg now = ok (some peerMss) →
       conn.device_mss ends.network mtu = ok route → route ≠ 0#u64 →
-      cookie.Tcp.open_cookie_listener mem s i net decoded sg now mtu = ok s' →
+      syn_ignored_at syns net = ok false →
+      cookie.Tcp.open_cookie_listener mem s i net decoded sg syns now mtu = ok s' →
       ∃ (back : Option (conn.Conn Bf Rn) → Rw) (accepted : conn.Conn Bf Rn) (ackOwed : Bool)
         (seatedRow : conn.Conn Bf Rn) (sent : U64),
         mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i =
@@ -138,7 +142,8 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
                   send := { seatedRow.incarnation.send with next := sent, max := sent } } }) } := by
   refine ⟨find_for_lowest_listener_rfc s rs net sp dp ends hends arr count hcnt hlen hrow i r hi
     listens dispatch lowest, ?_⟩
-  intro decoded sg now mtu codec peerMss route s' lawful hsp hdp keyed bits cookie hroute nonzero seat
+  intro decoded sg syns now mtu codec peerMss route s' lawful hsp hdp keyed bits cookie hroute nonzero
+    admitted seat
   subst hsp hdp
   have iLen : i.val < rs.length := (List.getElem?_eq_some_iff.mp hi).1
   have rowAt : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some r) := by
@@ -146,7 +151,7 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
   obtain ⟨o, back0, read, write⟩ := lawful.1 s.rows i
   rw [rowAt] at read
   cases Library.ok_inj read
-  cases (TcpEffect.open_cookie_listener_effect mem s i net decoded sg now mtu s').mp seat with
+  cases (TcpEffect.open_cookie_listener_effect mem s i net decoded sg syns now mtu s').mp seat with
   | noKey key => rw [keyed] at key; cases key
   | flags _ bits' => exact absurd bits bits'
   | noRow _ _ slot => rw [rowAt] at slot; cases Library.ok_inj slot
@@ -165,11 +170,14 @@ theorem cookie_confirmation_lowest_listener_rfc {mem : memory.Memory M Bf Rn Rw 
     rw [TcpEffect.device_mss_eq] at hroute
     cases Library.ok_inj hroute
     exact absurd route' nonzero
-  | vacant _ _ _ _ _ _ _ slotMut =>
+  | synIgnored _ _ _ _ _ _ _ ignored =>
+    rw [admitted] at ignored
+    cases Library.ok_inj ignored
+  | vacant _ _ _ _ _ _ _ _ slotMut =>
     rw [write] at slotMut
     cases Library.ok_inj slotMut
   | @seated codec' row listener accepted seatedRow ends' peerMss' back free sent key _ slot _
-      readEnds cookie' _ slotMut acceptSyn room seatIss synAckEnd =>
+      readEnds cookie' _ _ slotMut acceptSyn room seatIss synAckEnd =>
     rw [hends] at readEnds
     cases Library.ok_inj readEnds
     rw [cookie] at cookie'

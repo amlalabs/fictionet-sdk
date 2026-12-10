@@ -235,7 +235,7 @@ theorem finish_open_due_listener_reset_ack_plus [noCookie : NoCookieKey cookieKe
   have noCookieEq := noCookie.eq
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records
@@ -523,7 +523,7 @@ theorem finish_open_due_listener_zero_mss_plus [noCookie : NoCookieKey cookieKey
   have roomNe : after.owed_len ≠ Slice.len ((owedLaw laws).view after.owed) := by
     intro full; have lengths := congrArg UScalar.val full; rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg clock 0#u32 = ok after :=
+  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)

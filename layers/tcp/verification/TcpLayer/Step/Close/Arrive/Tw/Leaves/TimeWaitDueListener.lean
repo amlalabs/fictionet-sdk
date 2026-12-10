@@ -142,7 +142,7 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
       ⟨unmatched, restart, receiveReset, untaken⟩
   · -- The listener found by the second lookup. The confirm hook runs on it
     -- before any arm (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+    rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
         (eff := effNow start now) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with _quiet | seated
     rotate_left
     · obtain ⟨cs, reads, rows, notBefore, dueInv⟩ := kept.witness

@@ -122,6 +122,8 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
       net.localAddress = address)
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
     (opens : ListenOk false r.arrival .opens)
+    -- The rebuilt <SYN> arrives as the <ACK> did, with its RecvMore.
+    (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
     (synRoute : r.arrival.returnRoute = none)
@@ -189,7 +191,8 @@ theorem hostReads_cookie_seat {mem : memory.Memory M Bf Rn Rw Ow}
   rw [← hupd]
   exact hostReads_cookie_open (es := cookieEs y.t optUrg cv) hreads0 keyed hrm_old.in_names hcs0_nm hclean
     hrows.handOffs_complete hlisten hwtk awaiting pairNet huniq fits hostTimes before confirms synSeg
-    synAckSeg synAt synAckAt valid localBound synTaken ackTaken opens ackKept synPassive synFresh
+    synAckSeg synAt synAckAt valid localBound synTaken ackTaken opens arrivalEq moreEq ackKept
+    synPassive synFresh
     synRoute ackRoute synAddr synAckAddr ackAddr ttl synThrottle ackThrottle
     (cookieEs_react y.t optUrg cv) hrest
     (fun htr => cookie_react cleanEntries before synAt synAckAt ackTaken urgent record htr)

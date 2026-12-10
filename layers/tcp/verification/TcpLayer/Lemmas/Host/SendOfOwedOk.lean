@@ -308,6 +308,42 @@ theorem syn_ignored_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
       simp only [Bool.or_eq_true] at hb
       rcases hb with (h | h) | (h | h) <;> simp [h]
 
+/-- `syn_ignored_at`, the test `syn_ignored` makes of a SYN, read the same
+way: for a SYN `seg` in the datagram `d` over `n` it holds exactly when
+`discardsSyn` holds of the arrival IP's record is read as. -/
+theorem syn_ignored_at_rfc (d : fictionet_interface_datagrams.Datagram (Slice U8))
+    (n : fictionet_proto_tcp.segment.Network) (seg : TcpProtoSpec.Segment)
+    (hsyn : seg.header.flags.syn = true) :
+    ∃ syns, syns_of d = ok syns ∧
+      syn_ignored_at syns n = ok (TcpProtoSpec.discardsSyn (arrivalOf d n seg)) := by
+  refine ⟨_, syns_of_eq d, ?_⟩
+  simp only [TcpEffect.syn_ignored_at_eq, TcpProtoSpec.discardsSyn, hsyn, Bool.true_and]
+  have hg := groups_eq n
+  cases hb : (d.directed_broadcast || (match d.link with
+      | .Unicast => false
+      | _ => true)) || (d.source_directed_broadcast || d.source_anycast)
+  · simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, hg]
+    simp only [Bool.or_eq_false_iff] at hb
+    obtain ⟨⟨h1, h2⟩, h3, h4⟩ := hb
+    rw [h1, h2, h3, h4]
+    simp only [Bool.false_or, Bool.not_false, Bool.true_and, Bool.not_not, transportLocalGroup]
+    ac_rfl
+  · simp only [↓reduceIte, bind_ok, ok.injEq]
+    simp only [Bool.or_eq_true] at hb
+    rcases hb with (h | h) | (h | h) <;> simp [h]
+
+/-- `syn_ignored_at` answers. -/
+theorem syn_ignored_at_total (syns : Syns) (n : fictionet_proto_tcp.segment.Network) :
+    ∃ b, syn_ignored_at syns n = ok b := by
+  rw [TcpEffect.syn_ignored_at_eq]
+  cases syns with
+  | Taken =>
+    simp only [bind_ok, Bool.false_eq_true, ↓reduceIte]
+    exact ⟨_, groups_eq n⟩
+  | Ignored =>
+    simp only [bind_ok, ↓reduceIte]
+    exact ⟨true, rfl⟩
+
 section room
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
   (lw : PoolProofs.Lawful mem.coreconvertAsRefSelf_OwedSliceOwedInst

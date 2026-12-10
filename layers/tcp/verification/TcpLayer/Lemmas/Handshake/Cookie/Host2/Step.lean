@@ -111,6 +111,8 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       net.localAddress = address)
     (synTaken : r.d.action = .process) (ackTaken : y.d.action = .process)
     (opens : ListenOk false r.arrival .opens)
+    -- The rebuilt <SYN> arrives as the <ACK> did, with its RecvMore.
+    (arrivalEq : r.arrival = { y.arrival with segment := r.seg }) (moreEq : rm = ym)
     (ackKept : discardsIngress y.arrival = false)
     (synPassive : r.d.activeOpen = false) (synFresh : r.d.reopen = false)
     (synRoute : r.arrival.returnRoute = none)
@@ -164,7 +166,8 @@ theorem cookie_seat_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) := by
     have := hostReads_cookie_seat hreads hrows keyed hostTimes hslot hlis hcs hclean htakes hnet_of
       hp awaiting pairNet fits before confirms synSeg synAckSeg synAt synAckAt valid localBound
-      synTaken ackTaken opens ackKept synPassive synFresh synRoute ackRoute synAddr synAckAddr
+      synTaken ackTaken opens arrivalEq moreEq ackKept synPassive synFresh synRoute ackRoute synAddr
+      synAckAddr
       ackAddr ttl synThrottle ackThrottle urgent record hrest_host
     simpa only [evs, List.append_assoc] using this
   -- `At`

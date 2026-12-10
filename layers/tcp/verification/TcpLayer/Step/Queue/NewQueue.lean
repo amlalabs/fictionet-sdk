@@ -143,9 +143,9 @@ theorem cookie_overflow_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.s
 /-- `open_cookie_listener` keeps the queue: it writes one row. -/
 theorem open_cookie_listener_queue {s s' : Tcp M Bf Rn Rw Ow} {at' : Usize}
     {n : fictionet_proto_tcp.segment.Network} {d : fictionet_proto_tcp.segment.Decoded}
-    {sg : arrive.Seg} {now : U64} {mtu : U32} (hq : HostOk lw s)
-    (h : cookie.Tcp.open_cookie_listener mem s at' n d sg now mtu = ok s') : HostOk lw s' := by
-  cases (TcpEffect.open_cookie_listener_effect mem s at' n d sg now mtu s').mp h <;> exact hq
+    {sg : arrive.Seg} {syns : Syns} {now : U64} {mtu : U32} (hq : HostOk lw s)
+    (h : cookie.Tcp.open_cookie_listener mem s at' n d sg syns now mtu = ok s') : HostOk lw s' := by
+  cases (TcpEffect.open_cookie_listener_effect mem s at' n d sg syns now mtu s').mp h <;> exact hq
 
 theorem take_general_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (syns : Syns) (ce : Bool) (now : U64) a s'

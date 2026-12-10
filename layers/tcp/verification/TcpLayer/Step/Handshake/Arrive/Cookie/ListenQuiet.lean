@@ -130,7 +130,7 @@ theorem takeOut_quiet (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLaws
     (hfind : Tcp.find_for mem s0 net decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (htick : Tcp.tick_row_for_take mem s0 at_ eff = ok (false, s2))
-    (quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg eff 0#u32 = ok s2)
+    (quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg sy eff 0#u32 = ok s2)
     (hmut : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s2.rows at_ =
       ok (some row2, back))
     (notTimeWait : row2.incarnation.state ≠ .TimeWait)

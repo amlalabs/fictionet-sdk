@@ -133,9 +133,10 @@ def SeatFieldsHyp : Prop :=
 
 /-- The protocol log of the cookie open meets the event rules, for the
 entries the composed step chooses: the rebuilt <SYN> and <SYN,ACK> at the
-call's time (`synRx`, `synAckTx`, with the seated row's receive MSS) and the
-<ACK> (`ackRx` on the seated row), given what IP handed up with the <ACK>'s
-octets `si` (`x` the segment they decode to). -/
+call's time (`synRx`, `synAckTx`, with the seated row's receive MSS; the
+<SYN> arriving as the <ACK> did) and the <ACK> (`ackRx` on the seated row),
+given what IP handed up with the <ACK>'s octets `si` (`x` the segment they
+decode to). -/
 def SeatValidHyp : Prop :=
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize} {cookieKey : Option TcpCookieKey}
@@ -150,7 +151,7 @@ def SeatValidHyp : Prop :=
       seatedRow sent nm inc net tag
       (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val p
       (seatAgreed peerMss.val)
-      (synRx eff.val net x peerMss.val) (seatRm net)
+      (synRx eff.val net si x peerMss.val) si.ip
       (synAckTx eff.val net x (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val)
       (seatSm net (entries inc.log))
       (ackRx (TcpEffect.cookieSynAckSent seatedRow sent) eff.val si x q)
@@ -158,9 +159,10 @@ def SeatValidHyp : Prop :=
     Received net si.bytes (.accept x) →
     si.ip.localAddress = net.localAddress → si.ip.ipOptions = [] →
     si.facts.returnRoute = none → si.facts.broadcastDestination = false →
+    si.facts.sourceValid = true → si.facts.sourceUnspecified = false →
     net.localGroup = false →
     ValidTraceUntimed (tcpLocalConfigOf config.receive_bytes) key net 0 (seatAgreed peerMss.val)
-      [.received (synRx eff.val net x peerMss.val),
+      [.received (synRx eff.val net si x peerMss.val),
        .sent (synAckTx eff.val net x
          (TcpEffect.cookieSynAckSent seatedRow sent).incarnation.agreed.receive_mss.val),
        .received (ackRx (TcpEffect.cookieSynAckSent seatedRow sent) eff.val si x q)]

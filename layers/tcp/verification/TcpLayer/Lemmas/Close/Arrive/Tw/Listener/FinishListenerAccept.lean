@@ -134,7 +134,7 @@ theorem listener_reset_ack_after_timeout [noCookie : NoCookieKey cookieKey] {mem
   have noCookieEq := noCookie.eq
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named: seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨r, final, suffix, run, related, atTime, onTime, records⟩ :=
@@ -544,7 +544,7 @@ theorem listener_zero_mss_after_timeout [noCookie : NoCookieKey cookieKey] {mem 
     have lengths := congrArg UScalar.val full
     rw [Slice.len_val] at lengths
     exact (Nat.ne_of_lt room) lengths
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg clock 0#u32 = ok after :=
+  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -898,7 +898,7 @@ theorem listener_accept_after_timeout [noCookie : NoCookieKey cookieKey] {mem : 
       readRow listens]
     rw [usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg clock 0#u32 = ok after :=
+  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)

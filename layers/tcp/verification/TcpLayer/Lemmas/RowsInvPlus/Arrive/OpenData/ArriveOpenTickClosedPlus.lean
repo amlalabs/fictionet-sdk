@@ -247,7 +247,7 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
   subst noCookieEq
   -- The confirm hook on the listener the second lookup named, before any arm
   -- (`lib.rs` runs it before the owed-ring check): seated, or quiet.
-  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg)
+  rcases TcpLayerCookieListenSplit.confirm_cases laws (net := net) (decoded := decoded) (sg := seg) (syns := sy)
       (eff := clock) (by obtain ⟨_, _, _, read⟩ := slot; exact read) with quiet | seated
   rotate_left
   · obtain ⟨cs0, reads0, rows0, nb0, due0, rec0⟩ := prior.witness_records

@@ -127,7 +127,7 @@ def ListenQuietStep (cookieKey : Option TcpCookieKey) : Prop :=
     ListenFront mem laws config key cookieKey s l h now proto dg srcA dstA net bytes syns ce
       segIn decoded seg at_ row →
     ListenRun mem s now net bytes syns ce decoded at_ eff s0 s2 sg →
-    cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg eff 0#u32 = ok s2 →
+    cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg syns eff 0#u32 = ok s2 →
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))
 
 end TcpLayerCookieListenSplit

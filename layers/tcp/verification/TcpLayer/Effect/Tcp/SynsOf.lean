@@ -1,4 +1,4 @@
-import FictionetLayerTcp.Groups.Syns
+import FictionetLayerTcp.Groups.syns_of
 
 /-! # `syns_of`, the one place proofs read it
 

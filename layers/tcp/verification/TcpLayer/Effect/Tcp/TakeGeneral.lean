@@ -169,14 +169,14 @@ found again when the tick closed it: `open_cookie_listener` first, then
 `AtRow` on the host it left. -/
 inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sg : arrive.Seg)
-    (ce : Bool) (eff : U64) : Arrived → Tcp M Bf Rn Rw Ow → Prop
+    (syns : Syns) (ce : Bool) (eff : U64) : Arrived → Tcp M Bf Rn Rw Ow → Prop
   | untaken {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 = ok (none, s2))
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s2.owed = ok owed)
       (full : s2.owed_len = Slice.len owed) :
-      Found s1 network bytes decoded sg ce eff .Untaken s2
+      Found s1 network bytes decoded sg syns ce eff .Untaken s2
   | closed {s2 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {ends : conn.Ends} {reply : arrive.Reply}
       {s3 : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
@@ -189,7 +189,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (resetFor : arrive.reset_for sg = ok reply)
       (owe : Tcp.owe_with_ts mem s2 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s3) :
-      Found s1 network bytes decoded sg ce eff .Closed s3
+      Found s1 network bytes decoded sg syns ce eff .Closed s3
   /-- No row, and the port is kept by SYN cookies: the call answers what
   `cookie_overflow` answered (`Cookie`: a cookie SYN,ACK queued; `Dropped`: a
   confirmation held; `Untaken`: the owed ring full at a cookie). -/
@@ -198,14 +198,14 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
         decoded.fields.destination_port = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s1 network decoded sg eff 0#u32 =
         ok (some answer, s2)) :
-      Found s1 network bytes decoded sg ce eff answer s2
+      Found s1 network bytes decoded sg syns ce eff answer s2
   | row {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-      (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg eff 0#u32 = ok s3)
+      (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at_ network bytes decoded sg ce eff r s') :
-      Found s1 network bytes decoded sg ce eff r s'
+      Found s1 network bytes decoded sg syns ce eff r s'
   | gone {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_))
@@ -216,7 +216,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (view : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref s3.owed = ok owed)
       (readRst : arrive.has sg.flags arrive.RST = ok rst)
       (full : s3.owed_len = Slice.len owed) (noRst : rst = false) :
-      Found s1 network bytes decoded sg ce eff .Untaken s3
+      Found s1 network bytes decoded sg syns ce eff .Untaken s3
   | goneClosed {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {owed : Slice Owed} {rst : Bool}
       {ends : conn.Ends} {reply : arrive.Reply} {s4 : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
@@ -233,7 +233,7 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
       (resetFor : arrive.reset_for sg = ok reply)
       (owe : Tcp.owe_with_ts mem s3 ends reply 0#u8 none sg.stamps.isSome 0#u32 (stampEcr sg) =
         ok s4) :
-      Found s1 network bytes decoded sg ce eff .Closed s4
+      Found s1 network bytes decoded sg syns ce eff .Closed s4
   /-- The tick closed the found row, no row matches after it, and the port is
   kept by SYN cookies: the call answers what `cookie_overflow` answered. -/
   | goneCookie {at_ : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {answer : Arrived}
@@ -244,16 +244,16 @@ inductive Found (s1 : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.
         decoded.fields.destination_port = ok none)
       (overflow : cookie.Tcp.cookie_overflow mem s2 network decoded sg eff 0#u32 =
         ok (some answer, s3)) :
-      Found s1 network bytes decoded sg ce eff answer s3
+      Found s1 network bytes decoded sg syns ce eff answer s3
   | moved {at_ at2 : Usize} {s2 s3 : Tcp M Bf Rn Rw Ow} {r : Arrived} {s' : Tcp M Bf Rn Rw Ow}
       (find : Tcp.find_for mem s1 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at_))
       (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (true, s2))
       (findAgain : Tcp.find_for mem s2 network decoded.fields.source_port
         decoded.fields.destination_port = ok (some at2))
-      (confirm : cookie.Tcp.open_cookie_listener mem s2 at2 network decoded sg eff 0#u32 = ok s3)
+      (confirm : cookie.Tcp.open_cookie_listener mem s2 at2 network decoded sg syns eff 0#u32 = ok s3)
       (atRow : AtRow mem s3 at2 network bytes decoded sg ce eff r s') :
-      Found s1 network bytes decoded sg ce eff r s'
+      Found s1 network bytes decoded sg syns ce eff r s'
 
 /-- What a run of `take_general` on the host `s` at `now` answered: the host
 clock stepped (`step_clock`), then a segment that does not decode is dropped,
@@ -277,7 +277,7 @@ inductive Run (s : Tcp M Bf Rn Rw Ow) (network : fictionet_proto_tcp.segment.Net
       (decode : fictionet_proto_tcp.segment.decode_received network bytes = ok (.Ok decoded))
       (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
       (keep : syn_ignored sg.flags syns network = ok false)
-      (found : Found mem s1 network bytes decoded sg ce eff r s') :
+      (found : Found mem s1 network bytes decoded sg syns ce eff r s') :
       Run s network bytes syns ce now r s'
 
 private theorem tuple6 {A B C D E F : Type} {a a' : A} {b b' : B} {c c' : C} {d d' : D} {e e' : E}
@@ -765,7 +765,7 @@ theorem take_general_of_live_row {s clocked ticked confirmed final : Tcp M Bf Rn
     (find : Tcp.find_for mem clocked net decoded.fields.source_port decoded.fields.destination_port =
       ok (some at_))
     (tick : Tcp.tick_row_for_take mem clocked at_ clock = ok (false, ticked))
-    (confirm : cookie.Tcp.open_cookie_listener mem ticked at_ net decoded seg clock 0#u32 =
+    (confirm : cookie.Tcp.open_cookie_listener mem ticked at_ net decoded seg syns clock 0#u32 =
       ok confirmed)
     (atRow : AtRow mem confirmed at_ net bytes decoded seg ce clock answer final) :
     Tcp.take_general mem s net bytes syns ce now = ok (answer, final) :=
@@ -894,7 +894,7 @@ theorem take_general_row_eq
     (find : Tcp.find_for mem s1 network decoded.fields.source_port
       decoded.fields.destination_port = ok (some at_))
     (tick : Tcp.tick_row_for_take mem s1 at_ eff = ok (false, s2))
-    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg eff 0#u32 = ok s3)
+    (confirm : cookie.Tcp.open_cookie_listener mem s2 at_ network decoded sg syns eff 0#u32 = ok s3)
     (handoff : Tcp.time_wait_handoff mem s3 at_ network decoded.fields.source_port
       decoded.fields.destination_port sg decoded.options.mss 0#u32 =
         ok (twOffers, none))

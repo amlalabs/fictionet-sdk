@@ -304,7 +304,7 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
     rw [TcpLayerTier1.listen_syn_would_owe_reset_spec mem after index row seg decoded.options.mss
       readRow listens, usableStampMss, Bool.and_false, Bool.false_and]
   obtain ⟨present, echo, stampMarks⟩ := TcpLayerTopHandshakeSynRecvTake.stampMarks_exists seg
-  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg clock 0#u32 = ok after :=
+  have quiet : cookie.Tcp.open_cookie_listener mem after index net decoded seg sy clock 0#u32 = ok after :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem readRow
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))
   have take := TcpLayerCookieListenSplit.takeOut_of_lookup mem laws (sy := sy) (ce := ce)
@@ -428,7 +428,7 @@ theorem finish_open_due_listener_accept_plus [noCookie : NoCookieKey cookieKey]
     rw [hkeyB]
     exact (listener_row_reads bR bM eR eM row1 after.key decoded seg bytes net ce clock ends readEnds
       listens wakeFar (Nat.le_refl _)).trans listened
-  have quietB : cookie.Tcp.open_cookie_listener mem base2_ticked index net decoded seg clock 0#u32 =
+  have quietB : cookie.Tcp.open_cookie_listener mem base2_ticked index net decoded seg sy clock 0#u32 =
       ok base2_ticked :=
     TcpLayerCookieQuiet.open_cookie_listener_quiet mem hrowT
       (Or.inr (Or.inr (TcpLayerCookieListenSplit.confirmBits_ne_of_no_ack noAck)))

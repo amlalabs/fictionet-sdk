@@ -32,7 +32,7 @@ theorem run_of_lookup (mem : memory.Memory M Bf Rn Rw Ow)
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags sy net = ok false)
     (lookup : ListenLookup mem clocked after net decoded clock at_)
-    (confirm : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg clock 0#u32 = ok s3)
+    (confirm : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg sy clock 0#u32 = ok s3)
     (atRow : TcpLayerTakeGeneral.AtRow mem s3 at_ net bytes decoded sg ce clock r s') :
     Tcp.take_general mem start net bytes sy ce startNow = ok (r, s') := by
   cases lookup with
@@ -55,7 +55,7 @@ theorem takeOut_of_lookup (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorage
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags sy net = ok false)
     (lookup : ListenLookup mem clocked after net decoded clock at_)
-    (quiet : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg clock 0#u32 = ok after)
+    (quiet : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg sy clock 0#u32 = ok after)
     (marks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr)
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some row, back))
@@ -85,7 +85,7 @@ theorem takeOut_gates_of_lookup (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpS
     (seg : arrive.seg_of decoded (Slice.len bytes) = ok sg)
     (ign : syn_ignored sg.flags sy net = ok false)
     (lookup : ListenLookup mem clocked after net decoded clock at_)
-    (quiet : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg clock 0#u32 = ok after)
+    (quiet : cookie.Tcp.open_cookie_listener mem after at_ net decoded sg sy clock 0#u32 = ok after)
     (marks : TcpLayerTopHandshakeSynRecvTake.StampMarks sg present ecr)
     (mutate : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut after.rows at_ =
       ok (some row, back))
