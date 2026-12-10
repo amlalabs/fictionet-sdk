@@ -44,7 +44,7 @@ variable {M Bf Rn Rw Ow : Type}
 timed at `r.clock l now` that leaves `toHostLog`, `owedState`, and `pendingReports`
 unchanged. The appended ICMP demultiplexing condition is explicit,
 while advancing `s.clock` to `eff` (`eff.val = max s.clock.val (callTime now)`). -/
-theorem step_noop_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem step_noop_event_with {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h xs : List LayerEv}
     (now eff : U64) (ev : CallsEv Msg)
@@ -75,9 +75,7 @@ theorem step_noop_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Me
     RowsInv mem laws config key cookieKey { s with clock := eff } cs (l ++ [ev]) ∧
     NotBeforeInv mem laws { s with clock := eff } cs (l ++ [ev]) ∧
     DueInv mem laws { s with clock := eff } cs (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
   let t := r.clock l now
   have ht_ge : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -191,7 +189,7 @@ theorem step_noop_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Me
       rw [downs_append, List.flatMap_append]
       exact forall₂_append hRel.kept.down (by simpa using hdown)
   let s' : Tcp M Bf Rn Rw Ow := { s with clock := eff }
-  have hclock' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
     refine hRel.clock_inv.frame [.log, .clock] ?_ ?_
     · clock_same
     · clock_rest
@@ -215,8 +213,8 @@ theorem step_noop_event_with [noCookie : NoCookieKey cookieKey] {mem : memory.Me
       advice_owed_sound := hRel.host_queue.advice_owed_sound
       pending_reports_match := by rw [hrep_eq]; exact hRel.host_queue.pending_reports_match }
   have hwit' :
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags none) ∧
-      RowsInv mem laws config key none s' cs (l ++ [ev]) ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs (tcpCookieTags cookieKey) ∧
+      RowsInv mem laws config key cookieKey s' cs (l ++ [ev]) ∧
       NotBeforeInv mem laws s' cs (l ++ [ev]) ∧
       DueInv mem laws s' cs (l ++ [ev]) := by
     have hact_mp : ∀ i row inc, ActiveRowInc mem laws s' cs (l ++ [ev]) i row inc →

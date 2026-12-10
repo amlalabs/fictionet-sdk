@@ -298,7 +298,7 @@ theorem prepare_first_pending_reset_step [noCookie : NoCookieKey cookieKey]
 /-- The deferred owed head stays behind the cold row scan. The real
 preparation keeps the events of that scan even when it falls back to the
 reset queue. -/
-theorem prepare_records_of_deferred_owed_offers [noCookie : NoCookieKey cookieKey]
+theorem prepare_records_of_deferred_owed_offers
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h)

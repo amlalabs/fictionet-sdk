@@ -141,7 +141,7 @@ theorem write_reset_encodes_owed (s : Tcp M Bf Rn Rw Ow) (out : Slice U8)
   obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj (hwr.symm.trans hw))
   exact ⟨r, henc_eq, hsp, hdp, hsq, hak, hfl, hwn, hur, hop, hdt⟩
 
-theorem pop_owed_host_queue_and_clock [noCookie : NoCookieKey cookieKey]
+theorem pop_owed_host_queue_and_clock
     {s s'' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (ev : CallsEv Msg) (ost : OwedState) (entry : QueuedReply) (rest : List QueuedReply)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
@@ -167,8 +167,6 @@ theorem pop_owed_host_queue_and_clock [noCookie : NoCookieKey cookieKey]
     (hs''_ck : s''.cookies = s.cookies := by first | rfl | assumption) :
     ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ [ev]) ∧
     HostQueueInv mem laws s'' (l ++ [ev]) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have hci := hRel.clock_inv
   have hq := hRel.host_queue
   have hclk_le : s.clock.val ≤ (effNow s now).val := by
