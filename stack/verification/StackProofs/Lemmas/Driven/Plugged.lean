@@ -12,7 +12,7 @@ that meet `MeetsRfc`, and take the bridges of `Bridges.lean` they need as
 hypotheses. Here the link and IP the stack holds are plugged in: for the
 relations their driven theorems give (`LinkDriven.link_driven_meets_rfc`,
 `IpLayerDriven.ip_driven_meets_rfc`), the link meets its spec and keeps
-`AdvanceKeeps`, `LinkOwn` and `PullKeepsPlan`, IP meets its spec and keeps `TickKeeps`,
+`AdvanceKeeps`, `LinkOwn`, `PullKeepsPlan` and `PullsEnd`, IP meets its spec and keeps `TickKeeps`,
 `ExpireKeeps` and `IpOwn`, and a link header and an IP unit fit a `usize`
 together (`prepare_ip_run_returns`'s `fits`). -/
 
@@ -27,8 +27,9 @@ namespace StackDriven
 /-- **The link the stack holds**, for each directed-broadcast list its
 spec's configuration carries: it meets `rfc/link`, `Link::advance` keeps
 its relation (`AdvanceKeeps`), the relation fixes what `Own` reads of it
-(`LinkOwn`), and the frame it plans stays settled through the pulls
-(`PullKeepsPlan`). -/
+(`LinkOwn`), the frame it plans stays settled through the pulls
+(`PullKeepsPlan`), and the notices it hands up at one time come to an end
+(`PullsEnd`). -/
 theorem link_bridges (config : fictionet_layer_link.memory.Config)
     (arenas : LinkLayerState.ArrayArenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources) (deviceMtu : U32)
@@ -51,13 +52,14 @@ theorem link_bridges (config : fictionet_layer_link.memory.Config)
           _root_.Link.Calls.linkSized (_root_.Link.Calls.linkSizedDownFor deviceMtu) ∧
         AdvanceKeeps (_root_.Link.Calls.rfc (LinkDriven.withBroadcasts cfg bc)) (Rel bc) ∧
         LinkOwn (_root_.Link.Calls.rfc (LinkDriven.withBroadcasts cfg bc)) (Rel bc) ∧
-        PullKeepsPlan (Rel bc) := by
+        PullKeepsPlan (Rel bc) ∧ PullsEnd (Rel bc) := by
   intro cfg
-  obtain ⟨Rel, init, meets, adv, -, own, -, first, pulled⟩ :=
+  obtain ⟨Rel, init, meets, adv, -, own, -, first, pulled, μ, ends⟩ :=
     LinkDriven.link_driven_meets_rfc config arenas medium address sources deviceMtu s₀ start
   refine ⟨Rel, init, fun bc => ⟨meets bc, fun now rel => adv bc now rel, ?_,
     ⟨fun {_ _ _} now {_ _ _ _} rel run owes pull => first bc now rel run owes pull,
-      fun {_ _ _} now {_ _ _} rel run pull => pulled bc now rel run pull⟩⟩⟩
+      fun {_ _ _} now {_ _ _} rel run pull => pulled bc now rel run pull⟩,
+    ⟨μ, fun {_ _ _} now {_ _} rel run => ends bc now rel run⟩⟩⟩
   refine { now := fun rel => (own bc rel).1, fixed := fun rel rel' => ?_ }
   obtain ⟨-, m, d⟩ := own bc rel
   obtain ⟨-, m', d'⟩ := own bc rel'

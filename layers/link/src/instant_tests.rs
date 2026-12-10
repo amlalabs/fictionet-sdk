@@ -34,12 +34,12 @@ use fictionet_interface_packets::{Address4Request, AddressRequest, Frame};
 use crate::nd::Nd;
 use crate::{Arenas, Arrays, Config, Link, Medium, NeighbourHint, Sources};
 
-const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
-const ME4: u32 = 0x0a00_0001;
-const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
+pub(crate) const OURS: [u8; 6] = [2, 0, 0, 0, 0, 1];
+pub(crate) const ME4: u32 = 0x0a00_0001;
+pub(crate) const ME6: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_0001;
 const ROUTER: u128 = 0xfe80_0000_0000_0000_0000_0000_0000_00fe;
 
-fn sources(seed: u64) -> Sources {
+pub(crate) fn sources(seed: u64) -> Sources {
     let mut nd = [3; 32];
     nd[..8].copy_from_slice(&seed.to_le_bytes());
     let mut dad = [6; 32];
@@ -51,7 +51,7 @@ fn sources(seed: u64) -> Sources {
 }
 
 /// The link, field by field.
-fn copy(l: &Link<Arrays>) -> Link<Arrays> {
+pub(crate) fn copy(l: &Link<Arrays>) -> Link<Arrays> {
     Link {
         medium: l.medium,
         receive_limit: l.receive_limit,
@@ -114,7 +114,7 @@ fn copy(l: &Link<Arrays>) -> Link<Arrays> {
 
 /// Every field but the owed-up ring, named, and the next octets of the
 /// two random streams.
-fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
+pub(crate) fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
     let mut random = l.nd.random.clone();
     let mut nonces = l.nd.nonces.clone();
     let mut r = [0u8; 8];
@@ -194,7 +194,10 @@ fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
     ]
 }
 
-fn differ(a: &[(&'static str, String)], b: &[(&'static str, String)]) -> Vec<&'static str> {
+pub(crate) fn differ(
+    a: &[(&'static str, String)],
+    b: &[(&'static str, String)],
+) -> Vec<&'static str> {
     a.iter()
         .zip(b)
         .filter(|(x, y)| x.1 != y.1)
@@ -203,15 +206,15 @@ fn differ(a: &[(&'static str, String)], b: &[(&'static str, String)]) -> Vec<&'s
 }
 
 /// A deterministic generator (xorshift64*).
-struct Rng(u64);
+pub(crate) struct Rng(pub(crate) u64);
 impl Rng {
-    fn next(&mut self) -> u64 {
+    pub(crate) fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_f491_4f6c_dd1d)
     }
-    fn below(&mut self, n: u64) -> u64 {
+    pub(crate) fn below(&mut self, n: u64) -> u64 {
         self.next() % n
     }
 }
@@ -279,7 +282,7 @@ fn arp(op: u16, k: u8) -> Vec<u8> {
 
 /// A frame from the wire: ARP from a peer, or a Neighbor Solicitation,
 /// Advertisement or Router Advertisement.
-fn frame(rng: &mut Rng) -> Vec<u8> {
+pub(crate) fn frame(rng: &mut Rng) -> Vec<u8> {
     let k = 2 + rng.below(10) as u8;
     match rng.below(6) {
         0 => arp(2, k),
@@ -324,7 +327,7 @@ fn frame(rng: &mut Rng) -> Vec<u8> {
     }
 }
 
-fn hop(rng: &mut Rng) -> Frame<u32> {
+pub(crate) fn hop(rng: &mut Rng) -> Frame<u32> {
     let k = 2 + rng.below(20) as u8;
     let next_hop = if rng.below(2) == 0 {
         Address::v4(0x0a00_0000 | u32::from(k))
@@ -526,7 +529,7 @@ fn a_second_pass_at_the_plans_instant_changes_nothing_emit_reads() {
 /// of the fact that fails: the timers settled (`TimersAlmost`), and calm
 /// too (`TimersCalm`) when `calm`; no queued anycast advertisement late;
 /// no spent resolution when `arp`; a ready ND frame has its timer due.
-fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'static str> {
+pub(crate) fn plan_facts(l: &Link<Arrays>, calm: bool, arp: bool) -> Vec<&'static str> {
     use crate::nd::{OwnState, Reach, Solicit};
     let mut bad = Vec::new();
     let now = u128::from(l.now);
