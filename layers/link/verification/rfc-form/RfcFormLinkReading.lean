@@ -153,6 +153,7 @@ def linkReading :
     | .unit _ body => o = .frame (body.map Link.ofWire)
     | .request _ => o = .deviceRequest
     | .refusal _ => False
+  deferred := fun _ => some .later
 
 /-
 How each field of `linkLayerConfig` is chosen, as the tags after the

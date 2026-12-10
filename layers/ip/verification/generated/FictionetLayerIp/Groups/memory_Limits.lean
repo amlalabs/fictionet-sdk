@@ -111,7 +111,8 @@ def Ip.new
               address_limits := (need.addresses4, need.addresses6),
               route_limits := (need.routes4, need.routes6)
           },
-        reasm := r
+        reasm := r,
+        deferred_at := core.num.U64.MAX
       })
   else ok none
 

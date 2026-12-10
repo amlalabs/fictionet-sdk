@@ -15,12 +15,12 @@ namespace fictionet_interface_datagrams.Counted
 
 def length (octets : Std.Usize) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← _root_.Counted.lift (lift (UScalar.cast .Usize core.num.U32.MAX))
   if octets > i
-  then pure core.num.U32.MAX
-  else pure (UScalar.cast .U32 octets)
+  then _root_.Counted.C.pure core.num.U32.MAX
+  else _root_.Counted.C.pure (UScalar.cast .U32 octets)
 
 theorem length.up (octets : Std.Usize)  :
     Up (fictionet_interface_datagrams.length octets) (length octets) := by

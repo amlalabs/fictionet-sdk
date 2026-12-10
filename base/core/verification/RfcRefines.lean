@@ -112,6 +112,17 @@ structure Rfc (E B U W D : Type) where
   taken); pinned per protocol in `core/verification/rfc-form` so upper-layer
   and open-connection data is never dropped. -/
   controlOnly : List E → B → Prop := fun _ _ => False
+  /-- A deferral: the event takes the layer below's "later" for a request
+  this side asked of it. `False` by default: a spec with no deferral event.
+  A deferral is the layer below's answer, an input from below and not this
+  side's own event (`Worth`), so no log is finished by deferrals
+  (`Recoverable`). -/
+  Defers : E → Prop := fun _ => False
+  /-- `Waits d e`: the event `e` makes an output asking the layer below for
+  what the deferral `d` deferred. `False` by default. The spec reads a
+  deferral as moving the deadline of the outputs that wait on it, and no
+  other (`Rfc.Worth`). -/
+  Waits : E → E → Prop := fun _ _ => False
 
 /-- The time a call at `now` runs at: `now`, read as `U64.max - 1` when it is
 `U64.max`, the deadline that never comes. No call runs at `U64.max`. -/
@@ -162,6 +173,25 @@ def From (t : Nat) (es : List E) : Prop := ∀ e ∈ es, ∀ t', r.time e = some
 later: nothing the RFC required by a time before `t` was missed. -/
 def Recoverable (log : List E) (t : Nat) : Prop :=
   ∃ ext, (∀ e ∈ ext, r.Own e) ∧ r.From t ext ∧ r.Finished (log ++ ext)
+
+/-- **A deferral is worth only the outputs waiting on it.** A deferral is the
+layer below's answer, an input from below, never this side's own event, so
+no log is finished by deferring. And whatever a deferral `d` at `c` lets the
+log be finished from, at `c + 1` or later, the log could be finished from
+without it, had this side made, at `c`, outputs that wait on `d` (with the
+untimed steps of its own that make nothing and that those outputs need
+first, such as retargeting an advertisement at a new link address). So the
+spec reads a deferral as moving the deadline `c` of the outputs asking what
+it deferred to `c + 1`, and nothing else: no other output's deadline, no
+deadline at another time. Each protocol whose spec has deferral events
+proves this law of it. -/
+def Worth : Prop :=
+  (∀ d, r.Defers d → ¬ r.Own d) ∧
+  ∀ (l : List E) (d : E) (c t : Nat), r.Defers d → r.time d = some c → c + 1 ≤ t →
+    r.Recoverable (l ++ [d]) t →
+      ∃ es, (∀ e ∈ es, r.Own e ∧
+          ((r.time e = some c ∧ r.Waits d e) ∨ (r.time e = none ∧ r.up e = [] ∧ r.down e = []))) ∧
+        r.Recoverable (l ++ es) t
 
 variable {r}
 
@@ -220,6 +250,13 @@ structure Reading (B U W D B' U' W' D' : Type) where
   reassembled unit without taking it (`Calls.Ev.released`, `HeldThen.drop`).
   Defaults to `none` for layers that never hold units. -/
   released : Option W := none
+  /-- Optional RFC input from below recorded when the layer below answered
+  "later" for an output offered at a call at the time `t`
+  (`Calls.Ev.deferred`, `MeetsRfc.prepare`): the spec's deferral event takes
+  it, so each deferral event of a log stands for one "later" that crossed,
+  in order. Defaults to none for layers whose spec has no deferral event:
+  the "later" is then no input. -/
+  deferred : Nat → Option B := fun _ => none
 
 namespace Reading
 
@@ -241,6 +278,7 @@ def after (rd : Reading B U W D B' U' W' D') (b : B'' → B') (u : U'' → U') (
   up x o := rd.up (u x) o
   down x o := rd.down (d x) o
   released := rd.released
+  deferred := rd.deferred
 
 end Reading
 
@@ -334,7 +372,9 @@ def Rfc.ofSteps {Q E B U W D : Type} (init : Q → Prop) (step : Q → E → Q �
     (done : Q → Prop) (below : E → List B) (above : E → List W) (up : E → List U)
     (down : E → List D) (time : E → Option Nat)
     (Due : List E → Nat → Prop := fun _ _ => False)
-    (controlOnly : List E → B → Prop := fun _ _ => False) : Rfc E B U W D where
+    (controlOnly : List E → B → Prop := fun _ _ => False)
+    (Defers : E → Prop := fun _ => False) (Waits : E → E → Prop := fun _ _ => False) :
+    Rfc E B U W D where
   Allowed log := ∃ q, Rfc.Runs init step log q
   Finished log := ∃ q, Rfc.Runs init step log q ∧ done q
   below := below
@@ -344,6 +384,8 @@ def Rfc.ofSteps {Q E B U W D : Type} (init : Q → Prop) (step : Q → E → Q �
   time := time
   Due := Due
   controlOnly := controlOnly
+  Defers := Defers
+  Waits := Waits
 
 /-! ## The engine spec refines the RFC spec -/
 

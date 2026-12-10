@@ -21,7 +21,10 @@ theorem prepare_udp_eth_unit_eq
   Std.U32 Unit)) :
     tx.Stack.prepare_udp_eth_unit fictionet_layer_udpmemoryMemoryInst self udp now unit =
   (do
-      let s ← tx.Stack.tx_ip_header self unit.requested
+      let s ←
+        fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          self.ip unit.requested
       match s with
       | fictionet_core.layer.Sending.Now hdr =>
         let (st, l) ←

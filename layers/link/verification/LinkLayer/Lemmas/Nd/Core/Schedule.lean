@@ -217,46 +217,37 @@ resolved in the Neighbor Cache at `mac`. -/
 theorem retarget_na_step {c : _root_.Link.Calls.Config} {q : _root_.Link.Calls.State}
     {now : Nat} {dropped l1 l2 : List _root_.Link.Calls.Solicited}
     {sol : _root_.Link.Calls.Solicited} {mac : _root_.Link.Eth.Mac}
-    (hclk : q.arp.clock = now) (hknown : c.answerOnlyKnownNs = true)
+    (hknown : c.answerOnlyKnownNs = true)
     (hdis : q.nd.ipv6Disabled = false)
     (hperm : q.nd.owedNa.Perm (dropped ++ (l1 ++ sol :: l2)))
     (hspec : _root_.Link.Nd.isUnspecified sol.ip.src = false)
     (hres : ∃ en, q.nd.cache sol.ip.src = some en ∧ en.reach ≠ .incomplete ∧ en.linkAddr = some mac) :
-    ∃ q' m,
-      _root_.Link.Calls.Step c q (.retargetNa now sol mac) q' ∧
-      LinkSilentAt c now (.retargetNa now sol mac) ∧
-      _root_.Link.Calls.missedAt c q.nd now m ∧
-      q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa, missedDeadline := m } } ∧
+    ∃ q',
+      _root_.Link.Calls.Step c q (.retargetNa sol mac) q' ∧
+      LinkSilentAt c now (.retargetNa sol mac) ∧
+      q' = { q with nd := { q.nd with owedNa := q'.nd.owedNa } } ∧
       q'.nd.owedNa.Perm (dropped ++ (l1 ++ { sol with replyMac := some mac } :: l2)) := by
   have hmem : sol ∈ q.nd.owedNa :=
     hperm.mem_iff.mpr (List.mem_append_right dropped (List.mem_append_right l1 List.mem_cons_self))
   obtain ⟨pre, post, hsplit⟩ := List.append_of_mem hmem
-  obtain ⟨m, hm⟩ := _root_.Link.Calls.exists_missedAt c q.nd now
   let q' : _root_.Link.Calls.State :=
-    { q.at now with nd := { q.nd with
-        owedNa := pre ++ { sol with replyMac := some mac } :: post
-        missedDeadline := m } }
-  have hqat : q.at now = q := by
-    cases q with | mk arp a4 dups nd f4 =>
-      cases arp; simp only [_root_.Link.Calls.State.at] at hclk ⊢; simp [hclk]
-  have hstep : _root_.Link.Calls.Step c q (.retargetNa now sol mac) q' :=
-    LinkStep.retargetNa_iff.mpr ⟨pre, post, m, {
-      clock_le := Nat.le_of_eq hclk
+    { q with nd := { q.nd with owedNa := pre ++ { sol with replyMac := some mac } :: post } }
+  have hstep : _root_.Link.Calls.Step c q (.retargetNa sol mac) q' :=
+    LinkStep.retargetNa_iff.mpr ⟨pre, post, {
       known_only := hknown
       ipv6_on := hdis
       owed_split := hsplit
-      missed := hm
       specified := hspec
       resolved := hres
       next := rfl }⟩
-  have hsil : LinkSilentAt c now (.retargetNa now sol mac) :=
-    { below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_eq := Or.inr rfl }
+  have hsil : LinkSilentAt c now (.retargetNa sol mac) :=
+    { below_nil := rfl, above_nil := rfl, up_nil := rfl, down_nil := rfl, time_eq := Or.inl rfl }
   have hperm' : q'.nd.owedNa.Perm (dropped ++ (l1 ++ { sol with replyMac := some mac } :: l2)) := by
     have hperm_assoc : q.nd.owedNa.Perm ((dropped ++ l1) ++ sol :: l2) := by
       simpa [List.append_assoc] using hperm
     have := perm_replace_mid hsplit hperm_assoc (y := { sol with replyMac := some mac })
     simpa [q', List.append_assoc] using this
-  exact ⟨q', m, hstep, hsil, hm, by dsimp only [q']; rw [hqat], hperm'⟩
+  exact ⟨q', hstep, hsil, rfl, hperm'⟩
 
 /-- `NdNaRel` for the retargeted `(out', sol')` pair after updating `out.to := link`
 and `sol.replyMac := some (macOf link)`. -/

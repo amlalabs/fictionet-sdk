@@ -20,18 +20,18 @@ namespace fictionet_codec.Counted
 
 def checksum.le_pair (pair : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← checksum.byte_in pair 0#usize
   let i1 ← checksum.byte_in pair 1#usize
   let i2 ← _root_.Counted.lift (lift (core.num.U16.from_le_bytes (Array.make 2#usize [ i, i1 ])))
-  pure (core.convert.num.FromU64U16.from i2)
+  _root_.Counted.C.pure (core.convert.num.FromU64U16.from i2)
 
 def checksum.sum_tail
   (bytes : Slice Std.U8) (sum : Std.U64) («at» : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength4 : Std.Usize := 4#usize
   let countedLength2 : Std.Usize := 2#usize
   let o ← checksum.span_at bytes «at» countedLength4
@@ -39,7 +39,7 @@ def checksum.sum_tail
   | none =>
     let o1 ← checksum.span_at bytes «at» countedLength2
     match o1 with
-    | none => pure sum
+    | none => _root_.Counted.C.pure sum
     | some pair => let i ← checksum.le_pair pair
                    checksum.add_wide sum i
   | some quad =>
@@ -48,8 +48,8 @@ def checksum.sum_tail
     let o1 ← checksum.span_at bytes i 2#usize
     let tail1 ←
       match o1 with
-      | none => pure tail
-      | some pair => do
+      | none => _root_.Counted.C.pure tail
+      | some pair => counted_do
                      let i1 ← checksum.le_pair pair
                      tail + i1
     checksum.add_wide sum tail1
@@ -57,41 +57,41 @@ def checksum.sum_tail
 def checksum.sum_rest
   (bytes : Slice Std.U8) (sum : Std.U64) («at» : Std.Usize) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← checksum.span_at bytes «at» 32#usize
   let (sum1, at1) ←
     match o with
-    | none => pure (sum, «at»)
+    | none => _root_.Counted.C.pure (sum, «at»)
     | some span =>
-      do
+      counted_do
       let sum2 ← checksum.add_words sum span 4#usize
       let at2 ← _root_.Counted.lift («at» + 32#usize)
-      pure (sum2, at2)
+      _root_.Counted.C.pure (sum2, at2)
   let o1 ← checksum.span_at bytes at1 16#usize
   let (sum2, at2) ←
     match o1 with
-    | none => pure (sum1, at1)
+    | none => _root_.Counted.C.pure (sum1, at1)
     | some span =>
-      do
+      counted_do
       let sum3 ← checksum.add_words sum1 span 2#usize
       let at3 ← _root_.Counted.lift (at1 + 16#usize)
-      pure (sum3, at3)
+      _root_.Counted.C.pure (sum3, at3)
   let o2 ← checksum.span_at bytes at2 8#usize
   let (sum3, at3) ←
     match o2 with
-    | none => pure (sum2, at2)
+    | none => _root_.Counted.C.pure (sum2, at2)
     | some span =>
-      do
+      counted_do
       let sum4 ← checksum.add_words sum2 span 1#usize
       let at4 ← _root_.Counted.lift (at2 + 8#usize)
-      pure (sum4, at4)
+      _root_.Counted.C.pure (sum4, at4)
   checksum.sum_tail bytes sum3 at3
 
 def checksum.sum_short (bytes : Slice Std.U8) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let countedLength0 : Std.Usize := 0#usize
   let countedLength64 : Std.Usize := 64#usize
   let countedLength40 : Std.Usize := 40#usize
@@ -105,7 +105,7 @@ def checksum.sum_short (bytes : Slice Std.U8) :
       let sum ← checksum.add_words 0#u64 span 5#usize
       let i := Slice.len bytes
       if i = 40#usize
-      then pure sum
+      then _root_.Counted.C.pure sum
       else checksum.sum_rest bytes sum 40#usize
   | some span =>
     let sum ← checksum.add_words 0#u64 span 8#usize

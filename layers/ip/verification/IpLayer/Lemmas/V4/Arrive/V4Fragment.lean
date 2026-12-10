@@ -439,7 +439,7 @@ theorem v4_fragment_spec
           ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
-          IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest } :=
+          IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_f } { q with reasm := qrRest } :=
       v4_fragment_free_drop mem c e4 e6 g4 g6 s_o now p h heff_lt hcanon hkey_eq s q hinv
         heff_ge atIdx r0 hcnt0 hdm0 hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le
         huniq0 hvl0 hgath0 hkey0 hpw_rest hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0
@@ -456,7 +456,7 @@ theorem v4_fragment_spec
               | .Overlap => ok true
             if overlap then
               let r4 ← reasm.Reassembly.free mem r3 atIdx
-              ok (.Done, { host := host_eff, reasm := r4 })
+              ok (.Done, { s with host := host_eff, reasm := r4 })
             else
               if startU = 0#usize then
                 let s_sl ← mem.coreconvertAsRefSelf_SlotsSliceSlotInst.as_ref r3.slots
@@ -480,22 +480,22 @@ theorem v4_fragment_spec
                   let s7 := index_mut_back { slot with zero := i10, cast := link, zero_quote := a }
                   let t_sl := as_mut_back s7
                   let b3 ← reasm.Reassembly.complete mem { r4 with slots := t_sl } atIdx
-                  if b3 then v4.reassembled mem { host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
-                  else ok (.Done, { host := host_eff, reasm := { r4 with slots := t_sl } })
+                  if b3 then v4.reassembled mem { s with host := host_eff, reasm := { r4 with slots := t_sl } } eff atIdx
+                  else ok (.Done, { s with host := host_eff, reasm := { r4 with slots := t_sl } })
                 else
                   let b3 ← reasm.Reassembly.complete mem r3 atIdx
-                  if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-                  else ok (.Done, { host := host_eff, reasm := r3 })
+                  if b3 then v4.reassembled mem { s with host := host_eff, reasm := r3 } eff atIdx
+                  else ok (.Done, { s with host := host_eff, reasm := r3 })
               else
                 let b3 ← reasm.Reassembly.complete mem r3 atIdx
-                if b3 then v4.reassembled mem { host := host_eff, reasm := r3 } eff atIdx
-                else ok (.Done, { host := host_eff, reasm := r3 })
+                if b3 then v4.reassembled mem { s with host := host_eff, reasm := r3 } eff atIdx
+                else ok (.Done, { s with host := host_eff, reasm := r3 })
           else
             let r3 ← reasm.Reassembly.free mem r2 atIdx
-            ok (.Done, { host := host_eff, reasm := r3 })
+            ok (.Done, { s with host := host_eff, reasm := r3 })
         else
           let r2 ← reasm.Reassembly.free mem r1 atIdx
-          ok (.Done, { host := host_eff, reasm := r2 })) := by
+          ok (.Done, { s with host := host_eff, reasm := r2 })) := by
       unfold v4.fragment
       rewrite [hot, bind_ok]; simp only [lift, bind_ok]
       rewrite [hstart_op, bind_ok]; rewrite [hdata_op, bind_ok]
@@ -619,20 +619,20 @@ theorem v4_fragment_spec
           StepDropReasm4Facts.step_of (r := r_new) (mem := List.mem_append_right _ List.mem_cons_self)
             (key_v4 := hk_v4) (reason := ⟨.conflictingEcn hno_ecn⟩)
             (state_eq := by simp only [q1, hqr1_filter, hinv.heldNone]; simp)
-        have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r3 }) := by
+        have hrun : v4.fragment mem s_o now link p = ok (.Done, { s with host := host_eff, reasm := r3 }) := by
           rw [hfrag_prefix]; rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
           simp only [↓reduceIte, lift, bind_ok]
           rewrite [hmark, bind_ok]; change (if false = true then _ else _) = _
           simp only [Bool.false_eq_true, ↓reduceIte]
           rw [hfree3, bind_ok]
         by_cases overlap : g.PartialOverlap q_base.fragments
-        · exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
+        · exact fin ⟨.Done, { s with host := host_eff, reasm := r3 }, {
             run := hrun
             limit_last := rfl
             body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
               step := discard_overlap overlap, inv := hinv3, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
         · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
-          exact fin ⟨.Done, { host := host_eff, reasm := r3 }, {
+          exact fin ⟨.Done, { s with host := host_eff, reasm := r3 }, {
             run := hrun
             limit_last := rfl
             body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {
@@ -680,7 +680,7 @@ theorem v4_fragment_spec
             hg_start hg_finish hfit0 halign0 hstart8 hwithin hG0 hss2 hbs2
           obtain ⟨r4, hfree4, hinv4⟩ := hinv_free_drop r2 hwf2 (hcnt2.trans hcnt1) (hdm2.trans hdm1)
             (hhold2.trans hhold1) (hmem2.trans hmem1) hss2_eq_all
-          have hrun : v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := r4 }) := by
+          have hrun : v4.fragment mem s_o now link p = ok (.Done, { s with host := host_eff, reasm := r4 }) := by
             rw [hfrag_prefix]; rewrite [hends, bind_ok]; change (if true = true then _ else _) = _
             simp only [↓reduceIte, lift, bind_ok]
             rewrite [hmark, bind_ok]; change (if true = true then _ else _) = _
@@ -691,7 +691,7 @@ theorem v4_fragment_spec
             refine Library.bind_eq_ok.mpr ⟨true, rfl, ?_⟩
             simp only [↓reduceIte]
             rw [hfree4, bind_ok]
-          exact fin ⟨.Done, { host := host_eff, reasm := r4 }, {
+          exact fin ⟨.Done, { s with host := host_eff, reasm := r4 }, {
             run := hrun, limit_last := rfl
             body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
               step := discard_overlap overlap, inv := hinv4, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
@@ -899,8 +899,8 @@ theorem v4_fragment_spec
             simp only [hstart0, ↓reduceIte]
             exact hstep_z a' s' (fun r_fin => do
               let b3 ← reasm.Reassembly.complete mem r_fin atIdx
-              if b3 then v4.reassembled mem { host := host_eff, reasm := r_fin } eff atIdx
-              else ok (fictionet_core.layer.Arrival.Done, ({ host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hfin_op
+              if b3 then v4.reassembled mem { s with host := host_eff, reasm := r_fin } eff atIdx
+              else ok (fictionet_core.layer.Arrival.Done, ({ s with host := host_eff, reasm := r_fin } : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6))) hfin_op
           refine fin ⟨a', s', { run := hrun_full, limit_last := hlim', body := ?_ }⟩
           rcases hres' with ⟨rfl, hnow', hrest⟩ | ⟨rfl, hfh⟩
           · rcases hrest with ⟨hinv', hunf', hs4', he6'⟩ | ⟨hfin, ev2, q2, hquiet⟩

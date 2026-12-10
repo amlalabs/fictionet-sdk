@@ -233,10 +233,15 @@ impl Member<'_> {
     }
 
     /// Sets the keep-alive interval, `None` for off (RFC 9293 section
-    /// 3.8.4), counted from the host's clock.
+    /// 3.8.4), counted from the host's clock. As smoltcp's, the interval
+    /// is both the idle time before the first keep-alive and the time
+    /// between unanswered ones (each at least an RTO apart, MUST-29).
     pub fn set_keep_alive(&mut self, interval: Option<Duration>) {
         self.slot_mut().set_keep_alive(interval);
         let ms = self.slot().shell().settings.keep_alive_ms;
+        if interval.is_some() {
+            self.set(TcpSetting::KeepAliveIntvlMs(ms));
+        }
         self.set(TcpSetting::KeepAliveMs(ms));
     }
 

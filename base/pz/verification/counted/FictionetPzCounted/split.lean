@@ -16,17 +16,17 @@ namespace fictionet_pz.Counted
 def split
   (N : Std.Usize) (source : Slice Std.U8) :
   C (Option ((Array Std.U8 N) × (Slice Std.U8)))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len source
   if i < N
-  then pure none
+  then _root_.Counted.C.pure none
   else
     let (head, rest) ← _root_.Counted.lift (core.slice.Slice.split_at source N)
     let r ← _root_.Counted.lift (core.array.TryFromSharedArraySlice.try_from N head)
     match r with
-    | core.result.Result.Ok head1 => pure (some (head1, rest))
-    | core.result.Result.Err _ => pure none
+    | core.result.Result.Ok head1 => _root_.Counted.C.pure (some (head1, rest))
+    | core.result.Result.Err _ => _root_.Counted.C.pure none
 
 theorem split.up
   (N : Std.Usize) (source : Slice Std.U8)  :

@@ -26,22 +26,22 @@ def Udp.boots
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← unspecified_source memoryMemoryInst m self.bootstrap
   if b
   then
     let port ←
       match m.entry with
-      | Entry.Outbound source_port _ _ _ _ => pure source_port
-      | Entry.Datagram _ _ _ => pure 0#u16
+      | Entry.Outbound source_port _ _ _ _ => _root_.Counted.C.pure source_port
+      | Entry.Datagram _ _ _ => _root_.Counted.C.pure 0#u16
     let b1 ← bootstrap_send Bootstrap.Acquiring m.local m.remote
     if b1
     then
       let o ← Udp.find_acquiring memoryMemoryInst self port
-      pure (core.option.Option.is_some o)
-    else pure false
-  else pure false
+      _root_.Counted.C.pure (core.option.Option.is_some o)
+    else _root_.Counted.C.pure false
+  else _root_.Counted.C.pure false
 
 def Udp.sendable_unspecified
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -50,12 +50,12 @@ def Udp.sendable_unspecified
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (m : Meta) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← Udp.boots memoryMemoryInst self m
   if b
   then fits_family m.remote m.len self.size4_max self.size6_max
-  else pure false
+  else _root_.Counted.C.pure false
 
 def Udp.prepare_unspecified
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -66,16 +66,16 @@ def Udp.prepare_unspecified
   C ((Option (fictionet_core.layer.Header
     (fictionet_interface_datagrams.IpSend Std.U32 Unit))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← Udp.sendable_unspecified memoryMemoryInst self m
   if b
   then
     let i ← _root_.Counted.lift (HEADER + m.len)
     let is ← send_of m.local m.remote m.entry i true
-    pure (some { len := i, requested := is, least := 0#usize },
+    _root_.Counted.C.pure (some { len := i, requested := is, least := 0#usize },
       { self with chosen := «at» })
-  else pure (none, { self with chosen := core.num.Usize.MAX })
+  else _root_.Counted.C.pure (none, { self with chosen := core.num.Usize.MAX })
 
 def Udp.first_boots
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -84,11 +84,11 @@ def Udp.first_boots
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   («at» : Std.Usize) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let o ← Udp.first memoryMemoryInst self «at»
   match o with
-  | none => pure false
+  | none => _root_.Counted.C.pure false
   | some m => Udp.boots memoryMemoryInst self m
 
 theorem Udp.boots.up

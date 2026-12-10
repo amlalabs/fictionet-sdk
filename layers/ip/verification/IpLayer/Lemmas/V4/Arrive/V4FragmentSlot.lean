@@ -144,7 +144,7 @@ theorem v4_fragment_free_drop
           ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
-          IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest } := by
+          IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_f } { q with reasm := qrRest } := by
   intro eff heff_lt key hcanon hkey_eq s q hinv heff_ge atIdx r0 hcnt0 hdm0
     hhold0 hat_lt0 qr0 ss0 bs0 hbs0 hcnt0_le huniq0 hvl0 hgath0 hkey0 k qrRest hpw_rest
     hact_qr0 hqr_act0 hmem_rest_iff hhold_ne0 host_eff r_x hwfx hcntx hdmx hholdx hmemx hssx_eq
@@ -293,11 +293,11 @@ theorem v4_fragment_past_last_drops
           ∃ (hssx_len : ssx.length = ss0.length), ∀ i (hi : i < ssx.val.length), i ≠ atIdx.val →
             ssx.val[i]'hi = ss0.val[i]'(by simp only [Slice.length] at hssx_len; omega)) →
         ∃ r_f, reasm.Reassembly.free mem r_x atIdx = ok r_f ∧
-          IpInv mem c e4 e6 g4 g6 { host := host_eff, reasm := r_f } { q with reasm := qrRest }) →
+          IpInv mem c e4 e6 g4 g6 { s with host := host_eff, reasm := r_f } { q with reasm := qrRest }) →
     (∀ next freed,
         reasm.Reassembly.ends mem r0 atIdx endU h.more_fragments = ok (false, next) →
         reasm.Reassembly.free mem next atIdx = ok freed →
-        v4.fragment mem s_o now link p = ok (.Done, { host := host_eff, reasm := freed })) →
+        v4.fragment mem s_o now link p = ok (.Done, { s with host := host_eff, reasm := freed })) →
     ∀ (r1 : reasm.Reassembly M A4 A6 R4 R6 Sl Re Ms Mb P4 P6),
     ReasmWf mem r1 →
     r1.count = r0.count →
@@ -398,13 +398,13 @@ theorem v4_fragment_past_last_drops
             past := by rw [hg_finish, hf_fin]; omega }⟩
   have hrun := discardPastLast r1 r2 hends hfree2
   by_cases overlap : g.PartialOverlap q_base.fragments
-  · exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
+  · exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inr (Or.inr ⟨rfl, heff_val, { q with reasm := qrRest }, {
         step := discard_overlap overlap, inv := hinv2, sent4_eq := rfl, errors6_eq := rfl }⟩)) }⟩
   · obtain ⟨q1x, hstep1x, hdrop_lift⟩ := hstep1_drop overlap
-    exact fin ⟨.Done, { host := host_eff, reasm := r2 }, {
+    exact fin ⟨.Done, { s with host := host_eff, reasm := r2 }, {
       run := hrun
       limit_last := rfl
       body := Or.inr (Or.inl ⟨rfl, heff_val, q1x, {

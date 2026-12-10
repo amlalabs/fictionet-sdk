@@ -175,7 +175,10 @@ def stackIpConfig (mtu : Usize) (loopback : Bool) : fictionet_layer_ip.Config :=
     reassembly_timeout_ms := 60000#u64
     any_ip := false, loopback }
 
-private theorem link_new_initial_fields
+/-- What `Link::new` leaves in the parts the configured start reads: no
+IPv4 address or broadcast, no neighbour row in use, no IPv6 address or
+router, nothing owed up, the clock at 0 and no ARP timer. -/
+theorem link_new_initial_fields
     (arenas : ArrayLinkArenas) (medium : fictionet_layer_link.Medium)
     (address : Std.Array U8 6#usize) (sources : fictionet_layer_link.Sources)
     (deviceMtu : U32) (link : ArrayLink)
@@ -305,12 +308,13 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
       link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
       link.neighbour_hint link.keep_ms link.unreachable_ms link.nd link.owed link.owed_start
       link.owed_len link.owed_up link.owed_up_start link.owed_up_len link.upward_notices
-      link.now link.due link.arp_due 0#usize =
+      link.now link.due link.arp_due link.deferred link.last_deferral link.prior_deferral 0#usize =
       ok (link.medium, link.receive_limit, link.device_mtu, link.address, link.addresses, link.addresses_len,
           link.ipv4_broadcasts, link.broadcasts_capacity, 0#usize, link.neighbours, 0#usize,
           link.neighbour_hint, link.keep_ms, link.unreachable_ms, link.nd, link.owed,
           link.owed_start, link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-          link.upward_notices, link.now, link.due, link.arp_due) := by
+          link.upward_notices, link.now, link.due, link.arp_due, link.deferred, link.last_deferral,
+          link.prior_deferral) := by
     rw [fictionet_layer_link.Link.set_ipv4_broadcasts_loop1]
     simp
   have htrim : ∀ (l : ArrayLink), l.neighbours_used = 0#usize →
@@ -329,7 +333,8 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
         link.ipv4_broadcasts link.broadcasts_capacity 0#usize link.neighbours 0#usize
         link.neighbour_hint link.keep_ms link.unreachable_ms link.nd link.owed link.owed_start
         link.owed_len link.owed_up link.owed_up_start link.owed_up_len link.upward_notices
-        link.now link.due link.arp_due 8#usize core.num.U64.MAX idx = ok core.num.U64.MAX := by
+        link.now link.due link.arp_due link.deferred link.last_deferral link.prior_deferral 8#usize
+        core.num.U64.MAX idx = ok core.num.U64.MAX := by
     intro rem
     induction rem with
     | zero =>
@@ -376,7 +381,8 @@ private theorem set_ipv4_broadcasts_noop_on_fresh (link : ArrayLink)
   cases link
   simp_all
 
-private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
+/-- With every router place empty, `default_router` answers none (0). -/
+theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
     fictionet_layer_link.memory.Arrays
     (Std.Array U32 4#usize) (Std.Array fictionet_layer_link.Neighbour 8#usize)
     (Std.Array fictionet_layer_link.nd.Own 4#usize)
@@ -494,7 +500,7 @@ private theorem default_router_zero_of_empty (nd_st : fictionet_layer_link.nd.Nd
   rw [LinkLayerState.mem_routers_ref, Std.bind_ok] at hok
   exact hany_zero 2 0#usize out rfl hok
 
-private theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
+theorem ip_new_initial_fields (mtu : Usize) (ip : ArrayIp)
     (hnew : fictionet_layer_ip.Ip.new IpMem (stackIpConfig mtu false) stackIpLimits stackIpArenas =
       ok (some ip)) :
     ip.host.v4_len = 0#usize ∧
@@ -836,10 +842,11 @@ theorem stack_new_parts
              link.ipv4_broadcasts, link.broadcasts_capacity, link.broadcasts_len,
              link.neighbours, link.neighbours_used, link.neighbour_hint, link.keep_ms, link.unreachable_ms, link.nd,
              link.owed, link.owed_start, link.owed_len, link.owed_up, link.owed_up_start,
-             link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due) := by
+             link.owed_up_len, link.upward_notices, link.now, link.due, link.arp_due, link.deferred,
+             link.last_deferral, link.prior_deferral) := by
           rw [StackEffect.configure_loop0_eq]
           simp [hl_alen]
-        obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8⟩, hc0_call, hconf⟩ :=
+        obtain ⟨⟨m0, rlim0, dmtu0, a0, a1, i0, a2, ibc0, ibl0, a3, nbu0, nbh0, i1, i_unr, n0, a4, i2, i3, a5, i4, i5, unot0, i6, i7, i8, d0, d1, d2⟩, hc0_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hc1 : Stack.configure_loop1
             (Std.Array.repeat 8#usize fictionet_layer_ip.NO_CIDR4) 0#usize
@@ -849,7 +856,8 @@ theorem stack_new_parts
           simp
         obtain ⟨⟨host0, link0, bcast1, bcastCount⟩, hc1_call, hconf⟩ := bind_eq_ok_elim hconf
         rw [hc0, Result.ok.injEq] at hc0_call
-        rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+        rcases hc0_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
+          rfl, rfl, rfl⟩
         rw [host_v4_zero_id ip.host hip_v4, hc1, Result.ok.injEq] at hc1_call
         rcases hc1_call with ⟨rfl, rfl, rfl, rfl⟩
         obtain ⟨bcastSlice, hbcast_slice, hconf⟩ := bind_eq_ok_elim hconf
@@ -892,12 +900,12 @@ theorem stack_new_parts
              link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs, link.nd.ns_unheld,
              link.nd.dest_next, link.owed, link.owed_start, link.owed_len,
              link.owed_up, link.owed_up_start, link.owed_up_len, link.upward_notices, link.now, link.due,
-             link.arp_due) := by
+             link.arp_due, link.deferred, link.last_deferral, link.prior_deferral) := by
           rw [StackEffect.configure_loop3_eq]
           simp [hl_own]
         obtain ⟨⟨m1, rlim1, dmtu1, a6, a7, i9, a8, ibc1, ibl1, a9, nbu1, nbh1, i10, i10_unr, a10, i11, a11, a12, i12, i13, i14, i15,
                  i16, i17, l, i18, i19, i20, i21, a13, e, i22, i23, w1, w2, i24, a14, i25,
-                 i26, a15, i27, i28, unot1, i29, i30, i31⟩, hc3_call, hconf⟩ :=
+                 i26, a15, i27, i28, unot1, i29, i30, i31, d3, d4, d5⟩, hc3_call, hconf⟩ :=
           bind_eq_ok_elim hconf
         have hip_gw4_id :
             ({ ip with host := { ip.host with config := { ip.host.config with gateway4 := 0#u32 } } } :
@@ -924,7 +932,7 @@ theorem stack_new_parts
         rw [hc3, Result.ok.injEq] at hc3_call
         rcases hc3_call with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
           rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl,
-          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+          rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
         have hip_cfg_props :
             ip_cfg.host.v6_len = 0#usize ∧
             ip_cfg.host.icmp.len = 0#usize ∧
@@ -1296,7 +1304,10 @@ four-part RFC log `g` and outer boundary trace `H` such that:
 2. Outer wire frames and transport calls/answers in `H` match the link wire
    side and transport user sides (`belows`, `came`, `downs`, `aboves`, `outs`);
 3. None of the four RFC specs (Link, IP, TCP, UDP) missed any deadline up to
-   time `T` (`OnTimeAt` holds on all four projected logs). -/
+   time `T` (`OnTimeAt` holds on all four projected logs), the deadlines
+   being the ones each spec sets, deferrals in its log included;
+4. Every deferral recorded in `H` and in what crossed each part's sides is
+   one the run made (`D`). -/
 def StackOnTime
     {E₁ B₁ U₁ W₁ D₁ E₂ B₂ U₂ W₂ D₂ E₃ B₃ U₃ W₃ D₃ E₄ B₄ U₄ W₄ D₄ : Type}
     {L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂ Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB
@@ -1321,7 +1332,7 @@ def StackOnTime
       (Machines.Calls.Asked Rq₂ Ur₂ Q₄) (Machines.Calls.Item Rq₀ Rf'))
     (s : Machines.Calls.StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂
       Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB)
-    (T : Nat) : Prop :=
+    (T : Nat) (D : List Nat) : Prop :=
   ∃ (g : List (Machines.Calls.Part E₁ E₂ E₃ E₄))
     (H : List (Machines.Calls.StackEv Bl Ab₁ Ab₂ Rq₁ Rq₂ Ur₁ Ur₂ Rd Rf Q₃ X₃ Q₄ X₄ N))
     (h₁ : _) (h₂ : _) (h₃ : _) (h₄ : _)
@@ -1339,6 +1350,9 @@ def StackOnTime
     Machines.Calls.aboves H = Machines.Calls.aboves Hp ∧
     Machines.Calls.outs H = Machines.Calls.ups hI ∧
     Machines.Calls.outs hI = Machines.Calls.ups Hp ∧
+    Machines.Calls.deferreds H ⊆ D ∧ Machines.Calls.deferreds h₁ ⊆ D ∧
+    Machines.Calls.deferreds h₂ ⊆ D ∧ Machines.Calls.deferreds h₃ ⊆ D ∧
+    Machines.Calls.deferreds h₄ ⊆ D ∧
     Machines.Calls.OnTimeAt r₁ (Machines.Calls.bottoms g) T ∧
     Machines.Calls.OnTimeAt r₂ (Machines.Calls.middles g) T ∧
     Machines.Calls.OnTimeAt r₃ (Machines.Calls.firsts g) T ∧
@@ -1380,7 +1394,7 @@ theorem stackOnTime_of_stackMeetsRfc
     {sz₃ : Rq₁ → Nat → Prop} {sz₄ : Rq₂ → Nat → Prop}
     {s₀ s : Machines.Calls.StackState L L₂ A₀ B₀ Bl Ab Ab' Ab₁ Ab₂ Rf Rf' Ur Ur₁ Ur₂
       Rq Rq₀ Rq₁ Rq₂ Rd N KL KL₂ KA KB}
-    {T : Nat}
+    {T : Nat} {D : List Nat}
     (hm : Machines.Calls.StackMeetsRfc num l₁ l₂ u₁ u₂ api₁ api₂ a₃ a₄
       r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ b₁ b₂ b₃ b₄ back bk₁ bk₂ u₃ u₄ Rel sz₀ sz₁ sz₂ sz₃ sz₄)
     (hstart : Rel s₀ [] [])
@@ -1388,11 +1402,13 @@ theorem stackOnTime_of_stackMeetsRfc
     (fin₃ : r₃.Recoverable [] 0) (fin₄ : r₄.Recoverable [] 0)
     (run : Machines.Calls.DrivenReach (Machines.Calls.stackT num l₁ l₂ u₁ u₂)
       (Machines.Calls.stackApi a₃ a₄) (Machines.Calls.pairBackUp u₃ u₄)
-      (Machines.Calls.pairSized sz₃ sz₄) s₀ T s) :
-    StackOnTime num r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ s T := by
-  obtain ⟨g, H, rel, o₁, o₂, o₃, o₄⟩ := hm.on_time hstart fin₁ fin₂ fin₃ fin₄ run
-  obtain ⟨h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, _, _⟩ := hm.joined rel
-  exact ⟨g, H, h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, o₁, o₂, o₃, o₄⟩
+      (Machines.Calls.pairSized sz₃ sz₄) (Machines.Calls.stackInside num l₁ l₂ u₁ u₂) s₀ T s D) :
+    StackOnTime num r₁ rd₁ r₂ rd₂ r₃ rd₃ r₄ rd₄ s T D := by
+  obtain ⟨g, H, rel, dH, o₁, o₂, o₃, o₄⟩ := hm.on_time hstart fin₁ fin₂ fin₃ fin₄ run
+  obtain ⟨h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, -, -, d₁, d₂, d₃, d₄⟩ :=
+    hm.joined rel
+  exact ⟨g, H, h₁, h₂, h₃, h₄, hI, Hp, hj, hjp, eb, ec, ed, ea, eu1, eu2, dH, List.Subset.trans d₁ dH,
+    List.Subset.trans d₂ dH, List.Subset.trans d₃ dH, List.Subset.trans d₄ dH, o₁, o₂, o₃, o₄⟩
 
 /-! ## 4. Concrete layer instances & RFC specifications of the `net` stack -/
 
@@ -1682,20 +1698,21 @@ theorem net_on_time_of_link {M Bf Rn Rw Ow Secret UX UM UP UR UAD : Type}
     {uhost : fictionet_layer_udp.memory.HostConfig} {uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD}
     {udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD}
     (hinit : NetStackInit medium address mtu loopback sources st tmem tcp₀ tn umem ucfg uhost uarenas udp₀)
-    {T : Nat} {s}
+    {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
       (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
       (Machines.Calls.stackApi (Machines.Calls.Api.none _) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => False) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (netStackOf st tcp₀ udp₀) T s) :
+      (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.form fictionet_interface_datagrams.IcmpMessage cfgOf secret tolPpm tcfg)
       tcpReadingN
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T := by
+      s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
     net_meets_rfc_of_link hlink cfgOf secret tolPpm tcfg hinit
   obtain ⟨Rel₄, start₄, m₄⟩ :=
@@ -1850,20 +1867,21 @@ theorem net_on_time_open_of_link {M Bf Rn Rw Ow UX UM UP UR UAD : Type}
     (uhost : fictionet_layer_udp.memory.HostConfig) (uarenas : fictionet_layer_udp.memory.Arenas UX UM UP UR UAD)
     (udp₀ : fictionet_layer_udp.Udp UX UM UP UR UAD)
     (hinit : NetOpenStackInit medium address mtu loopback sources st key tmem tBuf tRuns tRows tOwed tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀)
-    {T : Nat} {s}
+    {T : Nat} {s} {D : List Nat}
     (run : Machines.Calls.DrivenReach
       (Machines.Calls.stackT netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
       (Machines.Calls.stackApi (netTcpOpenApi tmem) (netUdpApi umem))
       (Machines.Calls.pairBackUp (fun _ _ => True) (fun _ _ => True))
       (Machines.Calls.pairSized (fun _ _ => True) (fun _ _ => True))
-      (netStackOf st tcp₀ udp₀) T s) :
+      (Machines.Calls.stackInside netRouted netLinkTakes netIpTakes (netTcpTakes tmem) (netUdpTakes umem))
+      (netStackOf st tcp₀ udp₀) T s D) :
     StackOnTime netRouted
       (netLinkRfc medium address sources mtu) _root_.Link.Calls.linkReading
       (netIpRfc mtu loopback) RfcFormIpReading.ipReading
       (TcpProtoSpec.HostCalls.tcpHostForm tcfg.receive_bytes key)
       TcpProtoSpec.HostCalls.tcpReading
       (netUdpRfc umem ucfg uhost uarenas) Udp.Host.udpReading
-      s T := by
+      s T D := by
   obtain ⟨Rel, hstart, hm⟩ :=
     net_meets_rfc_open_of_link hlink medium address mtu loopback sources st key tmem tBuf tRuns tRows tOwed
       tcfg tarenas tcp₀ umem ucfg uhost uarenas udp₀ hinit

@@ -39,8 +39,8 @@ def Udp.queue_arrival
   (source_port : Std.U16) (specific1 : Option fictionet_core.addresses.Address)
   :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (source, destination) := p
   let options ← options_in d
   let c ← checksummed octets
@@ -50,7 +50,7 @@ def Udp.queue_arrival
       self.rows «at»)
   match o with
   | none => let t := row_mut_back none
-            pure { self with rows := t }
+            _root_.Counted.C.pure { self with rows := t }
   | some s =>
     let s1 ←
       _root_.Counted.lift (core.slice.index.Slice.index
@@ -70,7 +70,7 @@ def Udp.queue_arrival
           entry := (Entry.Datagram specific1 c i)
         } options s1
     let t := row_mut_back (some { s with rx := q })
-    pure { self with rows := t }
+    _root_.Counted.C.pure { self with rows := t }
 
 def Udp.take_acquiring
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -84,8 +84,8 @@ def Udp.take_acquiring
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (source, destination) ←
     fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.addresses d
   let bytes ← fictionet_interface_datagrams.Counted.DatagramSharedASliceU8.datagram d
@@ -102,21 +102,21 @@ def Udp.take_acquiring
     then
       let b1 ← source_invalid source d
       if b1
-      then pure (fictionet_core.layer.Arrival.Done, self)
+      then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
       else
         let source_port ← fictionet_pz.Counted.byteorder.U16.get d1.header.source
         let port ← fictionet_pz.Counted.byteorder.U16.get d1.header.destination
         let o ← Udp.find_acquiring memoryMemoryInst self port
         match o with
-        | none => pure (fictionet_core.layer.Arrival.Done, self)
+        | none => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
         | some «at» =>
           let o1 ← specific destination d
           let self1 ←
             Udp.queue_arrival memoryMemoryInst self «at» d s (source,
               destination) source_port o1
-          pure (fictionet_core.layer.Arrival.Done, self1)
-    else pure (fictionet_core.layer.Arrival.Done, self)
-  | core.result.Result.Err _ => pure (fictionet_core.layer.Arrival.Done, self)
+          _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+    else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
+  | core.result.Result.Err _ => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
 
 def Udp.take
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -130,8 +130,8 @@ def Udp.take
     (fictionet_interface_datagrams.PortUnreachable
     (fictionet_interface_datagrams.Datagram (Slice Std.U8)))) × (Udp M
     Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ← acquiring d.specific
   if b
   then Udp.take_acquiring memoryMemoryInst self d
@@ -153,7 +153,7 @@ def Udp.take
       then
         let b2 ← source_invalid source d
         if b2
-        then pure (fictionet_core.layer.Arrival.Done, self)
+        then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
         else
           let source_port ← fictionet_pz.Counted.byteorder.U16.get d1.header.source
           let port ← fictionet_pz.Counted.byteorder.U16.get d1.header.destination
@@ -164,16 +164,16 @@ def Udp.take
           | none =>
             let b3 ← unanswerable source destination d
             if b3
-            then pure (fictionet_core.layer.Arrival.Done, self)
+            then _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
             else
-              pure (fictionet_core.layer.Arrival.Refused { datagram := d }, self)
+              _root_.Counted.C.pure (fictionet_core.layer.Arrival.Refused { datagram := d }, self)
           | some «at» =>
             let self1 ←
               Udp.queue_arrival memoryMemoryInst self «at» d s (source,
                 destination) source_port specific1
-            pure (fictionet_core.layer.Arrival.Done, self1)
-      else pure (fictionet_core.layer.Arrival.Done, self)
-    | core.result.Result.Err _ => pure (fictionet_core.layer.Arrival.Done, self)
+            _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self1)
+      else _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
+    | core.result.Result.Err _ => _root_.Counted.C.pure (fictionet_core.layer.Arrival.Done, self)
 
 theorem Udp.queue_arrival.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -2,6 +2,7 @@
 module
 public import Aeneas
 public import FictionetCore.Groups.layer_Header
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_wake
 public import FictionetLayerIp.Groups.icmp_Icmp_first
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_header

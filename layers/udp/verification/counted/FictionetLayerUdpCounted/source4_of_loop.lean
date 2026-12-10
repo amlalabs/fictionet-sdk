@@ -17,28 +17,28 @@ namespace fictionet_layer_udp.Counted
 def source4_of_loop
   (v4 : Slice Std.U32) («at» : Std.Usize) :
   C Std.U32
-  := do
+  := counted_do
   let i := Slice.len v4
   if «at» < i
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let a ← _root_.Counted.lift (Slice.index_usize v4 «at»)
     let b ← group4 a
     if (a != 0#u32) && (¬ b)
-    then pure a
+    then _root_.Counted.C.pure a
     else let at1 ← _root_.Counted.lift («at» + 1#usize)
          source4_of_loop v4 at1
-  else pure 0#u32
+  else _root_.Counted.C.pure 0#u32
 partial_fixpoint
 
 def source4_of
   {T0 : Type _} (memoryAddressListInst : memory.AddressList T0)
   (source4 : Std.U32) (addresses : T0) :
   C Std.U32
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   if source4 != 0#u32
-  then pure source4
+  then _root_.Counted.C.pure source4
   else
     let v4 ← _root_.Counted.storage (memoryAddressListInst.ipv4 addresses)
     source4_of_loop v4 0#usize

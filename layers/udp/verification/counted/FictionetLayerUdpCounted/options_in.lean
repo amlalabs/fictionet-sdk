@@ -17,13 +17,13 @@ namespace fictionet_layer_udp.Counted
 def options_in
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   C (Slice Std.U8)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ← octet d.packet 0#usize
   let i1 ← _root_.Counted.lift (i >>> 4#i32)
   let fixed ← if i1 = 6#u8
-                then pure 40#usize
-                else pure 20#usize
+                then _root_.Counted.C.pure 40#usize
+                else _root_.Counted.C.pure 20#usize
   let start ← _root_.Counted.lift (lift (UScalar.cast .Usize d.start))
   let «end» ← _root_.Counted.lift (lift (UScalar.cast .Usize d.end))
   let i2 := Slice.len d.packet

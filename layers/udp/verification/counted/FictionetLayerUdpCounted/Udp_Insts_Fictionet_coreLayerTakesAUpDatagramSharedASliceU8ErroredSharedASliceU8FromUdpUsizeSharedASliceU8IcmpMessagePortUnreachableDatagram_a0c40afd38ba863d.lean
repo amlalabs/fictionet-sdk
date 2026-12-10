@@ -20,9 +20,9 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Option (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize
     (Slice Std.U8) fictionet_interface_datagrams.IcmpMessage))
-  := do
-  _root_.Counted.tick
-  pure none
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure none
 
 theorem Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8FromUdpUsizeSharedASliceU8IcmpMessagePortUnreachableDatagramSharedASliceU8RecvErrorNoUnitIpSendU32TupleSendRefusalTuple.held.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

@@ -63,51 +63,51 @@ def memory.Arenas.fit
     let s2 ←
       MemoryInst.coreconvertAsRefSelf_NeighboursSliceNeighbourInst.as_ref
         self.neighbours
-    let i2 := Slice.len s2
-    if i2 < layout.neighbours
+    let neighbours := Slice.len s2
+    if neighbours < layout.neighbours
     then ok false
     else
       let s3 ←
         MemoryInst.coreconvertAsRefSelf_OwnSliceOwnInst.as_ref self.own
-      let i3 := Slice.len s3
-      if i3 < layout.addresses6
+      let i2 := Slice.len s3
+      if i2 < layout.addresses6
       then ok false
       else
         let s4 ←
           MemoryInst.coreconvertAsRefSelf_Neighbours6SliceNeighbour6Inst.as_ref
             self.neighbours6
-        let i4 := Slice.len s4
-        if i4 < layout.neighbours6
+        let neighbours6 := Slice.len s4
+        if neighbours6 < layout.neighbours6
         then ok false
         else
           let s5 ←
             MemoryInst.coreconvertAsRefSelf_Routers6SliceRouter6Inst.as_ref
               self.routers6
-          let i5 := Slice.len s5
-          if i5 < layout.routers6
+          let i3 := Slice.len s5
+          if i3 < layout.routers6
           then ok false
           else
             let s6 ←
               MemoryInst.coreconvertAsRefSelf_Destinations6SliceDest6Inst.as_ref
                 self.destinations6
-            let i6 := Slice.len s6
-            if i6 < layout.destinations6
+            let i4 := Slice.len s6
+            if i4 < layout.destinations6
             then ok false
             else
               let s7 ←
                 MemoryInst.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref
                   self.owed
-              let i7 := Slice.len s7
-              if i7 < layout.owed
+              let i5 := Slice.len s7
+              if i5 < layout.owed
               then ok false
               else
                 let s8 ←
                   MemoryInst.coreconvertAsRefSelf_OwedUpSliceOwedUpInst.as_ref
                     self.owed_up
                 let places := Slice.len s8
-                let i8 := Slice.len s2
-                let i9 := Slice.len s4
-                let i10 ← memory.owed_up_places layout.upward_notices i8 i9
-                ok ((places >= layout.owed_up) && (places >= i10))
+                let i6 ←
+                  memory.owed_up_places layout.upward_notices neighbours
+                    neighbours6
+                ok ((places >= layout.owed_up) && (places >= i6))
 
 end fictionet_layer_link

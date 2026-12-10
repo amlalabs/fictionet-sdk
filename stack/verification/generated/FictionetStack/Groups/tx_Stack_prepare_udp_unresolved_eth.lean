@@ -4,6 +4,7 @@ public import Aeneas
 public import FictionetCore.Groups.layer_Header
 public import FictionetInterfaceDatagrams.Groups.IpSend
 public import FictionetInterfacePackets.Groups.Frame
+public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_header
 public import FictionetLayerIp.Groups.Ip_Insts_Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal_want
 public import FictionetLayerLink.Groups.HEADER
 public import FictionetLayerLink.Groups.Link_Insts_Fictionet_coreLayerLayerFrameU32DeviceSendRefusal_want
@@ -21,7 +22,6 @@ public import FictionetStack.Groups.Stack
 public import FictionetStack.Groups.Stack_sync_link_due
 public import FictionetStack.Groups.tx_UdpEthStep
 public import FictionetStack.Groups.tx_drain_udp_pulls_loop
-public import FictionetStack.Groups.tx_Stack_tx_ip_header
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
 set_option linter.dupNamespace false
@@ -78,7 +78,10 @@ def tx.Stack.prepare_udp_eth_unit
   Result (tx.UdpEthStep × Stack × (fictionet_layer_udp.Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
   := do
-  let s ← tx.Stack.tx_ip_header self unit.requested
+  let s ←
+    fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.header
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      self.ip unit.requested
   match s with
   | fictionet_core.layer.Sending.Now hdr =>
     let (st, l) ←

@@ -55,7 +55,7 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
          s'.nd.generation, s'.nd.dests, s'.nd.enabled, s'.nd.enabled_at,
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
-         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due) →
+         s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
       ∀ j < s.nd.own_len.val, ∀ o, s.nd.own.val[j]? = some o →
         (o.state = .Assigned ∨
           (at'.val ≤ j ∧ o.state = .Tentative ∧ o.dad.sent.val = 1 ∧
@@ -67,10 +67,10 @@ private theorem timers_loop0_assigned_of_assigned_or_ready {c : _root_.Link.Call
     have hnot : ¬ (at' < s.nd.own_len) := by scalar_tac
     rw [discovery.Link.timers_loop0.eq_1, ite_eq_right hnot, ok.injEq] at hl0
     have hs_eq : s = s' := by
-      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
-      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ =>
+      cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
+      cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
       cases nd0; cases nd1; simp only [Prod.mk.injEq] at hl0
-      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
+      rcases hl0 with ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩; rfl
     subst hs_eq
     rcases hcond with h | ⟨hle2, -⟩
     · exact ⟨o, ho, h⟩
@@ -233,8 +233,8 @@ private theorem reachable_quiet_wake_and_prepare {c : _root_.Link.Calls.Config}
     have hdue_lt : t.due.val < U64.max := by
       rw [hdl] at hdb; unfold cacheDeadline at hdb
       simp only [hrc] at hdb; unfold activeAt at hdb; have := u64_max_nat; omega
-    have hw := wake_eval t
-    refine ⟨_, hw, ?_⟩
+    apply LinkEffect.wake_ne_max_of_plain Mem t
+    unfold LinkEffect.plainWake
     by_cases hnow : ((t.owed_len > 0#usize) || (t.owed_up_len > 0#usize)) = true
     · simp only [hnow, ↓reduceIte]; have h0 : (0#u64).val = 0 := rfl; have := u64_max_nat; omega
     · simp only [hnow, Bool.false_eq_true, ↓reduceIte]
@@ -285,7 +285,15 @@ private theorem reachable_quiet_wake_and_prepare {c : _root_.Link.Calls.Config}
     · exact ⟨s2, q2, .empty hpos, hs2_now, inv2, hs2_c⟩
   have settle : LinkEffect.PrepareSettle Mem s s.now s s2 s3 :=
     { advance := hadv, timers := hs2_exec, prune := hs3_exec }
-  have hreq_eq : s3.owed_len = 0#usize := run.owed_len_of_none settle
+  by_cases hheld : LinkEffect.deferredAt s3.deferred s3.now = true
+  · obtain ⟨-, held⟩ := run.held_of settle hheld
+    rcases held.eq_or_due with rfl | ⟨_, d, _, _, _, _, hd, rfl⟩
+    · exact hwake_of_reach inv3 (hs3_c ▸ hreach)
+    · obtain ⟨d', hd', hdb, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
+      rw [hd, ok.injEq] at hd'; subst hd'
+      exact hwake_of_reach (inv3.with_due hdb) (hs3_c ▸ hreach)
+  have hdef : LinkEffect.deferredAt s3.deferred s3.now = false := by simpa using hheld
+  have hreq_eq : s3.owed_len = 0#usize := run.owed_len_of_none settle hdef
   have hfinish : ∀ (sa : ArrayLink) (qa : _root_.Link.Calls.State),
       StateInv c sa qa → sa.nd.cache = s.nd.cache →
       LinkEffect.PrepareArp Mem s.now sa none s'' →
@@ -302,11 +310,11 @@ private theorem reachable_quiet_wake_and_prepare {c : _root_.Link.Calls.Config}
   by_cases hdue3 : s.now ≥ s3.due
   · obtain ⟨len, _, _, _, _, ndp⟩ := LinkLayerNdWire.nd_ready_len_spec s3 s.now inv3.own_len_le
     by_cases hpos : len > 0#usize
-    · cases (run.nd_of settle hreq_eq hdue3 ndp.len_run hpos).1
+    · cases (run.nd_of settle hdef hreq_eq hdue3 ndp.len_run hpos).1
     · obtain ⟨d4, hd4, hd4_b, -⟩ := LinkLayerNdCore.next_due_spec s3 inv3.own_len_le
       exact hfinish { s3 with due := d4 } q3 (inv3.with_due hd4_b) hs3_c
-        (run.due_of settle hreq_eq hdue3 ndp.len_run hpos hd4)
-  · exact hfinish s3 q3 inv3 hs3_c (run.idle_of settle hreq_eq hdue3)
+        (run.due_of settle hdef hreq_eq hdue3 ndp.len_run hpos hd4)
+  · exact hfinish s3 q3 inv3 hs3_c (run.idle_of settle hdef hreq_eq hdue3)
 
 /-- Bridge for `LinkLayerTop.TopDeps.resolve6_spec`. -/
 theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
@@ -973,7 +981,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
                     owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
                     upward_notices := s2.upward_notices,
-                    now := s2.now, due := s2.due, arp_due := s2.arp_due } : ArrayLink) =
+                    now := s2.now, due := s2.due, arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
                     { s2 with nd := { n3 with solicit_at := sol3 } } := by cases s2; cases n3; rfl
                 obtain ⟨d', hd', -, -⟩ := LinkLayerNdCore.next_due_spec { s2 with nd := { n3 with solicit_at := sol3 } }
                   (by change n3.own_len.val ≤ 4; rw [hn3_ownl, hs2_ownl, hs0_ownl]; exact inv.own_len_le)
@@ -995,7 +1003,7 @@ theorem resolve6_top_spec {c : _root_.Link.Calls.Config}
                     owed := s2.owed, owed_start := s2.owed_start, owed_len := s2.owed_len,
                     owed_up := s2.owed_up, owed_up_start := s2.owed_up_start, owed_up_len := s2.owed_up_len,
                     upward_notices := s2.upward_notices,
-                    now := s2.now, due := d', arp_due := s2.arp_due } : ArrayLink) =
+                    now := s2.now, due := d', arp_due := s2.arp_due, deferred := s2.deferred, last_deferral := s2.last_deferral, prior_deferral := s2.prior_deferral } : ArrayLink) =
                     { s2 with nd := { n3 with solicit_at := sol3 }, due := d' } := by cases s2; cases n3; rfl
                 rw [hs1_eq_d', ok.injEq] at htim_u; subst htim_u
                 refine ⟨_, q1, by rw [ite_eq_left hdue]; exact htim, hs1_now, inv1,

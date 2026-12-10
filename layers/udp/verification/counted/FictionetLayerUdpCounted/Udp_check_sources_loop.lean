@@ -22,18 +22,18 @@ def Udp.check_sources_loop
   (t : Clause0_Rows) (i : Std.U32) (i1 : Std.U128) (t1 : Clause0_Addresses)
   (count : Std.Usize) («at» : Std.Usize) :
   C Clause0_Rows
-  := do
+  := counted_do
   if «at» < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let (o, row_mut_back) ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row_mut t
         «at»)
     let t2 ←
       match o with
-      | none => pure (row_mut_back none)
+      | none => _root_.Counted.C.pure (row_mut_back none)
       | some s =>
-        do
+        counted_do
         let s1 ←
           Socket.check_source
             memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -41,10 +41,10 @@ def Udp.check_sources_loop
             memoryMemoryInst.coreconvertAsRefSelf_PayloadSliceU8Inst
             memoryMemoryInst.coreconvertAsMutSelf_PayloadSliceU8Inst
             memoryMemoryInst.AddressListInst s i i1 t1
-        pure (row_mut_back (some s1))
+        _root_.Counted.C.pure (row_mut_back (some s1))
     let at1 ← _root_.Counted.lift («at» + 1#usize)
     Udp.check_sources_loop memoryMemoryInst t2 i i1 t1 count at1
-  else pure t
+  else _root_.Counted.C.pure t
 partial_fixpoint
 
 def Udp.check_sources
@@ -53,8 +53,8 @@ def Udp.check_sources
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i ←
     source4_of memoryMemoryInst.AddressListInst self.source4 self.addresses
   let count ←
@@ -62,7 +62,7 @@ def Udp.check_sources
   let t ←
     Udp.check_sources_loop memoryMemoryInst self.rows i self.source6
       self.addresses count 0#usize
-  pure { self with rows := t, source4 := i }
+  _root_.Counted.C.pure { self with rows := t, source4 := i }
 
 theorem Udp.check_sources_loop.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows
@@ -76,7 +76,7 @@ theorem Udp.check_sources_loop.up
   revert t «at»
   apply fictionet_layer_udp.Udp.check_sources_loop.fixpoint_induct (motive := fun countedF => ∀ t «at»,
     OkThen (countedF t «at») (fun countedR => ∃ countedC, (Udp.check_sources_loop memoryMemoryInst t i i1 t1 count «at»).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun t «at» => (up_iff_okThen (recF t «at») _).mpr (recIh t «at»)
@@ -98,7 +98,7 @@ theorem Udp.check_sources_loop.down
   revert t «at»
   apply Udp.check_sources_loop.fixpoint_induct (motive := fun countedG => ∀ t «at»,
     OkThen (countedG t «at»).run (fun countedP => fictionet_layer_udp.Udp.check_sources_loop memoryMemoryInst t i i1 t1 count «at» = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun t «at» => (down_iff_okThen _ (recG t «at»)).mpr (recIh t «at»)

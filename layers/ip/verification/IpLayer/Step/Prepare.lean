@@ -16,6 +16,11 @@ namespace IpLayerExpire
 
 variable {M A4 A6 R4 R6 Sl Re Ms Mb P4 P6 : Type}
 
+/-- The layer below deferred the front message at the clock of a `prepare`
+at `now` that leaves `s'`: nothing is offered at that clock. -/
+def DeferredNow (s' : Ip M A4 A6 R4 R6 Sl Re Ms Mb P4 P6) (now : U64) : Prop :=
+  s'.deferred_at.val = max (callNow now).val s'.host.now.val
+
 /-- The facts `ip_prepare_out` gives about `Ip.prepare` from `s` and `q` at `now`, answering `o` and leaving
 `s'` and `q'`, with the events `ag`, `ds` and `es`. -/
 structure PreparePost
@@ -37,11 +42,17 @@ structure PreparePost
   want_weight : wantWeight s'.host.want_wake ≤ wantWeight s.host.want_wake
   /-- The wake-up asked for is after the call's time. -/
   want_gt : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 → max (min now.val (U64.max - 1)) s.host.now.val < s'.host.want_wake.val
+  /-- At the clock's end, the wake-up asked for is the clock's end or never. -/
+  want_late : U64.max - 1 ≤ max (min now.val (U64.max - 1)) s.host.now.val → U64.max - 1 ≤ s'.host.want_wake.val
   /-- A wake-up that came due is cleared. -/
   want_clear : s.host.want_wake ≠ 0#u64 → s.host.want_wake ≠ core.num.U64.MAX →
         s.host.want_wake.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         s'.host.want_wake = core.num.U64.MAX
   count_eq : s'.host.icmp.count = s.host.icmp.count
+  /-- The deferral is kept. -/
+  deferred_eq : s'.deferred_at = s.deferred_at
+  /-- Deferred at the call's clock: no answer. -/
+  deferred_none : DeferredNow s' now → o = none
   /-- With no events the clock stays. -/
   now_idle : ag = [] → ds = [] → es = [] → s'.host.now = s.host.now
   /-- With events the clock moves to the call's time. -/
@@ -53,10 +64,13 @@ structure PreparePost
   reasm_sub : ∀ kr ∈ q'.reasm, kr ∈ q.reasm
   earliest_gt : max (min now.val (U64.max - 1)) s.host.now.val < U64.max - 1 →
         max (min now.val (U64.max - 1)) s.host.now.val < s'.reasm.earliest.val
+  /-- At the clock's end, the next reassembly wake is the clock's end or never. -/
+  earliest_late : U64.max - 1 ≤ max (min now.val (U64.max - 1)) s.host.now.val →
+        U64.max - 1 ≤ s'.reasm.earliest.val
   /-- With a deadline due and the clock in range, a slot is freed. -/
   progress : s.reasm.earliest.val ≤ max (min now.val (U64.max - 1)) s.host.now.val →
         max (min now.val (U64.max - 1)) s.host.now.val < U64.max →
-        (∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
+        (s.reasm.earliest.val < U64.max - 1 ∨ ∀ kr ∈ q.reasm, kr.2.first + timeout (hostOf c e4 e6 g4 g6) kr.1 < U64.max) →
         activeSlots mem s' < activeSlots mem s
   /-- The ageing of the learned estimates, the drops and then the expiries run from `q` to `q'`. -/
   runs : Machines.Rfc.Runs (· = q) (Whole.Step (hostOf c e4 e6 g4 g6) ipChoices)
@@ -68,12 +82,15 @@ structure PreparePost
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).up e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).down e = [] ∧
         (Whole.whole (hostOf c e4 e6 g4 g6) ipChoices).time e = some (max (min now.val (U64.max - 1)) s.host.now.val)
-  /-- No answer: the owed queue, settled at the call's time, holds no message. -/
-  none_left : o = none → ¬ IpLayerFrontFitting.LeftOwed mem s.host (callNow now)
+  /-- No answer and no deferral at the call's clock: the owed queue, settled at the call's time, holds no message. -/
+  none_left : o = none → ¬ DeferredNow s' now → ¬ IpLayerFrontFitting.LeftOwed mem s.host (callNow now)
+  /-- Deferred at the call's clock: no answer, and the messages the owed queue, settled at the call's time, holds stay owed. -/
+  none_left_deferred : DeferredNow s' now → IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
+    o = none ∧ q'.owed ≠ [] ∧ s'.host.icmp.len ≠ 0#usize
   owed_nil_none : q'.owed = [] → o = none
-  none_owed_nil : o = none → q'.owed = []
+  none_owed_nil : o = none → ¬ DeferredNow s' now → q'.owed = []
   /-- The answer is the header of the first owed frame, which fits its path. -/
-  front : ∀ f rest, q'.owed = f :: rest →
+  front : ∀ f rest, q'.owed = f :: rest → ¬ DeferredNow s' now →
         ∃ hd, o = some hd ∧ hd.len.val = f.bytes.length ∧ hd.len.val ≤ c.mtu.val ∧
           addrOf hd.requested.next_hop = f.nextHop ∧
           hd.requested.bytes.val = f.bytes.length ∧
@@ -193,8 +210,15 @@ theorem ip_prepare_out
             if i2 <= eff then Ip.expire mem { s with host := h1 } eff
             else ok { s with host := h1 }
           else ok { s with host := h1 }
-        let o ← icmp.Icmp.front mem self1.host.icmp
-        ok (o, self1)) := by
+        if self1.host.icmp.len != 0#usize then do
+          let eff ← if (callNow now) > self1.host.now then ok (callNow now) else ok self1.host.now
+          if self1.deferred_at = eff then ok (none, self1)
+          else do
+            let o ← icmp.Icmp.front mem self1.host.icmp
+            ok (o, self1)
+        else do
+          let o ← icmp.Icmp.front mem self1.host.icmp
+          ok (o, self1)) := by
     unfold Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare
     rw [call_time_eq, bind_ok, hww_step, bind_ok]
     simp only [lift, hr46z, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, bind_ok, h0, hclk]
@@ -231,33 +255,91 @@ theorem ip_prepare_out
           else ok { s with host := h1 }
         else ok { s with host := h1 }) = ok s2 := hexp
   -- The answer.
-  obtain ⟨o, hfront, hnil_o, hcons_o⟩ := front_spec mem s2.host.icmp q2.owed hinv2.owed
+  obtain ⟨o0, hfront, hnil_o, hcons_o⟩ := front_spec mem s2.host.icmp q2.owed hinv2.owed
+  let eff2 : U64 := if (callNow now) > s2.host.now then callNow now else s2.host.now
+  have heff2_ok : (if (callNow now) > s2.host.now then ok (callNow now) else ok s2.host.now) =
+      (ok eff2 : Result U64) := by
+    dsimp only [eff2]; split_ifs <;> rfl
+  have heff2_val : eff2.val = max (callNow now).val s2.host.now.val := by
+    dsimp only [eff2]; split_ifs with hgt
+    · have h1 : s2.host.now.val < (callNow now).val := hgt
+      omega
+    · have h1 : ¬ s2.host.now.val < (callNow now).val := hgt
+      omega
+  have hdn_iff : s2.deferred_at = eff2 ↔ DeferredNow s2 now := by
+    unfold DeferredNow; rw [← heff2_val]
+    exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
+  let o : Option (fictionet_core.layer.Header (fictionet_interface_packets.Frame U32)) :=
+    if s2.deferred_at = eff2 then none else o0
   have hprep : Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare mem s now =
       ok (o, s2) := by
-    rw [hprep_body, hset, bind_ok, hexp', bind_ok, hfront, bind_ok]
+    rw [hprep_body, hset, bind_ok, hexp', bind_ok]
+    by_cases hl : s2.host.icmp.len = 0#usize
+    · have hq2nil : q2.owed = [] := by
+        have hlen := hinv2.owed.frames_len
+        rw [hl] at hlen
+        exact List.eq_nil_of_length_eq_zero (by simpa using hlen)
+      have ho0 : o0 = none := hnil_o hq2nil
+      have ho : o = none := by
+        simp only [o]; split_ifs
+        · rfl
+        · exact ho0
+      simp only [hl, bne_self_eq_false, Bool.false_eq_true, ↓reduceIte, hfront, bind_ok, ho, ho0]
+    · have hl' : (s2.host.icmp.len != 0#usize) = true := by simpa using hl
+      simp only [hl', ↓reduceIte, heff2_ok, bind_ok]
+      by_cases hd : s2.deferred_at = eff2
+      · simp only [o, hd, ↓reduceIte]
+      · simp only [o, hd, ↓reduceIte, hfront, bind_ok]
+  have ho_live : ¬ DeferredNow s2 now → o = o0 := by
+    intro hd; simp only [o, (not_congr hdn_iff).mpr hd, ↓reduceIte]
+  have ho_dead : DeferredNow s2 now → o = none := by
+    intro hd; simp only [o, hdn_iff.mpr hd, ↓reduceIte]
   obtain ⟨⟨x, hx, hxs⟩, hpaths2⟩ := hgrow2
-  have hnone_nil : o = none → q2.owed = [] := by
-    intro ho
+  have hnone_nil : o = none → ¬ DeferredNow s2 now → q2.owed = [] := by
+    intro ho hd
+    rw [ho_live hd] at ho
     cases hq2 : q2.owed with
     | nil => rfl
     | cons f rest =>
       obtain ⟨hd, hsome, _⟩ := hcons_o f rest hq2
       rw [ho] at hsome; cases hsome
+  have hleft_deferred : DeferredNow s2 now → IpLayerFrontFitting.LeftOwed mem s.host (callNow now) →
+      o = none ∧ q2.owed ≠ [] ∧ s2.host.icmp.len ≠ 0#usize := by
+    intro hdn hleft
+    have hleft_c : IpLayerFrontFitting.LeftOwed mem h0c (callNow now) := by
+      rw [hc_eq]
+      exact IpLayerFrontFitting.leftOwed_clock mem s.host ww1 h0c.now (callNow now) hc_max hleft
+    have hpos := hsettlePost.left hleft_c
+    have hlen1 := hinv1.owed.frames_len
+    have hlen2 := hinv2.owed.frames_len
+    have hq2ne : q2.owed ≠ [] := by
+      intro hq2
+      rw [hx] at hq2
+      have hq1nil : q1.owed = [] := (List.append_eq_nil_iff.mp hq2).1
+      rw [hq1nil] at hlen1
+      change 0 = h1.icmp.len.val at hlen1
+      omega
+    refine ⟨ho_dead hdn, hq2ne, fun hz => hq2ne ?_⟩
+    rw [hz] at hlen2
+    exact List.eq_nil_of_length_eq_zero (by simpa using hlen2)
   have hcnt_s2 : s2.host.icmp.count = s.host.icmp.count := by
     rw [hcnt2, hcnt_h1, hc_icmp]
   refine ⟨{
     o := o, s' := s2, q' := q2, ag := ag, ds := ds, es := es,
     post := {
       prepare_eq := hprep, inv := hinv2, v6_inv := hinv6_2, want_ne_zero := ?_, want_arm := ?_,
-      want_weight := ?_, want_gt := ?_, want_clear := ?_, count_eq := hcnt_s2, now_idle := ?_,
-      now_moved := ?_, active_eq := hact2, owed_len_le := ?_, reasm_sub := ?_, earliest_gt := ?_,
+      want_weight := ?_, want_gt := ?_, want_late := ?_, want_clear := ?_, count_eq := hcnt_s2,
+      deferred_eq := hexpPost.deferred_eq, deferred_none := ho_dead, now_idle := ?_,
+      now_moved := ?_, active_eq := hact2, owed_len_le := ?_, reasm_sub := ?_, earliest_gt := ?_, earliest_late := ?_,
       progress := ?_, runs := ?_, silent := ?_, none_left := ?_,
-      owed_nil_none := hnil_o, none_owed_nil := hnone_nil, front := ?_, not_due := ?_ } }⟩
+      none_left_deferred := hleft_deferred,
+      owed_nil_none := ?_, none_owed_nil := hnone_nil, front := ?_, not_due := ?_ } }⟩
   all_goals try rw [← callNow_val]
   · rw [hww2, hww_h1, hc_ww]; exact hww1_ne0
   · rw [hww2, hww_h1, hc_ww]; exact hww1_arm
   · rw [hww2, hww_h1, hc_ww]; exact hww1_wt
   · rw [hww2, hww_h1, hc_ww]; exact hww1_gt
+  · rw [hww2, hww_h1, hc_ww]; exact hwakePost.late
   · rw [hww2, hww_h1, hc_ww]; exact hww1_clr
   · intro hag hd he; rw [hnow_nil2 he, hnow_nil1 hd, (hag_nil hag).1]
   · intro hne
@@ -280,9 +362,12 @@ theorem ip_prepare_out
   · intro hlt
     rw [← ht1] at hlt ⊢
     exact hearl2 hlt
+  · intro hle
+    rw [← ht1] at hle
+    exact hexpPost.earliest_late hle
   · intro hle hlt hdl
     exact hprog2 (by rw [ht1]; exact hle) (by rw [ht1]; exact hlt)
-      (fun kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr))
+      (hdl.imp id (fun hdl kr hkr => hdl kr (by rw [← hq1reasm]; exact hkr)))
   · rw [List.append_assoc]; exact runs_append hruns_ag (runs_append hruns1 hruns2)
   · intro e he
     rcases List.mem_append.mp he with h | h
@@ -293,8 +378,8 @@ theorem ip_prepare_out
           (IpLayerFrontFitting.outTooBig_io _ _ _ f).up, (IpLayerFrontFitting.outTooBig_io _ _ _ f).down, (IpLayerFrontFitting.outTooBig_io _ _ _ f).time⟩
     · obtain ⟨h1', h2', h3', h4', h5'⟩ := hio2 e h
       exact ⟨h1', h2', h3', h4', by rw [h5']; exact congrArg some ht1⟩
-  · intro ho hleft
-    have hq2 := hnone_nil ho
+  · intro ho hdn hleft
+    have hq2 := hnone_nil ho hdn
     rw [hx] at hq2
     have hq1nil : q1.owed = [] := (List.append_eq_nil_iff.mp hq2).1
     have hleft_c : IpLayerFrontFitting.LeftOwed mem h0c (callNow now) := by
@@ -305,8 +390,13 @@ theorem ip_prepare_out
     rw [hq1nil] at hlen
     change 0 = h1.icmp.len.val at hlen
     omega
-  · intro f rest hq2
+  · intro hq2
+    by_cases hd : DeferredNow s2 now
+    · exact ho_dead hd
+    · rw [ho_live hd]; exact hnil_o hq2
+  · intro f rest hq2 hdn
     obtain ⟨hd, hsome, hl, _, hnh, hby, htos, hleast⟩ := hcons_o f rest hq2
+    rw [← ho_live hdn] at hsome
     have hfmem : f ∈ q2.owed := by rw [hq2]; exact List.mem_cons_self
     have hflen : f.bytes.length ≤ c.mtu.val := (hinv2.owedOk f hfmem).1
     refine ⟨hd, hsome, hl, by omega, hnh, hby, htos, hleast, fun h6 => ?_⟩

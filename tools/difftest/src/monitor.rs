@@ -54,6 +54,7 @@ impl Violation {
                 | "loss-window-inferred"
                 | "not-exercised"
                 | "probe-octet"
+                | "not-applicable"
         )
     }
 }
@@ -236,6 +237,11 @@ struct Side {
     /// Pure duplicate ACKs delivered to this side since its SND.UNA last
     /// moved (RFC 5681 2).
     dupacks: u32,
+    /// The right edge of the last segment delivered to this side with an
+    /// ACK at or past SND.UNA, whatever its other checks: the window a
+    /// stack that takes every such update (no PAWS, no SND.WL1/WL2 test)
+    /// holds.
+    last_heard_edge: Option<u32>,
 }
 
 /// The data a side sent after an idle time (RFC 5681 4.1 restart window).
@@ -255,6 +261,17 @@ struct IdleFlight {
 /// any retransmission timeout of the draws' paths (RFC 6298 2.4's 1 s
 /// floor, with room for a path's variance).
 pub const IDLE_RESTART_US: i64 = 2_000_000;
+
+/// A side's send window at the end of a log ([`Monitor::send_window`]).
+#[derive(Debug, Clone, Copy)]
+pub struct SendWindow {
+    /// SND.UNA.
+    pub una: u32,
+    /// When the side last sent.
+    pub last_sent_us: Option<i64>,
+    /// Whether the window is zero (right edge at SND.UNA).
+    pub zero: bool,
+}
 
 /// The rules' state over a run.
 #[derive(Default)]
@@ -314,6 +331,13 @@ fn take_bounded(
         let cut = if seq_lt(edge, start) { start } else { edge };
         side.maybe.push((cut, data_end, fin));
         data_end = edge;
+        fin = false;
+    } else if bounded && fin && side.own_right_edge == Some(data_end) {
+        // The FIN's sequence number is the right edge offered: outside the
+        // window (RCV.NXT + RCV.WND), so the receiver may trim it (RFC 9293
+        // 3.10.7.4) and owes no ACK for it; one that covers it shows the
+        // receiver took it after all.
+        side.maybe.push((data_end, data_end, true));
         fin = false;
     }
     if seq_lt(start, data_end) {
@@ -1466,6 +1490,7 @@ impl Monitor {
                 }
             }
             if una.is_none_or(|u| seq_le(u, t.ack)) {
+                side.last_heard_edge = Some(edge);
                 update_window(
                     side,
                     now,
@@ -1562,6 +1587,27 @@ impl Monitor {
                 format!("{key:?}: in-order data up to {seq} never acknowledged within 0.5 s (RFC 9293 3.8.6.3, MUST-40)"),
             );
         }
+    }
+
+    /// The connection the side `who` sends on, at the end of the log: its
+    /// SND.UNA, when it last sent, and whether its send window is zero by
+    /// either view the wire gives: as RFC 9293 section 3.10.7.4 sets it
+    /// from the segments delivered to it, or as the last of them offered
+    /// (what a stack that takes every update holds).
+    #[must_use]
+    pub fn send_window(&self, who: Direction) -> Option<SendWindow> {
+        self.sides.values().find_map(|s| {
+            if s.who != Some(who) || s.reset {
+                return None;
+            }
+            let una = s.heard_una?;
+            let shut = |edge: Option<u32>| edge.is_some_and(|e| seq_le(e, una));
+            Some(SendWindow {
+                una,
+                last_sent_us: s.last_sent_us,
+                zero: shut(s.wl.map(|w| w.2)) || shut(s.last_heard_edge),
+            })
+        })
     }
 
     /// Retransmissions of one sequence number whose gaps did not grow, for

@@ -20,9 +20,9 @@ def Queue.clear
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) :
   C (Queue M P)
-  := do
-  _root_.Counted.tick
-  pure { self with start := 0#usize, len := 0#usize, tail := 0#usize }
+  := counted_do
+  _root_.Counted.tick.{0}
+  _root_.Counted.C.pure { self with start := 0#usize, len := 0#usize, tail := 0#usize }
 
 theorem Queue.clear.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

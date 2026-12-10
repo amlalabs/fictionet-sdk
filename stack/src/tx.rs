@@ -311,13 +311,23 @@ impl Stack {
         }
     }
 
-    /// Plans a transport datagram only when the device supports its family.
-    #[inline]
+    /// The header of a transport's datagram as the layers answer it: IP's
+    /// header first; a header IP answers `Now` to a family the link cannot
+    /// carry is the link's refusal (`Link::header`, RFC 8200 5; IP's next
+    /// hop is of the destination's family).
+    #[allow(
+        clippy::inline_always,
+        reason = "asked once per transport unit on every egress path"
+    )]
+    #[cfg_attr(not(feature = "small"), inline(always))]
     fn tx_ip_header(&self, request: &fictionet_layer_ip::Send) -> Sending<Frame<u32>, SendRefusal> {
-        if !self.link.supports_family(&request.destination) {
-            return Sending::Never(SendRefusal::LocalNetwork);
+        let carried = self.link.supports_family(&request.destination);
+        let answer = self.ip.header(request);
+        if !carried && matches!(answer, Sending::Now(_)) {
+            Sending::Never(SendRefusal::LocalNetwork)
+        } else {
+            answer
         }
-        self.ip.header(request)
     }
 
     /// IP refused the TCP segment to `destination` with `why`. A segment
@@ -566,7 +576,9 @@ impl Stack {
         now: u64,
         unit: &Header<fictionet_layer_udp::ToIp>,
     ) -> UdpEthStep {
-        let ip_hdr = match self.tx_ip_header(&unit.requested) {
+        // IP's header, then the link's decision (`send_to`, which refuses a
+        // family the link cannot carry).
+        let ip_hdr = match self.ip.header(&unit.requested) {
             Sending::Now(hdr) => hdr,
             Sending::Later => {
                 self.ip.want(now, &unit.requested);

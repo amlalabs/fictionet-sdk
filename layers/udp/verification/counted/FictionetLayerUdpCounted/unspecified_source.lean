@@ -20,19 +20,19 @@ def unspecified_source
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) (m : Meta)
   (mode : BootstrapMode M) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let b ←
     match m.entry with
     | Entry.Outbound _ sc _ _ _ =>
       match sc with
-      | SourceCheck.Unchecked => pure false
-      | SourceCheck.Held => pure false
-      | SourceCheck.Unspecified => pure true
-    | Entry.Datagram _ _ _ => pure false
+      | SourceCheck.Unchecked => _root_.Counted.C.pure false
+      | SourceCheck.Held => _root_.Counted.C.pure false
+      | SourceCheck.Unspecified => _root_.Counted.C.pure true
+    | Entry.Datagram _ _ _ => _root_.Counted.C.pure false
   if b
   then BootstrapMode.acquiring memoryMemoryInst mode
-  else pure false
+  else _root_.Counted.C.pure false
 
 theorem unspecified_source.up
   {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : Type _} {Clause0_Rows

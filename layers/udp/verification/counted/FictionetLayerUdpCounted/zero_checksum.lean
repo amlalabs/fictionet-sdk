@@ -15,15 +15,15 @@ namespace fictionet_layer_udp.Counted
 
 def zero_checksum (quoted : Slice Std.U8) :
   C Bool
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let i := Slice.len quoted
   if i < 8#usize
-  then pure false
+  then _root_.Counted.C.pure false
   else
     let i1 ← _root_.Counted.lift (Slice.index_usize quoted 6#usize)
     let i2 ← _root_.Counted.lift (Slice.index_usize quoted 7#usize)
-    pure ((i1 = 0#u8) && (i2 = 0#u8))
+    _root_.Counted.C.pure ((i1 = 0#u8) && (i2 = 0#u8))
 
 theorem zero_checksum.up (quoted : Slice Std.U8)  :
     Up (fictionet_layer_udp.zero_checksum quoted) (zero_checksum quoted) := by

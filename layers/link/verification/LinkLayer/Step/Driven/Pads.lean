@@ -37,7 +37,7 @@ theorem prepare_least_zero (s : Link M A N O N6 R6 D6 Ow OU) (now : U64)
   cases (LinkEffect.prepare_effect mem s now (some hd) s').mp h with
   | owed => rfl
   | nd => rfl
-  | due _ _ _ _ _ _ arp => exact prepare_arp_least mem arp
-  | idle _ _ _ arp => exact prepare_arp_least mem arp
+  | due _ _ _ _ _ _ _ arp => exact prepare_arp_least mem arp
+  | idle _ _ _ _ arp => exact prepare_arp_least mem arp
 
 end LinkDriven

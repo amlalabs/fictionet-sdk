@@ -17,8 +17,8 @@ namespace fictionet_interface_datagrams.Counted
 def ErroredSharedASliceU8.message
   (self : Errored (Slice Std.U8)) :
   C IcmpMessage
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let «at» ← _root_.Counted.lift (lift (UScalar.cast .Usize self.start))
   let i ← octet self.packet «at»
   let i1 ← _root_.Counted.lift (lift (core.num.Usize.saturating_add «at» 1#usize))
@@ -31,7 +31,7 @@ def ErroredSharedASliceU8.message
   let i8 ← octet self.packet i7
   let i9 ← _root_.Counted.lift (lift (core.num.Usize.saturating_add «at» 7#usize))
   let i10 ← octet self.packet i9
-  pure
+  _root_.Counted.C.pure
     { kind := i, code := i2, rest := (Array.make 4#usize [ i4, i6, i8, i10 ]) }
 
 theorem ErroredSharedASliceU8.message.up

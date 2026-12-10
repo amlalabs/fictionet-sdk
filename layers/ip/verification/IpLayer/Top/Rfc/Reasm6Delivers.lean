@@ -93,7 +93,8 @@ theorem ip_meets_rfc
     ip_build_spec mem hlaws config limits arenas addrs4 addrs6 groups4 groups6 s₀ start
   have hcfg_eq := hb.host_eq
   have hto_half := hb.timeout_half
-  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6', ip_built_rel hb, ?_⟩
+  refine ⟨IpRelCore mem config addrs4.val addrs6.val g4' g6' (fun _ => True),
+    ip_built_rel hb (fun _ _ _ => trivial), ?_⟩
   rw [← hcfg_eq]
   exact ip_meets_rfc_aux mem config addrs4.val addrs6.val g4' g6' hto_half
 

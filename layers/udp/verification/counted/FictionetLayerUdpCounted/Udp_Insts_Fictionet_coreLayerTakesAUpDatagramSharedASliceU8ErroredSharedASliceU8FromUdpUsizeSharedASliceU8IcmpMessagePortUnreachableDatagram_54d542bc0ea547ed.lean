@@ -31,26 +31,26 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
     (fictionet_interface_datagrams_with_ports.FromUdp Std.Usize (Slice Std.U8)
     fictionet_interface_datagrams.IcmpMessage)) × (Udp M Clause0_Meta
     Clause0_Payload Clause0_Rows Clause0_Addresses))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match self.send_error with
   | none =>
     let (self1, «at») ←
       if self.deferred_at = core.num.U64.MAX
-      then do
+      then counted_do
            let at1 ← Udp.next_sender memoryMemoryInst self
-           pure (self, at1)
+           _root_.Counted.C.pure (self, at1)
       else
-        do
+        counted_do
         let (at1, self2) ←
           Udp.next_sender_maybe_deferred memoryMemoryInst self now
-        pure (self2, at1)
+        _root_.Counted.C.pure (self2, at1)
     match «at» with
-    | none => pure (fictionet_core.layer.Pulled.Nothing, self1)
+    | none => _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
     | some at1 =>
       let o ← Udp.first memoryMemoryInst self1 at1
       match o with
-      | none => pure (fictionet_core.layer.Pulled.Nothing, self1)
+      | none => _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
       | some m =>
         let b ← unspecified_source memoryMemoryInst m self1.bootstrap
         let sendable ←
@@ -58,20 +58,20 @@ def Udp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASli
           then Udp.sendable_unspecified memoryMemoryInst self1 m
           else Udp.sendable memoryMemoryInst self1 m
         if sendable
-        then pure (fictionet_core.layer.Pulled.Nothing, self1)
+        then _root_.Counted.C.pure (fictionet_core.layer.Pulled.Nothing, self1)
         else Udp.unsendable memoryMemoryInst self1 at1 now
   | some why =>
     if self.send_error_at = UNFIT
     then
       let self1 ←
         Udp.drop_unfit memoryMemoryInst { self with send_error := none }
-      pure (fictionet_core.layer.Pulled.Up
+      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_datagrams_with_ports.FromUdp.Sent
         (fictionet_interface_datagrams_with_ports.SendOutcome.Refused
         fictionet_interface_datagrams_with_ports.SendRefusal.DoesNotFit)),
         self1)
     else
-      pure (fictionet_core.layer.Pulled.Up
+      _root_.Counted.C.pure (fictionet_core.layer.Pulled.Up
         (fictionet_interface_datagrams_with_ports.FromUdp.IpResult (some
         self.send_error_at) (fictionet_interface_datagrams.SendResult.Refused
         why)), { self with send_error := none })

@@ -197,7 +197,7 @@ theorem udp_no_hangs
       split <;> omega
     · intro now s s₁ s' k w w' hnow p ew le run re ew' lt
       obtain ⟨s2, hp, hpl⟩ := re
-      obtain ⟨q, ups, hs₁⟩ := toSim (silentKeeps run p)
+      obtain ⟨q, ups, hs₁⟩ := toSim (silentKeeps run.silent p)
       rcases rest_wake mem hM' hRows' facts hfs hs₁ hp hpl ew' with e | e
       · left; rw [e]; simp [core.num.U64.MAX, U64.max_eq, U64.rMax]
       · right

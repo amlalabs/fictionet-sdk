@@ -124,7 +124,7 @@ private theorem bare_withdraw_own_spec {c : _root_.Link.Calls.Config} {s : Array
       rw [List.filter_eq_self]; intro o ho; rw [inv.own_eq, List.mem_map] at ho
       obtain ⟨x, hx, rfl⟩ := ho; simp [bne_iff_ne]; intro heq'; exact hnmem x hx (ip6Of_inj heq')
     have hs_due : { s with nd := { s.nd with own := s.nd.own, own_len := s.nd.own_len, generation := s.nd.generation }, due := core.num.U64.MAX } = s := by
-      have hd := inv.due_max; cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ => cases nd0; simp only at hd; subst hd; rfl
+      have hd := inv.due_max; cases s with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ => cases nd0; simp only at hd; subst hd; rfl
     exact ⟨s, rfl, hs_due.symm, le_refl _, hflt_s.symm, by
       have hqe : { q with nd := { q.nd with own := q.nd.own.filter (fun o => o.address != ip6Of addr) } } = q := by
         rw [hflt_q]
@@ -388,8 +388,8 @@ private theorem bare_request_spec {c : _root_.Link.Calls.Config} {s : ArrayLink}
                 owed := s1.owed, owed_start := s1.owed_start, owed_len := s1.owed_len,
                 owed_up := s1.owed_up, owed_up_start := s1.owed_up_start, owed_up_len := s1.owed_up_len,
                 upward_notices := s1.upward_notices,
-                now := s1.now, due := s1.due, arp_due := s1.arp_due } : ArrayLink) = s1 := by
-              cases s1 with | mk m _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ =>
+                now := s1.now, due := s1.due, arp_due := s1.arp_due, deferred := s1.deferred, last_deferral := s1.last_deferral, prior_deferral := s1.prior_deferral } : ArrayLink) = s1 := by
+              cases s1 with | mk m _ _ _ _ _ _ _ _ _ _ _ _ _ nd0 _ _ _ _ _ _ _ _ _ _ _ =>
                 cases nd0; simp only at hm1 hen1; subst hm1 hen1; rfl
             simp only [hm1, hen1, Std.bind_ok, uncurry_apply_pair, Bool.false_and, Bool.false_eq_true, ↓reduceIte, hs1_re]
             have hnew_own : discovery.Link.new_own Mem s1 s.now addr anyc =

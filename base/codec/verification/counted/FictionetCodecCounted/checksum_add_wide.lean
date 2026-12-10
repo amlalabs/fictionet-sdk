@@ -15,12 +15,12 @@ namespace fictionet_codec.Counted
 
 def checksum.add_wide (sum : Std.U64) (word : Std.U64) :
   C Std.U64
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (total, carry) ← _root_.Counted.lift (lift (core.num.U64.overflowing_add sum word))
   if carry
   then total + 1#u64
-  else pure total
+  else _root_.Counted.C.pure total
 
 theorem checksum.add_wide.up (sum : Std.U64) (word : Std.U64)  :
     Up (fictionet_codec.checksum.add_wide sum word) (checksum.add_wide sum word) := by

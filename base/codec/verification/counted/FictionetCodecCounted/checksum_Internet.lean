@@ -17,28 +17,28 @@ namespace fictionet_codec.Counted
 def checksum.Internet.Insts.Fictionet_codecParseBytewise.byte
   (self : checksum.Internet) (byte : Std.U8) :
   C checksum.Internet
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (o, o1) := core.option.Option.take self.odd
   match o with
-  | none => pure { self with odd := (some byte) }
+  | none => _root_.Counted.C.pure { self with odd := (some byte) }
   | some high =>
     let i ←
       _root_.Counted.lift (lift (core.num.U16.from_be_bytes (Array.make 2#usize [ high, byte ])))
     let i1 ← checksum.add self.sum i
-    pure { sum := i1, odd := o1 }
+    _root_.Counted.C.pure { sum := i1, odd := o1 }
 
 def checksum.Internet.value (self : checksum.Internet) :
   C Std.U16
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   match self.odd with
-  | none => pure (~~~ self.sum)
+  | none => _root_.Counted.C.pure (~~~ self.sum)
   | some high =>
     let i ← _root_.Counted.lift (lift (core.convert.num.FromU16U8.from high))
     let i1 ← _root_.Counted.lift (i <<< 8#i32)
     let i2 ← checksum.add self.sum i1
-    pure (~~~ i2)
+    _root_.Counted.C.pure (~~~ i2)
 
 theorem checksum.Internet.Insts.Fictionet_codecParseBytewise.byte.up
   (self : checksum.Internet) (byte : Std.U8)  :

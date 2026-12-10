@@ -24,19 +24,19 @@ theorem Queue.pop_len {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst 
         coreconvertAsRefPSliceU8Inst coreconvertAsMutPSliceU8Inst self).run = ok (q',
         c)) : q'.len.val ≤ self.len.val := by
   unfold Queue.pop at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
   split at h
-  · rw [(Counted.run_pure_ok h).1]
-  · obtain ⟨i, _, _, hi, h, -⟩ := Counted.run_bind_inv h
+  · rw [(Counted.run_pure_value_ok h).1]
+  · obtain ⟨i, _, _, hi, h, -⟩ := Counted.run_bind_inv_explicit h
     have hv := Counted.uscalar_sub_ok (Counted.run_lift_ok hi)
     split at h
-    · rw [(Counted.run_pure_ok h).1]
+    · rw [(Counted.run_pure_value_ok h).1]
       dsimp only
       omega
-    · obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-      rw [(Counted.run_pure_ok h).1]
+    · obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+      obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+      rw [(Counted.run_pure_value_ok h).1]
       dsimp only
       omega
 
@@ -55,20 +55,20 @@ theorem Udp.refuse_rows {M : Type _} {Clause0_Meta : Type _} {Clause0_Payload : 
         ∃ sk0, memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row self.rows j = ok
             (some sk0) ∧ sk.tx.len.val ≤ sk0.tx.len.val := by
   unfold Udp.refuse at h
-  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv h
-  obtain ⟨p, _, _, hp, h, -⟩ := Counted.run_bind_inv h
+  obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
+  obtain ⟨p, _, _, hp, h, -⟩ := Counted.run_bind_inv_explicit h
   have hm := Counted.run_storage_ok hp
   obtain ⟨o, back⟩ := p
   cases o with
   | none =>
-    have hs2 := (Counted.run_pure_ok h).1
+    have hs2 := (Counted.run_pure_value_ok h).1
     subst hs2
     refine ⟨rfl, rfl, rfl, fun j sk hr => ⟨sk, ?_, Nat.le_refl _⟩⟩
     rw [hRows.none_back _ _ _ hm] at hr
     exact hr
   | some s =>
-    obtain ⟨q, _, _, hq, h, -⟩ := Counted.run_bind_inv h
-    have hs2 := (Counted.run_pure_ok h).1
+    obtain ⟨q, _, _, hq, h, -⟩ := Counted.run_bind_inv_explicit h
+    have hs2 := (Counted.run_pure_value_ok h).1
     subst hs2
     have hlen := Queue.pop_len _ _ _ _ s.tx hq
     refine ⟨rfl, rfl, rfl, fun j sk hr => ?_⟩

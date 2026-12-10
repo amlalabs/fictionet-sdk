@@ -20,34 +20,34 @@ def Queue.place
   core.convert.AsRef P (Slice Std.U8)) (coreconvertAsMutPSliceU8Inst :
   core.convert.AsMut P (Slice Std.U8)) (self : Queue M P) (len : Std.Usize) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let s ← _root_.Counted.storage (coreconvertAsRefPSliceU8Inst.as_ref self.payload)
   let capacity := Slice.len s
   let s1 ← _root_.Counted.storage (coreconvertAsRefMSliceMetaInst.as_ref self.meta)
   let entries := Slice.len s1
   if self.len = entries
-  then pure none
+  then _root_.Counted.C.pure none
   else
     if self.len = 0#usize
     then if len <= capacity
-         then pure (some 0#usize)
-         else pure none
+         then _root_.Counted.C.pure (some 0#usize)
+         else _root_.Counted.C.pure none
     else
       let m ← _root_.Counted.lift (Slice.index_usize s1 self.start)
       if self.tail >= m.offset
       then
         let i ← _root_.Counted.lift (self.tail + len)
         if i <= capacity
-        then pure (some self.tail)
+        then _root_.Counted.C.pure (some self.tail)
         else if len < m.offset
-             then pure (some 0#usize)
-             else pure none
+             then _root_.Counted.C.pure (some 0#usize)
+             else _root_.Counted.C.pure none
       else
         let i ← _root_.Counted.lift (self.tail + len)
         if i < m.offset
-        then pure (some self.tail)
-        else pure none
+        then _root_.Counted.C.pure (some self.tail)
+        else _root_.Counted.C.pure none
 
 theorem Queue.place.up
   {M : Type _} {P : Type _} (coreconvertAsRefMSliceMetaInst :

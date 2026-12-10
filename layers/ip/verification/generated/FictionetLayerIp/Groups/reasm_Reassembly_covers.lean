@@ -205,7 +205,11 @@ def v4.fragment
                 then
                   let r4 ← reasm.Reassembly.free memoryMemoryInst r3 «at»
                   ok (fictionet_core.layer.Arrival.Done,
-                    { host := { ip1.host with now := eff }, reasm := r4 })
+                    {
+                      ip1
+                        with
+                        host := { ip1.host with now := eff }, reasm := r4
+                    })
                 else
                   if start = 0#usize
                   then
@@ -261,14 +265,18 @@ def v4.fragment
                       then
                         v4.reassembled memoryMemoryInst
                           {
-                            host := { ip1.host with now := eff },
-                            reasm := { r4 with slots := t }
+                            ip1
+                              with
+                              host := { ip1.host with now := eff },
+                              reasm := { r4 with slots := t }
                           } eff «at»
                       else
                         ok (fictionet_core.layer.Arrival.Done,
                           {
-                            host := { ip1.host with now := eff },
-                            reasm := { r4 with slots := t }
+                            ip1
+                              with
+                              host := { ip1.host with now := eff },
+                              reasm := { r4 with slots := t }
                           })
                     else
                       let b4 ←
@@ -276,29 +284,44 @@ def v4.fragment
                       if b4
                       then
                         v4.reassembled memoryMemoryInst
-                          { host := { ip1.host with now := eff }, reasm := r3 }
-                          eff «at»
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          } eff «at»
                       else
                         ok (fictionet_core.layer.Arrival.Done,
-                          { host := { ip1.host with now := eff }, reasm := r3 })
+                          {
+                            ip1
+                              with
+                              host := { ip1.host with now := eff }, reasm := r3
+                          })
                   else
                     let b4 ←
                       reasm.Reassembly.complete memoryMemoryInst r3 «at»
                     if b4
                     then
                       v4.reassembled memoryMemoryInst
-                        { host := { ip1.host with now := eff }, reasm := r3 }
-                        eff «at»
+                        {
+                          ip1
+                            with
+                            host := { ip1.host with now := eff }, reasm := r3
+                        } eff «at»
                     else
                       ok (fictionet_core.layer.Arrival.Done,
-                        { host := { ip1.host with now := eff }, reasm := r3 })
+                        {
+                          ip1
+                            with
+                            host := { ip1.host with now := eff }, reasm := r3
+                        })
               else
                 let r3 ← reasm.Reassembly.free memoryMemoryInst r2 «at»
                 ok (fictionet_core.layer.Arrival.Done,
-                  { host := { ip1.host with now := eff }, reasm := r3 })
+                  { ip1 with host := { ip1.host with now := eff }, reasm := r3
+                  })
             else
               let r2 ← reasm.Reassembly.free memoryMemoryInst r1 «at»
               ok (fictionet_core.layer.Arrival.Done,
-                { host := { ip1.host with now := eff }, reasm := r2 })
+                { ip1 with host := { ip1.host with now := eff }, reasm := r2 })
 
 end fictionet_layer_ip

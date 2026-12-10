@@ -18,19 +18,19 @@ def specific
   (destination : fictionet_core.addresses.Address)
   (d : fictionet_interface_datagrams.Datagram (Slice Std.U8)) :
   C (Option fictionet_core.addresses.Address)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let (s, b) ←
     match d.specific with
     | fictionet_interface_datagrams.Specific.Destination =>
-      pure (fictionet_interface_datagrams.Specific.Destination, true)
-    | fictionet_interface_datagrams.Specific.Own4 _ => pure (d.specific, false)
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Specific.Destination, true)
+    | fictionet_interface_datagrams.Specific.Own4 _ => _root_.Counted.C.pure (d.specific, false)
     | fictionet_interface_datagrams.Specific.Unknown =>
-      pure (fictionet_interface_datagrams.Specific.Unknown, false)
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Specific.Unknown, false)
     | fictionet_interface_datagrams.Specific.Acquiring =>
-      pure (fictionet_interface_datagrams.Specific.Acquiring, false)
+      _root_.Counted.C.pure (fictionet_interface_datagrams.Specific.Acquiring, false)
   if b
-  then pure (some destination)
+  then _root_.Counted.C.pure (some destination)
   else
     match destination with
     | fictionet_core.addresses.Address.V4 dst =>
@@ -40,13 +40,13 @@ def specific
       then
         match s with
         | fictionet_interface_datagrams.Specific.Destination =>
-          pure (some destination)
+          _root_.Counted.C.pure (some destination)
         | fictionet_interface_datagrams.Specific.Own4 a =>
-          pure (some (fictionet_core.addresses.Address.V4 a))
-        | fictionet_interface_datagrams.Specific.Unknown => pure none
-        | fictionet_interface_datagrams.Specific.Acquiring => pure none
-      else pure (some destination)
-    | fictionet_core.addresses.Address.V6 _ => pure (some destination)
+          _root_.Counted.C.pure (some (fictionet_core.addresses.Address.V4 a))
+        | fictionet_interface_datagrams.Specific.Unknown => _root_.Counted.C.pure none
+        | fictionet_interface_datagrams.Specific.Acquiring => _root_.Counted.C.pure none
+      else _root_.Counted.C.pure (some destination)
+    | fictionet_core.addresses.Address.V6 _ => _root_.Counted.C.pure (some destination)
 
 theorem specific.up
   (destination : fictionet_core.addresses.Address)

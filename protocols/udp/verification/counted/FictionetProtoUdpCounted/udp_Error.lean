@@ -17,12 +17,12 @@ namespace fictionet_proto_udp.Counted
 def udp.Header.validate
   (self : udp.Header) :
   C (core.result.Result Unit udp.Error)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let pz_length ← fictionet_pz.Counted.byteorder.U16.get self.length
   if pz_length < 8#u16
-  then pure (core.result.Result.Err udp.Error.Length)
-  else pure (core.result.Result.Ok ())
+  then _root_.Counted.C.pure (core.result.Result.Err udp.Error.Length)
+  else _root_.Counted.C.pure (core.result.Result.Ok ())
 
 theorem udp.Header.validate.up
   (self : udp.Header)  :

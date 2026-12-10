@@ -6,6 +6,7 @@ import LinkLayer.Inv.State.Ring
 import LinkLayer.Lemmas.Nd.Core.Results
 import LinkLayer.Lemmas.Nd.Core.Schedule
 import LinkLayer.Lemmas.Nd.Recv.SilentAt
+import LinkLayer.Lemmas.Progress.OwnTest
 
 /-! # Link layer Neighbor Discovery receive path
 
@@ -153,7 +154,7 @@ structure NdRecvDeps (c : _root_.Link.Calls.Config) : Prop where
         (∀ e ∈ es,
           (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
           (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
-          (∃ sol mac, e = .retargetNa s.now.val sol mac)) ∧
+          (∃ sol mac, e = .retargetNa sol mac)) ∧
         (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
         (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
             q'.nd.cache (ip6Of addr) = after.map readEntry) ∧
@@ -232,7 +233,7 @@ theorem rsFieldsPreserved_trans {s₁ s₂ s₃ : ArrayLink}
 def IsRecvCleanEv (t : Nat) : _root_.Link.Calls.Ev → Prop
   | .nd _ _ t' _ _ _ _ _ => t' = t
   | .evict t' _ _ => t' = t
-  | .retargetNa t' _ _ => t' = t
+  | .retargetNa _ _ => True
   | .nsUnsendable t' _ _ => t' = t
   | .collectRouter t' _ => t' = t
   | .resolve t' _ => t' = t
@@ -256,11 +257,9 @@ theorem own_any_anycast_of_setTest (own : List _root_.Link.Nd.Host.OwnAddress)
 theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.Calls.NdState}
     {a : _root_.Link.Nd.Ip6} {v : _root_.Link.Nd.Host.DadVerdict} {t : Nat}
     (hends : n.Ends c a v n') (hnod : ¬ n.Overdue c t)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) :
+    (hnoexp : NaFresh n t) :
     ¬ n'.Overdue c t ∧
-    (∀ sol ∈ n'.owedNa, (n'.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000) := by
+    (NaFresh n' t) := by
   obtain ⟨own', reports, hte, rfl⟩ := hends
   have hown_sub : ∀ o ∈ own', o ∈ n.own ∨
       ∃ o0 ∈ n.own, o0.address = o.address ∧ o0.anycast = o.anycast ∧
@@ -286,7 +285,8 @@ theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.
       ((if (n.ipv6Disabled || reports.any fun | .duplicate _ d => d | _ => false) then
           own'.filter (fun o => match o.status with | .assigned _ => true | .tentative _ => false)
         else own').any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000 := by
+      t ≤ sol.received + 1000 ∨
+        n.Moved t (sol.received + _root_.Link.Nd.Host.maxAnycastDelayTime) (fun _ => True) := by
     intro sol hsol hany
     split at hsol
     · cases hsol
@@ -379,9 +379,10 @@ theorem overdue_of_ends_step {c : _root_.Link.Calls.Config} {n n' : _root_.Link.
     simp only [hdis_f, Bool.false_eq_true, ↓reduceIte] at hm
     exact Or.inr (Or.inr (Or.inl ⟨x, act, hm, hlt⟩))
   · exfalso
-    have hle := hnoexp' sol hsol hany
     have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-    omega
+    rcases hnoexp' sol hsol hany with hle | hmv
+    · have := hgt.1; omega
+    · exact hgt.2 hmv
 
 def OwedNsReachCompat (n : _root_.Link.Calls.NdState) : Prop :=
   ∀ a act, (a, act) ∈ n.owedNs →
@@ -454,8 +455,7 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} {conf : Bool}
     (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000)
+    (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
     ¬ (n.setEntry t a after conf).Overdue c t := by
@@ -507,52 +507,20 @@ theorem overdue_after_setEntry_stable {c : _root_.Link.Calls.Config}
     · subst hxa
       by_cases hmv : ¬ (n.cache x).map (·.reach) = after.map (·.reach) ∨ conf = true
       · simp [hmv] at hlt; omega
-      · simpa [hmv] using hlt
-    · simp [hxa] at hlt; exact hlt
-  · have hle := hnoexp sol hsol hany
-    have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
-    omega
-
-theorem test_setTest_ne (n : _root_.Link.Calls.NdState) (target x : _root_.Link.Nd.Ip6)
-    (d' : _root_.Link.Nd.Host.Dad) (hne : x ≠ target) :
-    (n.setTest target d').test x = n.test x := by
-  unfold _root_.Link.Calls.NdState.test _root_.Link.Calls.NdState.setTest
-  dsimp only
-  rw [List.findSome?_map]
-  congr 1; funext o; simp only [Function.comp]
-  by_cases hot : o.address = target
-  · cases o.status <;> simp [hot, hne.symm]
-  · simp [hot]
-
-theorem test_setTest_eq (n : _root_.Link.Calls.NdState) (target : _root_.Link.Nd.Ip6)
-    (d d' : _root_.Link.Nd.Host.Dad) (htest : n.test target = some d) :
-    (n.setTest target d').test target = some d' := by
-  unfold _root_.Link.Calls.NdState.test at htest ⊢
-  unfold _root_.Link.Calls.NdState.setTest
-  dsimp only
-  have hgen : ∀ l : List _root_.Link.Nd.Host.OwnAddress,
-      (l.findSome? fun o => if o.address = target then match o.status with | .tentative d => some d | .assigned _ => none else none) = some d →
-      ((l.map fun o => if o.address = target then match o.status with | .tentative _ => { o with status := .tentative d' } | .assigned _ => o else o).findSome?
-        fun o => if o.address = target then match o.status with | .tentative d => some d | .assigned _ => none else none) = some d' := by
-    intro l
-    induction l with
-    | nil => intro h; simp at h
-    | cons y ys ih =>
-      intro h
-      simp only [List.map_cons, List.findSome?_cons] at h ⊢
-      by_cases hy : y.address = target
-      · cases hys : y.status with
-        | assigned _ => simp only [hy, hys, ↓reduceIte] at h ⊢; exact ih h
-        | tentative _ => simp [hy]
-      · simp only [hy, ↓reduceIte] at h ⊢; exact ih h
-  exact hgen n.own htest
+      · simp [hmv] at hlt
+        exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
+    · simp [hxa] at hlt
+      exact ⟨hlt.1, fun ⟨s, hs, hd, hsrc⟩ => by subst hsrc; exact absurd hd (Nat.not_le.mpr (hlt.2 hs))⟩
+  · have : _root_.Link.Nd.Host.maxAnycastDelayTime = 1000 := rfl
+    rcases hnoexp sol hsol hany with hle | hmv
+    · have := hgt.1; omega
+    · exact hgt.2 hmv
 
 theorem observation_clean {c : _root_.Link.Calls.Config}
     {n : _root_.Link.Calls.NdState} {t : Nat} {a : _root_.Link.Nd.Ip6}
     {after : Option _root_.Link.Nd.Host.Entry} (declined : Bool)
     (hnod : ¬ n.Overdue c t) (hcomp : OwedNsReachCompat n)
-    (hnoexp : ∀ sol ∈ n.owedNa, (n.own.any fun o => o.address == sol.target && o.anycast) = true →
-      t ≤ sol.received + 1000)
+    (hnoexp : NaFresh n t)
     (hstable : ∀ en, after = some en → en.reach = .stale ∨ en.reach = .reachable ∨
       ∃ en0, n.cache a = some en0 ∧ en0.reach = en.reach) :
     ¬ (n.observe t a after declined).Overdue c t ∧ OwedNsReachCompat (n.observe t a after declined) := by

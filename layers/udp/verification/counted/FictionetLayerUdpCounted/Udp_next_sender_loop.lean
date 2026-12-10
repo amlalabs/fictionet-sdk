@@ -20,10 +20,10 @@ def Udp.next_sender_loop
   (t : Clause0_Rows) (count : Std.Usize) («at» : Std.Usize)
   (seen : Std.Usize) :
   C (Option Std.Usize)
-  := do
+  := counted_do
   if seen < count
   then
-    _root_.Counted.tick
+    _root_.Counted.tick.{0}
     let o ←
       _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.row t «at»)
     match o with
@@ -35,14 +35,14 @@ def Udp.next_sender_loop
       else Udp.next_sender_loop memoryMemoryInst t count at1 seen1
     | some s =>
       if s.tx.len > 0#usize
-      then pure (some «at»)
+      then _root_.Counted.C.pure (some «at»)
       else
         let seen1 ← _root_.Counted.lift (seen + 1#usize)
         let at1 ← _root_.Counted.lift («at» + 1#usize)
         if at1 = count
         then Udp.next_sender_loop memoryMemoryInst t count 0#usize seen1
         else Udp.next_sender_loop memoryMemoryInst t count at1 seen1
-  else pure none
+  else _root_.Counted.C.pure none
 partial_fixpoint
 
 def Udp.next_sender
@@ -51,13 +51,13 @@ def Udp.next_sender
   Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
   (self : Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses) :
   C (Option Std.Usize)
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let count ←
     _root_.Counted.storage (memoryMemoryInst.fictionet_corelayerRowsSelf_RowsSocketInst.count self.rows)
   let «at» ← if self.turn < count
-                 then pure self.turn
-                 else pure 0#usize
+                 then _root_.Counted.C.pure self.turn
+                 else _root_.Counted.C.pure 0#usize
   Udp.next_sender_loop memoryMemoryInst self.rows count «at» 0#usize
 
 theorem Udp.next_sender_loop.up
@@ -71,7 +71,7 @@ theorem Udp.next_sender_loop.up
   revert «at» seen
   apply fictionet_layer_udp.Udp.next_sender_loop.fixpoint_induct (motive := fun countedF => ∀ «at» seen,
     OkThen (countedF «at» seen) (fun countedR => ∃ countedC, (Udp.next_sender_loop memoryMemoryInst t count «at» seen).run = ok (countedR, countedC)))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_func_admissible
   · intro recF recIh
     have ih' := fun «at» seen => (up_iff_okThen (recF «at» seen) _).mpr (recIh «at» seen)
@@ -92,7 +92,7 @@ theorem Udp.next_sender_loop.down
   revert «at» seen
   apply Udp.next_sender_loop.fixpoint_induct (motive := fun countedG => ∀ «at» seen,
     OkThen (countedG «at» seen).run (fun countedP => fictionet_layer_udp.Udp.next_sender_loop memoryMemoryInst t count «at» seen = ok countedP.1))
-  · (iterate 1 apply Aeneas.DspecInduction.curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
+  · (iterate 1 count_curry_admissible); repeat' (apply Lean.Order.admissible_pi; intro)
     apply okThen_run_func_admissible
   · intro recG recIh
     have ih' := fun «at» seen => (down_iff_okThen _ (recG «at» seen)).mpr (recIh «at» seen)

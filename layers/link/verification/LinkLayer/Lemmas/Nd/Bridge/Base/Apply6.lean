@@ -278,7 +278,7 @@ theorem apply6_ndRecv {c : _root_.Link.Calls.Config}
       (∀ e ∈ es,
         (∃ cl a, a ≠ ip6Of addr ∧ e = .evict s.now.val cl a) ∨
         (∃ act, e = .nsUnsendable s.now.val (ip6Of addr) act) ∨
-        (∃ sol mac, e = .retargetNa s.now.val sol mac)) ∧
+        (∃ sol mac, e = .retargetNa sol mac)) ∧
       (∀ e ∈ es.tail, ¬ ∃ cl a, e = .evict s.now.val cl a) ∧
       (((after = none ∨ ∃ nb ∈ s.nd.cache.val, nb.address = addr) →
           q'.nd.cache (ip6Of addr) = after.map readEntry) ∧

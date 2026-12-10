@@ -30,8 +30,8 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   (_now : Std.U64) (out : Slice Std.U8) :
   C ((Udp M Clause0_Meta Clause0_Payload Clause0_Rows Clause0_Addresses)
     × (Slice Std.U8))
-  := do
-  _root_.Counted.tick
+  := counted_do
+  _root_.Counted.tick.{0}
   let boots ←
     Udp.first_boots memoryMemoryInst { self with chosen := core.num.Usize.MAX }
       self.chosen
@@ -41,7 +41,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
   match o with
   | none =>
     let t := row_mut_back none
-    pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
+    _root_.Counted.C.pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
   | some s =>
     let o1 ←
       Queue.front memoryMemoryInst.coreconvertAsRefSelf_MetaSliceMetaInst
@@ -51,28 +51,28 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
     match o1 with
     | none =>
       let t := row_mut_back o
-      pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
+      _root_.Counted.C.pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
     | some m =>
       let length ← _root_.Counted.lift (HEADER + m.len)
       let i := Slice.len out
       if i != length
       then
         let t := row_mut_back o
-        pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
+        _root_.Counted.C.pure ({ self with rows := t, chosen := core.num.Usize.MAX }, out)
       else
         let port ←
           match m.entry with
-          | Entry.Outbound source_port _ _ _ _ => pure source_port
-          | Entry.Datagram _ _ _ => pure s.port
+          | Entry.Outbound source_port _ _ _ _ => _root_.Counted.C.pure source_port
+          | Entry.Datagram _ _ _ => _root_.Counted.C.pure s.port
         let «local» ←
           if boots
-          then pure m.local
+          then _root_.Counted.C.pure m.local
           else resolved m.local self.source4 self.source6
         let o2 ← udp_addresses «local» m.remote
         let out1 ←
           match o2 with
           | none =>
-            do
+            counted_do
             let (s1, index_mut_back) ←
               _root_.Counted.lift (core.slice.index.Slice.index_mut
                 (core.slice.index.SliceIndexRangeFromUsizeSlice Std.U8) out
@@ -86,9 +86,9 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
                 s.tx
             let s3 ←
               _root_.Counted.copy_from_slice core.marker.CopyU8 s1 s2
-            pure (index_mut_back s3)
+            _root_.Counted.C.pure (index_mut_back s3)
           | some addresses =>
-            do
+            counted_do
             let sum ←
               fictionet_proto_udp.Counted.datagram.begin addresses port m.port length
             let s1 ←
@@ -116,7 +116,7 @@ def Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit
             s.tx
         let i1 ← _root_.Counted.lift (self.chosen + 1#usize)
         let t := row_mut_back (some { s with tx := q })
-        pure ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
+        _root_.Counted.C.pure ({ self with rows := t, turn := i1, chosen := core.num.Usize.MAX },
           out1)
 
 theorem Udp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.emit.up

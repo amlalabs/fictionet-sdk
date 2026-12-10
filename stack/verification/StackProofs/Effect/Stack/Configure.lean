@@ -30,7 +30,7 @@ theorem configure_eq
     if b
     then
       let (m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
-        a5, i10, i11, i12, i13, i14, i15) ←
+        a5, i10, i11, i12, i13, i14, i15, w, w1, w2) ←
         Stack.configure_loop0 self.link
       let broadcasts := Array.repeat 4#usize 0#u32
       let (host, link, broadcasts1, broadcast_count) ←
@@ -60,7 +60,10 @@ theorem configure_eq
             upward_notices := i12,
             now := i13,
             due := i14,
-            arp_due := i15
+            arp_due := i15,
+            deferred := w,
+            last_deferral := w1,
+            prior_deferral := w2
           } broadcasts 0#usize 0#usize
       let s2 ←
         core.array.Array.index (core.ops.index.IndexSlice
@@ -73,8 +76,8 @@ theorem configure_eq
       let link2 ← Stack.configure_loop2 addrs6 self.last_now len6 link1 0#usize
       let (m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
         i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, a13,
-        e, i34, i35, w, w1, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
-        i44) ←
+        e, i34, i35, w3, w4, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
+        i44, w5, w6, w7) ←
         Stack.configure_loop3 addrs6 self.last_now len6 link2 0#usize
       let host1 ←
         install_routes
@@ -129,8 +132,8 @@ theorem configure_eq
                       enabled := e,
                       enabled_at := i34,
                       rs_delay := i35,
-                      last_rs := w,
-                      ns_unheld := w1,
+                      last_rs := w3,
+                      ns_unheld := w4,
                       dest_next := i36
                     },
                   owed := a14,
@@ -142,7 +145,10 @@ theorem configure_eq
                   upward_notices := i41,
                   now := i42,
                   due := i43,
-                  arp_due := i44
+                  arp_due := i44,
+                  deferred := w5,
+                  last_deferral := w6,
+                  prior_deferral := w7
                 },
               ip := i45
           }
