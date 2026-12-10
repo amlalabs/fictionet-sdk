@@ -29,9 +29,7 @@ theorem arrive.Conn.duplicate.work {B : Type _} {E : Type _} (coreconvertAsRefBS
   assemble.Run)) (coreconvertAsMutESliceRunInst : core.convert.AsMut E (Slice
   assemble.Run)) (self : conn.Conn B E) (window : Std.U16) (ece_block : Bool)
   (new_sack : Bool)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS)
-    (hF : self.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat) (hS : self.sacked.len.val + 0 ≤ NS) :
     Bounded (arrive.Conn.duplicate coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self window ece_block new_sack) (arrive.Conn.duplicate.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h

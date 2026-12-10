@@ -24,9 +24,7 @@ theorem user.Conn.accept_syn.work {B : Type _} {E : Type _} (coreconvertAsRefBSl
   (window_scale : Option Std.U8)
   (sack_permitted : fictionet_proto_tcp.segment.Permitted) (seg : arrive.Seg)
   (ends : conn.Ends) (now : Std.U64)
-    (NE NS NF L : Nat) (hE : self.early.len.val + 0 ≤ NE)
-    (hS : self.sacked.len.val + 0 ≤ NS)
-    (hF : self.flight.len.val + 0 ≤ NF) :
+    (NE NS NF L : Nat)  :
     Bounded (user.Conn.accept_syn coreconvertAsRefBSliceU8Inst coreconvertAsMutBSliceU8Inst coreconvertAsRefESliceRunInst coreconvertAsMutESliceRunInst self mss window_scale sack_permitted seg ends now) (user.Conn.accept_syn.K NE NS NF L) := by
   apply Counted.Bounded.of_run
   intro out c h
