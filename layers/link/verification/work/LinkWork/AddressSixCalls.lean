@@ -3,6 +3,7 @@ import LinkWork.Deadline
 import LinkWork.Loops.ShiftTable
 import LinkWork.Loops.RingScan
 import FictionetLayerLinkCounted.nd_needs_dad
+import LinkLayer.Lemmas.Nd.Core.DropOwed
 
 /-! # Work of configured address withdrawal -/
 
@@ -97,5 +98,58 @@ theorem discovery.Link.request_withdraw_configured_work (self : ArrayLink) (now 
   unfold discovery.Link.request
   apply Bounded.bind_tick
   exact discovery.Link.withdraw_configured_work self address N held
+
+/-- Removing a held address leaves the other configured table capacities
+unchanged and decreases the active address count. -/
+theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
+    (at_ : Usize) (own : nd.Own) (next : ArrayLink) (cost : Nat)
+    (ringStart : self.owed_start.val < 8) (ringLen : self.owed_len.val ≤ 8)
+    (ownLen : self.nd.own_len.val ≤ 4) (active : at_.val < self.nd.own_len.val)
+    (held : Array.index_usize self.nd.own at_ = ok own)
+    (run : (discovery.Link.request Mem self now (.Withdraw own.address)).run = ok (next, cost)) :
+    next.owed_start.val < 8 ∧ next.owed_len.val ≤ 8 ∧
+      next.nd.own_len.val ≤ 4 ∧ next.nd.own_len.val < self.nd.own_len.val := by
+  have native := (discovery.Link.request.erase Mem self now (.Withdraw own.address) next).mpr
+    ⟨cost, run⟩
+  change fictionet_layer_link.discovery.Link.withdraw Mem self own.address = ok next at native
+  unfold fictionet_layer_link.discovery.Link.withdraw at native
+  obtain ⟨mid, dropRun, native⟩ := Library.bind_ok_inv native
+  obtain ⟨out, outRun, frame, start, len, _⟩ :=
+    LinkLayerNdCore.drop_owed_na_spec self own.address ringStart ringLen
+  rw [outRun] at dropRun
+  have e := Library.ok_inj dropRun
+  subst mid
+  have ndEq : out.nd = self.nd := congrArg (fun (s : ArrayLink) => s.nd) frame
+  have outLen : out.nd.own_len.val ≤ 4 := by rw [ndEq]; exact ownLen
+  obtain ⟨idx, place⟩ := LinkLayerNdCore.own_place_spec out.nd own.address outLen
+  have indexBound : at_.val < (4#usize).val := by scalar_tac
+  obtain ⟨actual, read, value⟩ := Library.ok_of_spec
+    (Array.index_usize_spec self.nd.own at_ indexBound)
+  rw [read] at held
+  have same := Library.ok_inj held
+  subst actual
+  have row : self.nd.own.val[at_.val]? = some own := by
+    rw [List.getElem?_eq_getElem (by rw [self.nd.own.property]; scalar_tac)]
+    rw [← value]
+  have beforeEnd : idx ≠ out.nd.own_len := by
+    intro eq
+    have prior : at_.val < idx.val := by rw [eq, ndEq]; exact active
+    apply place.before at_.val prior
+    rw [ndEq, row]
+    rfl
+  unfold fictionet_layer_link.discovery.Link.withdraw_own at native
+  rw [place.run, bind_ok, ite_eq_right beforeEnd] at native
+  obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
+  obtain ⟨count, countRun, native⟩ := Library.bind_ok_inv native
+  have reduced := Counted.uscalar_sub_ok countRun
+  obtain ⟨⟨_, _⟩, _, native⟩ := Library.bind_ok_inv native
+  iterate 3 obtain ⟨_, _, native⟩ := Library.bind_ok_inv native
+  have final := Library.ok_inj native
+  subst next
+  dsimp only
+  refine ⟨start, by omega, ?_, ?_⟩
+  · scalar_tac
+  · rw [← ndEq]
+    scalar_tac
 
 end fictionet_layer_link.Counted
