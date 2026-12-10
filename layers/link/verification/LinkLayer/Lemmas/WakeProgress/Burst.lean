@@ -209,6 +209,22 @@ def dadRetryWeight (o : nd.Own) : Nat :=
 def dadRetryRank (s : ArrayLink) : Nat :=
   ((s.nd.own.val.take s.nd.own_len.val).map dadRetryWeight).sum
 
+/-- A weight of the own addresses that is zero on every address not tentative. -/
+def TentOnly (f : nd.Own → Nat) : Prop :=
+  ∀ o : nd.Own, o.state ≠ .Tentative → f o = 0
+
+/-- The weights `f` of the own addresses, summed. `dadRetryRank` is
+`ownSum dadRetryWeight`. -/
+def ownSum (f : nd.Own → Nat) (s : ArrayLink) : Nat :=
+  ((s.nd.own.val.take s.nd.own_len.val).map f).sum
+
+theorem dadRetryWeight_tentOnly : TentOnly dadRetryWeight := by
+  intro o h
+  unfold dadRetryWeight
+  cases hs : o.state with
+  | Tentative => exact absurd hs h
+  | Assigned | Duplicate => rfl
+
 theorem dadRetryWeight_le (o : nd.Own) : dadRetryWeight o ≤ 2 ^ 64 := by
   unfold dadRetryWeight
   split
@@ -247,12 +263,13 @@ theorem sum_map_set_add {α : Type} (f : α → Nat) (l : List α) (i : Nat) (x 
       have := ih k (by simp at hi; omega)
       omega
 
-private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
+private theorem ownSum_dad_timer_le {c : _root_.Link.Calls.Config}
     {s s' : ArrayLink} {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (at' : Usize) (hat : at'.val < s.nd.own_len.val)
     (o : nd.Own) (ho : s.nd.own.val[at'.val]? = some o) (hst : o.state = .Tentative)
-    (hdad : discovery.Link.dad_timer Mem s s.now at' = ok s') :
-    dadRetryRank s' ≤ dadRetryRank s := by
+    (hdad : discovery.Link.dad_timer Mem s s.now at' = ok s')
+    (f : nd.Own → Nat) (hf : TentOnly f) :
+    ownSum f s' ≤ ownSum f s := by
   obtain ⟨s1, _, _, dad_timer_rank_post_post⟩ :=
     dad_timer_rank_post inv at' hat o ho hst
   have hdad1 := dad_timer_rank_post_post.run
@@ -264,7 +281,7 @@ private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
   by_cases hceq : coreWakeRank s1 = coreWakeRank s
   · have hown := hceq1 hceq
     have hownl : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
-    unfold dadRetryRank; rw [hown, hownl]
+    unfold ownSum; rw [hown, hownl]
   · -- `dad_timer` transitioned slot `at'` to `.Assigned` (hence not tentative) and left all other slots unchanged!
     have hown4 : s.nd.own.val.length = 4 := s.nd.own.property
     have hown4' : s1.nd.own.val.length = 4 := s1.nd.own.property
@@ -303,17 +320,13 @@ private theorem dadRetry_dad_timer_le {c : _root_.Link.Calls.Config}
       unfold coreWakeRank knownNdCount
       conv_lhs => rw [hs1_eq]
       rw [htake_set, hcnt]
-    have hsum := sum_map_set_add dadRetryWeight
+    have hsum := sum_map_set_add f
       (s.nd.own.val.take s.nd.own_len.val) at'.val o' (by omega)
-    have hw0 : dadRetryWeight o' = 0 := by
-      unfold dadRetryWeight
-      cases hs' : o'.state with
-      | Tentative => exact absurd hs' ho'_not_tent
-      | Assigned | Duplicate => rfl
-    unfold dadRetryRank; rw [hownl, htake_set]
+    have hw0 : f o' = 0 := hf o' ho'_not_tent
+    unfold ownSum; rw [hownl, htake_set]
     omega
 
-private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
+private theorem ownSum_timers_loop0_le {c : _root_.Link.Calls.Config} (f : nd.Own → Nat) (hf : TentOnly f) :
     ∀ (k : Nat) {s s' : ArrayLink} {q : _root_.Link.Calls.State} (_inv : StateInv c s q) (at' : Usize),
       at'.val ≤ s.nd.own_len.val → s.nd.own_len.val - at'.val = k →
       discovery.Link.timers_loop0 Mem s s.now at' = ok
@@ -327,7 +340,7 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
          s'.nd.rs_delay, s'.nd.last_rs, s'.nd.ns_unheld, s'.nd.dest_next,
          s'.owed, s'.owed_start, s'.owed_len, s'.owed_up,
          s'.owed_up_start, s'.owed_up_len, s'.upward_notices, s'.now, s'.due, s'.arp_due, s'.deferred, s'.last_deferral, s'.prior_deferral) →
-      dadRetryRank s' ≤ dadRetryRank s := by
+      ownSum f s' ≤ ownSum f s := by
   intro k; induction k with
   | zero =>
     intro s s' q _ at' hle hdiff hlp
@@ -337,7 +350,7 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
     cases s' with | mk _ _ _ _ _ _ _ _ _ _ _ _ _ _ nd1 _ _ _ _ _ _ _ _ _ _ _ =>
     cases nd0; cases nd1; simp only [Prod.mk.injEq] at hlp
     rcases hlp with ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, hown, hownl, _⟩
-    unfold dadRetryRank; rw [hown, hownl]
+    unfold ownSum; rw [hown, hownl]
   | succ k ih =>
     intro s s' q inv at' hle hdiff hlp
     have hlt_nat : at'.val < s.nd.own_len.val := by omega
@@ -362,7 +375,7 @@ private theorem dadRetry_timers_loop0_le {c : _root_.Link.Calls.Config} :
         have hdad := dad_timer_rank_post_post.run
         have hs1_eq := dad_timer_rank_post_post.frame
         have inv1 := dad_timer_rank_post_post.inv
-        have hdu1 := dadRetry_dad_timer_le inv at' hlt_nat o ho_get hst hdad
+        have hdu1 := ownSum_dad_timer_le inv at' hlt_nat o ho_get hst hdad f hf
         have hs1_now : s1.now = s.now := by rw [hs1_eq]
         have hs1_len : s1.nd.own_len = s.nd.own_len := by rw [hs1_eq]
         rw [hdad, Std.bind_ok, hat1, Std.bind_ok] at hlp
@@ -379,7 +392,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q) (hdue : s.due.val ≤ s.now.val)
     (htm : discovery.Link.timers Mem s s.now = ok s') :
     linkBurst s' ≤ linkBurst s ∧ coreWakeRank s' ≤ coreWakeRank s ∧ s'.owed_len.val ≤ s.owed_len.val ∧
-      dadRetryRank s' ≤ dadRetryRank s := by
+      ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s := by
   obtain ⟨s1, _, q1, timers_loop0_rank_post_post⟩ :=
     timers_loop0_rank_post s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp)
   have hl0 := timers_loop0_rank_post_post.run
@@ -387,7 +400,7 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
   have hcore1 := timers_loop0_rank_post_post.rank_le
   have inv1 := timers_loop0_rank_post_post.inv
   have hdu1 := dadUnsent_timers_loop0_le s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
-  have hdr1 := dadRetry_timers_loop0_le s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
+  have hdr1 := fun f hf => ownSum_timers_loop0_le f hf s.nd.own_len.val inv 0#usize (Nat.zero_le _) (by simp) hl0
   have hs1_now : s1.now = s.now := by rw [hs1_eq]
   have hs1_due : s1.due = s.due := by rw [hs1_eq]
   obtain ⟨s2, _, q2, timers_loop1_rank_post_post⟩ :=
@@ -488,10 +501,12 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     · simp only [hcond, Bool.false_eq_true, ↓reduceIte]; rw [h1, h2]
   have harp_all : arpBurst s_out = arpBurst s := by
     unfold arpBurst; change (s2.neighbours.val.map arpSlotBurst).sum = _; rw [hs2_eq, hs1_eq]
-  have hdr_all : dadRetryRank s_out ≤ dadRetryRank s := by
-    have h1 : dadRetryRank s_out = dadRetryRank s1 := by
-      unfold dadRetryRank; change ((n3.own.val.take n3.own_len.val).map _).sum = _
+  have hdr_all : ∀ f, TentOnly f → ownSum f s_out ≤ ownSum f s := by
+    intro f hf
+    have h1 : ownSum f s_out = ownSum f s1 := by
+      unfold ownSum; change ((n3.own.val.take n3.own_len.val).map _).sum = _
       rw [hn3_eq, hs2_eq]
+    have := hdr1 f hf
     omega
   exact ⟨by unfold linkBurst; omega, by omega, hol_all, hdr_all⟩
 
@@ -499,10 +514,10 @@ theorem linkBurst_timers_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
 theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q : _root_.Link.Calls.State} (inv : StateInv c s q)
     (hpr : discovery.Link.prune_owed Mem s s.now = ok s') :
-    linkBurst s' ≤ linkBurst s ∧ dadRetryRank s' ≤ dadRetryRank s := by
+    linkBurst s' ≤ linkBurst s ∧ ∀ f, TentOnly f → ownSum f s' ≤ ownSum f s := by
   have hst0 : ∃ s1 q1,
       (if s.now ≥ s.due then discovery.Link.timers Mem s s.now else ok s) = ok s1 ∧
-      s1.now = s.now ∧ linkBurst s1 ≤ linkBurst s ∧ dadRetryRank s1 ≤ dadRetryRank s ∧
+      s1.now = s.now ∧ linkBurst s1 ≤ linkBurst s ∧ (∀ f, TentOnly f → ownSum f s1 ≤ ownSum f s) ∧
       StateInv c s1 q1 := by
     by_cases hdue : s.due ≤ s.now
     · obtain ⟨s1, _, q1, timers_post⟩ := timers_spec inv hdue
@@ -511,7 +526,7 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
       have inv1 := timers_post.inv
       exact ⟨s1, q1, by rw [ite_eq_left hdue]; exact htm, hnow1, (linkBurst_timers_le inv hdue htm).1,
         (linkBurst_timers_le inv hdue htm).2.2.2, inv1⟩
-    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, le_refl _, le_refl _, inv⟩
+    · exact ⟨s, q, by rw [ite_eq_right hdue], rfl, le_refl _, fun _ _ => le_refl _, inv⟩
   obtain ⟨s1, q1, hs1_exec, hnow1, hb1, hdr1, inv1⟩ := hst0
   obtain ⟨s2, _, q2, expire_anycast_owed_post⟩ := expire_anycast_owed_spec inv1
   have hexp := expire_anycast_owed_post.run
@@ -528,8 +543,8 @@ theorem linkBurst_prune_owed_le {c : _root_.Link.Calls.Config} {s s' : ArrayLink
     rw [hs1_exec, Std.bind_ok, ← hnow1, hexp]
   rw [hpr_exec, ok.injEq] at hpr
   subst hpr
-  have hdr21 : dadRetryRank s2 = dadRetryRank s1 := by
-    unfold dadRetryRank; rw [hs2_eq]
-  exact ⟨by omega, by omega⟩
+  have hdr21 : ∀ f, ownSum f s2 = ownSum f s1 := by
+    intro f; unfold ownSum; rw [hs2_eq]
+  exact ⟨by omega, fun f hf => by have := hdr1 f hf; rw [hdr21 f]; exact this⟩
 
 end LinkLayerWakeProgress

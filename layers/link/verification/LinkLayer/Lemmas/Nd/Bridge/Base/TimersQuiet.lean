@@ -464,6 +464,8 @@ structure TimersQuiescentFullPost (c : _root_.Link.Calls.Config) (s : ArrayLink)
   failed_live : (s.now.val + 1 < U64.max →
       (∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → s'.now.val < nb.deadline.val) ∧
       discovery.Link.timers Mem s' s'.now = ok s')
+  failed_end : (U64.max ≤ s.now.val + 1 →
+      ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.failed = true → U64.max - 1 ≤ nb.deadline.val)
   want_none : (nd.Nd.assigned_source Mem s'.nd = ok 0#u128 →
       ∀ nb ∈ s'.nd.cache.val, nb.address ≠ 0#u128 → nb.want_ns = .Nothing)
   solicit_settled : SolicitSettled s'
@@ -514,6 +516,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
   have hup1 := timers_loop1_quiescent_pure_post.owed_up_len_le
   have hq1 := timers_loop1_quiescent_pure_post.after_place
   have hfl1 := timers_loop1_quiescent_pure_post.failed_place
+  have hfl1e := timers_loop1_quiescent_pure_post.failed_place_end
   have hw01 := timers_loop1_quiescent_pure_post.want_place
   have hnoop1 := timers_loop1_quiescent_pure_post.noop
   have hs1_l0 : discovery.Link.timers_loop0 Mem s s.now 0#usize = ok
@@ -671,6 +674,7 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
                         inv := inv',
                         quiescent := hquiesc',
                         failed_live := ?_,
+                        failed_end := ?_,
                         want_none := hwant',
                         solicit_settled := hsolset',
                         due_set := hnd_eq,
@@ -687,6 +691,12 @@ theorem timers_quiescent_full {c : _root_.Link.Calls.Config} {s : ArrayLink}
       rwa [hs1_now] at this
     refine ⟨hfl_live, ?_⟩
     exact timers_noop inv' ⟨hquiesc', hfl_live, hwant', hsolset', hnd_eq⟩
+  · intro hend nb hnb hnbz hbf
+    rw [hs'_cache] at hnb
+    obtain ⟨j, hj, rfl⟩ := List.getElem_of_mem hnb
+    have hj8 : j < 8 := by rw [cache_len_8] at hj; exact hj
+    have hg : s2.nd.cache.val[j]? = some (s2.nd.cache.val[j]'hj) := List.getElem?_eq_getElem hj
+    exact hfl1e j (Nat.zero_le _) hj8 _ hg hnbz hbf (hs1_now.symm ▸ hend)
   · -- Quiet case: when `TimersQuiescentFull s` and no unsendable `want_ns`, only `cache`, `ns_unheld`, `solicit_at`, `due` change, and `StateInv c s' q` holds!
     intro hq_s hnw0
     have hs1_id : s1 = s := hnoop0 (fun j _ hj o ho ht hs => hq_s.1 j hj o ho ht hs)

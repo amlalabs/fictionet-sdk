@@ -1,0 +1,38 @@
+import IpWork.BuildCapacity
+import IpWork.ExpiryActual
+import IpWork.PrepareActual
+import IpWork.ReleaseActualCapacity
+import IpWork.RefusalEntranceCapacity
+import IpWork.ArriveActual
+import IpWork.V4ReportCapacity
+import IpWork.V6ReportCapacity
+import IpWork.V4ArriveActual
+import IpWork.V6ArriveActual
+
+/-! # Public work certificates
+
+Each entrance uses its actual size-dependent bound and storage capacity laws. -/
+
+namespace fictionet_layer_ip.Counted
+
+alias Ip.build.work := Ip.build_capacity_work
+
+alias Ip.expire.work := Ip.expire_actual_work
+
+alias Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare.work := Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.prepare_actual_work
+
+alias Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release.work := Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release_actual_capacity_work
+
+alias Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused.work := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused_capacity_work
+
+alias Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive.work := Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive_actual_work
+
+alias v4.refused.work := v4.refused_capacity_work
+
+alias v6.refused.work := v6.refused_capacity_work
+
+alias v4.arrive.work := v4.arrive_actual_work
+
+alias v6.arrive.work := v6.arrive_actual_work
+
+end fictionet_layer_ip.Counted
