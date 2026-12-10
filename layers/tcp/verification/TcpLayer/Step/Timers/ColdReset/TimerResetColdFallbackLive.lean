@@ -108,7 +108,7 @@ theorem timerResetColdFallback_live
       obtain ⟨_, _, hprep⟩ := bind_ok_inv hprep
       obtain ⟨_, rfl⟩ := Prod.mk.inj (ok_inj hprep)
       obtain ⟨hpos, hdef, head, headAt, lenEq⟩ :=
-        choose_len_reset_facts mem laws s s1 now len count counted rel.clock_inv.clock_lt_far hcl hreset
+        choose_len_reset_facts mem laws s s1 now len count counted hcl hreset
       obtain ⟨hd', run', limit, emit, unsent, deferred⟩ :=
         TcpLayerTopTimersProgressWrap.prepare_selected_reset mem now len hcl kept hreset
           hpos hdef head headAt lenEq

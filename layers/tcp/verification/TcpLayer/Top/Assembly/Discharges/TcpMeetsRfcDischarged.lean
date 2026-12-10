@@ -73,6 +73,7 @@ import TcpLayer.Top.Assembly.Discharges.ArrivePhaseOnePlus
 import TcpLayer.Top.Assembly.Discharges.RowEmitPlusResidualOfMinimal
 import TcpLayer.Lemmas.Cookie.Tag
 import TcpLayer.Lemmas.Start.KeyedStart
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -151,7 +152,7 @@ theorem closeInputs_plus_of_duePlus
       TcpLayerTopCloseArrivalRoute.CloseArrivalInputs mem laws config key cookieKey s l h now b := by
   intro s l h now b hRelPlus h3
   obtain ⟨cs, reads, rowsPlus, nb, due⟩ := hRelPlus.witness
-  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now hRelPlus.toRel pos (prepareTotalPlus now hRelPlus)
   have hoffer : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=

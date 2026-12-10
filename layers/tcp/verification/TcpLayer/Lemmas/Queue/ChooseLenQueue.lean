@@ -25,6 +25,7 @@ import TcpLayer.Effect.Tcp.ChooseLenSecondLoop
 import TcpLayer.Effect.Tcp.ChooseRowsCold
 import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Tcp.ClearDeferred
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -316,32 +317,10 @@ theorem maybe_clear_deferred_queue (s s' : Tcp M Bf Rn Rw Ow) (now : U64)
 theorem choose_rows_cold_loop_queue (now : U64) (count : Usize) (k : Nat) :
     ∀ (s : Tcp M Bf Rn Rw Ow) (at' seen : Usize) o s', count.val - seen.val ≤ k →
       HostOk lw s → Tcp.choose_rows_cold_loop mem s now count at' seen = ok (o, s') → HostOk lw s' := by
-  induction k with
-  | zero =>
-    intro s at' seen o s' hk hq h
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    split at h
-    · rename_i hlt; have : seen.val < count.val := hlt; omega
-    · finp
-  | succ k ih =>
-    intro s at' seen o s' hk hq h
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    split at h
-    · rename_i hlt
-      have hlt' : seen.val < count.val := hlt
-      obtain ⟨⟨o1, s1⟩, h1, h⟩ := bind_ok_inv h
-      simp only [uncurry] at h
-      have q1 := offer_queue lw s at' now o1 s1 hq h1
-      split at h
-      · obtain ⟨seen1, hs1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have := add_ok _ _ _ hs1
-        simp at this
-        split at h
-        · exact ih _ _ _ _ _ (by omega) q1 h
-        · exact ih _ _ _ _ _ (by omega) q1 h
-      · split at h <;> (have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q1)
-    · finp
+  intro s at' seen o s' hk hq h
+  exact (TcpLayerColdWalk.keeps mem (HostOk lw) now count
+    (fun s at' o s' hq h => offer_queue lw s at' now o s' hq h)
+    (fun _ hq => hq) k s s' at' seen o hk hq h).1
 
 theorem choose_rows_cold_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
     (hq : HostOk lw s) (h : Tcp.choose_rows_cold mem s now = ok (o, s')) : HostOk lw s' := by
@@ -436,9 +415,12 @@ theorem choose_len_queue (s : Tcp M Bf Rn Rw Ow) (now : U64) o s'
         cases o2 with
         | none =>
           obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          obtain ⟨_, _, h⟩ := bind_ok_inv h
-          have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
+          split at h
+          · have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
+          · obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            obtain ⟨_, _, h⟩ := bind_ok_inv h
+            have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
         | some p => have e := (Prod.mk.inj (ok_inj h)).2; subst e; exact q2
       · obtain ⟨_, _, h⟩ := bind_ok_inv h
         obtain ⟨_, _, h⟩ := bind_ok_inv h

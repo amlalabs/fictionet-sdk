@@ -308,72 +308,13 @@ theorem prepare_records_of_deferred_owed_offers
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
+    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) :=
   prepare_records_of_deferred_owed_offers_at_prior mem now rel positive mask deferred count counted
     (fun current prior i priorRel _ inside => offer current prior i priorRel inside)
 
 #print axioms prepare_records_of_deferred_owed_offers
-
-/-- Successful offers at each visited slot discharge the prepare obligation
-of a nonempty owed queue, including when its head is deferred. -/
-theorem owes_prepare_of_owed_pos_of_row_offers
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    (now : U64) (rel : TcpTopRel mem laws config key cookieKey s l h) (positive : 0 < s.owed_len.val)
-    (count : Usize) (counted : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count)
-    (Ready : Tcp M Bf Rn Rw Ow → Prop)
-    (start : Ready (TcpLayerStepClock.stepped s now))
-    (offer : ∀ current i, Ready current → i < count →
-      ∃ offered next, Tcp.offer mem current i (effNow s now) = ok (offered, next) ∧ Ready next) :
-    OwesPrepare (tcpTakes mem) s now := by
-  by_cases mask : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8
-  · exact owes_prepare_of_owed_pos_no_def_owed mem now rel positive (.inl mask)
-  by_cases deferred : s.deferred_at = effNow s now
-  · let clocked := TcpLayerStepClock.stepped s now
-    have clockedRows : clocked.rows = s.rows := by
-      unfold clocked TcpLayerStepClock.stepped
-      split <;> rfl
-    have clockedCount : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count clocked.rows = ok count := by
-      rw [clockedRows, counted]
-    obtain ⟨_, _, walked, _⟩ := choose_rows_cold_of_offer mem clocked (effNow s now) count clockedCount
-      Ready (fun _ => True) start trivial (by
-        intro current i ready bound
-        obtain ⟨offered, next, offeredEq, nextReady⟩ := offer current i ready bound
-        exact ⟨offered, next, offeredEq, nextReady, fun _ _ _ _ => trivial⟩)
-    exact owes_prepare_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walked
-  · exact owes_prepare_of_owed_pos_no_def_owed mem now rel positive (.inr deferred)
-
-#print axioms owes_prepare_of_owed_pos_of_row_offers
-
-/-- A full reset queue can prepare its head even if deferred at the current
-clock, when every row is quiet and any pending row reset is blocked by the
-full queue. The cold scan is executed before the native reset fallback. -/
-theorem owes_prepare_of_full_queue_on_quiet_rows
-    {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64)
-    (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
-    (quiet : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
-      (¬ (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true) ∧
-        (row.owes = false ∨ row.reset ≠ conn.Reset.None)) ∨
-      (row.timers.wake ≤ effNow s now ∧ TcpLayerTier1.offerWakeActive row = true ∧
-        (row.cold_mask.val &&& conn.COLD_DEFERRED.val) ≠ 0 ∧ row.owes = false)) :
-    OwesPrepare (tcpTakes mem) s now := by
-  have positive : 0 < s.owed_len.val := by
-    rw [full, Slice.len_val]
-    exact rel.clock_inv.owed_cap_pos
-  by_cases unblocked : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨ s.deferred_at ≠ effNow s now
-  · exact owes_prepare_of_owed_pos_no_def_owed mem now rel positive unblocked
-  have deferred : s.deferred_at = effNow s now := by
-    by_contra different
-    exact unblocked (Or.inr different)
-  have mask : (s.deferred_mask &&& DEFERRED_OWED) ≠ 0#u8 := fun eq => unblocked (Or.inl eq)
-  obtain ⟨_, walked, _⟩ := cold_scan_of_full_queue_on_quiet_rows mem now rel full quiet
-  exact owes_prepare_of_deferred_owed_of_cold_walk mem now rel positive mask deferred walked
-
-#print axioms owes_prepare_of_full_queue_on_quiet_rows
 
 end OwedPrepare
 

@@ -183,10 +183,14 @@ theorem prepare_row_origin_spec {mem : memory.Memory M Bf Rn Rw Ow}
                 cases o3 with
                 | none =>
                   obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
-                  obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
-                  rw [← hs_r] at selected; cases selected
+                  split at hcl
+                  · obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
+                    rw [← hs_r] at selected; cases selected
+                  · obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, _, hcl⟩ := bind_ok_inv hcl
+                    obtain ⟨_, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
+                    rw [← hs_r] at selected; cases selected
                 | some p =>
                   obtain ⟨p_at, p_len⟩ := p
                   obtain ⟨hlo, hs_r⟩ := Prod.mk.inj (ok_inj hcl)
