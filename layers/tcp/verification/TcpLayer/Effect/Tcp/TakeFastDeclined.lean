@@ -61,7 +61,7 @@ the row as it was. -/
 local macro "walk" : tactic => `(tactic| (
   repeat' (first
     | with_reducible (have hp := (Library.ok_pair_inj h).1; contradiction)
-    | with_reducible (have hp := Library.ok_pair_inj h; obtain ⟨-, rfl⟩ := hp); rfl
+    | with_reducible (have hp := Library.ok_pair_inj h; obtain ⟨-, rfl⟩ := hp); exact Or.inl rfl
     | with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs
     | with_reducible (have hi := ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
     | (have hi := ite_cases h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)

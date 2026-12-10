@@ -1,3 +1,4 @@
+import Library
 import Pool
 import FictionetLayerTcp
 import RfcRefines
@@ -178,14 +179,45 @@ theorem take_general_looked_queue (s : Tcp M Bf Rn Rw Ow) (n : fictionet_proto_t
     | moved _ tick _ atRow =>
       exact at_row_queue lw (tick_row_for_take_queue lw _ _ _ _ _ hq tick) atRow
 
+/-- A conditional that answered `r` took one of its branches. -/
+private theorem ite_cases_q {α : Type} {c : Prop} [Decidable c] {a b r : α}
+    (h : (if c then a else b) = r) : (c ∧ a = r) ∨ (¬ c ∧ b = r) := by
+  by_cases hc : c
+  · exact Or.inl ⟨hc, by simpa [hc] using h⟩
+  · exact Or.inr ⟨hc, by simpa [hc] using h⟩
+
+open Lean Elab Tactic Meta in
+/-- Split every pair in the context into its two parts. -/
+elab "split_pairs_q" : tactic => do
+  let rec loop (fuel : Nat) : TacticM Unit := do
+    match fuel with
+    | 0 => pure ()
+    | fuel + 1 =>
+      let g ← getMainGoal
+      let found ← g.withContext do
+        for ldecl in (← getLCtx) do
+          if ldecl.isImplementationDetail then continue
+          let ty ← instantiateMVars ldecl.type
+          if ty.isAppOfArity ``Prod 2 then return some ldecl.fvarId
+        return none
+      match found with
+      | none => pure ()
+      | some fv =>
+        let subgoals ← g.cases fv
+        replaceMainGoal (subgoals.toList.map (·.mvarId))
+        loop fuel
+  loop 16
+
 set_option hygiene false in
 /-- Walk `h : <do block> = ok (o, s')` to its exits, each a host whose queue is
 the one `hq` reads. -/
 local macro "walkq" : tactic => `(tactic| (
   repeat' (first
-    | (rw [← (Prod.mk.inj (ok_inj h)).2]; exact hq)
-    | (obtain ⟨_, _, h⟩ := bind_ok_inv h; try simp only [uncurry] at h)
-    | (apply ite_ok h <;> intro h)
+    | with_reducible (have hp := Library.ok_pair_inj h; obtain ⟨-, rfl⟩ := hp); exact hq
+    | with_reducible (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs_q
+    | with_reducible (have hi := ite_cases_q h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (have hi := ite_cases_q h; rcases hi with ⟨-, h⟩ | ⟨-, h⟩)
+    | (have hb := Library.bind_ok_inv h; obtain ⟨_, _, h⟩ := hb); split_pairs_q
     | (split at h))))
 
 /-- The header-predicted pure ACK on a row in SYN-RECEIVED, FIN-WAIT-1,
