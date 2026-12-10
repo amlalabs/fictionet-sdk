@@ -15,3 +15,4 @@ import StackWork.Loops.ConfigureSix
 import StackWork.Loops.ConfigureRequests
 import StackWork.Loops.ConfigureFour
 import StackWork.Loops.ConfiguredFourWork
+import StackWork.Loops.FrameCopy
