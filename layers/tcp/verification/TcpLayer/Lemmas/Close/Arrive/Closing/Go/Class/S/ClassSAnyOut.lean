@@ -331,7 +331,7 @@ theorem classS_nonadv_out (H : CTX) (hS : ClassS c c2 sg ack) (hnadv : ¬ c.send
     rw [hr, hx, decide_eq_false hnc]
     exact base
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, rmono, -, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle

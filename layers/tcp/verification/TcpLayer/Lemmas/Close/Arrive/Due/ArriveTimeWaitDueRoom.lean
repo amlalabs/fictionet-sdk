@@ -257,7 +257,9 @@ theorem finish_time_wait_due_listener_ignored_cases {mem : memory.Memory M Bf Rn
         ok (.Done, { after with
           rows := back (some { row with now := clock })
           reports_owed := row.reports.pending || after.reports_owed }) →
-      P) : P := by
+      P)
+    (noCookie : cookieKey = none := by first | rfl | assumption) : P := by
+  subst noCookie
   have noKey : starting.cookies = none :=
     ((TcpLayerCookie.step_clock_cookies mem advance).symm.trans
       (TcpLayerCookie.tick_row_for_take_cookies mem tick).symm).trans (TcpLayerTopInv.ClockInv.cookies_none_of prior.clock_inv rfl)

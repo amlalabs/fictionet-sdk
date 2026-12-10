@@ -441,7 +441,7 @@ theorem crossing_first_syn_ack {B E : Type}
   obtain ⟨-, rfl⟩ := Prod.mk.inj (ok_inj harr')
   have hsc : c2.incarnation.send_cold = c1.incarnation.send_cold :=
     (agree_crossing_frame bR bM eR eM _ _ _ _ _ _ _ hagree).2.1
-  obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, hsnd2⟩ :=
+  obtain ⟨c2', ha, -, -, -, -, -, -, -, -, -, -, -, -, -, hsnd2, -⟩ :=
     TcpLayerTopHandshakeConnOps.agree_spec bR bM eR eM
       { c1 with
         incarnation :=

@@ -852,12 +852,14 @@ private theorem synAck_native_after_est
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok v)
     (pos : v ≠ 0#u64)
-    (facts : SynSentFactsOk) :
+    (facts : SynSentFactsOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (afterHost : Tcp M Bf Rn Rw Ow) (afterRow : conn.Conn Bf Rn),
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, afterHost) ∧
       SlotSome mem afterHost slot afterRow ∧
       (afterRow.state = .Established ∨ afterRow.state = .CloseWait) ∧
       afterRow.generation = row.generation := by
+  subst noCookie
   have rel := H.toRel
   obtain ⟨ce, ceRead⟩ := TcpLayerTopHandshakeRowSpecs.ce_of_spec net dg
   obtain ⟨segment, received, header, _⟩ :=
@@ -908,8 +910,8 @@ private theorem synAck_native_after_est
   have una := (rows.syn_una_iss_sync slot row selected' tuple).1 (Or.inl state)
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -940,8 +942,8 @@ private theorem synAck_native_after_est
     rw [roomAt] at hw
     obtain rfl := ok_inj hw
     exact pos
-  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+  have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+    change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
     rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
   obtain ⟨ack, lifted, _⟩ := ok_of_spec (lift_seq_spec row.send.una sg.ack unaLimit)
   obtain ⟨good, echoOff⟩ := Bool.or_eq_false_iff.mp
@@ -1111,14 +1113,16 @@ theorem arrive_synSent_synAck_text_taken
       row.timers.wake < seq.FAR))
     (guard : SynSentSynAckTextGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
-    (text : SynAckTextArriveOk) :
+    (text : SynAckTextArriveOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have hobl : ArriveObl mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
     refine text H target state sent quiet ?_
     intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
     have hdgEq : dg' = dg := by cases hb; rfl

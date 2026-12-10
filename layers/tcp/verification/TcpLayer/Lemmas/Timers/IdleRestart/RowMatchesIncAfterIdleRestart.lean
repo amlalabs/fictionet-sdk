@@ -62,13 +62,9 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 section PlannerState
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {cookieKey : Option TcpCookieKey}
 
@@ -140,15 +136,11 @@ end TcpLayerTopTimersIdleRestart
 
 namespace TcpLayerTopTimersIdleRestart
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {cookieKey : Option TcpCookieKey}
 
 open TcpLayerTopFrame
 
 section EndpointTracePreservation
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {cookieKey : Option TcpCookieKey}
 
@@ -225,8 +217,6 @@ theorem hostReads_append_idleRestart
 end EndpointTracePreservation
 
 section ReceiptAndPlus
-
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
 
 variable {cookieKey : Option TcpCookieKey}
 

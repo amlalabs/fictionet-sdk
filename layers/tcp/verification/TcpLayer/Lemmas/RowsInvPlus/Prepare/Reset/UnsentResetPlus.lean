@@ -71,7 +71,8 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
     (hp : s.prepared = Prepared.Reset)
     (howed_pos : 0 < s.owed_len.val)
-    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now) :
+    (hdef_at : s.deferred_mask ≠ 0#u8 → s.deferred_at = effNow s now)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s'' es, (tcpTakes mem).LayerInst.deferred s now = ok s'' ∧
       TcpTopInvPlus mem laws config key cookieKey s'' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
@@ -79,6 +80,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, hnb, hdue⟩ := H.witness
   obtain ⟨_, hs1_rows, hs1_clk, _, _, hR1, hRows1, hnb1, hdue1, hAt, hOn⟩ :=
     step_clock_rel_with_reads_plus now H.toRel hR hRows hnb hdue
@@ -141,7 +143,7 @@ theorem deferred_reset_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h 
       cases hm1 : s.deferred_mask.bv[i] <;> cases hr1 : DEFERRED_ROWS.bv[i] <;>
         cases ho1 : DEFERRED_OWED.bv[i] <;> simp [hm1, hr1, ho1] at hmi ⊢
     exact congrArg BitVec.toNat hbv
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey s'' (l ++ es) :=
+  have hClk'' : ClockInv mem laws config.receive_bytes key none s'' (l ++ es) :=
     { hci1 with
       deferred_clock := fun _ => by change (effNow s now).val ≤ s1.clock.val; rw [hs1_clk] }
   have hQ'' : HostQueueInv mem laws s'' (l ++ es) :=

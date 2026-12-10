@@ -262,7 +262,7 @@ theorem classB_nonadv_ecn (H : CTX) (hiu : c.send.iss.val < c.send.una.val)
         H.match0 (Or.inr (Or.inl h0))
   have hestL := TcpLayerTopCloseArriveClosingGoTiming.established_of_synAcked H.env H.match0 hft hiu
   -- the row: the ECN state (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, -, rkeep, -, -, rhold, -, -, -, -, -, rtimer, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   have hfinS : c'.send.fin = c.send.fin := nonadv_fin_kept H hle

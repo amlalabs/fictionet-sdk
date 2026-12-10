@@ -445,7 +445,7 @@ theorem synRecv_go_kept_none {M Rw Ow : Type}
   obtain ⟨-, -, -, -, -, -, -, -, -, -, ⟨h2, -⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have hft : HasFourTuple c.state := by rw [hst]; trivial
   have wf0 := wf
   have recvRing := wf0.recv_ring
@@ -548,7 +548,7 @@ theorem synRecv_go_recv_fields_fin {M Rw Ow : Type}
   have hnss : c.state ≠ .SynSent := by rw [hst]; intro h; cases h
   obtain ⟨h2, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, h2cms⟩ :=
     TcpLayerTopHandshakeSynRecvGoRow.synRecv_go_ack_row state wf hgo
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, -, -⟩ := synRecv_go_ack_send state wf hgo
   have wf0 := wf
   have recvRing := wf0.recv_ring
   have hConnected := wf0.connected
@@ -727,7 +727,7 @@ theorem synRecv_go_recv_fields {M Rw Ow : Type}
         hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
     have hst' := hstFin hfin
     have h3 := h3Fin hfin
-    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv⟩ := synRecv_go_ack_send state wf hgo
+    obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, h2cold, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
     have wf0 := wf
     have recvRing := wf0.recv_ring
     have hConnected := wf0.connected
@@ -2023,7 +2023,7 @@ theorem synRecv_go_cold_urgent {M Rw Ow : Type}
   obtain ⟨-, hsend, -, -, -, -, -, -, -, -, ⟨h2, cms2⟩, -⟩ :=
     TcpLayerTopHandshakeSynRecvGoFields.synRecv_go_send state wf hlo hwnd hruns hroom hnot hseg
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
-  obtain ⟨ack, -, hlift, -, -, -, -, -, h2una, -, -, -, -, -, -, h2recv⟩ :=
+  obtain ⟨ack, -, hlift, -, -, -, -, -, h2una, -, -, -, -, -, -, h2recv, -⟩ :=
     synRecv_go_ack_send state wf hgo
   have wf0 := wf
   have recvRing := wf0.recv_ring

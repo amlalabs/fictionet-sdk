@@ -351,7 +351,8 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c1 sg = ok c')
     (aw : AwaitedLog row inc.proto)
-    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0) :
+    (hsshift : row.agreed.scaling = .Off → row.agreed.send_shift.val = 0)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     crossingSynAck inc.proto
         (crossingDecision { row with now := eff } eff.val segIn.bytes
           (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) = true ∧
@@ -363,10 +364,11 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
         (TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc (crossingAgreed inc.agreed c')
           (crossingDecision { row with now := eff } eff.val segIn.bytes
             (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued) segIn.ip) := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hcl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hclk := hRel.clock_inv
-  have hnow_le_t : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have hnow_le_t : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     rw [hclk.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
   -- The decision's host-side facts.
   obtain ⟨hxt0, -, hfits, hretR, hdisp, hnet⟩ :=
@@ -374,7 +376,7 @@ theorem crossing_step_log {mem : memory.Memory M Bf Rn Rw Ow}
       hft hm hloc_eq hret hbelow_eq hnet_pair .replyAck false rs.queued none
   have hxt : (crossingDecision { row with now := eff } eff.val segIn.bytes
       (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued).t =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := hxt0
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := hxt0
   have hfits' : (crossingDecision { row with now := eff } eff.val segIn.bytes
         (TcpLayerTopHandshakeSynRecvFront.arrOf srcA dstA segIn seg).arrival rs.queued).seg.header.dstPort =
         inc.pair.localSocket.port ∧

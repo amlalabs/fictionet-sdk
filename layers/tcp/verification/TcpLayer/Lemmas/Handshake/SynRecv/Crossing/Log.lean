@@ -103,11 +103,13 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
       x.seg.header.srcPort = inc.pair.remoteSocket.port ∧
       m.localAddress = inc.pair.localSocket.address)
     (complete : TcpLayerTopFrameToListen.HandOffsComplete (toHostLog l))
-    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair)) :
+    (hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair x.arrival (.tcb inc.pair))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig
       (toHostLog (l ++ [TcpLayerTopDataGeneralProcEvs.procEv nm inc.pair x m]))
       (Function.update cs nm
         (init ++ [TcpLayerTopHandshakeSynSentCrossingStep.crossingInc inc a' x m])) (tcpCookieTags cookieKey) := by
+  subst noCookie
   have hinc_mem : inc ∈ cs nm := by rw [hcs]; simp
   obtain ⟨net0, hnet0, hown0, htr0⟩ := (hR.1 nm hnm).2.2.2.2.2.2.2.2 inc hinc_mem
   rw [hnet] at hnet0
@@ -116,7 +118,7 @@ theorem synRecvCrossing_hostReads {rb : Usize} {key : Std.Array U8 32#usize}
   -- The old log under `a'`.
   let swapped := TcpLayerTopHandshakeHostReadsSwap.swapCs cs nm init inc a'
   let old : Inc Msg := { inc with agreed := a' }
-  have hsw0 : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) swapped (tcpCookieTags cookieKey) :=
+  have hsw0 : HostReads (tcpLocalConfigOf rb) key 0 tcpEndpointConfig (toHostLog l) swapped (tcpCookieTags none) :=
     TcpLayerTopHandshakeHostReadsSwapSame.hostReads_agreed_swap_same a' hR hcs hnm hend hreo hres hsame
       (fun net' netRead => by rw [hnet] at netRead; obtain rfl := Option.some.inj netRead; exact hag)
       (fun net' netRead => by

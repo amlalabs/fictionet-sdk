@@ -199,7 +199,7 @@ theorem synRecv_go_path_mss
       hrst hsyn hack hverd hrfin hnoKept hbytes hgo hrun
   have hst' := hstFin hfin
   have h3 := h3Fin hfin
-  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv⟩ := synRecv_go_ack_send state wf hgo
+  obtain ⟨-, -, -, -, -, -, -, -, -, -, -, -, -, -, -, h2recv, -⟩ := synRecv_go_ack_send state wf hgo
   have h2 : c2.state = .Established ∨ c2.state = .FinWait1 ∨ c2.state = .FinWait2 := by
     rw [← hst']; exact h3
   obtain ⟨-, c3, c4, c5, c6, hc3, hc4a, hc4b, hc5a, hc5b, -, -, -, -, -, -, post, hfinal⟩ :=

@@ -310,7 +310,8 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     (admitted : syn_ignored decoded.fields.flags sy net = ok false)
     (find : Tcp.find_for mem host net decoded.fields.source_port decoded.fields.destination_port = ok (some slot))
     (selected : SlotSome mem host slot row) (state : row.state = .Listen)
-    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length) :
+    (room : host.owed_len.val < ((owedLaw laws).view host.owed).length)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (eff : U64) (start clocked : Tcp M Bf Rn Rw Ow)
       (back : Option (conn.Conn Bf Rn) → Rw) (sg : arrive.Seg) (ends : conn.Ends)
       (present : Bool) (echo : U32),
@@ -328,6 +329,7 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
       clocked.reports_owed = start.reports_owed ∧ clocked.advice_owed = start.advice_owed ∧
       TcpLayerTopHandshakeTakeRow.TakeOut mem laws start net bytes sy ce eff eff decoded sg
         slot clocked stepped back ends false present echo := by
+  subst noCookie
   obtain ⟨wire, received, header, _⟩ :=
     TcpLayerCalls.decode_received_rfc_with_options net bytes (.Ok decoded) decode
   have raw : Received (netOf net) (tcpOcts bytes.val) (.accept wire) := by

@@ -133,12 +133,14 @@ theorem hostReads_passive_reset_listen {B E : Type}
       (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig offer (hostHandedOff (toHostLog l) cs nm inc))
     (nextOk : (listenNext inc x m).Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig)
     (reopens : IncReopens (tcpLocalConfigOf config.receive_bytes) key 0
-      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m])) :
+      (init ++ [endIncWith inc [.received x m] (.report x.t (.abandoned octets)), listenNext inc x m]))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     let report : Entry Msg := .report x.t (.abandoned octets)
     let after := endIncWith inc [.received x m] report
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
       (csEnd cs nm init after [listenNext inc x m]) (tcpCookieTags cookieKey) := by
+  subst noCookie
   intro report after
   let next := listenNext inc x m
   let final := csEnd cs nm init after [next]

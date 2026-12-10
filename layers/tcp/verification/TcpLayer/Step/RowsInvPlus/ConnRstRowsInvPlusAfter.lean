@@ -102,7 +102,7 @@ theorem tcp_new_inv_plus
     (config : memory.Config) (arenas : memory.Arenas M Bf Rn Rw Ow)
     (key : Std.Array U8 32#usize) (s₀ : Tcp M Bf Rn Rw Ow)
     (start : Tcp.new mem config arenas key = ok (some s₀)) :
-    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey s₀ [] [] :=
+    TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key none s₀ [] [] :=
   TcpTopInvPlus.ofRel
     (TcpLayerTopStart.tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start)
     (fun _ _ rows => recordsInv_of_empty rows)

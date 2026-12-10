@@ -392,7 +392,7 @@ theorem classD_nonadv_out (H : CTX) (hD : ClassD c c2 sg ack) (hle : ack.val ≤
   have hlast : (cs (slotRecordId at_ c)).getLast? = some inc := by rw [H.cs_nm]; simp
   have hmem : inc ∈ cs (slotRecordId at_ c) := List.mem_of_getLast? hlast
   -- the row after the receive (`close_go_same_ack_ecn_row`)
-  obtain ⟨rst, ragr, runa, rmax, rece, rcut, -, -, -, rhold, -, rfloor, -, -, rmono, -⟩ :=
+  obtain ⟨rst, ragr, runa, rmax, rece, rcut, -, -, -, rhold, -, rfloor, -, -, rmono, -, -⟩ :=
     TcpLayerTopCloseArriveClosingGoTiming.close_go_same_ack_ecn_row (bufLaw laws) (runsLaw laws)
       H.env hst3 hrfin hcwfin hseg H.rst H.syn H.ackf (ctx_verd H) H.go H.run H.lift hle hfin_flight
   obtain ⟨hcwr, hru_ge, hru_le⟩ := rcut hcut
