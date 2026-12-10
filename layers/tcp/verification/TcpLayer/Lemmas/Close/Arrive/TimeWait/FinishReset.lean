@@ -691,7 +691,7 @@ theorem finish_tw_reset [noCookie : NoCookieKey cookieKey]
         exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2_p hnet_pair
           (by rw [← hinc2_proj]; exact howed2)
           (by rw [← hinc2_proj]; exact hpab2)
-          (by rw [hinc2_ent]; exact hno2)
+          (by rw [hinc2_ent]; exact (by exact_flag hno2))
           (by rw [hinc2_ent]; exact hret2)
           (by rw [hinc2_ent]; exact hact2)
           (fun hrec' =>

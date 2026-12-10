@@ -263,7 +263,7 @@ theorem mem_deferredBackoffEntries {B E : Type} {row : conn.Conn B E} {now : U64
 Its endpoint log contains the expiry and any advice or report newly queued by it. -/
 theorem ecn_deferred_backoff_trace {Secret : Type} {cfgOf : Secret → LocalConfig}
     {secret : Secret} {l : List (CallsEv Msg)} {nm : Nat} {row : conn.Conn Bf Rn}
-    {inc : Inc Msg} {net : Network} {now : U64} {cookie : Bool}
+    {inc : Inc Msg} {net : Network} {now : U64} 
     (matched : RowMatchesInc lwB lwE l nm row inc) (four : HasFourTuple row.state)
     (notTw : row.state ≠ .TimeWait) (window : row.send.window ≠ 0#u64)
     (position : earliestRtoPosition inc.agreed (entries inc.log) =
@@ -346,7 +346,7 @@ theorem ecn_deferred_backoff_ok {Secret : Type} {cfgOf : Secret → LocalConfig}
     exact trace'.cookie_eq (TcpLayerCookie.any_isRebuilt_append fun e member => by
       obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
   · rw [log]
-    exact noPending
+    exact (by exact_flag noPending)
   · change proj (entries (Inc.appendOwn inc ((deferredBackoffEntries row now).map Ev.entry)).log) =
       inc.proto
     rw [log]

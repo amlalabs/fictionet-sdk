@@ -301,7 +301,7 @@ theorem call_abort_no_sends [noCookie : NoCookieKey cookieKey]
     exact trace
   obtain ⟨htr2, hno2⟩ := endpoint_snoc_closed_after_abort (tcpLocalConfigOf config.receive_bytes) key net 0
     tcpEndpointConfig inc.agreed (entries inc.log ++ [Entry.user t .abort]) inc.start.isReopened t
-    (entries inc.log).length htr1ctx hno1 htr1_le hvalid2
+    (entries inc.log).length htr1ctx (by exact_flag hno1) htr1_le hvalid2
     (by simp) (by simp)
     (fun i ti ie hi hat => by
       have hilt : i < (entries inc.log ++ [Entry.user t .abort]).length :=
@@ -684,7 +684,7 @@ theorem call_abort_no_sends [noCookie : NoCookieKey cookieKey]
         refine ⟨hend2, ⟨net, hnet,
           by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .abort,
           by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .abort,
-          fun _ => hend2, by rw [hinc2_ent]; exact hno2,
+          fun _ => hend2, by rw [hinc2_ent]; exact (by exact_flag hno2),
           fun _ => Or.inr hend2, fun _ => hend2,
           fun _ _ _ _ _ => Or.inr (Or.inr hend2),
           fun _ _ _ _ _ _ _ => Or.inr hend2⟩, fun hrec' =>

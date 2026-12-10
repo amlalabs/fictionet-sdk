@@ -34,6 +34,7 @@ import TcpLayer.Lemmas.Timers.Tick.Rto.Rmi.Quiet
 import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Seq.Constants
 import TcpLayer.Lemmas.Log.ReleasedIn
+import TcpLayer.Lemmas.Cookie.NoRebuilt
 
 /-! # TcpLayerTopTimersTickDeferredReceipt: the waiting row fields and the backoff log they keep -/
 
@@ -436,7 +437,7 @@ theorem waiting_backoff_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : Inc 
     rw [openCall_backoff, hproj, phase_cw, ended_cw]
     exact id
   case owed => exact owedReplies_cw _ _ _ _
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact congrFun (bytesSent_cw _ _ _)
   case phase => exact phase_cw _ _ _ _
   case calls =>

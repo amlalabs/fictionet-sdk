@@ -205,7 +205,7 @@ theorem close_record [noCookie : NoCookieKey cookieKey] {cs : Nat → List (Inc 
   · rw [hproto]
     exact pendingAbort_snoc_closed _ _ _ _
   · rw [hent]
-    exact hno
+    exact (by exact_flag hno)
   · rw [hent]
     exact hret
   · rw [hent]

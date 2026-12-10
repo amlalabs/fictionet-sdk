@@ -657,7 +657,7 @@ theorem call_abort_tw_expired [noCookie : NoCookieKey cookieKey]
         exact TcpLayerTopTimersTickLogParts.ClosedIncOk.of_ended hend2 hnet
           (by rw [hinc2_proto]; exact owedReplies_snoc_closed _ _ t .timeWaitDone)
           (by rw [hinc2_proto]; exact pendingAbort_snoc_closed _ _ t .timeWaitDone)
-          (by rw [hinc2_ent]; exact hno2)
+          (by rw [hinc2_ent]; exact (by exact_flag hno2))
           (fun _ _ _ _ _ => Or.inr (Or.inr hend2))
           (fun _ _ _ _ _ _ _ => Or.inr hend2)
           (fun hrec' =>

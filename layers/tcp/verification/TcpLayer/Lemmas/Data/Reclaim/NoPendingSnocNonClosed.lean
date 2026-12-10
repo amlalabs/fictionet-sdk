@@ -300,7 +300,7 @@ theorem noPending_snoc_nonClosed {cookie : Bool} {cfg : EndpointConfig} {a : Agr
     (fun t0 ic _ => hne_ic t0 ic) hne_us hne_tm hne_ld
 
 /-- A non-soft ICMP arrival creates no pending soft-error report obligation. -/
-theorem noPending_snoc_nonSoftIcmp {cookie : Bool}{cfg : EndpointConfig} {a : Agreed}
+theorem noPending_snoc_nonSoftIcmp {cookie : Bool} {cfg : EndpointConfig} {a : Agreed}
     {tr : List (Entry Message)} {reopened : Bool}
     (hnp : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (t : Nat) (ie : IcmpError Message) (hsoft : ie.soft = false) :

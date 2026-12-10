@@ -165,7 +165,7 @@ theorem endInc_passive_reset_report_ok {Secret : Type}
         (TcpLayerCookie.any_isRebuilt_append fun e member => by
           obtain ⟨_, _, rfl⟩ := List.mem_map.mp member; rfl).symm
     exact (endpointTrace_abandoned_report x m octets action positive covers time oldTrace
-      noPending).cookie_eq sameFlag
+      (by exact_flag noPending)).cookie_eq sameFlag
 
 /-- Append an abandoned-SEND report to an ended passive connection trace whose
 qualifying return to LISTEN is a wire close (`.hardIcmp true` or

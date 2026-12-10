@@ -130,7 +130,7 @@ fields unconditionally (including `rcv_sync`, `rto_sync`, `last_send_rto`, `agre
 `path_room`, `in_names`, `not_ended`, `not_awaiting_rst`, `not_pending_abort`,
 `no_abort_call`, `no_pending_obl`). -/
 theorem rowMatchesInc_after_emit_of_minimal
-{cookie : Bool}    {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
+   {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {inc : Inc Msg}

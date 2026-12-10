@@ -212,7 +212,7 @@ theorem hostReads_append_idleRestart
     · intro u member
       have impossible := List.mem_singleton.mp member
       cases impossible
-  exact ⟨hreads', by rw [hlog]; exact hno', hproto⟩
+  exact ⟨hreads', by rw [hlog]; exact (by exact_flag hno'), hproto⟩
 
 end EndpointTracePreservation
 
@@ -301,7 +301,7 @@ private theorem idleRestart_log_kept (nm : Nat) (l : List (CallsEv Msg)) (inc : 
     · unfold connectionLive
       rw [hany_eq Entry.openCall rfl, hproj_eq]
       exact id
-  case obl => exact fun _ => obligations
+  case obl => exact fun _ => (by exact_flag obligations)
   case bytesSent => exact fun _ => trivial
   case calls =>
     refine ⟨?_, ?_, ?_, ?_⟩
