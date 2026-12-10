@@ -58,7 +58,7 @@ def error_taken
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) :
@@ -66,7 +66,7 @@ def error_taken
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × U)
@@ -77,7 +77,7 @@ def error_taken
   | some t =>
     let ip1 ←
       fictionet_layer_ip.Ip.path_too_big
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         ip now t
     ok (ip1, upper1)
 
@@ -89,7 +89,7 @@ def deliver_ip_held
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) :
@@ -97,14 +97,14 @@ def deliver_ip_held
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × U)
   := do
   let o ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       ip
   let (upper1, refused) ←
     match o with
@@ -119,7 +119,7 @@ def deliver_ip_held
           do
           let o3 ←
             fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.held_refused
-              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+              IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
               ip why
           ok (some o3)
       ok (upper2, o2)
@@ -130,7 +130,7 @@ def deliver_ip_held
     else ok (ip, upper1)
   let ip2 ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       ip1 now refused
   ok (ip2, upper2)
 
@@ -142,7 +142,7 @@ def deliver_ip_packet
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64)
@@ -151,14 +151,14 @@ def deliver_ip_packet
     IpArena (Array fictionet_layer_ip.Cidr4 4#usize) (Array
     fictionet_layer_ip.Cidr6 4#usize) (Array fictionet_layer_ip.routes.Route4
     8#usize) (Array fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × U)
   := do
   let (a, ip1) ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.arrive
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       ip now packet
   match a with
   | fictionet_core.layer.Arrival.Done => ok (none, ip1, upper)
@@ -175,7 +175,7 @@ def deliver_ip_packet
     | some why =>
       let ip2 ←
         fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerTakesAToIpSharedASliceU8UpDatagramSharedASliceU8ErroredSharedASliceU8TakenPairRefusalUpDatagramSharedASliceU8ErroredSharedASliceU8PortUnreachableDatagramSharedASliceU8IpSendU32TupleFrameU32SendRefusalOptionRefused.refused
-          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+          IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
           ip1 now why
       ok (none, ip2, upper1)
   | fictionet_core.layer.Arrival.Held =>
@@ -198,7 +198,7 @@ def take_link_held
   (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (upper : U) (now : Std.U64) :
@@ -206,7 +206,7 @@ def take_link_held
     fictionet_layer_ip.Cidr4 4#usize) (Array fictionet_layer_ip.Cidr6 4#usize)
     (Array fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × U)

@@ -141,6 +141,7 @@ public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.reasm_DATA_MAX
 public import FictionetLayerIp.Groups.memory_Limits
 public import FictionetLayerIp.Groups.reasm_Reassembly_wake
+public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.Ip_configured
 public import FictionetLayerIp.Groups.Ip_build_loop0
 public import FictionetLayerIp.Groups.Ip_max_sizes4
@@ -226,6 +227,7 @@ public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCloneClone_clone
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreMarkerStructuralPartialEq
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpPartialEqLayout_eq
 public import FictionetLayerIp.Groups.memory_Layout_Insts_CoreCmpEq_assert_fields_are_eq
+public import FictionetLayerIp.Groups.memory_reassembly_data
 public import FictionetLayerIp.Groups.mld_QUERY_TYPE
 public import FictionetLayerIp.Groups.mld_QUERY_MIN_LEN
 public import FictionetLayerIp.Groups.mld_REPORT_HEADER_LEN

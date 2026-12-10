@@ -39,16 +39,16 @@ namespace fictionet_stack
 @[reducible]
 def IpArena := Unit
 
-/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; 7280usize], [fictionet_layer_ip::icmp::Message; 2usize], [u8; 3000usize], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena}]
+/-- Trait implementation: [fictionet_stack::{impl fictionet_layer_ip::memory::Memory<[fictionet_layer_ip::Cidr4; 4usize], [fictionet_layer_ip::Cidr6; 4usize], [fictionet_layer_ip::routes::Route4; 8usize], [fictionet_layer_ip::routes::Route6; 8usize], [fictionet_layer_ip::reasm::Slot; 4usize], [u8; 40940usize], [fictionet_layer_ip::icmp::Message; 2usize], [u8; 3000usize], [fictionet_layer_ip::PathMtu4; 61usize], [fictionet_layer_ip::Pmtu6; 61usize]> for fictionet_stack::IpArena}]
     Source: 'stack/src/lib.rs' -/
 @[reducible]
 def
-  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+  IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
   : fictionet_layer_ip.memory.Memory IpArena (Array fictionet_layer_ip.Cidr4
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize) := {
@@ -73,9 +73,9 @@ def
   coreconvertAsMutSelf_SlotsSliceSlotInst := Array.Insts.CoreConvertAsMutSlice
     fictionet_layer_ip.reasm.Slot 4#usize
   coreconvertAsRefSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsRefSlice Std.U8 7280#usize
+    Array.Insts.CoreConvertAsRefSlice Std.U8 40940#usize
   coreconvertAsMutSelf_ReassemblySliceU8Inst :=
-    Array.Insts.CoreConvertAsMutSlice Std.U8 7280#usize
+    Array.Insts.CoreConvertAsMutSlice Std.U8 40940#usize
   coreconvertAsRefSelf_MessagesSliceMessageInst :=
     Array.Insts.CoreConvertAsRefSlice fictionet_layer_ip.icmp.Message 2#usize
   coreconvertAsMutSelf_MessagesSliceMessageInst :=
@@ -102,7 +102,7 @@ def install_routes_loop0
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (routing : Routing) («at» : Std.Usize) :
@@ -110,7 +110,7 @@ def install_routes_loop0
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize)) × (Array fictionet_layer_ip.routes.Route6 8#usize) ×
@@ -121,7 +121,7 @@ def install_routes_loop0
     let r ← Array.index_usize routing.routes4 «at»
     let (_, host1) ←
       fictionet_layer_ip.Host.add_route4
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         host r
     let at1 ← «at» + 1#usize
     install_routes_loop0 host1 routing at1
@@ -136,7 +136,7 @@ def install_routes_loop1
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (a : Array fictionet_layer_ip.routes.Route6 8#usize)
@@ -145,7 +145,7 @@ def install_routes_loop1
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize))
@@ -155,7 +155,7 @@ def install_routes_loop1
     let r ← Array.index_usize a «at»
     let (_, host1) ←
       fictionet_layer_ip.Host.add_route6
-        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+        IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
         host r
     let at1 ← «at» + 1#usize
     install_routes_loop1 host1 a i at1
@@ -169,7 +169,7 @@ def install_routes
   4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
   fictionet_layer_ip.routes.Route4 8#usize) (Array
   fictionet_layer_ip.routes.Route6 8#usize) (Array
-  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+  fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
   fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
   fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
   61#usize)) (routing : Routing) :
@@ -177,19 +177,19 @@ def install_routes
     4#usize) (Array fictionet_layer_ip.Cidr6 4#usize) (Array
     fictionet_layer_ip.routes.Route4 8#usize) (Array
     fictionet_layer_ip.routes.Route6 8#usize) (Array
-    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 7280#usize) (Array
+    fictionet_layer_ip.reasm.Slot 4#usize) (Array Std.U8 40940#usize) (Array
     fictionet_layer_ip.icmp.Message 2#usize) (Array Std.U8 3000#usize) (Array
     fictionet_layer_ip.PathMtu4 61#usize) (Array fictionet_layer_ip.Pmtu6
     61#usize))
   := do
   let host1 ←
     fictionet_layer_ip.Host.clear_routes4
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       host
   let (host2, a, i) ← install_routes_loop0 host1 routing 0#usize
   let host3 ←
     fictionet_layer_ip.Host.clear_routes6
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       host2
   install_routes_loop1 host3 a i 0#usize
 

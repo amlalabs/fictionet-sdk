@@ -133,6 +133,7 @@ public import FictionetLayerLink.Groups.IPV6
 public import FictionetLayerLink.Groups.ndwire_nonce_octets
 public import FictionetLayerLink.Groups.discovery_Link_dad_refused
 public import FictionetLayerLink.Groups.MIN_FRAME
+public import FictionetLayerLink.Groups.ENVELOPE
 public import FictionetLayerLink.Groups.MTU
 public import FictionetLayerLink.Groups.MIN_DEVICE_MTU
 public import FictionetLayerLink.Groups.MAX_DEVICE_MTU
@@ -196,6 +197,7 @@ public import FictionetLayerLink.Groups.memory_at_least_one
 public import FictionetLayerLink.Groups.memory_Config
 public import FictionetLayerLink.Groups.Link_impl_receive_limit
 public import FictionetLayerLink.Groups.Link_set_receive_limit
+public import FictionetLayerLink.Groups.Link_longest_frame
 public import FictionetLayerLink.Groups.Link_mtu_for
 public import FictionetLayerLink.Groups.Link_supports_family
 public import FictionetLayerLink.Groups.Link_fits_mtu

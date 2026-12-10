@@ -5,7 +5,6 @@ public import FictionetLayerIp.Groups.Cidr6
 public import FictionetLayerIp.Groups.Cidr4
 public import FictionetLayerIp.Groups.PathMtu4
 public import FictionetLayerIp.Groups.LENGTH_MAX
-public import FictionetLayerIp.Groups.v4_HEADER
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MS
 public import FictionetLayerIp.Groups.PATH_MTU_EXPIRY_MIN6_MS
 public import FictionetLayerIp.Groups.Config
@@ -16,6 +15,7 @@ public import FictionetLayerIp.Groups.Ip_addrs_valid_loop0_loop0
 public import FictionetLayerIp.Groups.reasm_Reassembly
 public import FictionetLayerIp.Groups.memory_Arenas
 public import FictionetLayerIp.Groups.memory_Limits
+public import FictionetLayerIp.Groups.memory_emtu_r
 public import FictionetLayerIp.Groups.Ip_configured
 @[expose] public section
 open Aeneas Aeneas.Std Result ControlFlow Error
@@ -216,20 +216,14 @@ def Ip.build
           LENGTH_MAX)
         then ok none
         else
-          let emtu_r ←
-            if config.mtu > 576#usize
-            then ok config.mtu
-            else ok 576#usize
-          let l ← memory.layout limits
-          let i4 ← l.data_max + v4.HEADER
-          if (limits.slots = 0#usize) || (i4 < emtu_r)
-          then ok none
-          else
+          let b1 ← memory.reassembles limits config.mtu
+          if b1
+          then
             if config.any_ip
             then ok none
             else
-              let b1 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
-              if b1
+              let b2 ← Ip.addrs_valid memoryMemoryInst addrs4 addrs6
+              if b2
               then
                 let o ← Ip.new memoryMemoryInst config limits arenas
                 match o with
@@ -249,5 +243,6 @@ def Ip.build
                     ok (some ip5)
                   else ok none
               else ok none
+          else ok none
 
 end fictionet_layer_ip

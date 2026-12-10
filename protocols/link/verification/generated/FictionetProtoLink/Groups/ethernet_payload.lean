@@ -59,11 +59,11 @@ def ethernet.payload
         ok (core.result.Result.Ok (ethernet.Payload.Typed length_type
           { start, «end» := available }))
 
-/-- [fictionet_proto_link::ethernet::decode]:
+/-- [fictionet_proto_link::ethernet::decode_up_to]:
     Source: 'protocols/link/src/ethernet.rs'
     Visibility: public -/
-def ethernet.decode
-  (bytes : Slice Std.U8) :
+def ethernet.decode_up_to
+  (bytes : Slice Std.U8) (longest : Std.Usize) :
   Result (core.result.Result ethernet.Frame ethernet.Error)
   := do
   let i := Slice.len bytes
@@ -71,7 +71,7 @@ def ethernet.decode
   then ok (core.result.Result.Err ethernet.Error.TooShort)
   else
     let i1 := Slice.len bytes
-    if i1 > 1996#usize
+    if i1 > longest
     then ok (core.result.Result.Err ethernet.Error.TooLong)
     else
       let r ← ethernet.header bytes
@@ -133,5 +133,14 @@ def ethernet.decode
       | core.ops.control_flow.ControlFlow.Break residual =>
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResult.from_residual
           ethernet.Frame (core.convert.FromSame ethernet.Error) residual
+
+/-- [fictionet_proto_link::ethernet::decode]:
+    Source: 'protocols/link/src/ethernet.rs'
+    Visibility: public -/
+def ethernet.decode
+  (bytes : Slice Std.U8) :
+  Result (core.result.Result ethernet.Frame ethernet.Error)
+  := do
+  ethernet.decode_up_to bytes 1996#usize
 
 end fictionet_proto_link

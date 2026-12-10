@@ -35,7 +35,7 @@ namespace fictionet_stack
 def tx.Stack.ip_head_waits_on_link (self : Stack) : Result Bool := do
   let o ←
     fictionet_layer_ip.icmp.Icmp.front
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       self.ip.host.icmp
   match o with
   | none => ok false
@@ -69,7 +69,7 @@ def Stack.lower_wake (self : Stack) : Result Std.U64 := do
       self.link
   let b ←
     fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.wake
-      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+      IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
       self.ip
   let b1 ←
     if b = 0#u64
@@ -80,7 +80,7 @@ def Stack.lower_wake (self : Stack) : Result Std.U64 := do
       then
         let rw ←
           fictionet_layer_ip.reasm.Reassembly.wake
-            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
+            IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU840940ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
             self.ip.reasm
         if self.ip.host.want_wake < rw
         then ok self.ip.host.want_wake

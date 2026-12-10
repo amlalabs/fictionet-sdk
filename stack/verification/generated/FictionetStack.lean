@@ -15,7 +15,7 @@ public import FictionetStack.Groups.facade_UdpLayout
 public import FictionetStack.Groups.facade_ScanBounds
 public import FictionetStack.Groups.facade_ClampedTurns
 public import FictionetStack.Groups.facade_SlotBounds
-public import FictionetStack.Groups.REASSEMBLY_DATA
+public import FictionetStack.Groups.MTU_MAX
 public import FictionetStack.Groups.MESSAGE_BYTES
 public import FictionetStack.Groups.IFACE_MAX_ADDR_COUNT
 public import FictionetStack.Groups.IFACE_MAX_ROUTE_COUNT
