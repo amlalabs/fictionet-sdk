@@ -134,8 +134,12 @@ theorems rely only on Lean's standard axioms.
 - That Charon and Aeneas translate the Rust correctly, and that Lean
   itself is correct.
 - That the memory you hand in behaves like ordinary memory. This is proved
-  for fixed-size arrays. For this crate's own socket tables it is checked
-  with the Kani model checker, up to a size limit, but not proved.
+  for fixed-size arrays. For this crate's own socket tables, bounded Kani
+  checks of individual storage laws have passed: managed slice and run table
+  slice laws, mutable UDP row laws, the supported read-only UDP row laws, and
+  socket row and place laws. The read-only row mutation checks fail as expected.
+  The three combined socket-set harnesses exceed model-checking capacity and
+  are not proved. These bounded results are not a general proof.
 - That the Lean specifications say what the RFCs say. This is checked by
   review and by the test files above, not by a proof.
 

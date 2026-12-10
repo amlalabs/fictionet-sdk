@@ -52,8 +52,11 @@ abbrev Crossed := List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slic
 configuration `Link.new` builds, one family of relations, by the directed
 broadcasts its spec's configuration carries: `Link.new`'s state is related
 at none to the empty logs; at every list the link meets `rfc/link` at that
-list; `Link::advance` keeps it; and `Link::set_ipv4_broadcasts` on a
-link only configured so far moves it to the list the call set. -/
+list; `Link::advance` keeps it; `Link::set_ipv4_broadcasts` on a link
+only configured so far moves it to the list the call set; a related
+link's clock is its log's latest time, its medium `medium`, and on the IP
+medium its device MTU and link MTU `deviceMtu`; and on the IP medium a
+related link's `prepare` plans no frame. -/
 theorem link_driven_meets_rfc
     (config : memory.Config) (arenas : ArrayArenas) (medium : Medium)
     (address : Std.Array U8 6#usize) (sources : Sources) (deviceMtu : U32) (s₀ : ArrayLink)
@@ -83,7 +86,9 @@ theorem link_driven_meets_rfc
         Rel ((bs.val.take (min s.broadcasts_capacity.val 4)).map bytes4) s' l h) ∧
       (∀ bc {s l h}, Rel bc s l h →
         s.now.val = (_root_.Link.Calls.rfc (withBroadcasts cfg bc)).latest l ∧ s.medium = medium ∧
-          (medium = .Ip → s.device_mtu = deviceMtu ∧ s.nd.link_mtu = deviceMtu)) := by
+          (medium = .Ip → s.device_mtu = deviceMtu ∧ s.nd.link_mtu = deviceMtu)) ∧
+      (medium = .Ip → ∀ bc {s l h} (now : U64), Rel bc s l h →
+        ∃ s', linkLayer.prepare s now = ok (none, s')) := by
   intro cfg
   cases medium with
   | Ip =>
@@ -96,7 +101,8 @@ theorem link_driven_meets_rfc
       fun bc _ _ _ rel => by
         obtain ⟨n, m, d, k⟩ := bare_ip_own rel
         have dev : _ = deviceMtu := UScalar.eq_of_val_eq d
-        exact ⟨n, m, fun _ => ⟨dev, k.trans dev⟩⟩⟩
+        exact ⟨n, m, fun _ => ⟨dev, k.trans dev⟩⟩,
+      fun _ bc _ _ _ now rel => bare_ip_plans_none rel now⟩
   | Ethernet =>
     have hrouters_eq : max 2
         (_root_.Link.Calls.linkRouterPlaces
@@ -142,7 +148,8 @@ theorem link_driven_meets_rfc
           set_broadcasts_keeps_top (c := withBroadcasts (linkCfg address individual
             s₀.nd.reachable_ms.val s₀.unreachable_ms.val s₀.upward_notices.val deviceMtu.val) bc)
             bs rel calls unused run,
-        fun bc _ _ _ rel => ⟨(top_own rel).1, (top_own rel).2, fun h => by cases h⟩⟩
+        fun bc _ _ _ rel => ⟨(top_own rel).1, (top_own rel).2, fun h => by cases h⟩,
+        fun h => by cases h⟩
     · refine ⟨fun bc => LinkLayerDisabledV6Eth.DisabledV6EthRel (withBroadcasts cfg bc),
         LinkLayerDisabledV6Eth.new_ok_disabled_v6_eth_rel config arenas address sources _
           hrouters_eq deviceMtu s₀ start (by omega),
@@ -150,6 +157,7 @@ theorem link_driven_meets_rfc
         fun bc _ _ _ now rel => advance_keeps_disabled_v6 now rel,
         fun bc _ _ _ _ bs rel calls unused run =>
           set_broadcasts_keeps_disabled_v6 (c := withBroadcasts cfg bc) bs rel calls unused run,
-        fun bc _ _ _ rel => ⟨(disabled_v6_own rel).1, (disabled_v6_own rel).2, fun h => by cases h⟩⟩
+        fun bc _ _ _ rel => ⟨(disabled_v6_own rel).1, (disabled_v6_own rel).2, fun h => by cases h⟩,
+        fun h => by cases h⟩
 
 end LinkDriven

@@ -1,4 +1,4 @@
-/-! # The work bounds of UDP's calls (#341)
+/-! # The work bounds of UDP's calls
 
 Each bound is numerals over the sizes it names: `n` the socket rows, `A` the
 longest of the host's address lists, `E` the longest socket queue, `L` the
