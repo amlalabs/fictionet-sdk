@@ -206,7 +206,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
     rw [take_snoc_le tr _ (by omega)] at hss honce
     rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
     have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+    obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
     have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
     have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
     exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
@@ -969,7 +969,7 @@ theorem endpoint_snoc_abort_sent {Secret M : Type}
       rw [take_snoc_le tr _ (by omega)] at hss honce
       rw [take_snoc_le tr _ (by omega), take_snoc_le tr _ (by omega)] at hout
       have hsamp := (rttSamplingPossible_append a tr [.sent tx more] i j hjlt).mp hsampling
-      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj (Or.inl rfl) hss honce hout hsamp
+      obtain ⟨k, hik, hkre, tk, r, hk⟩ := hNoRtt i j s n x m hij hi hj hck hss honce hout hsamp
       have hklt : k < tr.length := (List.getElem?_eq_some_iff.mp hk).1
       have hjpre := hlt_pre j (.received x m) hjlt hj (by intro h; cases h)
       exact ⟨k, hik, by rwa [hre_eq j hjpre], tk, r, by rwa [getElem?_snoc_lt hklt]⟩
