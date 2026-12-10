@@ -4,7 +4,7 @@
 use std::cell::Cell;
 
 use fictionet_core::{DadSource, NdSource};
-use fictionet_interface_packets::Address4Request;
+use fictionet_interface_packets::{Address4Request, AddressReport, AddressRequest};
 use fictionet_layer_link::nd::{
     Dest6, NO_DEST6, NO_NEIGHBOUR6, NO_OWN, NO_ROUTER6, Neighbour6, Own, Router6,
 };
@@ -60,7 +60,11 @@ fn make_link(size: usize) -> Link<Counting> {
         neighbours: size,
         ..Config::DEFAULT
     };
-    let need = layout(&config);
+    make_link_with_config(&config)
+}
+
+fn make_link_with_config(config: &Config) -> Link<Counting> {
+    let need = layout(config);
     let arenas = Arenas {
         addresses: Table(vec![0; need.addresses]),
         broadcasts: Table(vec![0; need.addresses]),
@@ -73,7 +77,7 @@ fn make_link(size: usize) -> Link<Counting> {
         owed_up: Table(vec![NOTHING_UP; need.owed_up]),
     };
     Link::new(
-        &config,
+        config,
         arenas,
         Medium::Ip,
         [2, 0, 0, 0, 0, 1],
@@ -151,5 +155,41 @@ fn configured_address_requests_at_two_sizes() {
             ((), 1, 1)
         );
         assert!(!link.ours(second));
+    }
+}
+
+#[test]
+fn configured_ipv6_queries_at_two_sizes() {
+    for size in [4, 12] {
+        let config = Config {
+            addresses6: size,
+            neighbours6: size,
+            routers6: size,
+            ..Config::DEFAULT
+        };
+        let mut link = make_link_with_config(&config);
+        let address = 0x2001_0db8_0000_0000_0000_0000_0000_0001;
+
+        assert_eq!(count(|| link.nd.routers_len()), (size, 1, 0));
+        assert_eq!(count(|| link.nd.any_router()), (0, 1, 0));
+        assert_eq!(count(|| link.nd.reachable_router()), (0, 3 * size + 1, 0));
+        assert_eq!(count(|| link.nd.default_router()), (0, 3 * size + 2, 0));
+        assert_eq!(count(|| link.report(address)), (None, 1, 0));
+
+        link.request(
+            0,
+            AddressRequest::Install {
+                address,
+                anycast: false,
+                preferred_lifetime: None,
+                valid_lifetime: None,
+            },
+        );
+        assert_eq!(
+            count(|| link.report(address)),
+            (Some(AddressReport::Assigned(address)), 2, 0)
+        );
+        link.request(0, AddressRequest::Withdraw(address));
+        assert_eq!(count(|| link.report(address)), (None, 1, 0));
     }
 }

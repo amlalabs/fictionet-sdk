@@ -1,3 +1,4 @@
+import LinkWork.RouterSearch
 import FictionetLayerLinkCounted.nd_dest_place_in_loop
 import FictionetLayerLinkCounted.nd_Nd_place_loop
 import FictionetLayerLinkCounted.Link_place4_loop
@@ -22,22 +23,6 @@ theorem nd.dest_place_in_loop_rounds_le (dests : Slice nd.Dest6) (destination : 
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len dests) (by scalar_tac)
       have IH : Bounded (nd.dest_place_in_loop dests destination nxt) ((Slice.len dests).val - nxt.val) :=
-        ih _ (by scalar_tac) nxt rfl
-      clear ih
-      bound_done
-    · bound_done
-
-theorem nd.Nd.place_loop_rounds_le (address : U128) (cache : Slice nd.Neighbour6) (at_ : Usize) :
-    Bounded (nd.Nd.place_loop address cache at_) ((Slice.len cache).val - at_.val) := by
-  generalize hk : (Slice.len cache).val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing at_ with
-  | _ k ih =>
-    subst hk
-    rw [nd.Nd.place_loop]
-    bound_ite
-    · rename_i h
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len cache) (by scalar_tac)
-      have IH : Bounded (nd.Nd.place_loop address cache nxt) ((Slice.len cache).val - nxt.val) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done

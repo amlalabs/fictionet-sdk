@@ -1,3 +1,4 @@
+import LinkWork.RouterSearch
 import FictionetLayerLinkCounted.Link_first_empty_loop
 import FictionetLayerLinkCounted.nd_Nd_first_empty_loop
 import FictionetLayerLinkCounted.nd_Nd_any_router_loop
@@ -49,22 +50,6 @@ theorem nd.Nd.first_empty_loop_rounds_le (cache : Slice nd.Neighbour6) (at_ : Us
     · rename_i h
       obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len cache) (by scalar_tac)
       have IH : Bounded (nd.Nd.first_empty_loop cache nxt) ((Slice.len cache).val - nxt.val) :=
-        ih _ (by scalar_tac) nxt rfl
-      clear ih
-      bound_done
-    · bound_done
-
-theorem nd.Nd.any_router_loop_rounds_le (routers : Slice nd.Router6) (at_ : Usize) :
-    Bounded (nd.Nd.any_router_loop routers at_) ((Slice.len routers).val - at_.val) := by
-  generalize hk : (Slice.len routers).val - at_.val = k
-  induction k using Nat.strong_induction_on generalizing at_ with
-  | _ k ih =>
-    subst hk
-    rw [nd.Nd.any_router_loop]
-    bound_ite
-    · rename_i h
-      obtain ⟨nxt, hnxt, hnxtv⟩ := Loop.loopIndex_next at_ (Slice.len routers) (by scalar_tac)
-      have IH : Bounded (nd.Nd.any_router_loop routers nxt) ((Slice.len routers).val - nxt.val) :=
         ih _ (by scalar_tac) nxt rfl
       clear ih
       bound_done

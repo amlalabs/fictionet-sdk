@@ -1,6 +1,6 @@
 import FictionetLayerLinkCounted.nd_Nd_reachable_router_loop
 import LinkLayer.Inv.State.Memory
-import LinkWork.Tables
+import LinkWork.RouterSearch
 import LinkLayer.Lemmas.Nd.Core.Lengths
 import Library
 import CoreProofs.Lemmas.CountedBound
