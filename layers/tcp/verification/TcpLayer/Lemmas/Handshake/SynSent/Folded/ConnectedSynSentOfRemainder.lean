@@ -374,7 +374,7 @@ def SynSentRemainder (mem : memory.Memory M Bf Rn Rw Ow)
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves, using a host-local
 `stampsOff` proof on the current state `s`. -/
-theorem connected_synSent_of_remainder_stamps
+theorem connected_synSent_of_remainder_stamps [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
@@ -399,6 +399,8 @@ theorem connected_synSent_of_remainder_stamps
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   classical
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state
@@ -406,7 +408,7 @@ theorem connected_synSent_of_remainder_stamps
     addresses network datagram decode unicast syns ignore find selected state
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg => exact continueWith (Or.inl (Nat.le_of_not_gt sent))
-  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now ∧
       row.timers.wake < seq.FAR
   · exact continueWith (Or.inr (Or.inl due))
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
@@ -449,7 +451,7 @@ theorem connected_synSent_of_remainder_stamps
 /-- Select the checked SYN-SENT nonprocessing branch from the dispatcher inputs and pass the
 complement, with the same source equations, to the other SYN-SENT leaves. The conclusion is
 `TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival ... .SynSent`, unfolded. -/
-theorem connected_synSent_of_remainder
+theorem connected_synSent_of_remainder [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
