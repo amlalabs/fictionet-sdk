@@ -25,7 +25,7 @@ theorem output.Conn.plan.work {B : Type _} {E : Type _}
     Bounded (output.Conn.plan i1 i2 i3 i4 self) (110 + 3 * self.sacked.len.val + X) := by
   unfold output.Conn.plan
   cases hs : self.incarnation.state
-  all_goals simp only [hs]
+  all_goals dsimp only
   all_goals first
     | bound_done
     | (have hX' := hX (by simp [PlansOpen, hs])
