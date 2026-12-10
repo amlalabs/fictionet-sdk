@@ -15,12 +15,12 @@ namespace fictionet_stack.Counted
 private abbrev ipMem :=
   IpArena.Insts.Fictionet_layer_ipMemoryMemoryArrayCidr44ArrayCidr64ArrayRoute48ArrayRoute68ArraySlot4ArrayU87280ArrayMessage2ArrayU83000ArrayPathMtu461ArrayPmtu661
 
-private def deadlineWork : Nat :=
+private abbrev deadlineWork : Nat :=
   1 + (fictionet_layer_link.Counted.Link.neighbours_len.cost +
     8 * (2 + fictionet_layer_link.Counted.spaced_from.cost +
       fictionet_layer_link.Counted.Link.ready_at.cost))
 
-private def ipv4RoundWork : Nat :=
+private abbrev ipv4RoundWork : Nat :=
   1 + 43 + fictionet_layer_ip.Counted.mask4.cost + (8 + deadlineWork)
 
 private theorem address_count_le (input output : Usize) (cost : Nat)
@@ -45,23 +45,15 @@ theorem Stack.configure_work (self : Stack)
     (configureSixCost : ∀ s, s.addrs6_len.val ≤ 8 → Bounded (Stack.configure6 s) C)
     (drainCost : ∀ s, Bounded (Stack.drain_link_up s) D) :
     Bounded (Stack.configure self addrs4 len4 addrs6 len6 routing)
-      (1 + (address_count.cost + (address_count.cost + V +
-        self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
-        8 * ipv4RoundWork + B + 8 * (1 + R) + Q + 51 + I + C + D +
-        Stack.sync_link_due.cost))) := by
+      (1 + (address_count.cost + (address_count.cost +
+        (V + (self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
+        (8 * ipv4RoundWork + (B + (8 * (1 + R) + (Q + (51 + (I + (C + (D +
+        Stack.sync_link_due.cost))))))))))))) := by
   unfold Stack.configure
   apply Bounded.bind_tick
   apply Bounded.bind_dep (address_count.bounded len4)
   intro count4 c4 read4
   have h4 := address_count_le len4 count4 c4 read4
-  have costEq : address_count.cost + V +
-        self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
-        8 * ipv4RoundWork + B + 8 * (1 + R) + Q + 51 + I + C + D +
-        Stack.sync_link_due.cost =
-      address_count.cost + (V + self.link.addresses_len.val * (1 + (13 + deadlineWork)) +
-        8 * ipv4RoundWork + B + 8 * (1 + R) + Q + 51 + I + C + D +
-        Stack.sync_link_due.cost) := by omega
-  rw [costEq]
   apply Bounded.bind_dep (address_count.bounded len6)
   intro count6 c6 read6
   have h6 := address_count_le len6 count6 c6 read6
@@ -79,9 +71,41 @@ theorem Stack.configure_work (self : Stack)
     intro link
     apply (Stack.configure_loop2_work addrs6 self.last_now count6 link 0#usize R requestCost).mono
     exact Nat.mul_le_mul_right _ (by omega)
-  have fourth := fun link => withdrawCost link count6 h6
-  have routes := fun host => install_routes_work host routing
-  have six := configureSixCost
-  bound_done_split
+  apply Bounded.bind_lift
+  intro rows4 _
+  apply Bounded.bind_lift
+  intro rows6 _
+  apply Bounded.bind (validCost rows4 rows6)
+  intro accepted
+  bound_ite
+  · apply Bounded.bind first
+    rintro ⟨m, i, i1, a, a1, i2, a2, i3, i4, a3, i5, nh, i6, i7, n, a4, i8, i9,
+      a5, i10, i11, i12, i13, i14, i15, w, w1, w2⟩
+    apply Bounded.bind (second _ _ _ _)
+    rintro ⟨host, link, broadcasts, count⟩
+    apply Bounded.bind_lift
+    intro broadcastRows _
+    apply Bounded.bind (broadcastCost link broadcastRows)
+    intro link1
+    apply Bounded.bind (third link1)
+    intro link2
+    apply Bounded.bind (withdrawCost link2 count6 h6)
+    rintro ⟨m1, i16, i17, a6, a7, i18, a8, i19, i20, a9, i21, nh1, i22, i23, a10,
+      i24, a11, a12, i25, i26, i27, i28, i29, i30, i31, i32, s3, s4, i33, a13,
+      e, i34, i35, w3, w4, i36, a14, i37, i38, a15, i39, i40, i41, i42, i43,
+      i44, w5, w6, w7⟩
+    apply Bounded.bind (install_routes_work _ routing)
+    intro host1
+    apply Bounded.bind (configuredCost _)
+    intro ip
+    apply Bounded.bind (configureSixCost _ h6)
+    intro configured
+    apply Bounded.bind (Bounded.ite_same (fun _ => drainCost configured)
+      (fun _ => Bounded.pure_le configured D))
+    intro drained
+    apply Bounded.bind (K₂ := 0) (Stack.sync_link_due.bounded drained)
+    intro final
+    exact Bounded.pure _
+  · exact Bounded.pure_le _ _
 
 end fictionet_stack.Counted
