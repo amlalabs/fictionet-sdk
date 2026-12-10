@@ -917,7 +917,7 @@ theorem accept_syn_with_mtu_full_spec {B E : Type}
     h2_ry, (agree_advice_eq bR bM eR eM hs2).trans
       (start_sending_advice_false bR bM eR eM lw _ s1 hs1)⟩
 
-#print axioms accept_syn_full_spec
+#print axioms accept_syn_with_mtu_full_spec
 #print axioms agree_full_spec
 
 
