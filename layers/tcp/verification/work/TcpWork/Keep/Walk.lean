@@ -164,7 +164,7 @@ elab "keep_states" : tactic => do
       let some mapp ← matchMatcherApp? t | return none
       let some discr := mapp.discrs[0]? | return none
       let dty ← whnfR (← inferType discr)
-      unless dty.isConstOf ``fictionet_layer_tcp.conn.State do return none
+      unless dty.isConstOf `fictionet_layer_tcp.conn.State do return none
       let ty := (← instantiateMVars d.type).cleanupAnnotations
       let some (_, _, rhs) := ty.eq? | return none
       unless rhs.isAppOfArity ``Aeneas.Std.Result.ok 2 do return none
@@ -173,7 +173,7 @@ elab "keep_states" : tactic => do
       let a := pr.getArg! 2
       let aTy ← whnfR (← inferType a)
       unless aTy.isAppOfArity ``Prod 2 do return none
-      unless (← whnfR (aTy.getArg! 0)).isConstOf ``fictionet_layer_tcp.conn.State do return none
+      unless (← whnfR (aTy.getArg! 0)).isConstOf `fictionet_layer_tcp.conn.State do return none
       return some (a, discr)
     let some (a, discr) := found | continue
     n := n + 1
