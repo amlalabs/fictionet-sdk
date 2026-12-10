@@ -125,7 +125,11 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
         liveRowQuiet_mono (a.quiescent.2.1 n hn hnz hl hw) vnow (by rw [vnd]) (by rw [vnd])
           (by rw [vup]))
     · intro out hout t0 h
-      rw [vnow]; exact ex.anycast_fresh out hout t0 h
+      have vlast : v.last_deferral = u.last_deferral := by rw [ex.frame]
+      have vprior : v.prior_deferral = u.prior_deferral := by rw [ex.frame]
+      have hdb : LinkEffect.deferredBefore v v.now = LinkEffect.deferredBefore u u.now := by
+        unfold LinkEffect.deferredBefore; rw [vnow, vlast, vprior]
+      rw [vnow, hdb]; exact ex.anycast_fresh out hout t0 h
   cases tim with
   | due hdue run =>
     obtain ⟨t, es, qt, post⟩ := timers_quiescent_full inv1 hdue
@@ -152,7 +156,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
         obtain ⟨q3, inv3, e3, rest⟩ := viaExpire post.inv (fun _ => almT) (by rw [tnow]; exact run3)
         exact ⟨q3, inv3, e3.trans tnow, rest, le1⟩
     | empty hpos =>
-      exact ⟨qt, post.inv, tnow, ⟨fun _ => almT, anycastOwedFresh_of_empty hpos⟩, le1⟩
+      exact ⟨qt, post.inv, tnow, ⟨fun _ => almT, .of_fresh (anycastOwedFresh_of_empty hpos)⟩, le1⟩
   | early hdue =>
     cases pru with
     | owed hpos run3 =>
@@ -160,7 +164,7 @@ theorem settle_almost {c : _root_.Link.Calls.Config} {x s1 s2 s3 : ArrayLink}
       obtain ⟨q3, inv3, e3, rest⟩ := viaExpire inv1 (fun h => absurd h hdue) run3
       exact ⟨q3, inv3, e3, rest, le1⟩
     | empty hpos =>
-      exact ⟨_, inv1, rfl, ⟨fun h => absurd h hdue, anycastOwedFresh_of_empty hpos⟩, le1⟩
+      exact ⟨_, inv1, rfl, ⟨fun h => absurd h hdue, .of_fresh (anycastOwedFresh_of_empty hpos)⟩, le1⟩
 
 /-- The ARP request `request_header` answers from a link almost at rest is
 planned almost at rest, when the link it leaves has room reserved for every
@@ -188,7 +192,9 @@ theorem plan_of_request {c : _root_.Link.Calls.Config} {t y : ArrayLink}
     have ylen : y.owed_len = t.owed_len := by rw [frame.1]
     have yarp : y.arp_due = t.arp_due := by rw [frame.1]
     have ydef : y.deferred = t.deferred := by rw [frame.1]
-    refine ⟨.arp (rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le frame.2)
+    have ylast : y.last_deferral = t.last_deferral := by rw [frame.1]
+    have yprior : y.prior_deferral = t.prior_deferral := by rw [frame.1]
+    refine ⟨.arp (rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le frame.2 ylast yprior)
       (by rw [ydef, ynow]; exact undeferred) (ylen.trans empty) ?_ (by rw [ynow, yarp]; exact due)
       (by rw [ynow]; exact no_spent_of_fail inv.owed_up_start_lt inv.owed_up_len_le fail cap)
       (by rw [ynow]; exact wanted) len found, ynow⟩

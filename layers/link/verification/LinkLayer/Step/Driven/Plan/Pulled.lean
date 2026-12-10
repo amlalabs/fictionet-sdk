@@ -131,7 +131,8 @@ theorem plan_timers {c : _root_.Link.Calls.Config} {y z : ArrayLink} {q : _root_
     have calm : TimersCalm z' :=
       ⟨post.quiescent, failed, post.want_none, post.solicit_settled, post.due_set⟩
     have rest : AtRest z' :=
-      ⟨fun _ => calm, AnycastOwedFresh.frame plan.rest.fresh znow zowed zstart zlen⟩
+      ⟨fun _ => calm, plan.rest.fresh.frame znow zowed zstart zlen
+        (by rw [frame]) (by rw [frame])⟩
     have capz : ResolutionCapacity z' := by
       have nd : pendingNdCount z' ≤ pendingNdCount y := by
         unfold pendingNdCount
@@ -207,6 +208,7 @@ theorem plan_fail_pop {c : _root_.Link.Calls.Config} {z y2 y' : ArrayLink}
   have yarp : y'.arp_due = z.arp_due := by rw [ey, f2]
   have ydef : y'.deferred = z.deferred := by rw [ey, f2]
   have rest' := plan.rest.frame ynow ynd ydue yowed ystart ylen inv.own_len_le (Or.inr cap)
+    (by rw [ey, f2]) (by rw [ey, f2])
   refine ⟨?_, ynow⟩
   cases plan with
   | owed _ hu h0 hs ho hl =>
