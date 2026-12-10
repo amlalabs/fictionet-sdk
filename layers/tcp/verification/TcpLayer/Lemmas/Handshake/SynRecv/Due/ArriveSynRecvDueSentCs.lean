@@ -826,7 +826,7 @@ theorem finish_synRecv_due_closed_case_of_control [noCookie : NoCookieKey cookie
         obtain ⟨_, back, readAgain, mutate⟩ := laws.rows.1 after.rows index
         rw [readRow] at readAgain
         obtain rfl := Result.ok_injective readAgain
-        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (noKey := (TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :)) mem laws
+        have take := (TcpLayerTopHandshakeTakeRow.take_general_after_tick_listen_spec (quiet := TcpLayerCookieQuiet.quiet_of_no_key ((TcpLayerCookie.tick_row_for_take_cookies mem htick).symm.trans (TcpLayerTopInv.ClockInv.cookies_none_of hRel_after.clock_inv rfl :))) mem laws
           s0 net bytes sy ce eff eff decoded seg slot index s0 after listener back ends present echo
           hs0_clk hdec hseg hign_seg stamps hfind_s0 htick found mutate
           (fun tw => by cases listening.symm.trans tw) readEnds
