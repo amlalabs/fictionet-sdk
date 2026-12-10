@@ -956,7 +956,14 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
     let tcp = counting(1480);
     for id in 1..=4u16 {
         for offset in (0..1408).step_by(128) {
-            let f = frag4(6, id, (offset / 8) as u16, true, 0, &tcp[offset..offset + 128]);
+            let f = frag4(
+                6,
+                id,
+                (offset / 8) as u16,
+                true,
+                0,
+                &tcp[offset..offset + 128],
+            );
             assert!(done(l.arrive(195, v4in(&f))));
         }
         let x = frag4(6, id, 1400 / 8, true, 0, &tcp[1400..1416]);
@@ -981,4 +988,29 @@ fn ipv4_same_octet_overlaps_leave_room_for_the_next_datagram() {
     let (_, d) = transport(l.held());
     assert_eq!(&d.packet[20..], &data[..]);
     l.release(110_000, None);
+}
+
+/// With every slot in use, a new datagram takes the slot of the incomplete
+/// datagram whose first fragment came earliest, the lowest slot on a tie
+/// (#438); the others are kept and still complete.
+#[test]
+fn a_full_table_gives_up_the_oldest_incomplete_datagram() {
+    let mut l = ip();
+    let first = |id: u16| frag4(17, id, 0, true, 0, &[id as u8; 8]);
+    let last = |id: u16| frag4(17, id, 1, false, 0, &[id as u8; 8]);
+    // A at 1 ms, B and C at 2 ms, D at 3 ms: slots 0 to 3.
+    for (id, at) in [(1, 1), (2, 2), (3, 2), (4, 3)] {
+        assert!(done(l.arrive(at, v4in(&first(id)))));
+    }
+    // E evicts A, the oldest; F evicts B, the lower of B and C.
+    assert!(done(l.arrive(4, v4in(&first(5)))));
+    assert!(done(l.arrive(5, v4in(&first(6)))));
+    held(l.arrive(6, v4in(&last(3))));
+    l.release(6, None);
+    assert!(done(l.arrive(7, v4in(&last(2)))));
+    assert!(l.held().is_none());
+    held(l.arrive(8, v4in(&last(4))));
+    l.release(8, None);
+    held(l.arrive(9, v4in(&last(5))));
+    l.release(9, None);
 }
