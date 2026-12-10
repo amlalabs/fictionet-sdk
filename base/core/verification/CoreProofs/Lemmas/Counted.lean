@@ -103,6 +103,12 @@ theorem c_bind_assoc {α β γ : Type u} (m : C α) (f : α → C β) (g : β �
     ((m >>= f) >>= g) = m >>= fun x => f x >>= g := by
   simp only [Bind.bind, C.bind, Std.bind_assoc, bind_ok, Nat.add_assoc]
 
+/-- Returning the value of a counted action preserves both value and count. -/
+theorem c_bind_pure {α : Type u} (m : C α) : (m >>= Pure.pure) = m := by
+  show Std.bind m (fun p => Std.bind (ok (p.1, 0))
+    (fun q => ok (q.1, p.2 + q.2))) = m
+  simp only [bind_ok, Nat.add_zero, Prod.mk.eta, Std.bind_pure]
+
 /-- A pattern `let (a, b) := p` of the original, read by projections as the
 twin's `do` reads it. -/
 theorem uncurry_proj {α β γ : Type _} (f : α → β → γ) (p : α × β) :
@@ -520,7 +526,8 @@ macro "count_step" : tactic => `(tactic| first
   | (apply Counted.Up.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (apply Counted.Down.pure_of_eq; first | rfl | (funext; split <;> rfl) | grind)
   | (simp only [Counted.result_bind_std, Std.bind_pure, Std.bind_assoc_eq, Std.bind_assoc,
-      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite])
+      Counted.result_bind_ite, Counted.result_bind_ite', Counted.c_bind_assoc, Counted.c_bind_ite,
+      Counted.c_bind_pure])
   | (with_reducible apply Counted.Up.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Down.bind' <;> (try intro) <;> (try beta_reduce))
   | (with_reducible apply Counted.Up.bind <;> (try intro) <;> (try beta_reduce))
@@ -543,6 +550,14 @@ example {α : Type u} (m : Result α) :
 
 example {α : Type u} (m : Result α) :
     Down (do let a ← m; ok a) (Counted.lift m) := by
+  count_walk
+
+example {α : Type u} (m : Result α) (t : C α) (h : Up m t) :
+    Up m (do let a ← t; pure a) := by
+  count_walk
+
+example {α : Type u} (m : Result α) (t : C α) (h : Down m t) :
+    Down m (do let a ← t; pure a) := by
   count_walk
 
 end Counted
