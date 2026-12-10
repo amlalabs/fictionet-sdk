@@ -34,10 +34,10 @@ variable {M Bf Rn Rw Ow : Type}
 theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
     (self : Tcp M Bf Rn Rw Ow) (row_mut_back : Option (conn.Conn Bf Rn) → Rw) (at_ : Usize)
     (row c1 z y w X : conn.Conn Bf Rn) (s : conn.State) (i15 : conn.Idle) (a : conn.Agreed)
-    (now : U64) (seq_wire : U32) (window : U16) (stamps : Option (U32 × U32)) (ack off : U64)
+    (now : U64) (seq_wire : U32) (window : U16) (ack off : U64)
     (st : arrive.Step) (seg : arrive.Seg)
     (hs : s = row.incarnation.state) (hi15 : i15 = row.incarnation.idle) (ha : a = row.incarnation.agreed)
-    (hseg_q : seg.seq = seq_wire) (hseg_w : seg.window = window) (hseg_st : seg.stamps = stamps)
+    (hseg_q : seg.seq = seq_wire) (hseg_w : seg.window = window)
     (hlt : row.incarnation.send.una < ack)
     (hopen : TcpEffect.ArriveAckWithOpened mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -138,7 +138,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
                     send :=
                       { row1.incarnation.send with max_window := i31 }
                 }
-          } ack stamps
+          } ack seg.stamps
       let row3 ←
         arrive.Conn.take_window
           mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -169,7 +169,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
           let (i33, r2, rc1) ←
             if b6
             then
-              match stamps with
+              match seg.stamps with
               | none =>
                 ok (row4.incarnation.ts_recent, row4.incarnation.recv,
                   row4.incarnation.recv_cold)
@@ -225,7 +225,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
                         with
                         ts_recent := i33,
                         agreed :=
-                          { row4.incarnation.agreed with stamps := s3 },
+                          { row4.incarnation.agreed with seg.stamps := s3 },
                         recv := r2,
                         recv_cold := rc1
                     }
@@ -251,7 +251,7 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
             then ok true
             else ok row4.owes
           ok (r3, ka1, i33,
-            { row4.incarnation.agreed with stamps := s3 },
+            { row4.incarnation.agreed with seg.stamps := s3 },
             { row4.incarnation.send with fin := f }, r2, rc1, b10)
         else
           do
@@ -313,7 +313,6 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
         { self with rows := row_mut_back (some X), reports_owed := true }
         else { self with rows := row_mut_back (some X) }) := by
   subst hs hi15 ha hseg_q hseg_w
-  rw [hseg_st] at hz
   have hltv : row.incarnation.send.una.val < ack.val := (TcpLayerArrive.uscalar_lt_iff _ _).mp hlt
   refine bind_ok_of _ (ite_ok _ _) ?_
   refine bind_ok_of (TcpEffect.isSynReceived row) ?_ ?_
@@ -340,13 +339,11 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
   refine bind_ok_of y hy ?_
   refine bind_ok_of (st, w) hw ?_
   rcases hX with ⟨rfl, u, hu, rfl⟩ | ⟨rfl, rfl⟩
-  all_goals rw [hseg_st]
   · refine bind_ok_of true rfl ?_
-    rw [hseg_st] at hu
-    obtain ⟨tr, rcv, hx⟩ : ∃ tr rcv, tsAfter w stamps =
+    obtain ⟨tr, rcv, hx⟩ : ∃ tr rcv, tsAfter w seg.stamps =
         { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } :=
-      ⟨_, _, tsAfter_frame w stamps⟩
-    have hts := ts_block w stamps
+      ⟨_, _, tsAfter_frame w seg.stamps⟩
+    have hts := ts_block w seg.stamps
     rw [hx] at hts hu
     rw [hx]
     have hX : owedAfter ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u =
