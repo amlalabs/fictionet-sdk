@@ -732,7 +732,7 @@ theorem close_go_no_pending_obl [noCookie : NoCookieKey cookieKey] {mem : memory
     (optRtt : Option Nat) (optCong : Option CongestionVars) (emitCwndRed : Bool)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q samp) m optRtt none optCong
-      emitCwndRed)
+      emitCwndRed (inc.own.any Ev.isRebuilt))
     (rs : List (Entry Msg)) (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hstep : ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++

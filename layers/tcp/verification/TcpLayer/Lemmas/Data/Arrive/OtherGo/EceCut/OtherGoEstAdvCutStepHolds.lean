@@ -208,7 +208,7 @@ theorem est_adv_procOut_cut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf 
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        true) :
+        true (inc.own.any Ev.isRebuilt)) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
       let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len) ++
         (keptPeerFin c6).toList

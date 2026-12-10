@@ -473,7 +473,7 @@ theorem adv_open_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Boo
     (hncut : ¬ eceCut c sg) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by
@@ -553,7 +553,7 @@ theorem adv_fast_reaction_ok_any [noCookie : NoCookieKey cookieKey] {ceHon : Boo
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
-      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+      (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by

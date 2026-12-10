@@ -712,10 +712,11 @@ theorem lastRecords_synSent_drop {row : conn.Conn Bf Rn} {init : List (Inc Msg)}
     (hact : x.d.action = .dropSilent)
     (hag : inc'.agreed = inc.agreed)
     (hlog : entries inc'.log = entries inc.log ++ [.received x m])
-    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto) :
+    (hsnd : sndState inc'.agreed inc'.proto = sndState inc.agreed inc.proto)
+    (flag : inc.own.any Ev.isRebuilt = inc'.own.any Ev.isRebuilt := by cookie_flag) :
     LastRecords (runsLaw laws) { row with now := eff, owes := ow } (init ++ [inc']) :=
   h.of_snoc
-    (fun hr => rowRecords_synSent_drop eff ow hr hss hle hact hag hlog)
+    (fun hr => rowRecords_synSent_drop (flag := flag) eff ow hr hss hle hact hag hlog)
     (fun _ _ waiting => by
       change row.state = .FinWait2 at waiting
       rw [hss] at waiting

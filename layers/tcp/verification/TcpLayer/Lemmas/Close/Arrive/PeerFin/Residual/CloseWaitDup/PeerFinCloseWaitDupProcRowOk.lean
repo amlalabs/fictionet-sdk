@@ -222,7 +222,7 @@ theorem peerFin_closeWait_dup_procRowOk [noCookie : NoCookieKey cookieKey] {s s'
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
       ((¬ c.send.una.val < ack.val ∧ optCong = none ∧ emitCwndRed = false) ∨
         AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-          x m optRtt none optCong emitCwndRed) ∧
+          x m optRtt none optCong emitCwndRed (inc.own.any Ev.isRebuilt)) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed) rs ∧
       Fld.cong_sync.holds (bufLaw laws) (runsLaw laws) l' (slotRecordId at_ c) c' inc') :
@@ -236,7 +236,7 @@ theorem peerFin_closeWait_dup_procRowOk [noCookie : NoCookieKey cookieKey] {s s'
       let inc' := procInc inc (Entry.received x m :: es)
       let l' := l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m optRtt none optCong emitCwndRed ∧
+        x m optRtt none optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       (∀ e ∈ rs, Reaction e ∧ e.time = c.now.val) ∧
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++ Entry.received x m :: burstEs c.now.val optRtt none optCong emitCwndRed)
@@ -276,7 +276,7 @@ theorem peerFin_closeWait_dup_procRowOk [noCookie : NoCookieKey cookieKey] {s s'
   let rest := advRest (slotRecordId at_ c) x.t optRtt none optCong emitCwndRed rs
   let r_evs := procEv (slotRecordId at_ c) inc.pair x m :: rest
   have hreact_full : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) x m optRtt none optCong emitCwndRed := by
+      (entries inc.log) x m optRtt none optCong emitCwndRed (inc.own.any Ev.isRebuilt) := by
     rcases hreact_or with ⟨hnadv, rfl, rfl⟩ | hr
     · have hs0 : samp = none := by unfold samp sampOf; simp [hnadv]
       have hr0 : optRtt = none := by unfold optRtt rttOf; simp [hnadv]

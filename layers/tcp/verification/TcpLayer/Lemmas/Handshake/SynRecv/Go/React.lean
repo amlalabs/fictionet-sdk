@@ -152,7 +152,7 @@ theorem synRecv_adv_reaction_none (rb : Usize) (key : Std.Array U8 32#usize) (ne
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
-      (entries inc.log) x m optRtt optUrg (some cv) false := by
+      (entries inc.log) x m optRtt optUrg (some cv) false (inc.own.any Ev.isRebuilt) := by
   have records := htr.congestion_records
   have noLoss := TcpLayerTopDataGeneralGoReactInputs.noLoss_before_establishment records hnest
     hm.no_pending_obl
@@ -255,7 +255,7 @@ theorem first_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : Net
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      (decide (eceCut c sg)) := by
+      (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have quiet := synRecv_adv_reaction_none rb key net (m := m) (optRtt := optRtt) (optUrg := optUrg)
     (cv := ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
     htr hm hnest hest' hsynx hroute hcap hiw hlost rttWitness rttObligation
@@ -323,7 +323,7 @@ theorem synRecv_adv_reaction (rb : Usize) (key : Std.Array U8 32#usize) (net : N
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf rb key) net inc.agreed
       (entries inc.log) x m optRtt optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-      (decide (eceCut c sg)) := by
+      (decide (eceCut c sg)) (inc.own.any Ev.isRebuilt) := by
   have first := synRecv_first_window reads hst nat
   have hcap0 := synRecv_smss_le_cap hm hp hroutes hst hph (reads.syn_recv_fresh hst) rb key net hnet
   have hmss : c'.congestion.mss.val = c.congestion.mss.val := congrArg UScalar.val nat.mss

@@ -648,7 +648,7 @@ theorem adv_reaction_ok_fast {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs.L
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
     TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk lcfg net inc.agreed (entries inc.log) x m optRtt optUrg
-      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false := by
+      (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false (inc.own.any Ev.isRebuilt) := by
   obtain ⟨⟨pc, hpc, hpcw, hpss, hpsm⟩, -, -, -, -, o6, o7, o8, -⟩ := hm.cong_sync hft hestL
   set tr := entries inc.log with htr
   have hproj : proj tr = inc.proto := rfl

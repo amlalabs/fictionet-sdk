@@ -728,7 +728,7 @@ def OpenDataGoInputs (cookieKey : Option TcpCookieKey) : Prop :=
                decide (v < uOff)) = true →
           ∃ n, optUrg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length) ∧
       TcpLayerTopDataGeneralGoAdvReact.AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net
-        inc.agreed (entries inc.log) x m optRtt optUrg optCong emitCwndRed ∧
+        inc.agreed (entries inc.log) x m optRtt optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt) ∧
       (∀ e ∈ rs, TcpLayerTopDataGeneralGoReact.Reaction e ∧ e.time = c.now.val) ∧
       TcpLayerTopDataGeneralGoReact.ReactionStep config.receive_bytes key net inc.agreed
         inc.start.isReopened

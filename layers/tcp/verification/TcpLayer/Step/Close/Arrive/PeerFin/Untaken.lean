@@ -174,7 +174,7 @@ theorem estAdvNoCutStep [noCookie : NoCookieKey cookieKey] : OtherGoKeptStepOf c
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        false := by
+        false (inc.own.any Ev.isRebuilt) := by
     obtain ⟨tailCong, tailSend, -⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
       hseg hrst hsyn hack hgo hrun hk hrfin geom hfin.untaken hverdA hbytes
     intro q optUrg

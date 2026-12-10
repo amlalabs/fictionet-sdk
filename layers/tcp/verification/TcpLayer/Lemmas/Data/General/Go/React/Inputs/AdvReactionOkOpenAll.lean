@@ -523,7 +523,7 @@ theorem adv_reaction_rest_open {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProofs
       (∃ k t r, i < k ∧ k < (entries inc.log).length ∧ (entries inc.log)[k]? = some (.rtt t r)) ∨
         ∃ r, optRtt = some r) :
     AdvReactionRest inc.agreed (entries inc.log) x m optRtt optUrg
-      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ := by
+      ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt) := by
   exact ⟨hrtt,
     record_repair_open (optRtt := optRtt) (optUrg := optUrg) hm hft hestL hnotw hcub hopen.toShape hU hN hle
       hspan, honce⟩
@@ -605,7 +605,7 @@ theorem lossEpisode_none_before_establishment {cookie : Bool}    {lcfg : LocalCo
 /-- The ACK that first establishes the connection has no congestion growth
 to charge to preceding transmissions. Its initial congestion record and
 Karn witness are the readbacks of the handshake edge. -/
-theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
+theorem adv_reaction_ok_initial {cookie : Bool} {M : Type} (lcfg : LocalConfig) (net : Network)
     {p : RtoProfile} {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {cv : CongestionVars}
     (oldRecords : CongestionRecordsOk lcfg p net a tr)
@@ -620,7 +620,7 @@ theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
         lt32 y (sndState a (proj tr ++ [Event.received x])).una = true) →
       RttSamplingPossible a (tr ++ [.received x m]) i tr.length →
       (∃ k t r, i < k ∧ k < tr.length ∧ tr[k]? = some (.rtt t r)) ∨ ∃ r, optRtt = some r) :
-    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false := by
+    AdvReactionOk lcfg net a tr x m optRtt optUrg (some cv) false cookie := by
   have noCong := TcpLayerTopHandshakeTickTrace.congestionNow_none_of_not_established
     oldRecords notEstablished
   let suffix : List (Entry M) := Entry.received x m :: headEs x.t optRtt optUrg
@@ -697,10 +697,10 @@ theorem adv_reaction_ok_initial {M : Type} (lcfg : LocalConfig) (net : Network)
 
 /-- A receive's reactions may add `cwndReduced` for a fresh processed ECN-Echo: the same
 record with `emitCwndRed = true`, the post-arrival state allowing a window-reduction event. -/
-theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Network}
+theorem adv_reaction_initial_ecn_cut {cookie : Bool} {M : Type} {lcfg : LocalConfig} {net : Network}
     {a : Agreed} {tr : List (Entry M)} {x : Rx} {m : RecvMore}
     {optRtt optUrg : Option Nat} {optCong : Option CongestionVars}
-    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg optCong false)
+    (initial : AdvReactionOk lcfg net a tr x m optRtt optUrg optCong false cookie)
     (canReduce :
       let p := proj tr ++ [Event.received x]
       ended p = false ∧ awaitingRstClose p = false ∧ pendingAbort a p = false ∧
@@ -708,7 +708,7 @@ theorem adv_reaction_initial_ecn_cut {M : Type} {lcfg : LocalConfig} {net : Netw
     (ece : x.seg.header.flags.ece = true)
     (mayMark : ecnMayMark (proj tr) = true)
     (firstCut : reducedThisWindow a tr = false) :
-    AdvReactionOk lcfg net a tr x m optRtt optUrg optCong true := by
+    AdvReactionOk lcfg net a tr x m optRtt optUrg optCong true cookie := by
   obtain ⟨avoidance, repairs, rtt, congestion, _, repairRecord, sample⟩ := initial
   refine ⟨avoidance, repairs, rtt, congestion, fun _ => ?_, repairRecord, sample⟩
   obtain ⟨live, noReset, noAbort, noLastAck⟩ := canReduce
@@ -737,10 +737,10 @@ theorem adv_reaction_ok_open_all {lwB : PoolProofs.Lawful iR iM} {lwE : PoolProo
     (hle : c.send.una.val ≤ c.send.max.val)
     (hspan : c.send.max.val - c.send.una.val < 4294967296)
     (hrest : ∀ q (optUrg : Option Nat), AdvReactionRest inc.agreed (entries inc.log) (xOf q) m
-      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) :
+      optRtt optUrg ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩ (inc.own.any Ev.isRebuilt)) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk lcfg net inc.agreed (entries inc.log) (xOf q) m optRtt optUrg
-        (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false :=
+        (some ⟨nw.cwnd.val, nw.ssthresh.val, nw.mss.val⟩) false (inc.own.any Ev.isRebuilt) :=
   fun q optUrg => adv_reaction_ok_open lcfg net hm hft hestL hnf (hnew q) hcubic_off hopen.toShape
     (hcap q optUrg) hU hN hle hspan (hrest q optUrg)
 

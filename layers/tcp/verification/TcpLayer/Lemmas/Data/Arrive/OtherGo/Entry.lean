@@ -222,7 +222,7 @@ theorem otherGoEstAdvEntryStep_holds [noCookie : NoCookieKey cookieKey] : (Other
   have hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce0 && ecnOn c) q (sampOf c sg.stamps ack tv))
-        m (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false := fun q optUrg =>
+        m (rttOf c sg.stamps ack tv) optUrg (exitCong c2) false (inc.own.any Ev.isRebuilt) := fun q optUrg =>
     TcpLayerTopCloseArriveClosingGoEntry.adv_entry_reaction_ok_any (ceHon := ce0 && ecnOn c) (q := q)
       (optUrg := optUrg) (bts := bts) (m := m) hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow
       hseg hrst hsyn hack hnet hdst hsrc hrr hgo tSend hiu hlift hadv htv hent

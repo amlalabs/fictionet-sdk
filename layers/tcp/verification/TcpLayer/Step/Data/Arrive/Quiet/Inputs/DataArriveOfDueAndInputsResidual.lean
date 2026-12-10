@@ -293,7 +293,7 @@ theorem est_adv_reno_reaction_ok [noCookie : NoCookieKey cookieKey] {s : Tcp M B
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        false := by
+        false (inc.own.any Ev.isRebuilt) := by
   have noCookieEq := noCookie.eq
   subst noCookieEq
   have hft : HasFourTuple c.state := by rw [hest]; trivial
@@ -457,7 +457,7 @@ theorem est_adv_procOut [noCookie : NoCookieKey cookieKey] {s s' : Tcp M Bf Rn R
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-        false)
+        false (inc.own.any Ev.isRebuilt))
     (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
       c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),

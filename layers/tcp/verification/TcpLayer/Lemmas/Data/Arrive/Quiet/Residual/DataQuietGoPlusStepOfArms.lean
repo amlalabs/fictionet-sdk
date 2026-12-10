@@ -1072,7 +1072,7 @@ theorem other_go_procOut_of_procRowOk [noCookie : NoCookieKey cookieKey]
     (hreact :
       let x := openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv)
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
-        x m (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed)
+        x m (rttOf c sg.stamps ack tv) optUrg optCong emitCwndRed (inc.own.any Ev.isRebuilt))
     (hrs : ∀ e ∈ rs, Reaction e ∧ e.time = c.now.val)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hstep :
@@ -1307,7 +1307,7 @@ theorem dataQuietGoPlusStep_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin
               (sampOf c sg.stamps ack tv))
             m (rttOf c sg.stamps ack tv) optUrg
             (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-            false := by
+            false (inc.own.any Ev.isRebuilt) := by
         by_cases hfast : c.congestion.recovery = .Fast
         · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
             hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin (Or.inl hnoKept) (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (Or.inl hverd) hbytes
@@ -1528,7 +1528,7 @@ theorem dataQuietGoPlusStep_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin
                   (sampOf c sg.stamps ack tv))
                 m (rttOf c sg.stamps ack tv) optUrg
                 (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
-                false := by
+                false (inc.own.any Ev.isRebuilt) := by
             by_cases hfast : c.congestion.recovery = .Fast
             · obtain ⟨tailCong, tailSend, tailFour⟩ := tail_ack_keep_of_geometry hRows hslot hmatch0 env
                 hseg hrst hsyn hack hgo hrun (TcpLayerTopDataGeneralGoTakesText.AdvKept.of_established hest) hrfin geom (TcpLayerTopDataGeneralGoTakesText.FinUntaken.of_false hfin) (Or.inl hverd) hbytes
