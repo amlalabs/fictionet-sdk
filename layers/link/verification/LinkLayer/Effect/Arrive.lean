@@ -190,11 +190,8 @@ theorem arrive_eth_eq_at
   simp only [Std.bind_ok, uncurry_apply_pair, Bool.false_eq_true, ↓reduceIte]
   rw [hadv, Std.bind_ok, ite_eq_right hfits]
   unfold decodeAt longestAt
-  by_cases hb : Slice.len below.bytes > ENVELOPE
-  · simp only [hb, ↓reduceIte]
-    cases Link.longest_frame mem s1 <;> rfl
-  · simp only [hb, ↓reduceIte]
-    try rfl
+  conv_rhs => rw [Std.bind_assoc_eq]
+  congr 1
 
 /-- Simplifies `Link::arrive` on Ethernet (`Medium::Ethernet`) when the frame
 fits within `receive_limit` and `advance` produces `s1`. -/
