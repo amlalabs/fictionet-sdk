@@ -264,8 +264,10 @@ theorem unsent_arm_reset_taken {mem : memory.Memory M Bf Rn Rw Ow}
       inc.proto (openRx (offRow { row with now := eff }) eff.val segIn.bytes
         (arrOf srcA dstA segIn seg).arrival .reset false rs.queued none))
     (hcold : ColdMaskSound (refusedRow { row with now := eff } m rs'))
-    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0) :
+    (hm0 : (m.val &&& conn.COLD_DEFERRED.val) = 0)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopCloseArriveCommon.TimeWaitTaken mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hne_cl : row.state ≠ .Closed := by rw [hsr]; intro h0; cases h0
   have hlive : row.reset = .None := hRows.live_no_reset at_ row hslot hne_cl

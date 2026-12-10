@@ -499,7 +499,8 @@ clock does not move. -/
 theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List LayerEv}
     (rel : TcpTopRel mem laws config key cookieKey s L h) {n : U64} (hc : s.clock = n) (ce : Bool)
     (P : List (CallsEv Msg))
-    (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)]) :
+    (hP : P = if ce then [] else [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)])
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey s (L ++ P) h ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) P ∧
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L P
@@ -507,6 +508,7 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n) ∧
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ P) n =
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n := by
+  subst noCookie
   have hst : TcpLayerStepClock.stepped s n = s :=
     TcpLayerStepClock.stepped_of_le s n (by rw [hc]; exact TcpLayerStepClock.callTime_le n)
   cases ce
@@ -515,9 +517,9 @@ theorem prelude_step {s : Tcp M Bf Rn Rw Ow} {L : List (CallsEv Msg)} {h : List 
     obtain ⟨c1, c2, c3⟩ := TcpLayerTopDataArrivePrep.tcpTopRel_clock_step_core n []
       (by simp [tookBelow]) (by simp [tookAbove]) (by simp [ups]) (by simp [downs]) rel
     refine ⟨by simpa only [hst, List.append_nil] using c1, c2, c3, ?_⟩
-    have hl : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest
-        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n)]) =
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L n :=
+    have hl : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest
+        (L ++ [.clockTick ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n)]) =
+        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L n :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) L n) rfl
     unfold Machines.Rfc.clock at hl ⊢

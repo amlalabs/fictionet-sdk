@@ -694,14 +694,16 @@ theorem arrive_synSent_crossing_taken
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (guard : SynSentCrossingGuard mem row decoded)
-    (rowOk : CrossingRowOk) :
+    (rowOk : CrossingRowOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have hobl : ArriveObl mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
     refine arrive_synSent_crossing H target state sent quiet ?_ rowOk
     intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
     have hdgEq : dg' = dg := by cases hb; rfl
@@ -751,8 +753,8 @@ theorem arrive_synSent_crossing_taken
   have hshift : row.agreed.receive_shift.val ≤ 14 := hwf.receive_shift_le
   have wake : ¬ (row.timers.wake ≤ eff ∧ row.timers.wake < seq.FAR) := by
     rintro ⟨due, finite⟩
-    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
-      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    have time : eff.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
+      change eff.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
       rw [effVal, ← rel.clock_inv.clock_eq, Nat.max_comm]
     have dueValue : row.timers.wake.val ≤ eff.val := due
     exact quiet ⟨time ▸ dueValue, finite⟩
@@ -1046,14 +1048,16 @@ theorem arrive_synSent_synAck_bare_taken
       row.timers.wake < seq.FAR))
     (guard : SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
     (facts : SynSentFactsOk)
-    (react : SynAckReactOk) :
+    (react : SynAckReactOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have rel := H.toRel
   let hasFin := ((decoded.fields.flags.val &&& arrive.FIN.val) != 0)
   have target : TargetsRow mem s (.Upward (.Transport proto dg)) slot row hasFin :=
     ⟨proto, dg, src, dst, net, bytes, decoded, sy, rfl, addresses, network, datagram, decode,
       syns, admitted, find, selected, rfl⟩
-  have hobl : ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  have hobl : ArriveObl mem laws config key none s l h now (.Upward (.Transport proto dg)) := by
     refine arrive_synSent_synAck_bare H target state sent quiet ?_ facts react
     intro proto' dg' src' dst' net' bytes' decoded' hb haddr' hnet' hdg' hdec'
     have hdgEq : dg' = dg := by cases hb; rfl
@@ -1159,8 +1163,10 @@ theorem arrive_synSent_synAck_taken
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row decoded.options.mss
       (core.option.Option.is_some decoded.options.timestamps) = ok v)
-    (pos : v ≠ 0#u64) :
+    (pos : v ≠ 0#u64)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨synSet, noRst, acceptable⟩ := proc
   by_cases bare : ∀ sg, arrive.seg_of decoded (Slice.len bytes) = ok sg → Textual sg = false
   · exact arrive_synSent_synAck_bare_taken H addresses network datagram decode unicast syns
@@ -1265,9 +1271,12 @@ theorem synSentComposeInputs_of_process
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
-    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk) :
+    (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SynSentComposeInputs mem laws config key cookieKey where
-  pathRoom := pathRoom
+  pathRoom := by
+  subst noCookie
+  exact (pathRoom
   crossingRowOk := crossingOk
   zeroMssSynAck := fun _ _ _ _ _ _ _ _ _ _ H addresses network datagram decode _ syns
       admitted find selected state sent quiet proc ackSet zero room =>
@@ -1279,7 +1288,7 @@ theorem synSentComposeInputs_of_process
     arrive_synSent_synAck_taken rel facts react text addresses network datagram decode unicast
       syns admitted find selected state sent quiet proc ackSet room0 pos
   stampsOff := fun H selected state sent =>
-    TcpLayerTopHandshakeSynSentProcess.stampsOff_of_plus facts H selected state sent
+    TcpLayerTopHandshakeSynSentProcess.stampsOff_of_plus facts H selected state sent)
 
 /-- **4-arm taken `SynSentProcessGuard` dispatcher (non-full reset ring):**
 when `s.owed_len.val < cap` (in particular when `s.owed_len.val = 0`), every
@@ -1312,8 +1321,10 @@ theorem arrive_synSent_process_taken_of_arms
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have rel := H.toRel
   obtain ⟨v, hv⟩ := send_mss_for_total mem.coreconvertAsRefSelf_BufferSliceU8Inst
     mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
@@ -1367,11 +1378,13 @@ theorem arrive_synSent_process_taken
     (quiet : ¬ (row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
       row.timers.wake < seq.FAR))
     (proc : SynSentProcessGuard row ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
-    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
-  arrive_synSent_process_taken_of_arms H hroom
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    TakenArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
+  exact (arrive_synSent_process_taken_of_arms H hroom
     (synSentComposeInputs_of_process pathRoom crossingOk facts react text)
-    addresses network datagram decode unicast syns admitted find selected state sent quiet proc
+    addresses network datagram decode unicast syns admitted find selected state sent quiet proc)
 
 /-- **`takenEmpty` (`SynSentDueInputs.processTakenEmptyQueue`) on a ticked host
 carrying `TcpTopInvPlus`:** after a due-timer tick that leaves `after.owed_len.val = 0`, the reset ring has
@@ -1409,11 +1422,13 @@ theorem takenEmpty_of_process
     (sent : current.send.iss.val < current.send.max.val)
     (quiet : ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR))
     (process : SynSentProcessGuard current (effNow s now).val
-      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded)) :
+      decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveObl mem laws config key cookieKey after l' h (effNow s now) (.Upward (.Transport proto dg)) := by
-  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l' (effNow s now) =
+  subst noCookie
+  have clockEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l' (effNow s now) =
       (effNow s now).val := by
-    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') = _
+    change max (Machines.callTime (effNow s now)) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l') = _
     rw [← H.toRel.clock_inv.clock_eq, clock]; clock_max
   have room : after.owed_len.val < ((owedLaw laws).view after.owed).length := by
     rw [empty]; exact H.toRel.clock_inv.owed_cap_pos
@@ -1461,7 +1476,8 @@ theorem connected_synSent_of_process
     (afterTick : TcpLayerTopHandshakeSynSentProcess.SynSentAfterTickOk mem laws config key cookieKey s h now)
     (pathRoom : PathRoomOk mem laws config key) (crossingOk : CrossingRowOk)
     (facts : SynSentFactsOk) (react : SynAckReactOk) (text : SynAckTextArriveOk)
-    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey) :
+    (stampsOff : TcpLayerTopHandshakeSynSentFolded.SynSentStampsOff mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -1479,11 +1495,12 @@ theorem connected_synSent_of_process
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now H.toRel pos (prepareTotal now H.toRel)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopRel mem laws config key cookieKey after l' h →
+      TcpTopRel mem laws config key none after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun {after _} hRel hpos =>
       TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem

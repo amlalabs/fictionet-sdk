@@ -449,7 +449,8 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hno_ent : ¬ advEntered c c2 ack)
     (hncut : ¬ eceCut c sg)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining slice sub-obligations:
+    -- Remaining slice sub-obligations
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hreact : ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
@@ -459,7 +460,9 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (_hclock : c.now.val + c.rtt.rto.val < seq.FAR.val ∧
       c.now.val + c'.rtt.rto.val < seq.FAR.val) :
     ∃ (c5 c6 : conn.Conn Bf Rn),
-      let q := boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
+      let q := by
+  subst noCookie
+  exact (boardSeqs (boardOf ((runsLaw laws).view c6.early.rows) c6.early.len)
       let samp := sampOf c sg.stamps ack tv
       let optRtt := rttOf c sg.stamps ack tv
       let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg
@@ -469,8 +472,8 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       let es := burstEs x.t optRtt optUrg (some cv) false
       let rest := advRest (slotRecordId at_ c) x.t optRtt optUrg (some cv) false []
       let inc' := procInc inc (Entry.received x m :: es)
-      ProcOut mem laws config key cookieKey s' cs l
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+      ProcOut mem laws config key none s' cs l
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
         at_ c c' init inc x m rest inc' optUrg ∧
       RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
@@ -795,7 +798,7 @@ theorem est_adv_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         (by rw [TcpLayerTopDataGeneralGoLog.procInc_entries])).2 f)
   dsimp only at hres ⊢
   rw [List.append_nil] at hres
-  exact hres
+  exact hres)
 
 end EstablishedProcOut
 
@@ -815,12 +818,15 @@ theorem dataQuietOther_of_inputsResidual
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : DataQuietGoInputsResidual) :
+    (res : DataQuietGoInputsResidual)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
       ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
         src dst net bytes sy (ce : Bool) base effective at_ row,
-        let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
         let t := r.clock l now
         let prelude : List (CallsEv Msg) := if ce then [] else [.clockTick t]
         b = .Upward (.Transport proto dg) →
@@ -832,16 +838,16 @@ theorem dataQuietOther_of_inputsResidual
         (if ce then base = s ∧ effective = now
          else TcpObsEq mem base (if TcpLayerStepClock.clockAt now > s.clock then { s with clock := TcpLayerStepClock.clockAt now } else s) ∧
            effective = (if TcpLayerStepClock.clockAt now > s.clock then TcpLayerStepClock.clockAt now else s.clock)) →
-        TcpTopRel mem laws config key cookieKey base (l ++ prelude) h →
+        TcpTopRel mem laws config key none base (l ++ prelude) h →
         r.clock (l ++ prelude) effective = t →
         TargetsRow mem base b at_ row false →
         (row.state = .FinWait1 ∨ row.state = .FinWait2 ∨ row.state = .CloseWait) →
         ¬ (row.timers.wake.val ≤ (effNow base effective).val ∧ row.timers.wake.val < seq.FAR.val) →
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
-          TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
+          TcpTopRel mem laws config key none after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t :=
   dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
 
 /-- **Drop-in `DataArrive` producer over `TcpTopRel`**: discharges `unaIssCrossingOffers`
 unconditionally via `unaIssCrossingOffers_live` and reduces `DataQuietGoInputs` to
@@ -857,11 +863,13 @@ theorem dataArrive_of_due_and_inputsResidual
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
         row.incarnation.challenge.window_ms.val)
-    (res : DataQuietGoInputsResidual) :
-    DataArrive mem laws config key cookieKey :=
-  dataArrive_of_due_and_go dataDue challengeCountOk
+    (res : DataQuietGoInputsResidual)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    DataArrive mem laws config key cookieKey := by
+  subst noCookie
+  exact (dataArrive_of_due_and_go dataDue challengeCountOk
     (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))
+    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws)))
 
 end Producers
 

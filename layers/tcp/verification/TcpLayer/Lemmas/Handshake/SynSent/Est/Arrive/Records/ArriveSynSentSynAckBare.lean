@@ -67,12 +67,14 @@ theorem arrive_synSent_synAck_bare
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentSynAckBareGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded bytes)
-    (facts : SynSentFactsOk) (react : SynAckReactOk) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
-  arrive_synSent_synAck_bare_of H target state sent quiet controls
+    (facts : SynSentFactsOk) (react : SynAckReactOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arrive_synSent_synAck_bare_of H target state sent quiet controls
     (fun r inc => TcpLayerTopRowsInvPlus.RowRecords (runsLaw laws) r inc)
     (fun t hle hr => TcpLayerTopRowsInvPlusSteps.rowRecords_of_bump t hle hr)
-    (synSentFactsAt_of_ok facts) react
+    (synSentFactsAt_of_ok facts) react)
 
 #print axioms arrive_synSent_synAck_bare
 

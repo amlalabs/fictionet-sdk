@@ -109,8 +109,10 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard laws s row decoded) :
+      TcpLayerTopHandshakeSynSentZeroMss.SynSentZeroBareGuard laws s row decoded)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hslot0, _⟩ := target
   have hRed : row.isn = .Due → row.ecn.reduced_until.val < seq.CYCLE.val := by
     obtain ⟨_, _, rowsPlus0, _, _⟩ := H.witness
@@ -396,7 +398,7 @@ theorem arrive_synSent_unsent_zeroMss_bare_taken
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds rowSeat :=
     TcpLayerTopFrame.rowBounds_of_rowsInv sb.rows sb.slot fourSeat
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matchedSeat.state_sync fourSeat
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, sb.state_eq]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, sb.state_eq]

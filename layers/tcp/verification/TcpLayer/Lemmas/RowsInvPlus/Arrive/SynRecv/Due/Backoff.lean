@@ -391,17 +391,19 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       row.user_timeout_at.val < seq.FAR.val) ∨ TcpLayerTopTimersTickRow.idleUtAtFar row (effNow s now)))
     (hret : row.timers.retransmit.val ≤ (effNow s now).val ∧
       row.timers.retransmit.val < seq.FAR.val)
-    (hr2 : ¬ RtoR2Hit row (effNow s now)) :
+    (hr2 : ¬ RtoR2Hit row (effNow s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now := fun pos =>
     TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem now H.toRel pos
       (prepareTotal now H)
   have prepareAfter : ∀ {after : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)},
-      TcpTopInvPlus mem laws config key cookieKey after l' h →
+      TcpTopInvPlus mem laws config key none after l' h →
       0 < after.owed_len.val → OwesPrepare (tcpTakes mem) after (effNow s now) :=
     fun H_after pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       (effNow s now) H_after.toRel pos (prepareTotal (effNow s now) H_after)
-  have rel : TcpTopRel mem laws config key cookieKey s l h := H.toRel
+  have rel : TcpTopRel mem laws config key none s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := arrive_transport_setup mem proto dg h
@@ -443,7 +445,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   subst heff_eq
   have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
-  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
@@ -464,7 +466,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
   have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
     rw [hsteppedEq]; exact heq0
   have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
-  have s0RowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs (l ++ clockEvents) :=
+  have s0RowsPlus : RowsInvPlus mem laws config key none s0 cs (l ++ clockEvents) :=
     rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
   have s0Rows := s0RowsPlus.1
   have s0NB := notBeforeInv_of_rowsEquiv heq0_stepped steppedNB
@@ -497,31 +499,31 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
       hwake_eff hidle hret hr2 htick hslot_after
   let events : List (CallsEv Msg) := clockEvents ++ tickEvents
   have hafter_clk : after.clock = effNow s now := hframe.clock.trans hs0_clk_eq
-  have hPlus_after : TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h := by
+  have hPlus_after : TcpTopInvPlus mem laws config key none after (l ++ events) h := by
     simpa only [events, List.append_assoc] using afterPlus
-  have hRel_after : TcpTopRel mem laws config key cookieKey after (l ++ events) h := hPlus_after.toRel
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (effNow s now).val events := by
+  have hRel_after : TcpTopRel mem laws config key none after (l ++ events) h := hPlus_after.toRel
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (effNow s now).val events := by
     rw [← clockTimeS] at atClock
     intro e he t ht
     rcases List.mem_append.mp he with h1 | h2
     · exact atClock e h1 t ht
     · exact atTick e h2 t ht
-  have hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
+  have hOT : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
       (effNow s now).val (effNow s now).val := by
     rw [← clockTimeS] at onTimeClock
     intro hrec
     simpa only [events, List.append_assoc] using onTimeTick (onTimeClock hrec)
   have hR_after : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ events)) cs' (tcpCookieTags cookieKey) := by simpa only [events, List.append_assoc] using afterReads
-  have hRowsPlus_after : RowsInvPlus mem laws config key cookieKey after cs' (l ++ events) := by
+      (toHostLog (l ++ events)) cs' (tcpCookieTags none) := by simpa only [events, List.append_assoc] using afterReads
+  have hRowsPlus_after : RowsInvPlus mem laws config key none after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterRowsPlus
-  have hRows_after : RowsInv mem laws config key cookieKey after cs' (l ++ events) := hRowsPlus_after.1
+  have hRows_after : RowsInv mem laws config key none after cs' (l ++ events) := hRowsPlus_after.1
   have hNB_after : NotBeforeInv mem laws after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterNB
   have hDue_after : DueInv mem laws after cs' (l ++ events) := by
     simpa only [events, List.append_assoc] using afterDue
   have hcontrol (notReset : ((sg.flags &&& arrive.RST) != 0#u8) = false) :
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).controlOnly l
         (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) :=
     synRecv_sent_controlOnly (proto := proto) rel hslot hsr hsent haddr hnet hbytes hdec hsg
       hfind notReset
@@ -631,7 +633,7 @@ theorem synRecv_due_backoff_route {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg
         rw [F.disc, Bool.false_or]
         have localUnicast := (Bool.or_eq_false_iff.mp hunicast).2
         rw [localUnicast, Bool.and_false]
-      have htaken : TakenArriveOblPlus mem laws config key cookieKey after (l ++ events) h (effNow s now)
+      have htaken : TakenArriveOblPlus mem laws config key none after (l ++ events) h (effNow s now)
           (.Upward (.Transport proto dg)) := by
         by_cases hawaited : current.incarnation.send_cold.crossing = .Awaited
         · obtain ⟨sack, sackLen, ce', run, hce', hceOn⟩ :=

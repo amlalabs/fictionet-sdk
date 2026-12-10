@@ -134,8 +134,10 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
               pending := true } })
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+  subst noCookie
   let _ := pos
   let row' : conn.Conn Bf Rn :=
     { row with
@@ -144,7 +146,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         icmp := { active := true, ipv6 := v6, kind := msg.kind, code := msg.code },
         pending := true } }
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let rep : Report := .icmp ie.ipv6 ie.type ie.code
@@ -307,7 +309,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
       have hp2 : proj (entries (inc.carried ++ (inc.own ++ [x1.ev, x2.ev]))) = proj (entries (inc.carried ++ inc.own)) := hinc'_proto
       simp [hp2, hl2, ha2]
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ es)) cs' (tcpCookieTags none) := by
     rw [hthl]
     exact hostReads_append2_existing_conn hreads nm x1 x2 init inc hrm.in_names hcs_nm
       (fun hend => by rw [hinc'_proto, hrm.not_ended] at hend; cases hend)
@@ -722,7 +724,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rowPendingReports { row with reports.icmp := newReport } := rfl
     rw [sameQueue, rowPendingReports_replace_icmp row newReport rfl]
     simp only [newReport, rep, ie, hv6_eq, hkind_eq, hcode_eq]
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
@@ -907,7 +909,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [show cs' (slotRecordId j r) = cs (slotRecordId j r) by
         simp [cs', hslot_ne_nm j r different old.1]] at chosen
       exact ⟨j, r, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) :=
+  have hRows' : RowsInv mem laws config key none s' cs' (l ++ es) :=
     (hrows.keep (gen := hs'_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun j g hmem => by
         rw [hnames_iff] at hmem
         exact hmem)
@@ -1189,7 +1191,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         rcases hact_cases j rj c0 ha with ⟨rfl, rfl, rfl⟩ | ⟨-, ha0⟩
         · exact ⟨rfl, rfl⟩
         · exact ⟨(hdue.pending_report_pullable j rj c0 ha0 hnp).1, rfl⟩ }
-  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key none s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by
@@ -1251,7 +1253,7 @@ theorem arrive_icmp_report_on {mem : memory.Memory M Bf Rn Rw Ow}
         · exact Or.inl ⟨k, tx, hik, hk, htm.imp id ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  have hStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) := by
     refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
     intro j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩

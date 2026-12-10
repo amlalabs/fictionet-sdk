@@ -74,9 +74,12 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
     (hgen : s.generation ≠ core.num.U64.MAX)
     (hrep0 : row.reports.pending = false)
     (hconf : Tcp.connect_conflicts mem s at_ { network := net, local_port := lp, remote_port := rp } = ok false)
-    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none) :
-    let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (href : user.Conn.open_active_refusal row { network := net, local_port := lp, remote_port := rp } = ok none)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let ends : conn.Ends := by
+  subst noCookie
+  exact ({ network := net, local_port := lp, remote_port := rp }
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     ∃ (g : U64) (row' : conn.Conn Bf Rn) (back : Option (conn.Conn Bf Rn) → Rw) (ev : CallsEv Msg),
       s_in.generation + 1#u64 = ok g ∧
@@ -86,7 +89,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
         mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst
         row ends eff g = ok (.Ok (), row') ∧
       ev.time = some t ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key none
         { s_in with rows := back (some row'),
                     generation := g }
         (l ++ [ev])
@@ -96,7 +99,7 @@ theorem step_fresh_open_active {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨g, result, back, event, facts, _⟩ := step_fresh_open_active_with_estimator
     now eff at_ la lp ra rp net data row hRel heff heq_in hnet hslot hcl hrst
     hgen hrep0 hconf href
-  exact ⟨g, result, back, event, facts⟩
+  exact ⟨g, result, back, event, facts⟩)
 
 /-- A fresh active OPEN with no reset to flush uses the actual prior
 history's recovery certificate. The existing source walk supplies the
@@ -118,10 +121,12 @@ theorem call_open_active_fresh
     (href : user.Conn.open_active_refusal c
       { network := net, local_port := lp, remote_port := rp } = ok none)
     (howed : Tcp.owed_matches_ends mem s
-      { network := net, local_port := lp, remote_port := rp } = ok false) :
+      { network := net, local_port := lp, remote_port := rp } = ok false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenActive row la lp ra rp, data) := by
+  subst noCookie
   let ends : conn.Ends := { network := net, local_port := lp, remote_port := rp }
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have ho : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows row = ok (some c) := by
     obtain ⟨_, _, _, read⟩ := hslot

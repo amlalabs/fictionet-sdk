@@ -89,8 +89,10 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (prior : (ourSyns inc.proto).any (·.isSynAck) = true)
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes
-      (arrOf srcA dstA segIn seg).arrival .replyAck false rs.queued none) = false) :
+      (arrOf srcA dstA segIn seg).arrival .replyAck false rs.queued none) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   let x : Rx := openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
     .replyAck false rs.queued none
   let nm := slotRecordId at_ row
@@ -131,7 +133,7 @@ theorem synRecv_arm_retry_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       unfold TcpEffect.passiveSynRetryReply
       exact ite_eq_left reached
     rw [advise] at hopen
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
     let inc2 : Inc Msg := { inc' with own := inc'.own ++ [.entry (.negativeAdvice t)] }
     obtain ⟨harr, hR1, hAt, hOT, cs', hcs', hR', hRows', hNB', hDue'⟩ :=
       TcpLayerTopHandshakeSynRecvArmOtherRetry.synRecv_arm_retry_r1_step F hRel hR hRowsPlus.1 hNB

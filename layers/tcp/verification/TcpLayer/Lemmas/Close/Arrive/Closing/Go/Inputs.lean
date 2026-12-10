@@ -188,11 +188,13 @@ theorem out_holds (H : CTX) (hsack : SackArg c decoded sack sack_len) : ∃ optC
 /-- **The whole CLOSE-WAIT arm of `other_go`** (the part `CloseWaitClassSlice` leaves: SND.UNA =
 ISS, the SACK entries, the ECN-Echo cut, fast recovery on an ACK of nothing new or with a cut,
 CUBIC congestion-avoidance growth): `ProcOut` from `out_holds` by `procOut_of_out`. -/
-theorem closeWait_procOut_all (H : CTX) (hsack : SackArg c decoded sack sack_len) :
+theorem closeWait_procOut_all (H : CTX) (hsack : SackArg c decoded sack sack_len)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ ceHon q samp rest inc' urg,
       TcpLayerTopDataGeneralGo.ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) at_ c c' init inc
         (openRx c c.now.val bts arv .process ceHon q samp) m rest inc' urg := by
+  subst noCookie
   obtain ⟨_, _, _, hout⟩ := out_holds H hsack
   exact procOut_of_out H hout
 

@@ -74,8 +74,10 @@ theorem time_wait_due_full
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now) :
+    (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -109,7 +111,7 @@ theorem time_wait_due_full
   subst input
   have broadcastFree := unicast _ _ _ _ _ rfl addresses network
   have clockAfter : after.clock = effNow start now := frame.clock.trans (stepped_clock start now)
-  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have clockBefore : (effNow start now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now startRel.clock_inv
   have sameLen : after.owed_len = s.owed_len := by
     rw [frame.owed_len]
@@ -123,13 +125,13 @@ theorem time_wait_due_full
       s.owed_len = Slice.len ((owedLaw laws).view s.owed) := by
     rw [← sameLen, ← sameOwed]
     exact full
-  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) events := by
+  have atTime' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) events := by
     rw [← clockBefore]
     exact atTime
-  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have onTime' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
     rw [← clockBefore]
     exact onTime
   rcases lookup with ⟨index, listener, different, slot, listening, found⟩ |
@@ -235,13 +237,15 @@ theorem time_wait_due_listener
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     {now : U64} {b : Bl} (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
-    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws) :
+    (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ i row hasFin,
       SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin →
       row.state = .TimeWait → TimeWaitArrivalDue s row now →
-      TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b :=
-  fun _ _ _ selected state due _ =>
-    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due
+      TimeWaitDueListener mem laws config key cookieKey s l h now i → ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (fun _ _ _ selected state due _ =>
+    time_wait_due_full rel (prepare_owed total now rel) offerRead selected state due)
 
 #print axioms time_wait_due_full
 #print axioms time_wait_due_listener

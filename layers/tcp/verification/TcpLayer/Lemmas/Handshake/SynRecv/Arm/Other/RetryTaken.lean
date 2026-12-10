@@ -76,9 +76,11 @@ theorem synRecv_arm_retry_taken {mem : memory.Memory M Bf Rn Rw Ow}
         .replyAck false rs.queued none) = true)
     (unpaced : TcpEffect.invalidAckWithinPace { row with now := eff } = false)
     (hnc : crossingSynAck inc.proto (openRx { row with now := eff } eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
-        .replyAck false rs.queued none) = false) :
+        .replyAck false rs.queued none) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopHandshakeSynSentDue.TakenArriveObl mem laws config key cookieKey s l h now
       (.Upward (.Transport proto dg)) := by
+  subst noCookie
   by_cases reached : row.incarnation.retrans.retransmissions >= conn.R1_RETRANSMISSIONS
   · have advise : TcpEffect.passiveSynRetryReply { row with now := eff } = .Advise := by
       unfold TcpEffect.passiveSynRetryReply

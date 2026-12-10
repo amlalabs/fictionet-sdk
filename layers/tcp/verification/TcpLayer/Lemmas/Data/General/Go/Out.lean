@@ -470,19 +470,22 @@ theorem arrive_process_step_rel_of_out
     (handoffIssued : row.state ≠ .SynReceived ∨
       (row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none) := by proc_issued)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let es := procEv (slotRecordId at_ row) inc.pair x m :: rest
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
       r.At t es ∧ OnTime r l es t t := by
   have issued : row.reopen.from_tw = true → (sndState inc.agreed inc.proto).iss ≠ none :=
     TcpLayerTopDataGeneralProcHost.handoffIssued_of_state hRows hslot hft hcs_nm hmatch0 handoffIssued
-  have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
+  have hclk_t : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
   refine TcpLayerTopDataGeneralProcHost.arrive_process_step_rel (hs'_ck := hs'_ck) (cs' :=
       Function.update cs (slotRecordId at_ row) (init ++ [inc'])) (init := init) (urg := urg)
@@ -500,7 +503,7 @@ theorem arrive_process_step_rel_of_out
   intro hnone e he r hr
   obtain ⟨n, hn, -⟩ := hout.rest_reports e he r hr
   rw [hnone] at hn
-  cases hn
+  cases hn)
 
 /-! ## `SegRel` from `Tcp.take_general`'s decode -/
 

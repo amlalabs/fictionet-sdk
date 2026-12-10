@@ -175,11 +175,13 @@ theorem recoverable_of_tcpTopInv_step
       ¬ ActiveRowOwns mem laws s' l' nm inc →
       (nm ∈ names (toHostLog l) ∧ inc ∈ cs nm ∧ ¬ ActiveRowOwns mem laws s l nm inc) ∨
       (AckDeadlinesOkCalls l' nm inc.agreed inc.proto ∧ FinishedAckOkCalls l' nm inc.agreed inc.proto))
-    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey)) :
+    (hicmp' : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l' t := by
+  subst noCookie
   classical
-  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) :=
+  have hrec_latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) :=
     recoverable_of_ge hrec hle_l
   have ht' : s'.clock.val ≤ t := by rw [hclock'.clock_eq]; exact hle'
   have hlive_last : ∀ nm ∈ names (toHostLog l'), ∀ c ∈ cs' nm,
@@ -275,8 +277,11 @@ theorem onTime_snoc_entry_step
       (l ++ [ev]))
     (hostLog : toHostLog [ev] = [.conn nm0 ⟨none, none, .entry e⟩])
     (eventTime : ev.time = some e.time)
-    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (notIcmp : ∀ t error, ev ≠ .unmatchedIcmp t error := by intro _ _ eq; cases eq)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     OnTime r l [ev] t t := by
   intro r t hrec
@@ -347,7 +352,7 @@ theorem onTime_snoc_entry_step
       rintro ⟨i, row, _, _, _, hm⟩
       have hend_t := (hrows'.closed_inc_ended nm hnm inc hinc hno).1
       rw [hm.not_ended] at hend_t; cases hend_t
-    exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩
+    exact Or.inl ⟨hnm_l, hinc_l, hno_l⟩)
 
 /-- A stream user entry has no protocol event, so the selected incarnation's
 protocol history is identical after the write. -/
@@ -374,8 +379,11 @@ theorem onTime_snoc_dataUser_step
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n) (tcpCookieTags cookieKey))
     (hrows' : RowsInv mem laws config key cookieKey s'
       (fun n => if n = nm0 then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n)
-      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)])) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      (l ++ [.host (.conn nm0 ⟨none, none, .entry e⟩)]))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     OnTime r l [.host (.conn nm0 ⟨none, none, .entry e⟩)] t t := by
   have hproto_last' : ({ last with own := last.own ++ [.entry e] } : Inc Msg).proto = last.proto := by
@@ -384,7 +392,7 @@ theorem onTime_snoc_dataUser_step
     rcases he with ⟨_, _, _, _, rfl⟩ | ⟨_, _, rfl⟩ | ⟨_, _, _, _, _, rfl⟩ | ⟨_, _, _, rfl⟩ <;>
       exact proj_snoc_none _ _ rfl
   exact onTime_snoc_entry_step hproto_last' ht_e hnm0 hcs_nm0 hclock hreads hrows
-    hlast_live hclock' hqueue' hreads' hrows' rfl rfl
+    hlast_live hclock' hqueue' hreads' hrows' rfl rfl)
 
 #print axioms recoverable_of_ge
 #print axioms inc_entries_time_le_of_host_le

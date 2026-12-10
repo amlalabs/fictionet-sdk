@@ -153,8 +153,10 @@ theorem arrive_synSent_synAck_finIn
       SynSentSynAckFinInGuard mem ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
         decoded bytes (min ((bufLaw laws).view row.recv_buffer.storage).length 65535))
     (facts : SynSentFactsOk) (react : SynAckReactOk) (synw : SynWindowOk)
-    (procRow : SynAckTextProcRowOk) :
+    (procRow : SynAckTextProcRowOk)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlusArriveSynSent.TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   refine TcpLayerTopRowsInvPlusArriveSynSent.arrive_selected_of_general_step_unicast_taken_plus H
     target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram

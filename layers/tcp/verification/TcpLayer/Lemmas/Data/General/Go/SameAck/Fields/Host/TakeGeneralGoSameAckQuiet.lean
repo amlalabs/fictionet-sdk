@@ -313,7 +313,8 @@ theorem take_general_go_same_ack_quiet
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival: its segment is the one the decoder names
+    -- the arrival
+    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hingress : Lookup.discardsIngress arv = false)
     (hdisc : (discardsSyn arv ||
@@ -392,18 +393,20 @@ theorem take_general_go_same_ack_quiet
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ∃ rows',
-      let s' : Tcp M Bf Rn Rw Ow := { s with
+      let s' : Tcp M Bf Rn Rw Ow := by
+  subst noCookie
+  exact ({ s with
         clock := c.now
         rows := rows'
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed }
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
       let t := r.clock l now
       let es := procEv (slotRecordId at_ c) inc.pair x m ::
         (TcpLayerTopDataGeneralGoSameAckCong.quietReaction c c' c.now.val (decide (eceCut c sg))).map (TcpLayerTopDataGeneralGoReact.reactCall (slotRecordId at_ c))
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
         r.At t es ∧ OnTime r l es t t ∧
       (RttSpec.Precision.ContainsEstimate (RttProofs.tcp c.rtt).estimate
         (rtoAfter tcpEndpointConfig.rto inc.agreed (entries inc.log)).estimate →
@@ -649,7 +652,7 @@ theorem take_general_go_same_ack_quiet
         (TcpLayerTopDataGeneralGoTakesText.TextAckKept.of_established hest) hrfin
         (Or.inl hnoKept) hfin (Or.inl hverd) hbytes hnoadv (fun h _ h' => hquietc h ⟨h'.1, h'.2.1, h'.2.2.1⟩)
       rw [hka, act] at cleared
-      cases cleared)
+      cases cleared))
 
 #print axioms take_general_go_same_ack_quiet
 

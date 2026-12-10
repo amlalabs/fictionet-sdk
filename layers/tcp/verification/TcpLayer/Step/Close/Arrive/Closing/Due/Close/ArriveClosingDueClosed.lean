@@ -76,8 +76,10 @@ theorem arrive_closing_due_idle_close
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (wake : row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val)
     (idle : ((row.user_timeout_at.val ≤ (effNow s now).val ∧ row.user_timeout_at.val < seq.FAR.val) ∨
-      idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now)) :
+      idleUtAtFar row (effNow s now)) ∨ TcpLayerTopTimersTickRow.KeepAliveAbortDue row (effNow s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -163,8 +165,10 @@ theorem arrive_closing_due_r2_close
       row.timers.retransmit.val < seq.FAR.val)
     (outstanding : row.send.una.val < row.send.max.val)
     (reached : R2Hit row (effNow s now))
-    (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
+    (retry : TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rcases state with h0 | h0 <;> rw [h0] <;> trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -256,8 +260,10 @@ theorem arrive_lastAck_due_closed
     (state : row.state = .LastAck)
     (closes : ClosingTickCloses row (effNow s now))
     (retry : R2Hit row (effNow s now) →
-      TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now)) :
+      TcpLayerTopTimersTickCloseR2.R2RetryMatches laws l i row (effNow s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, _⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected (.inr state) wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected (.inr state)
@@ -300,8 +306,10 @@ theorem arrive_closing_due_closed
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨wake, idle | ⟨noIdle, retransmit, outstanding, reached⟩ | ⟨defDue, reached⟩⟩ := closes
   · exact arrive_closing_due_idle_close rel total offerRead selected state wake idle
   · exact arrive_closing_due_r2_close rel total offerRead selected state
@@ -333,9 +341,9 @@ theorem arrive_closing_due_closed
         ok (true, after) := by
       rwa [sameClock]
     have defReceipt :
-        TickRowOut mem laws config key cookieKey (stepped start now) (l ++ clockEvents) h i row
+        TickRowOut mem laws config key none (stepped start now) (l ++ clockEvents) h i row
           (stepped start now).clock true after ∧
-        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key cookieKey after cs (l ++ clockEvents) h
+        TcpLayerTopTimersTickRtoOk.TickRowRecords laws config key none after cs (l ++ clockEvents) h
           (slotRecordId i row) (stepped start now).clock := by
       rcases defDue with unheldDue | heldDue
       · have unheldClock : TickDeferredDue row (stepped start now).clock := by

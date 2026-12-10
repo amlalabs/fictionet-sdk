@@ -162,15 +162,17 @@ theorem arrive_close_transport_records
     (hRows : RowsInv mem laws config key cookieKey s cs l)
     (hNB : NotBeforeInv mem laws s cs l)
     (hDue : DueInv mem laws s cs l)
-    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b) :
-    ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
-  TcpLayerTopCloseArrivalRoute.arrive_close_transport_cases now b rel phase unicast
+    (unicast : DestinationUnicast b → ArriveOblRecords mem laws config key cookieKey s cs l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  subst noCookie
+  exact (TcpLayerTopCloseArrivalRoute.arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by
       subst routed
       exact TcpLayerTopRowsInvPlusArrive.arrive_transport_group_records now eff proto dg src dst
         net bytes input seg rel effVal hostTime arrived group inputBytes inputLocal pairNet below
-        received hR hRows hNB hDue
+        received hR hRows hNB hDue)
 
 end TwLeaves
 

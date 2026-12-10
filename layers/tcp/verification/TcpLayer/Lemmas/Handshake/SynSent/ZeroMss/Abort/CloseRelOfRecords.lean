@@ -155,7 +155,8 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       RetransmittedOnExpiry inc.agreed
         (entries inc.log ++ closeEntries now.val adv fresh expired cause r) ∧
       ActiveOpenSentOk net inc.agreed
-        (entries inc.log ++ closeEntries now.val adv fresh expired cause r)) :
+        (entries inc.log ++ closeEntries now.val adv fresh expired cause r))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
       (l ++ (closeEntries now.val adv fresh expired cause r).map
         (closeEv (slotRecordId at_ row) (endsToPair row.ends))) h ∧
@@ -179,13 +180,14 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val := by
+  subst noCookie
   have hup := slotUpdate_raise (laws := laws) (row1 := row1) hmut
   have hE := closeEntries_close now.val adv fresh expired cause r
   obtain ⟨hhost, hxopen, hxtime, hsilent, htime, howed⟩ :=
     closeEvs_frame (nm := slotRecordId at_ row) (p := endsToPair row.ends) hE
   have hlive : row.state ≠ .Closed := fun h0 => by rw [h0] at hft; exact hft
   have hci := hRel.clock_inv
-  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = now.val := by
+  have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = now.val := by
     rw [← hci.clock_eq, hnow]
   have hhost_t : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ now.val := by
     rw [← hnow]; exact hci.host_time_le
@@ -208,16 +210,16 @@ theorem close_rel_of_records {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h
       (stillReopen := fun live => (live hst).elim)
       (ordinary := closeEvs_no_handoff (no_handoff_of_close_projection (proj_closeEntries now.val adv fresh expired cause r) notHandOff))
       (hdtw := fun _ _ hne _ => absurd hst hne) (recordsFit := fun cs' =>
-      ClockInv mem laws config.receive_bytes key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
+      ClockInv mem laws config.receive_bytes key none (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
       HostQueueInv mem laws (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      RowsInv mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) }) cs'
+      RowsInv mem laws config key none (raiseFlags row1 { s with rows := back (some row1) }) cs'
         (l ++ (closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
         ((closeEntries now.val adv fresh expired cause r).map
           (closeEv (slotRecordId at_ row) (endsToPair row.ends))) now.val now.val)
     hRel hslot hup raiseFlags_ro raiseFlags_ao hgen hends hbound

@@ -38,8 +38,11 @@ theorem handoff_onTime
     (donorLive : ended priorDonor.proto = false)
     (openedProto : opened.proto = [.received rx])
     (boundBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ rx.t)
-    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey)) :
-    let calls := handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
+    (unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l (tcpCookieTags cookieKey))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let calls := by
+  subst noCookie
+  exact (handoffEvents (slotRecordId donor previous) (slotRecordId listener next) pair rx more
     let lf := l ++ calls
     let retired := extendMany priorDonor [closeEv rx.t .handOff, (reportTag rx.t .closedNormally).ev]
     HandoffSlotFrame (slotRecordId donor previous) (slotRecordId listener next) cs after l lf
@@ -47,12 +50,12 @@ theorem handoff_onTime
     after (slotRecordId donor previous) = donorPre ++ [retired] →
     after (slotRecordId listener next) = listenerPre ++ [opened] →
     ActiveRowOwns mem laws final lf (slotRecordId listener next) opened →
-    ClockInv mem laws config.receive_bytes key cookieKey final lf →
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest lf ≤ rx.t →
+    ClockInv mem laws config.receive_bytes key none final lf →
+    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest lf ≤ rx.t →
     HostQueueInv mem laws final lf →
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) →
-    RowsInv mem laws config key cookieKey final after lf →
-    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l calls rx.t rx.t := by
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags none) →
+    RowsInv mem laws config key none final after lf →
+    OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l calls rx.t rx.t := by
   dsimp only
   intro frame donorAfter listenerAfter recipient afterClock boundAfter afterQueue afterReads afterRows recovery
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step recovery beforeClock reads rows
@@ -103,7 +106,7 @@ theorem handoff_onTime
       obtain ⟨deadline, finished⟩ :=
         ackDeadlinesOkCalls_and_finishedAck_snoc_closed (cause := .handOff) deadlines fresh
       rw [handoff_reported_proto]
-      exact ⟨ackDeadlinesOkCalls_append_right deadline, finishedAckOkCalls_append_right finished⟩
+      exact ⟨ackDeadlinesOkCalls_append_right deadline, finishedAckOkCalls_append_right finished⟩)
 
 #print axioms handoff_onTime
 

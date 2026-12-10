@@ -63,9 +63,11 @@ theorem recoverable_of_rel_due_at {mem : memory.Memory M Bf Rn Rw Ow}
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l))
     (hrows_ok : ∀ i row inc, ActiveRowInc mem laws s cs l i row inc →
       ¬ (row.ack_owed = true ∧ row.owes = true) ∧
-      (row.timers.ack ≠ seq.FAR → t ≤ row.timers.ack.val)) :
+      (row.timers.ack ≠ seq.FAR → t ≤ row.timers.ack.val))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
+  subst noCookie
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

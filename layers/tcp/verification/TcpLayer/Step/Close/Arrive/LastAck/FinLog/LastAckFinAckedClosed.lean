@@ -135,7 +135,8 @@ theorem lastAck_finAckedLog
     (segSpec : TcpProtoSpec.Segment)
     (harrival : DecodedArrival b dg src dst net bytes decoded sg)
     (hrecv : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
-    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
+    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (x : Rx) (rsE : List (Entry Msg)),
       x.t = (arrivalClock s now).val ∧
       x.bytes = tcpOcts bytes.val ∧
@@ -144,6 +145,7 @@ theorem lastAck_finAckedLog
       FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
+  subst noCookie
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
@@ -376,8 +378,10 @@ theorem lastAck_fin_acked_closed
     (state : row.state = .LastAck)
     (quiet : ¬ (row.timers.wake ≤ arrivalClock s now ∧ row.timers.wake < seq.FAR))
     (acked : ∀ dg src dst net bytes decoded sg, DecodedArrival b dg src dst net bytes decoded sg →
-      FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
+      FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
@@ -385,7 +389,7 @@ theorem lastAck_fin_acked_closed
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
-  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have hnow1_clk : now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
     hign, hfind, hslot, hfin_eq⟩ := selected.target

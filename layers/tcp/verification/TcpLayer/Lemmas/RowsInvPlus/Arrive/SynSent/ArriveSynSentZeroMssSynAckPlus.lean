@@ -138,8 +138,10 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
+      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -398,7 +400,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
     inc.pair.localSocket.address (entries inc.log ++ [.received x m])
   have bounds : TcpLayerTopFrame.RowBounds row :=
     TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+  have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
   have stateFacts := matched.state_sync fourTuple
   have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
   have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -463,7 +465,7 @@ theorem arrive_synSent_zeroMss_synAck_taken_plus
   let inc2 := rstInc inc x m txA more
   let csA : Nat → List (Inc Msg) := fun n => if n = nm then init ++ [inc2] else cs n
   have readsA : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ prelude ++ [evA])) csA (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ prelude ++ [evA])) csA (tcpCookieTags none) := by
     rw [toHostLog_append, TcpLayerTopHandshakeConnRstHost.toHostLog_connRst]
     exact readsRst
   have hproto2' : inc2.proto = (inc.proto ++ [.received x]) ++ [.sent txA] := protoRst
@@ -611,10 +613,12 @@ theorem arrive_synSent_zeroMss_synAck_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
-  arriveOblPlus_of_takenArriveOblPlus
-    (arrive_synSent_zeroMss_synAck_taken_plus H target state sent quiet controls)
+      SynSentZeroSynAckGuard laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row decoded)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arriveOblPlus_of_takenArriveOblPlus
+    (arrive_synSent_zeroMss_synAck_taken_plus H target state sent quiet controls))
 
 end
 

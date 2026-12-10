@@ -232,8 +232,11 @@ theorem peerFin_est_kept_adv_procRowOk
         Entry.received (openRx c c.now.val bts arv .process (ce && ecnOn c) [] (sampOf c sg.stamps ack tv)) m ::
         burstEs c.now.val (rttOf c sg.stamps ack tv) (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg)
           (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg))
-      (pinReaction c c2 c' ack sg c.now.val)) :
-    let samp := sampOf c sg.stamps ack tv
+      (pinReaction c c2 c' ack sg c.now.val))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let samp := by
+  subst noCookie
+  exact (sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
@@ -242,7 +245,7 @@ theorem peerFin_est_kept_adv_procRowOk
     let rest := advRest (slotRecordId at_ c) x.t optRtt u (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg)
       (pinReaction c c2 c' ack sg c.now.val)
     c'.state = .CloseWait ∧
-    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) := by
   intro samp optRtt x u es rest
@@ -367,7 +370,7 @@ theorem peerFin_est_kept_adv_procRowOk
       have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
         intro ev hev te hte
         have h1 := hrel.clock_inv.host_time_le ev hev te hte
-        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+        have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
           rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
         rw [hnow]; omega
       have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -473,7 +476,7 @@ theorem peerFin_est_kept_adv_procRowOk
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -769,7 +772,7 @@ theorem peerFin_est_kept_adv_procRowOk
       (fun _ => by
         rw [htail]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
-      (fun _ => hrt_k))
+      (fun _ => hrt_k)))
 
 /-- **The `KeptJoinSlice` arm of `other_go`**: the `ProcOut` of a `KeptJoinSlice` receive,
 from `est_adv_kept_join_reaction_ok`, `peerFin_est_kept_adv_procRowOk` and

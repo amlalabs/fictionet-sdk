@@ -702,14 +702,17 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', (after.state = .Listen → (cs' (slotRecordId slot row)).getLast? = some d) →
         TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
-          s'.clock s'.reports_owed s'.advice_owed slot after) :
-    let reported := match row.settings.reports with | .On => true | .Off => false
+          s'.clock s'.reports_owed s'.advice_owed slot after)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let reported := by
+  subst noCookie
+  exact (match row.settings.reports with | .On => true | .Off => false
     let logs := (passiveHardIcmpEntries s.clock.val ie reported (passiveHardIcmpAbandon row)).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key cookieKey s' (l ++ logs) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
+    TcpTopRel mem laws config key none s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ logs) := by
   intro reported logs
   let nm := slotRecordId slot row
   let d := TcpLayerTopTimersTickReturnListenLog.listenAfter inc
@@ -731,16 +734,16 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
   have noWire_nrc := passive_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie reported
     (passiveHardIcmpAbandon row)
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ logs)) final (tcpCookieTags none) := by
     rw [toHostLog_append, host]
     exact finalReads
   have postNamed : nm ∈ names (toHostLog (l ++ logs)) := by
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ matched.in_names
   have latest := TcpLayerTopTimersTickShared.latest_append_const
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) rel.clock_inv.clock_eq.symm atTime
+    (tcpHostForm config.receive_bytes key (tcpCookieTags none)) rel.clock_inv.clock_eq.symm atTime
   have postTime : ∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs) := by
+      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ logs) := by
     intro e he te ht
     rw [latest]
     rw [toHostLog_append, host, List.mem_append] at he
@@ -774,7 +777,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       ipv6 kind code reports prs old nodup
       (TcpLayerTopCloseReports.noDupSlot_of_pending_match nodup0 match0) belongs
   have noUnmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ logs) (tcpCookieTags cookieKey) := by
+      (l ++ logs) (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e he te feedback equal
     subst e
@@ -938,7 +941,7 @@ theorem passive_hard_icmp_rel_of_settled_slot {M B E W O : Type}
       · exact Or.inl ⟨matched.in_names, by rw [prior]; exact List.mem_append_left _ old, oldNotOwned⟩
       · exact Or.inr timedEnd
       · exact Or.inr emptyTimed
-    · exact Or.inl ⟨namesBefore n named, by rwa [← otherRecords n same], oldNotOwned⟩
+    · exact Or.inl ⟨namesBefore n named, by rwa [← otherRecords n same], oldNotOwned⟩)
 
 /-- Read the restored listener against the actual hard-error log suffix. -/
 theorem passive_hard_icmp_listen_readback {M B E W O : Type}

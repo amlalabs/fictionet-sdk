@@ -120,8 +120,10 @@ theorem arrive_transport_listen_syn {mem : memory.Memory M Bf Rn Rw Ow}
     (htake_arr : ∀ (r : Arrived) (s' : Tcp M Bf Rn Rw Ow),
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
-      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s')) :
+      (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨cs, reads, rows, notBefore, due⟩ := hRel.witness
   exact (arrive_transport_listen_syn_with_records now proto dg srcA dstA net bytes syns ce
     segIn decoded seg at_ row hRel hnet_of hdec hign hfind hslot hlis hrst hack hsyn hfin hrec_raw

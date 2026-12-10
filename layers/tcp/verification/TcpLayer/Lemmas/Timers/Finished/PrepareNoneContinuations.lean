@@ -375,8 +375,11 @@ theorem prepare_none_continuations
     (run : (tcpTakes mem).LayerInst.prepare s now = ok (none, after))
     (kept : TcpTopRel mem laws config key cookieKey after (l ++ es) h)
     (timed : let r := tcpHostForm config.receive_bytes key
-      OnTime r l es (r.clock l now) (r.clock l now)) :
-    let m := tcpTakes mem
+      OnTime r l es (r.clock l now) (r.clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let m := by
+  subst noCookie
+  exact (tcpTakes mem
     let r := tcpHostForm config.receive_bytes key
     OnTime r l es (r.clock l now + 1) (r.clock l now) ∧
       ((∃ next, m.pull after now = ok (.Nothing, next)) →
@@ -387,7 +390,7 @@ theorem prepare_none_continuations
   refine ⟨TcpLayerTopTimersQuiet.prepare_none_onTime now rel run kept timed, ?_⟩
   rintro ⟨next, pull⟩
   exact ⟨fun _ _ _ => TcpLayerTopTimersQuiet.prepare_none_not_due l es now,
-    fun w wake far recovers => prepare_none_finished_of_rel mem now w rel run kept pull wake far recovers⟩
+    fun w wake far recovers => prepare_none_finished_of_rel mem now w rel run kept pull wake far recovers⟩)
 
 #print axioms prepare_none_continuations
 

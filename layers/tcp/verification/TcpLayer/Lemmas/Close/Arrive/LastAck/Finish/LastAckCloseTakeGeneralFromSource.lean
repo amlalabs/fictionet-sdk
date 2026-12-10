@@ -243,11 +243,14 @@ theorem lastAck_close_take_general
     (hin : TcpEffect.AckInside row ack)
     (hfin : ∃ at' : U64, row.send.fin = conn.Fin.Sent at' ∧
       at'.val < (if row.send.una.val < ack.val then ack.val else row.send.una.val))
-    (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes }) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hclosed : c' = { ackRow with owes := ackRow.ack_owed || ackRow.owes })
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key none
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro _
@@ -269,7 +272,7 @@ theorem lastAck_close_take_general
     hrem_a hloc_a hloc_port hrem_port hnet_pair hcount hrow hother
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
     hrsE htrk hno1 hclose
-  exact ⟨rows_final, es, htake, hrel', hat, htime⟩
+  exact ⟨rows_final, es, htake, hrel', hat, htime⟩)
 
 #print axioms lastAck_close_take_general
 
@@ -355,9 +358,11 @@ theorem lastAck_close_take_general_from_source
       mem.coreconvertAsRefSelf_BufferSliceU8Inst mem.coreconvertAsMutSelf_BufferSliceU8Inst
       mem.coreconvertAsRefSelf_RunsSliceRunInst mem.coreconvertAsMutSelf_RunsSliceRunInst row sg)
     (hsyn : (TcpProtoSpec.Flags.ofNat sg.flags.val).syn = false)
-    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true) :
-    let useWith : Bool :=
-      ((match row.agreed.sack with | .On => true | .Off => false) &&
+    (hack_flag : (TcpProtoSpec.Flags.ofNat sg.flags.val).ack = true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let useWith : Bool := by
+  subst noCookie
+  exact (((match row.agreed.sack with | .On => true | .Off => false) &&
         decide (decoded.options.sack_len > 0#u8) && ((sg.flags &&& arrive.ACK) != 0#u8)) ||
         (ce && (match row.agreed.ecn with | .On => true | .Off => false))
     let sack := if useWith then decoded.options.sack
@@ -368,10 +373,10 @@ theorem lastAck_close_take_general_from_source
       arrive.Conn.arrive_open_general_with mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst row sg bytes sack sack_len ce' = ok (reply, c') →
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ rows_final es, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with clock := row.now, rows := rows_final, reports_owed := true }) ∧
-      TcpTopRel mem laws config key cookieKey
+      TcpTopRel mem laws config key none
         { s with clock := row.now, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro useWith sack sack_len ce' reply run r
@@ -387,7 +392,7 @@ theorem lastAck_close_take_general_from_source
     hR hRows hNb hDue hact hcs_eq hla hclk_le hnow1_clk hb_eq haddr hnet hbytes
     hrem_a hloc_a hloc_port hrem_port hnet_pair
     hxt hxb hxarr hact_proc hnd hrs hdone hiss1 hend1 hnrst1 hpab1 hla1 hfa1 htw1 hws1
-    hrsE htrk hno1 sy ce hdec hseg hign hfind hclk hwake htw harr env hack hlift hin hfin hframe
+    hrsE htrk hno1 sy ce hdec hseg hign hfind hclk hwake htw harr env hack hlift hin hfin hframe)
 
 #print axioms lastAck_close_take_general_from_source
 

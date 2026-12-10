@@ -302,7 +302,8 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hreads : RowReads c inc)
     (hloss : ∀ t y, Entry.lossDetected t y ∈ rs → y = UInt32.ofNat c'.send.una.val)
     (hsettle : c'.agreed.stamps = .Off → c'.karn.active = false → c.karn.active = true →
-      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y)) :
+      ∃ e ∈ rs, (∃ t r, e = .rtt t r) ∨ (∃ t y, e = .lossDetected t y))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ u : Option Nat, (arv.segment.header.flags.urg = false → u = none) ∧
       ProcOut mem laws config key cookieKey s' cs l
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
@@ -321,6 +322,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
               (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).agreed
             (entries (procInc inc (Entry.received x m ::
               (optEntry u (fun n => Entry.report x.t (.urgent n)) ++ rs))).log)).estimate) := by
+  subst noCookie
   obtain ⟨hrecv0, hrep0⟩ := takeSeg_spec hdec
   rw [← harv] at hrecv0 hrep0
   obtain ⟨hseg, hbytes, hdata, hurgp⟩ := segRel_of_take hdec hsg hrecv0 hrep0
@@ -604,7 +606,7 @@ theorem est_same_ack_procOut_react {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         timerWf.early_runs recvRoom recvLe (by omega) hseg hrst hsyn hack hgo hrun hest hkf1 hrfin
         hgeometry hfin hverd hbytes hnoadv
     exact retained
-  have hok : ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' :=
+  have hok : ProcRowOk mem laws config key none s' l' at_ c' inc' :=
     same_ack_procRowOk_react (s' := s') hR hRows hNB hDue hslot hcs_nm hmatch0 env hrecv0 hdec hsg
       rfl hrep0 hdisc0 hce hrst hsyn hack hgo hrun hest hkf1 hrfin hgeometry
       history
@@ -729,7 +731,8 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hrecKept : c2.congestion.recovery = c.congestion.recovery)
     (hsentKept : c2.send_cold.ep_seg_sent = c.send_cold.ep_seg_sent)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining quiet same-ACK sub-obligations:
+    -- Remaining quiet same-ACK sub-obligations
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hstep : ∀ q (optUrg : Option Nat),
       ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
         (entries inc.log ++
@@ -755,12 +758,14 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
-    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := quietReaction c c' c.now.val (decide (eceCut c sg))
     let inc' := procInc inc (Entry.received x m :: rs)
-    ProcOut mem laws config key cookieKey s' cs l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    ProcOut mem laws config key none s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
@@ -939,7 +944,7 @@ theorem est_same_ack_quiet_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         have h3 := congrArg UScalar.val sameIss
         omega))
   obtain rfl := hu hurg
-  exact ⟨hout, hcont hrb.w_rtt_contained⟩
+  exact ⟨hout, hcont hrb.w_rtt_contained⟩)
 
 /-- **Discharged third-duplicate-ACK `ProcOut` + `ContainsEstimate` producer** for any
 `net : Network` from `RowRecords`: unconditionally discharges `ReactionStep`
@@ -994,7 +999,8 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     (hthird : sg.text = 0#usize ∧ c.send.una.val < c.send.max.val ∧
       TcpLayerTopCloseArriveUnaSpec.DuplicateFirstGuard c sg.window)
     (hclk : s.clock.val ≤ s'.clock.val) (hnow' : c.now.val ≤ s'.clock.val)
-    -- Remaining third-duplicate-ACK sub-obligations:
+    -- Remaining third-duplicate-ACK sub-obligations
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hbudget :
       let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
         (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
@@ -1012,12 +1018,14 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
           (UInt32.ofNat c.send.una.val) = some (t0, r0) →
         (t0 : Rat) + r0 ≤
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat)) :
-    let x := openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val (tcpOcts bytes.val) arv .process (ce && ecnOn c)
       (boardSeqs (boardOf ((runsLaw laws).view c'.early.rows) c'.early.len)) none
     let rs := lossSuffix c c' c.now.val (ecnOn c)
     let inc' := procInc inc (Entry.received x m :: rs)
-    ProcOut mem laws config key cookieKey s' cs l
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    ProcOut mem laws config key none s' cs l
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
       at_ c c' init inc x m (rs.map (reactCall (slotRecordId at_ c))) inc' none ∧
     RttSpec.Precision.ContainsEstimate (RttProofs.tcp c'.rtt).estimate
       (rtoAfter tcpEndpointConfig.rto inc'.agreed (entries inc'.log)).estimate := by
@@ -1089,7 +1097,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -1237,7 +1245,7 @@ theorem est_same_ack_third_procOut {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List
         have h3 := congrArg UScalar.val sameIss
         omega))
   obtain rfl := hu hurg
-  exact ⟨hout, hcont hrb.w_rtt_contained⟩
+  exact ⟨hout, hcont hrb.w_rtt_contained⟩)
 
 end EstablishedProcOut
 

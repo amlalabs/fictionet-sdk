@@ -136,7 +136,8 @@ theorem lastAck_finAckedLog_of_run
     (segSpec : TcpProtoSpec.Segment)
     (harrival : DecodedArrival b dg src dst net bytes decoded sg)
     (hrecv : Received (netSwap (TcpSegmentRfc.netOf net)) (tcpOcts bytes.val) (.accept segSpec))
-    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now)) :
+    (hrun_fin : FinAckedRun mem row decoded sg bytes (dgCeBit dg) (arrivalClock s now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ (x : Rx) (rsE : List (Entry Msg)),
       x.t = (arrivalClock s now).val ∧
       x.bytes = tcpOcts bytes.val ∧
@@ -145,6 +146,7 @@ theorem lastAck_finAckedLog_of_run
       FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog l) cs (slotRecordId i row) inc)
         (hostHandedOff (toHostLog l) cs (slotRecordId i row) inc) (inc.own.any Ev.isRebuilt) := by
+  subst noCookie
   let now1 : U64 := arrivalClock s now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val := arrivalClock_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega

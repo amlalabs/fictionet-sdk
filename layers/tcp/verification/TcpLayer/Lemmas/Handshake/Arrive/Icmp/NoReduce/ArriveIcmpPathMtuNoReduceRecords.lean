@@ -162,10 +162,12 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         if j = at_ then ok (some reduced)
         else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+  subst noCookie
   obtain ⟨hf_o, hf_os, hf_ol, hf_k, hf_t, hf_p, hf_b, hf_ro, hf_ao, hf_dm, hf_da, hf_clk, hcnt_eq, hrow_eq⟩ := hrow'
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let ie : IcmpError Msg := tcpErroredOf e
   let nm : Nat := slotRecordId at_ row
@@ -332,7 +334,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
       simp [entries, x1, lastCall]
     simp [hp1, hl1, ha1]
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ es)) cs' (tcpCookieTags none) := by
     rw [hthl]
     exact TcpLayerTopHandshakeArriveIcmp.hostReads_snoc_icmp hreads hrm.in_names hcs_nm
       hrows.handOffs_complete hrm.not_ended hht_le hev1 hinc'_ok
@@ -599,7 +601,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         have carried := hm.syn_recv_listen_carried received passive
         rw [haw_eq] at carried
         exact carried }
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
     refine hClk.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hf_clk]; exact hclk_le
@@ -732,7 +734,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         exact ⟨x1, rfl, rfl, rfl⟩
       clk_le := by rw [hf_clk]; exact hclk_le
       reports_owed := hrep_owed_true }
-  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ es) at_ row' inc' :=
+  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ es) at_ row' inc' :=
     { (hrows.rows at_ row hslot).of_reads rfl with
       reopen_no_syn_data := fun y m carried => hrows.reopen_no_syn_data nm hrm.in_names inc hinc_mem y m carried
       listen_start_clean := fun next => (TcpLayerTopFrameHostRows.nextStart_ne_listen inc' hrm'.not_ended next).elim
@@ -911,7 +913,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
               inc'.start.isReopened by rw [hinc'_ent]; exact hno') hnp
         · obtain ⟨hp1, hp2⟩ := hdue.pending_report_pullable j rj c0 ha0 hnp
           exact ⟨hp1, hrep_owed_true hp2⟩ }
-  have hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ xs) :=
+  have hRel' : TcpTopRel mem laws config key none s' (l ++ es) (h ++ xs) :=
     { kept := hKept', clock_inv := hClk', host_queue := hQ',
       witness := ⟨cs', hreads', hRows', hNb', hDue'⟩
       no_wire_close := by
@@ -968,7 +970,7 @@ theorem arrive_icmp_path_mtu_no_reduce_records {mem : memory.Memory M Bf Rn Rw O
         · exact Or.inl ⟨k, tx, hik, hk, htm.imp id ackDeferredBelow_append_right, hacks⟩
         · exact Or.inr (Or.inl hlt)
         · exact Or.inr (Or.inr (ackDeferredBelow_append_right hdb))
-  have hStep : RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+  have hStep : RecordsStep mem laws config key none s cs s' (l ++ es) := by
     refine ⟨cs', hreads', hRows', hNb', hDue', fun hrec => ?_⟩
     intro j rj hsj
     rcases (hslot_cases j rj).mp hsj with ⟨rfl, rfl⟩ | ⟨hja, hsj⟩

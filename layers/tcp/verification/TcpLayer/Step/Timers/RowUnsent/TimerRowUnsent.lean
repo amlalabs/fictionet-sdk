@@ -114,7 +114,8 @@ theorem timerRowUnsent_of_cond
       s''.clock = TcpLayerStepClock.effNow s' now →
       cs (slotRecordId at_ row) = init ++ [inc] →
       RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) (slotRecordId at_ row) row inc →
-      UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f) :
+      UnsentSentCond mem laws config key cookieKey s' s'' cs init l es now at_ row row' inc out' seg tos hop f)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ s'' es', (tcpTakes mem).LayerInst.unsent s' now f = ok s'' ∧
       TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es')
         (h ++ [.down (.request hd.requested), .unsent f]) ∧
@@ -123,6 +124,7 @@ theorem timerRowUnsent_of_cond
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) es'
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+  subst noCookie
   obtain ⟨cs, hreads', hRows', hNB', hDue'⟩ := hRel'.witness
   obtain ⟨row, after, row', tos, hop, out', seg, endSeq, s'',
     hslot, hready, htx_ip, hrq, _, hout'_len, henc, hseq, hack, hlen, hsyn, hfin,

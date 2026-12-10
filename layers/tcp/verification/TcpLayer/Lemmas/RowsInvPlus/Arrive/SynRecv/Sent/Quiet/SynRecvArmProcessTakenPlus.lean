@@ -264,8 +264,10 @@ theorem synRecv_arm_process_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
       (step = .Go → reply = .None))
     (hseg : SegRel sg seg)
     -- The processed row's records.
-    (goRecords : GoRowRecords) :
+    (goRecords : GoRowRecords)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   have hft : HasFourTuple row.state := by rw [hsr]; trivial

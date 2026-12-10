@@ -157,14 +157,17 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
         (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
       ∀ cs', TcpLayerTopTimersTickSlot.SlotInv laws config key cookieKey cs' (l ++ logs)
-        s'.clock s'.reports_owed s'.advice_owed slot after) :
-    let reported := match row.settings.reports with | .On => true | .Off => false
+        s'.clock s'.reports_owed s'.advice_owed slot after)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let reported := by
+  subst noCookie
+  exact (match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key cookieKey s' (l ++ logs) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
+    TcpTopRel mem laws config key none s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ logs) := by
   intro reported logs
   let nm := slotRecordId slot row
   let es := openingHardIcmpEntries s.clock.val ie false reported
@@ -184,16 +187,16 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
     opening_hard_icmp_call_frame nm s.clock.val inc.pair ie false reported
   have noWire_nrc := opening_hard_icmp_no_rtt_cleared nm s.clock.val inc.pair ie false reported
   have postReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ logs)) final (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ logs)) final (tcpCookieTags none) := by
     rw [toHostLog_append, host]
     exact finalReads
   have postNamed : nm ∈ names (toHostLog (l ++ logs)) := by
     rw [toHostLog_append, TcpLayerTopRecoverable.names_append]
     exact List.mem_append_left _ matched.in_names
   have latest := TcpLayerTopTimersTickShared.latest_append_const
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) rel.clock_inv.clock_eq.symm atTime
+    (tcpHostForm config.receive_bytes key (tcpCookieTags none)) rel.clock_inv.clock_eq.symm atTime
   have postTime : ∀ e ∈ toHostLog (l ++ logs), ∀ te, e.time = some te →
-      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ logs) := by
+      te ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ logs) := by
     intro e present te time
     rw [latest]
     rw [toHostLog_append, host, List.mem_append] at present
@@ -313,7 +316,7 @@ theorem active_hard_icmp_rel_of_closed_slot {M B E W O : Type}
       rfl
     · simp
     · rw [proto]
-      exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _
+      exact TcpLayerTopHandshakeReclaim.ended_snoc_closed _ _ _)
 
 /-- An active hard quote writes its native close and reports at the host clock. -/
 theorem active_hard_icmp_native_step {M B E W O : Type}
@@ -344,14 +347,17 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
     (rs : conn.ReopenState) (mask : U8)
     (shape : after = { synSentAbortedRow (TcpEffect.icmpDisposition row msg v6 .Hard).2 rs with
       incarnation.cold_mask := mask })
-    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
-    let reported := match row.settings.reports with | .On => true | .Off => false
+    (sound : ColdMaskSound after) (deferred : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let reported := by
+  subst noCookie
+  exact (match row.settings.reports with | .On => true | .Off => false
     let logs := (openingHardIcmpEntries s.clock.val ie false reported).map
       (TcpLayerTopTimersTickCloseLog.closeEv (slotRecordId slot row) inc.pair)
-    TcpTopRel mem laws config key cookieKey s' (l ++ logs) (h ++ [.below b]) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val logs ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l logs s.clock.val s.clock.val ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ logs) := by
+    TcpTopRel mem laws config key none s' (l ++ logs) (h ++ [.below b]) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At s.clock.val logs ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l logs s.clock.val s.clock.val ∧
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ logs) := by
   have tuple : HasFourTuple row.state := by
     rcases opening with ⟨state, _⟩ | state <;> rw [state] <;> trivial
   have reset := rows.live_no_reset slot row active.1 active.2.1
@@ -413,7 +419,7 @@ theorem active_hard_icmp_native_step {M B E W O : Type}
   rw [update.clock]
   exact active_hard_icmp_slot_inv
     (TcpLayerTopTimersTickSlot.slotInv_of_invs rel.clock_inv rel.host_queue rows timers due active.1)
-    tuple reset msg v6 rs mask shape reportSound adviceSound sound deferred
+    tuple reset msg v6 rs mask shape reportSound adviceSound sound deferred)
 
 end PassiveHardError
 

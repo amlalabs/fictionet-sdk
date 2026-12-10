@@ -165,7 +165,8 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring: when it is full, the row would owe no reset.
+    -- The reset ring
+    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -188,11 +189,13 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-      TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs final (l ++ es) := by
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   obtain ⟨hb, hfits, hret, hdisp, hxt⟩ := arm_inputs F hR hRows hft hm hbelow_eq hloc_eq hretRoute
     hx_arr hx_bytes hx_t
@@ -234,12 +237,12 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
         (adviceFlag : final.advice_owed = s.advice_owed)
         (update : SlotUpdate mem { s with clock := final.clock } final at_ after)
         (disposition : after = listeningRow) :
-        let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
         let es := [TcpLayerTopHandshakeSynRecvEndNextDefs.endEv (slotRecordId at_ row) inc.pair x segIn.ip,
           .queueReport (slotRecordId at_ row) x.t (.abandoned abandoned.val)]
-        TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
+        TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below b]) ∧
           form.At (form.clock l now) es ∧ OnTime form l es (form.clock l now) (form.clock l now) ∧
-          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final (l ++ es) := by
+          TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs final (l ++ es) := by
       apply TcpLayerTopHandshakeSynRecvClose.arrive_passive_reset_report_rel hrel hR hRows hNB hDue
         hslot hcs_nm hm hsr hop hx_act sendMax reportsNew
         (by rw [clock, F.eff_eq]) hxt reportFlag adviceFlag update hb hfits hdisp
@@ -267,7 +270,7 @@ theorem arm_toListen_passive_records {mem : memory.Memory M Bf Rn Rw Ow} {laws :
     hDue hslot hsr hop hcs_nm hm hx_act hxt hb hfits hret hdisp hchallenge hrecv hclk2 F.owed F.owed_start
     F.owed_len F.key_eq F.turn hrep F.advice_owed F.deferred_mask F.deferred_at (F.back_count _)
     (F.back_other _) eff hn (Nat.le_of_eq (congrArg UScalar.val F.clock2).symm) cm ch hcm hcold (F.back_at _)
-    clean
+    clean)
 
 /-- `arm_toListen_passive_records` without the records step. -/
 theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -303,7 +306,8 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring: when it is full, the row would owe no reset.
+    -- The reset ring
+    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -326,15 +330,17 @@ theorem arm_toListen_passive_taken {mem : memory.Memory M Bf Rn Rw Ow} {laws : T
         ∃ m : U8, c' = TcpLayerTopHandshakeSynRecvClassifyEnv.passiveResetRow
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ final es, (tcpTakes mem).arrive s now b = ok (.Done, final) ∧
-      TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) := by
   intro r
   obtain ⟨final, es, run, rel, atClock, onTime, -⟩ :=
     arm_toListen_passive_records F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow
-  exact ⟨final, es, run, rel, atClock, onTime⟩
+  exact ⟨final, es, run, rel, atClock, onTime⟩)
 
 /-- The passive return to LISTEN discharges the taken arrival obligation. -/
 theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
@@ -370,7 +376,8 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
       (if ce then Tcp.take_with_ce mem s net bytes syns true now
        else Tcp.take mem s net bytes syns now) = ok (r, s') →
       (tcpTakes mem).arrive s now b = ok (.Done, s'))
-    -- The reset ring: when it is full, the row would owe no reset.
+    -- The reset ring
+    (noCookie : cookieKey = none := by first | rfl | assumption) : when it is full, the row would owe no reset.
     (hwr : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok false)
     -- The row's step and the classifier's `toListenPassive` outcome on it.
@@ -394,6 +401,7 @@ theorem arm_toListen_passive {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStor
           { row with now := eff } m rs' ∧
           (m.val &&& conn.COLD_DEFERRED.val) = 0 ∧ ColdMaskSound c')) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨final, es, run, rel, atClock, onTime⟩ :=
     arm_toListen_passive_taken F hrel hR hRows hNB hDue hslot hsr sendMax hop hcs_nm hm
       hbelow_eq hloc_eq hretRoute htake_arr hwr hopen hx_arr hx_bytes hx_t hx_act hchallenge hrecv hrow

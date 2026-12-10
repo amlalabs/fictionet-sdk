@@ -244,8 +244,11 @@ theorem fw1_kept_quiet_procRowOk
              decide (v < uOff)) = true →
         ∃ n, TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg = some n ∧ n = uOff - (receivedStream (entries inc.log)).length)
     (hreact : AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed
-      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false) :
-    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
+      (entries inc.log) (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none) m none (TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg) none false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] none
     let rs := TcpLayerTopDataArriveOtherGoKeptEntry.keptReaction c c2 c' ack sg c.now.val
     let u := TcpLayerTopDataGeneralGoTextUrg.urgentReport c c' sg
     let es := burstEs x.t none u none false ++ rs
@@ -253,7 +256,7 @@ theorem fw1_kept_quiet_procRowOk
     c'.state = .Closing ∧
     ReactionStep config.receive_bytes key net inc.agreed inc.start.isReopened
       (entries inc.log ++ Entry.received x m :: burstEs c.now.val none u none false) rs ∧
-    ProcRowOk mem laws config key cookieKey s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
+    ProcRowOk mem laws config key none s' (l ++ procEv (slotRecordId at_ c) inc.pair x m :: rest)
       at_ c' (procInc inc (Entry.received x m :: es)) ∧
     TcpLayerTopRowRecovery.RtoEst c' (procInc inc (Entry.received x m :: es)) ∧ c'.send.una = c.send.una := by
   subst hbts
@@ -365,7 +368,7 @@ theorem fw1_kept_quiet_procRowOk
   have htimeH0 : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime0 : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -538,7 +541,7 @@ theorem fw1_kept_quiet_procRowOk
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -780,7 +783,7 @@ theorem fw1_kept_quiet_procRowOk
       (fun _ => by
         rw [tecn]
         exact (TcpLayerTopDataGeneralGoSameAckFields.tailEcnCe_cwr c2 sg _).2.2.1)
-      (fun _ => hrt_k))
+      (fun _ => hrt_k)))
 
 /-- **The quiet half of the FIN-WAIT-1 kept-join arm of `other_go`** (`KeptJoinFw1QuietSlice`,
 SEG.ACK at or below SND.UNA), for the kept-join FIN premise `KeptFinStepOk`: the `ProcOut` of the

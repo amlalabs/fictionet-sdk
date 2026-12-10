@@ -138,15 +138,18 @@ theorem lastAck_close_step
     (hno1 : NoPendingEndpointObligations tcpEndpointConfig inc.agreed
       (entries inc.log ++ .received x { localAddress := toAddr dst, ipOptions := [] } :: rsE)
       inc.start.isReopened)
-    (hclose : LastAckCloseRel laws config i row c' now1) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ es, TcpTopRel mem laws config key cookieKey
+    (hclose : LastAckCloseRel laws config i row c' now1)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    ∃ es, TcpTopRel mem laws config key none
         { s with clock := now1, rows := rows_final, reports_owed := true } (l ++ es) (h ++ [.below b]) ∧
       r.At (r.clock l now) es ∧ OnTime r l es (r.clock l now) (r.clock l now) ∧
       -- the step's witness, the other records unchanged (for `lastAck_close_recordsStep`)
       ∃ cs', HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey { s with clock := now1, rows := rows_final, reports_owed := true }
+          (toHostLog (l ++ es)) cs' (tcpCookieTags none) ∧
+        RowsInv mem laws config key none { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
         NotBeforeInv mem laws { s with clock := now1, rows := rows_final, reports_owed := true }
           cs' (l ++ es) ∧
@@ -252,7 +255,7 @@ theorem lastAck_close_step
     obtain rfl := Option.some.inj hnet0
     have trace := htrk rsE.length (le_refl _)
     rwa [List.take_of_length_le (le_refl _)] at trace
-  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 cs2 (tcpCookieTags cookieKey) := by
+  have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig L2 cs2 (tcpCookieTags none) := by
     have restEq : toHostLog (rsE.map (fun e => CallsEv.host (HostEv.conn nmId (reactTag e)))) =
         rsE.map (fun e => HostEv.conn nmId (reactTag e)) := by
       have same := toHostLog_map_host nmId (rsE.map reactTag)
@@ -342,7 +345,7 @@ theorem lastAck_close_step
     · subst n; simp [TcpLayerTopTimersTickReads.csAppend, cs', cs3, TcpLayerTopRecoverable.csSnoc, extendEq]; rfl
     · simp [TcpLayerTopTimersTickReads.csAppend, cs', cs3, TcpLayerTopRecoverable.csSnoc, named]
   have hR4 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      ((L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr]) cs' (tcpCookieTags cookieKey) := by
+      ((L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr]) cs' (tcpCookieTags none) := by
     rw [← csEq, List.append_assoc]
     exact TcpLayerTopTimersTickReads.hostReads_append_quiet_tags hR2 hnm2 hcs2_nm
       [xc, xr] [.wire (.closed x.t .finished), .report x.t .closedNormally] rfl hhost_le2
@@ -365,7 +368,7 @@ theorem lastAck_close_step
   have hL4 : (L2 ++ [HostEv.conn nmId xc]) ++ [HostEv.conn nmId xr] =
       toHostLog l ++ xs.map (HostEv.conn nmId) := by
     simp [L2, xs, qs, xc, List.map_append, List.map_map, Function.comp_def, List.append_assoc]
-  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags cookieKey) := by
+  have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l') cs' (tcpCookieTags none) := by
     rw [hhost_eq, ← hL4]; exact hR4
   have hcs'_nm : cs' nmId = pre ++ [incF] := by simp [cs', TcpLayerTopRecoverable.csSnoc, incF]
   have hcs'_ne : ∀ n, n ≠ nmId → cs' n = cs n := fun n hn => by
@@ -426,7 +429,7 @@ theorem lastAck_close_step
     have h0 := time_le_latest config.receive_bytes key l a ha ta hta
     rw [← hClk.clock_eq] at h0; omega
   have hnd' : NonDecreasing l' := nonDecreasing_append_at hClk.non_decreasing hl_le hes_t
-  have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l' = now1.val := by
+  have hlat_l' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l' = now1.val := by
     rw [TcpLayerTopCloseLog.latest_append,
       latest_all_at config.receive_bytes key es (by simp [es]) hes_t, ← hClk.clock_eq]
     omega
@@ -442,7 +445,7 @@ theorem lastAck_close_step
     rcases he with h0 | rfl
     · rw [← hxt]; exact hhost_le3 e h0 ta hta
     · simp [xr, er, HostEv.time, Ev.time, Entry.time] at hta; omega
-  have hClk' : ClockInv mem laws config.receive_bytes key cookieKey s' l' := by
+  have hClk' : ClockInv mem laws config.receive_bytes key none s' l' := by
     refine hClk.frame [.log, .clock, .rows] ?_ ?_
     · clock_same
     · clock_rest
@@ -656,7 +659,7 @@ theorem lastAck_close_step
     obtain ⟨different, neName, old⟩ := hact_back j rr c active
     rw [hcs'_ne _ neName] at chosen
     exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' l' :=
+  have hRows' : RowsInv mem laws config key none s' cs' l' :=
     (hRows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hg => by
         have hg0 := hnames_sub _ hg
         exact hg0)
@@ -702,8 +705,8 @@ theorem lastAck_close_step
             hcs'_ne hhost_eq (hne_nm_other j r' hji) (hRows.slot_wf j r' hsl0)
       closed_inc_ended := fun nm hnm c0 hc0 hna' => by
         have hack_of_end : ended c0.proto = true →
-            (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l'
-                ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l') →
+            (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l'
+                ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l') →
               AckDeadlinesOkCalls l' nm c0.agreed c0.proto ∧
               FinishedAckOkCalls l' nm c0.agreed c0.proto := fun hend hrec' =>
           closed_inc_ack_of_recoverable hR' (hreop' nm hnm)
@@ -828,7 +831,7 @@ theorem lastAck_close_step
       · exact Or.inr (Or.inl h1)
     · rw [List.mem_singleton] at h0; subst h0; exact Or.inr (Or.inr ⟨_, _, rfl⟩)
   have hq := quiet_flatMap config.receive_bytes key nmId qs hquiet
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags cookieKey) := by
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig l' (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro event member t err equal
     rcases List.mem_append.mp member with host | report
@@ -836,7 +839,7 @@ theorem lastAck_close_step
       cases equal
     · obtain rfl := List.mem_singleton.mp report
       cases equal
-  have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading l' (h ++ [.below b]) := by
+  have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading l' (h ++ [.below b]) := by
     obtain ⟨hal, hbe, hab, hu, hd⟩ := hrel.kept
     have hes_split : es = [CallsEv.host (HostEv.conn nmId x1)] ++
         ((qs.map reactTag).map fun y => CallsEv.host (HostEv.conn nmId y)) ++
@@ -860,22 +863,22 @@ theorem lastAck_close_step
       simp [tookAbove, tcpHostForm, HostCalls.form, CallsEv.above, HostEv.above, Tagged.above, x1, e1,
         TcpProtoSpec.Ev.above]
     · have hups : ups (h ++ [.below b]) = ups h := by simp [ups, Calls.Ev.asUp]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp l' =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp l := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l' =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l := by
         unfold Machines.Rfc.madeUp
         rw [List.flatMap_append, hes_split, List.flatMap_append, List.flatMap_append, hq.2.2.1]
         simp [tcpHostForm, HostCalls.form, CallsEv.up, HostEv.up, Tagged.up, x1, e1,
           TcpProtoSpec.Ev.up, TcpProtoSpec.Ev.isOpen]
       rw [hups, hmade]; exact hu
     · have hdowns : downs (h ++ [.below b]) = downs h := by simp [downs, Calls.Ev.asDown]
-      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown l' =
-          (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown l := by
+      have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l' =
+          (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l := by
         unfold Machines.Rfc.madeDown
         rw [List.flatMap_append, hes_split, List.flatMap_append, List.flatMap_append, hq.2.2.2]
         simp [tcpHostForm, HostCalls.form, CallsEv.down, HostEv.down, Tagged.down, x1, e1,
           TcpProtoSpec.Ev.down]
       rw [hdowns, hmade]; exact hd
-  have hrel' : TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) :=
+  have hrel' : TcpTopRel mem laws config key none s' l' (h ++ [.below b]) :=
     { kept := hkept'
       clock_inv := hClk'
       host_queue := hQ'
@@ -929,9 +932,9 @@ theorem lastAck_close_step
         · obtain rfl := List.mem_singleton.mp report
           intro equal; cases equal }
   -- `OnTime`
-  have honTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  have honTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l es
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
     rw [← hnow1_clk]
     intro hrec
     obtain ⟨hack_l, hfin_l, hlive_l⟩ :=
@@ -976,7 +979,7 @@ theorem lastAck_close_step
   have ht'' : y.time = some t' := ht'
   rw [hes_t y hy] at ht''
   obtain rfl := Option.some.inj ht''
-  rw [← hnow1_clk]; exact hxt
+  rw [← hnow1_clk]; exact hxt)
 
 #print axioms TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step
 

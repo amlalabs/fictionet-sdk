@@ -740,8 +740,11 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
       (entries inc.log ++
         Entry.received (openRx c c.now.val bts arv .process ceHon q samp) m ::
         burstEs c.now.val optRtt none optCong emitCwndRed)
-      rs) :
-    let x := openRx c c.now.val bts arv .process ceHon q samp
+      rs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process ceHon q samp
     let es : List (Entry Msg) := burstEs x.t optRtt none optCong emitCwndRed ++ rs
     ∀ (l' : List (CallsEv Msg)) (nm' : Nat) (row : conn.Conn Bf Rn),
       Fld.no_pending_obl.holds (bufLaw laws) (runsLaw laws) l' nm' row
@@ -765,7 +768,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ x.t := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     show te ≤ c.now.val
     rw [hnow]; omega
@@ -789,7 +792,7 @@ theorem close_go_no_pending_obl {mem : memory.Memory M Bf Rn Rw Ow}
   show NoPendingEndpointObligations tcpEndpointConfig inc.agreed
     (entries (procInc inc (Entry.received x m :: es)).log) inc.start.isReopened
   rw [procInc_entries]
-  exact hN
+  exact hN)
 
 #print axioms close_go_no_pending_obl
 

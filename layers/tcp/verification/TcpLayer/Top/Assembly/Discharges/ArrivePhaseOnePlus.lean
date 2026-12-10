@@ -199,10 +199,12 @@ theorem connected_synSent_plus_joined
       (now0 : U64), TcpTopInvPlus mem laws config key cookieKey s0 l0 h0 →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s0 now0 = ok (o, s'))
     (unheld : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus (mem := mem) laws config cookieKey key
-      TcpLayerTopTimersTickRtoOk.TickDeferredDue) :
+      TcpLayerTopTimersTickRtoOk.TickDeferredDue)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
-      .SynSent :=
-  TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
+      .SynSent := by
+  subst noCookie
+  exact (TcpLayerTopHandshakeSynSentPlusJoin.connected_synSent_plus now H prepareTotalPlus unheld
     (fun _ _ _ hR hRowsPlus hslot _ =>
       TcpLayerTopTimersTickRecordInputs.timerTickRecordInputsCs_of_rowsInvPlus now H.toRel hR hRowsPlus
         hslot)
@@ -210,7 +212,7 @@ theorem connected_synSent_plus_joined
     TcpLayerTopHandshakeSynSentEstReact.synAckReactOk
     (TcpLayerTopHandshakeSynSentEstTextProcRow.synAckTextArriveOk
       TcpLayerTopHandshakeSynSentEstReact.synSentFactsOk_of_records
-      TcpLayerTopHandshakeSynSentEstReact.synAckReactOk)
+      TcpLayerTopHandshakeSynSentEstReact.synAckReactOk))
 
 /-- Records-aware `SYN-RECEIVED` Phase-1 continuation wiring
 `TcpLayerTopHandshakeSynRecvDuePlus.{synRecv_due_arrive_plus, synRecv_unsent_route_plus,
@@ -235,9 +237,11 @@ theorem connected_synRecv_crossing_plus_joined
           (row.retrans.first_handoff = .Deferred ∧
             ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
         (3 ≤ row.retrans.retransmissions.val ∧
-          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val))) :
+          row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
       .SynReceived := by
+  subst noCookie
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
@@ -245,7 +249,7 @@ theorem connected_synRecv_crossing_plus_joined
   have hgo : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep :=
     TcpLayerTopHandshakeSynRecvGoStep.synRecvGoStep_of
       TcpLayerTopHandshakeSynRecvDuePlus.synRecvGoStepSyn_discharge
-  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
+  have hunsentDue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val ∧
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)) := by
     intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode
@@ -273,7 +277,7 @@ theorem connected_synRecv_crossing_plus_joined
     · exact TcpLayerTopHandshakeSynRecvDuePlus.arrive_synRecv_unsent_calm_plus H hprep
         prepareTotalPlus proto dg src dst net bytes decoded sy slot row addresses network
         datagram decode unicast syns ignore find selected state ⟨unsent, wake, retry⟩
-  have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
+  have hdue : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
       (fun row => row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_due_arrive_plus H hprep hunsentDue
       { tickInputs := fun _ _ _ hR hRowsPlus hslot _ _ =>
@@ -283,7 +287,7 @@ theorem connected_synRecv_crossing_plus_joined
           TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
             (effNow s now) H_after.toRel pos (prepareTotalPlus (effNow s now) H_after)
         hprocTaken := TcpLayerTopHandshakeSynRecvDuePlus.synRecvProcArmTakenPlus_of_go hgo }
-  have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key cookieKey s l h now
+  have hunsent : TcpLayerTopHandshakeSynRecvConnected.SynRecvRoute mem laws config key none s l h now
       (fun row => row.send.max.val ≤ row.send.iss.val) :=
     TcpLayerTopHandshakeSynRecvDuePlus.synRecv_unsent_route_plus H hprep hdue
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
@@ -376,20 +380,22 @@ theorem arrive_phase_one_plus
             (row.retrans.first_handoff = .Deferred ∧
               ¬ TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row (effNow s now)))) ∧
           (3 ≤ row.retrans.retransmissions.val ∧
-            row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val))) :
+            row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
       (now : U64) (b : Bl),
       TcpTopInvPlus mem laws config key cookieKey s l h →
       IsPhase1Arrival mem s b →
-      ArriveObl mem laws config key cookieKey s l h now b :=
-  fun now b H phase =>
+      ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (fun now b H phase =>
     TcpLayerTopHandshakeArrivalRoute.arrive_phase_one now b H phase
       (fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
         now H.toRel pos (prepareTotalPlus now H))
       (listenerTimestamp_of_rowMatchesInc H.toRel)
       (connected_synSent_plus_joined now H prepareTotalPlus unheld)
       (connected_synRecv_crossing_plus_joined now H prepareTotalPlus
-        deferred (synRecvUnsentDue now H))
+        deferred (synRecvUnsentDue now H)))
 
 end Phase1Plus
 
@@ -405,11 +411,13 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `RowEmitResidual`, no Phase-4 `RecordsPreserved`). -/
 theorem prepareStepPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     PrepareStepPlus mem laws config key cookieKey := by
-  have dueOffer : DueOfferReceiptPlus mem laws config key cookieKey :=
+  subst noCookie
+  have dueOffer : DueOfferReceiptPlus mem laws config key none :=
     dueOfferPlus_of_plus_inputs tickDeferred
-  let rowEmitPlus : RowEmitPlusResidual mem laws config key cookieKey := rowEmitPlusResidual_of_minimal
+  let rowEmitPlus : RowEmitPlusResidual mem laws config key none := rowEmitPlusResidual_of_minimal
   intro s l h now H
   have rel := H.toRel
   by_cases hcase : s.owed_len.val > 0 ∧
@@ -472,10 +480,12 @@ theorem prepareStepPlus_of_minimal
 /-- Complete `Phase4TimersPlus` builder from minimal `RowsInvPlus` inputs. -/
 theorem phaseFourTimersPlus_of_minimal
     (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
-    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey) :
-    Phase4TimersPlus mem laws config key cookieKey :=
-  phase_four_timers_plus
-    (prepareStepPlus_of_minimal tickDeferred idleRestart)
+    (idleRestart : IdleRestartReceiptPlus mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    Phase4TimersPlus mem laws config key cookieKey := by
+  subst noCookie
+  exact (phase_four_timers_plus
+    (prepareStepPlus_of_minimal tickDeferred idleRestart))
 
 end Phase4Minimal
 
@@ -626,8 +636,10 @@ theorem arriveOblPlus_of_matched_leaves
     (leaves : ArriveMatchedLeaves mem laws config key cookieKey)
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (H : TcpTopInvPlus mem laws config key cookieKey s l h) :
+    (H : TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   cases b with
   | ProbeDue p pn => exact arrive_probe_due_plus now p pn H
   | Upward up =>
@@ -664,8 +676,10 @@ theorem arriveMatchedLeaves_of_producers
     (heldExpiry : TcpLayerTopRowsInvPlusPrepare.SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row clock => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row clock ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row clock))
-    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key) :
+    (tickDeferred : TickDeferredReceiptPlus (mem := mem) laws config cookieKey key)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveMatchedLeaves mem laws config key cookieKey := by
+  subst noCookie
   exact
     { icmp := fun now p e H => TcpLayerTopHandshakeArriveIcmpEnd.arrive_icmp_plus now p e H
       discardedUnicast :=
@@ -748,7 +762,8 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
       mem.coreconvertAsMutSelf_OwedSliceOwedInst)
     (config : memory.Config) (key : Std.Array U8 32#usize)
     (arriveLeaves : ArriveMatchedLeaves mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
-    (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) :
+    (p4 : Phase4TimersPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     MeetsRfc
         (Tcp.Insts.Fictionet_coreLayerTakesAUpDatagramSharedASliceU8ErroredSharedASliceU8NoticeTcpRowReportTcpErrorPortUnreachableDatagramSharedASliceU8TcpErrorNoUnitIpSendU32TupleSendRefusalTuple
           mem)
@@ -780,10 +795,11 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
         TcpProtoSpec.HostCalls.tcpBack
         (fun _ _ => True)
         (TcpTopInvPlus mem ⟨hBuf, hRuns, hRows, hOwed⟩ config key cookieKey) := by
+  subst noCookie
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
   have hprepTotalPlus : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64), TcpTopInvPlus mem laws config key cookieKey s l h →
+      (now : U64), TcpTopInvPlus mem laws config key none s l h →
       ∃ o s', (tcpTakes mem).LayerInst.prepare s now = ok (o, s') := by
     intro s l h now H
     obtain ⟨o, s', _, run, _⟩ := p4.prepare_step now H

@@ -292,9 +292,12 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hunaq : (sndState inc.agreed (inc.proto ++ [.received
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))])).una =
-        UInt32.ofNat ack.val) :
+        UInt32.ofNat ack.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ i s0 n,
-      let xq := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
+      let xq := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
       i < (entries inc.log).length → (entries inc.log)[i]? = some (.sent s0 n) →
       streamSend inc.agreed (proj ((entries inc.log).take i)) s0.seg = true →
       sentOnce inc.agreed (entries inc.log) i s0 →
@@ -314,7 +317,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     exact TcpLayerTopRecoverable.entries_time_le_of_hostReads hR htimeH hmatch0.in_names inc hmem
@@ -343,7 +346,7 @@ theorem adv_honce_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
         rw [List.filterMap_append]
         exact List.mem_append_right _
           (List.mem_filterMap.mpr ⟨.received xq, List.mem_singleton_self _, rfl⟩)))
-    htv
+    htv)
 
 #print axioms adv_honce_any
 

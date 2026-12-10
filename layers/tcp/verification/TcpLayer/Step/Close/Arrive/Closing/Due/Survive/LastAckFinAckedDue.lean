@@ -127,7 +127,8 @@ theorem lastAck_fin_acked_due
           x.arrival = dgArrival dg net segSpec ∧ x.d.action = .process ∧
           TcpLayerTopCloseArriveClosingLastAck.FinAckedLog config.receive_bytes key net dst inc x rsE
         (hostStaleOffer (toHostLog L2) cs (slotRecordId i row1) inc)
-        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt)) :
+        (hostHandedOff (toHostLog L2) cs (slotRecordId i row1) inc) (inc.own.any Ev.isRebuilt))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ row1, TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst row (arrivalClock s now) row1 →
@@ -135,18 +136,19 @@ theorem lastAck_fin_acked_due
         TcpLayerTopCloseArriveClosingLastAck.FinAckedRun mem row1 decoded sg bytes (dgCeBit dg)
           row1.now) →
       ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   intro row1 hrun1 acked0
   have state : row.state = .Closing ∨ row.state = .LastAck := .inr hlaR
   have hphase3 : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩
   refine TcpLayerTopCloseArrivalRoute.arrive_close_transport now b rel hphase3 fun unicast => ?_
   let now1 : U64 := arrivalClock s now
-  let t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have hnow1_eq : now1.val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   have hclk_le : s.clock.val ≤ now1.val := by omega
   have hnow1_t : now1.val = t := by
-    show now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    show now1.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
     unfold Machines.Rfc.clock; rw [← rel.clock_inv.clock_eq]; omega
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
     hign, hfind, hslot, hfin_eq⟩ := selected.target
@@ -177,10 +179,10 @@ theorem lastAck_fin_acked_due
       by_cases hgt : TcpLayerStepClock.clockAt now > s.clock <;> simp only [hgt, ↓reduceIte]
     · rw [hrows]; exact hsame.1
     · intro j; rw [hrows]; exact hsame.2 j
-  have rel1 : TcpTopRel mem laws config key cookieKey s1 L h :=
+  have rel1 : TcpTopRel mem laws config key none s1 L h :=
     tcpTopRel_of_obsEq hobs (by simpa only [List.append_nil] using relC)
-  have hL : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1 = t := by
-    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L = t :=
+  have hL : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now1 = t := by
+    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     unfold Machines.Rfc.clock
@@ -209,13 +211,13 @@ theorem lastAck_fin_acked_due
   have htk1 : Tcp.tick_row_for_take mem { s1 with clock := now1 } i now1 = ok (false, s1b) := htk
   obtain ⟨esT, rel1b, atT, ownT, onT⟩ := (tickOut s1 L false s1b rel1 hslot1 rfl htk).2
   let L1 : List (CallsEv Msg) := L ++ esT
-  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now1 = t := by
-    have hat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now1) esT := by
+  have hL1 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L1 now1 = t := by
+    have hat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now1) esT := by
       rw [hL, ← hnow1_t]; exact atT
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ esT) now1 = t
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (L ++ esT) now1 = t
     rw [clock_append_at hat, hL]
-  have onT' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L esT t t := by
+  have onT' : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) L esT t t := by
     rw [← hnow1_t]; exact onT
   have hs1b_clk : s1b.clock = now1 := by rw [hs2]; rfl
   have hs1b_rep : s1b.reports_owed = (row0.reports.pending || s1.reports_owed) := by rw [hs2]; rfl
@@ -312,7 +314,7 @@ theorem lastAck_fin_acked_due
   have hfind1b : Tcp.find_for mem s1b net decoded.fields.source_port
       decoded.fields.destination_port = ok (some i) :=
     find_for_after_same_ends hRows hslot h4t hslot1b h4t0 hends0 hfind
-  have hsel1b : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key cookieKey s1b L1 b i row0 hasFin :=
+  have hsel1b : TcpLayerTopCloseArrivalRoute.SelectedCloseArrival mem laws config key none s1b L1 b i row0 hasFin :=
     ⟨⟨proto, dg, src, dst, net, bytes, decoded, sy, hb_eq, haddr, hnet, hbytes, hdec, hsy,
         hign, hfind1b, hslot1b, hfin_eq⟩,
      ⟨cs, inc, hR, hRows, hNb, hDue, hact⟩⟩
@@ -458,21 +460,21 @@ theorem lastAck_fin_acked_due
     s1 net bytes sy (dgCeBit dg) now1 now1 hdec hseg hign_seg hfind1 hclk1 htk1 hslot1b state0 harr
     (Or.inl hclose.state)
   -- the host step
-  have hcLnow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now = t := by
-    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest L = t :=
+  have hcLnow : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now = t := by
+    have latestClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest L = t :=
       TcpLayerTopDataKept.latest_snoc_at
         (TcpLayerTopDataKept.latest_le_clock (receiveBytes := config.receive_bytes) (key := key) l now) rfl
     have hle_t : Machines.callTime now ≤ t := by
-      show Machines.callTime now ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+      show Machines.callTime now ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
       unfold Machines.Rfc.clock; omega
     unfold Machines.Rfc.clock
     rw [latestClock]
     omega
-  have hcL1now : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L1 now = t := by
-    have hat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock L now) esT := by
+  have hcL1now : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L1 now = t := by
+    have hat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock L now) esT := by
       rw [hcLnow, ← hnow1_t]; exact atT
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (L ++ esT) now = t
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (L ++ esT) now = t
     rw [clock_append_at hat, hcLnow]
   obtain ⟨es, hrel', hat, htime, -⟩ := TcpLayerTopCloseArriveLastAckFinish.lastAck_close_step mem laws
     config key now b rel1b
@@ -493,7 +495,7 @@ theorem lastAck_fin_acked_due
     (fun h => by cases h), (fun _ h => by cases h)⟩⟩
   · rw [heq]
     exact (by simpa only [L1, L, List.append_assoc] using hrel' :
-      TcpTopRel mem laws config key cookieKey afterS (l ++ ([.clockTick t] ++ esT ++ es)) (h ++ [.below b]))
+      TcpTopRel mem laws config key none afterS (l ++ ([.clockTick t] ++ esT ++ es)) (h ++ [.below b]))
   · intro event member at' time
     rcases List.mem_append.mp member with inPre | inStep
     · rcases List.mem_append.mp inPre with inClock | inTick

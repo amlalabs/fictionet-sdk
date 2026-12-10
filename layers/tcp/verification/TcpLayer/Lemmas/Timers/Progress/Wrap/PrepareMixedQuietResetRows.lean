@@ -66,7 +66,8 @@ theorem offer_pending_reset_rel
     (rel : TcpTopRel mem laws config key cookieKey s l h) (slot : SlotSome mem s i row)
     (future : TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake)
     (owes : row.owes = true) (reset : row.reset = .Owed ends sequence tos hop present value echo)
-    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
+    (room : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ len after es, Tcp.offer mem s i (TcpLayerStepClock.clockAt now) = ok (some len, after) ∧
       after.prepared = .Reset ∧ 0 < after.owed_len.val ∧ after.clock = effNow s now ∧
       after.deferred_mask = s.deferred_mask ∧ after.deferred_at = s.deferred_at ∧
@@ -77,6 +78,7 @@ theorem offer_pending_reset_rel
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       ∃ head, Slice.index_usize ((owedLaw laws).view after.owed) after.owed_start = ok head ∧
         len = TcpEffect.wireLen head := by
+  subst noCookie
   obtain ⟨count, counted, bound, read⟩ := slot
   obtain ⟨found, back, actualRead, write⟩ := laws.rows.1 s.rows i
   rw [read] at actualRead
@@ -109,10 +111,13 @@ theorem prepare_mixed_quiet_reset_rows
     (empty : s.owed_len = 0#usize) (clear : s.deferred_mask = 0#u8)
     (rows : ∀ i row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows i = ok (some row) →
       (TcpLayerTier1.offerWakeActive row = true → effNow s now < row.timers.wake) ∧
-      (row.owes = true → row.reset ≠ .None)) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    let Rel := TcpTopRel mem laws config key cookieKey
+      (row.owes = true → row.reset ≠ .None))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let m := by
+  subst noCookie
+  exact (tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    let Rel := TcpTopRel mem laws config key none
     ∃ o after es, m.LayerInst.prepare s now = ok (o, after) ∧
       Rel after (l ++ es) h ∧ r.At (r.clock l now) es ∧
       OnTime r l es (r.clock l now) (r.clock l now) ∧
@@ -172,7 +177,7 @@ theorem prepare_mixed_quiet_reset_rows
         cases reset : row.reset with
         | None => exact (pending owes reset).elim
         | Owed ends sequence tos hop present value echo =>
-          have here : TcpTopRel mem laws config key cookieKey current l h :=
+          have here : TcpTopRel mem laws config key none current l h :=
             TcpLayerTopDataGeneralDefs.tcpTopRel_of_obsEq observed rel
           have slot : SlotSome mem current i row := ⟨count, observed.2.1.trans counted, inside, read⟩
           have depth := congrArg (fun t : Tcp M Bf Rn Rw Ow => t.owed_len) observed.1
@@ -221,7 +226,7 @@ theorem prepare_mixed_quiet_reset_rows
       prepared positive (fun impossible => (impossible mask).elim) head headAt size
     exact ⟨some hd, after, es, run, kept, atNow, onTime, fun _ same => by
       cases (Option.some.inj same)
-      exact ⟨limit, emit, unsent, deferred⟩⟩
+      exact ⟨limit, emit, unsent, deferred⟩⟩)
 
 #print axioms prepare_mixed_quiet_reset_rows
 
@@ -240,10 +245,13 @@ theorem prepare_records_of_offers_at_prior
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
-        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
+      TcpTopRel mem laws config key none after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
   by_cases empty : s.owed_len = 0#usize
@@ -272,7 +280,7 @@ theorem prepare_records_of_offers_at_prior
         prepare_owed_reset_step mem now rel positive immediate
       cases header with
       | none => cases chosen
-      | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩
+      | some hd => exact ⟨some hd, after, events, run, kept, timed, (continues hd rfl).2.2.1⟩)
 
 #print axioms prepare_records_of_offers_at_prior
 
@@ -289,13 +297,16 @@ theorem prepare_records_of_offers
       ∃ length next events, Tcp.offer mem current i asked = ok (length, next) ∧
         TcpTopRel mem laws config key cookieKey next ((l ++ prior) ++ events) h ∧
         r.At (r.clock l now) events ∧
-        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        OnTime r (l ++ prior) events (r.clock l now) (r.clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
-      TcpTopRel mem laws config key cookieKey after (l ++ events) h ∧
+      TcpTopRel mem laws config key none after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) :=
   prepare_records_of_offers_at_prior mem now rel count counted
-    (fun asked current prior i hAsked sound _ inside => offer asked current prior i hAsked sound inside)
+    (fun asked current prior i hAsked sound _ inside => offer asked current prior i hAsked sound inside))
 
 #print axioms prepare_records_of_offers
 

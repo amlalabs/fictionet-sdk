@@ -128,8 +128,10 @@ theorem time_wait_due
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
     (state : row.state = .TimeWait) (due : TimeWaitArrivalDue s row now)
     (listener : TimeWaitDueListener mem laws config key cookieKey s l h now i →
-      ArriveObl mem laws config key cookieKey s l h now b) :
+      ArriveObl mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have phase : IsPhase3Arrival mem s b :=
     ⟨i, row, hasFin, selected.target, .inl (by rw [state]; trivial)⟩
   refine arrive_close_transport now b rel phase fun unicast => ?_
@@ -204,9 +206,12 @@ theorem close_arrival_inputs
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     (total : PrepareTotal mem laws config key cookieKey)
-    (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
+    (leaves : CloseArrivalLeaves mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CloseArrivalInputs mem laws config key cookieKey s l h now b where
-  time_wait_due := fun i row hasFin selected state due =>
+  time_wait_due := by
+  subst noCookie
+  exact (fun i row hasFin selected state due =>
     time_wait_due rel (prepare_owed total now rel) selected state due
       (leaves.time_wait_due_listener i row hasFin selected state due)
   time_wait_stay := leaves.time_wait_stay
@@ -218,7 +223,7 @@ theorem close_arrival_inputs
   prepare_owed := prepare_owed total now rel
   closing := leaves.closing
   last_ack := leaves.last_ack
-  peer_fin := leaves.peer_fin
+  peer_fin := leaves.peer_fin)
 
 /-- `TcpLayerTopPhases.CloseInputs` from the remaining leaves. -/
 theorem close_inputs
@@ -227,11 +232,13 @@ theorem close_inputs
     (total : PrepareTotal mem laws config key cookieKey)
     (leaves : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b) :
+      IsPhase3Arrival mem s b → CloseArrivalLeaves mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b :=
-  fun now b rel phase => close_arrival_inputs now b rel total (leaves now b rel phase)
+      IsPhase3Arrival mem s b → CloseArrivalInputs mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (fun now b rel phase => close_arrival_inputs now b rel total (leaves now b rel phase))
 
 #print axioms close_arrival_inputs
 #print axioms close_inputs

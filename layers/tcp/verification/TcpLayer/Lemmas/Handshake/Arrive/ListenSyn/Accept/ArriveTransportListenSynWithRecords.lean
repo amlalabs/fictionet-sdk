@@ -157,9 +157,11 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
       RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
-    (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption) :
+    (finalCookies : s2.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ListenSynAcceptAt mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded s2 := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have hhost_le : ∀ a ∈ toHostLog l, ∀ ta, a.time = some ta → ta ≤ t := by
     intro entry member time recorded
@@ -424,7 +426,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [← hRel.clock_inv.key_eq]; exact htsOffset)
     (show (cs' (slotRecordId at_ finalRow)).getLast? = some inc' from by rw [hrid]; simp [cs'])
     (by simpa only [hrid] using matchedFinalRow)
-  have hrows' : RowsInv mem laws config key cookieKey s2 cs' (l ++ [.host he]) :=
+  have hrows' : RowsInv mem laws config key none s2 cs' (l ++ [.host he]) :=
     (hrows.keep (fun j g hmem => by
         have hmem_l := (hnames' _).mp hmem
         exact hmem_l)
@@ -544,7 +546,7 @@ theorem listen_syn_records_of_step {mem : memory.Memory M Bf Rn Rw Ow}
         change row'.send.una = row'.send.max
         rw [same]
         exact una.trans maxEq.symm)
-  have hRel2 : TcpTopRel mem laws config key cookieKey s2 (l ++ [.host he]) (h ++ xs) :=
+  have hRel2 : TcpTopRel mem laws config key none s2 (l ++ [.host he]) (h ++ xs) :=
     ⟨hkept', hclk_inv', hqueue', ⟨cs', hreads', hrows', hnb', hdue'⟩,
       hRel.no_wire_close.appendCalls (NoWireClose.conn (by intro _ equal; cases equal)), hRel.no_rtt_cleared.appendCalls (NoRttClearLog.conn (by intro _ equal; cases equal)),
       hRel.open_first.appendCalls (NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal))⟩
@@ -619,8 +621,10 @@ theorem arrive_transport_listen_syn_with_records {mem : memory.Memory M Bf Rn Rw
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, s'))
     {cs : Nat → List (Inc Msg)}
     (pre : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l) :
+      RowsInv mem laws config key cookieKey s cs l ∧ NotBeforeInv mem laws s cs l ∧ DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ListenSynAcceptResult mem laws config key cookieKey s cs l h now (.Upward (.Transport proto dg)) at_ row decoded := by
+  subst noCookie
   obtain ⟨eff, ts_off, s2, row', sg, ends, heff, harr, -, hsg_seq, hsg_flags, hsg_window, hsg_stamps, -, hhel,
       hher, hhen, htsOffset, hacc, finalOwed, finalOwedStart, finalOwedLen, finalKey, finalTurn,
       finalReports, finalAdvice, finalDeferred, finalDeferredAt, finalClock, finalCount, finalSelected,

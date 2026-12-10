@@ -69,7 +69,8 @@ theorem tick_row_tw_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -83,6 +84,7 @@ theorem tick_row_tw_rel_with_reads {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Ms
       NotBeforeInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       DueInv mem laws (raiseFlags row1 { s with rows := back (some row1) }) cs' (l ++ es) ∧
       ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other, _⟩ :=
     tick_row_tw_rel_with_timing hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun htw
   exact ⟨es, holds, atNow, own, gen, ends, state, events, cs', reads, rows, notBefore, due, other⟩
@@ -101,12 +103,14 @@ theorem tick_row_tw_rel {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (htw : row.state = conn.State.TimeWait ∧
       ((row.timers.time_wait.val ≤ now.val ∧ row.timers.time_wait.val < seq.FAR.val) ∨
-       (now = seq.FAR ∧ row.incarnation.tw_at_far = true))) :
+       (now = seq.FAR ∧ row.incarnation.tw_at_far = true)))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key cookieKey (raiseFlags row1 { s with rows := back (some row1) })
         (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       row1.generation = row.generation ∧ row1.ends = row.ends ∧ row1.state = .Closed := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := hRel.witness
   obtain ⟨es, relation, atNow, own, generation, ends, closed, _, _⟩ :=
     tick_row_tw_rel_with_reads hRel hR hRows oldNotBefore oldDue hnow hslot hmut hrun htw

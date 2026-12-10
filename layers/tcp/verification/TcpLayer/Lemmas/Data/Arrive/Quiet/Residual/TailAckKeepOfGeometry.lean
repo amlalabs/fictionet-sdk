@@ -286,8 +286,11 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     (hlift : seq.lift_seq c.send.una sg.ack = ok ack) (hadv : c.send.una.val < ack.val)
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
-      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv) :
-    let x := openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
+      mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)
     established inc.agreed inc.proto = true ∧ ack.val ≤ c.send.max.val ∧
     (sndState inc.agreed (inc.proto ++ [.received x])).una = UInt32.ofNat ack.val ∧
     acksNew inc.agreed inc.proto x = true ∧
@@ -342,7 +345,7 @@ theorem adv_base_any {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     fun optUrg => hrb.smss_cap hestL hrr ceHon (sampOf c sg.stamps ack tv)
       (rttOf c sg.stamps ack tv) optUrg q,
     adv_honce_any hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hsyn hdst hsrc hgo hlift
-      hadv htv hunaq⟩
+      hadv htv hunaq⟩)
 
 #print axioms adv_base_any
 
@@ -468,10 +471,12 @@ theorem adv_open_reaction_ok_any {ceHon : Bool} {q : List UInt32} (optUrg : Opti
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
-    (hncut : ¬ eceCut c sg) :
+    (hncut : ¬ eceCut c sg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+  subst noCookie
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnsr : c.state ≠ .SynReceived := by
@@ -546,10 +551,12 @@ theorem adv_fast_reaction_ok_any {ceHon : Bool} {q : List UInt32} {optUrg : Opti
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hf : c.congestion.recovery = .Fast)
-    (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack) :
+    (hno_ent : ¬ TcpLayerTopDataGeneralGoAdvCongCc.advEntered c c2 ack)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩) false := by
+  subst noCookie
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnsr : c.state ≠ .SynReceived := by

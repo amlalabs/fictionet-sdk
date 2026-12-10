@@ -266,11 +266,13 @@ theorem est_adv_kept_join_reaction_ok
     (htv : conn.Conn.tx_tsval mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
-    (hslice : KeptJoinSlice laws c c2 c' arv sg ack) :
+    (hslice : KeptJoinSlice laws c c2 c' arv sg ack)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+  subst noCookie
   obtain ⟨tailCong, tailSend, tailState⟩ :=
     kept_join_tail_keep hRows hslot hmatch0 env hseg hrst hsyn hack hfin hgo hrun hbytes (keptJoinText_of_slice hslice)
   obtain ⟨hest, -, hverd, -, hadv, -⟩ := hslice

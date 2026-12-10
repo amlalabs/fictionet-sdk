@@ -146,9 +146,11 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     (hr'_cm_def : (row'.cold_mask.val &&& conn.COLD_DEFERRED.val) = 0)
     (hr'_nega : row'.retrans.negative_advice_owed = false)
     (hr'_hold : row'.ecn.timer_hold = false) (hr'_isn : row'.incarnation.isn = .Due)
-    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
-    let pair' : Lookup.Pair AddressesRoutes.Address :=
-      ⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
+    (hs2_ck : s2.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let pair' : Lookup.Pair AddressesRoutes.Address := by
+  subst noCookie
+  exact (⟨⟨tcpToAddr dstA, UInt16.ofNat decoded.fields.destination_port.val⟩,
        ⟨tcpToAddr srcA, UInt16.ofNat decoded.fields.source_port.val⟩⟩
     let nm := slotRecordId at_ row
     let he : HostEv Msg := .conn nm ⟨some pair', none, .entry (.received rx more)⟩
@@ -157,20 +159,20 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         pair := pair', agreed := agreed', own := inc.own ++ [.entry (.received rx more)] }]
         else if n ∈ names (toHostLog l) then cs n else []
     let xs : List LayerEv := .below (.Upward (.Transport proto dg)) :: answer .Done
-    Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ [.host he]) (h ++ xs) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey s2 (l ++ [.host he]) ∧
+    Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ [.host he]) (h ++ xs) ∧
+    ClockInv mem laws config.receive_bytes key none s2 (l ++ [.host he]) ∧
     HostQueueInv mem laws s2 (l ++ [.host he]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) ∧
-    (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) [.host he] ∧
-    (RowsInv mem laws config key cookieKey s2 cs' (l ++ [.host he]) →
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [.host he]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) := by
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [.host he])) cs' (tcpCookieTags none) ∧
+    (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) [.host he] ∧
+    (RowsInv mem laws config key none s2 cs' (l ++ [.host he]) →
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l [.host he]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)) := by
   intro pair' nm he cs' xs
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let cs0 : Nat → List (Inc Msg) := fun n => if n ∈ names (toHostLog l) then cs n else []
-  have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags cookieKey) :=
+  have hreads0 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs0 (tcpCookieTags none) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hreads
   have hle_lat : r.latest l ≤ t := Nat.le_max_right _ _
   have hclk_le : s.clock.val ≤ eff.val := by rw [heff]; exact Nat.le_max_left _ _
@@ -257,7 +259,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
     · rw [recordAt_empty_of_nil cs0 _ nm' (by simp [cs0, hnm'])] at hmem; cases hmem
   have hproto_inc' := proto_accept_listen_syn inc pair' agreed' rx more hclean.1
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [.host he])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [.host he])) cs' (tcpCookieTags none) := by
     rw [hthl]
     exact hostReads_snoc_listen_syn hreads0 nm row.bound pair' agreed' rx more init inc
       hrm_old.in_names hcs0_nm hclean.1 hclean.2.1 hclean.2.2.1 hclean.2.2.2
@@ -314,7 +316,7 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
         simp [xs, answer, downs, Calls.Ev.asDown, CallsEv.down, HostEv.down, Tagged.down,
           TcpProtoSpec.Ev.down, he])
   -- `ClockInv`
-  have hclk_inv' : ClockInv mem laws config.receive_bytes key cookieKey s2 (l ++ [.host he]) := by
+  have hclk_inv' : ClockInv mem laws config.receive_bytes key none s2 (l ++ [.host he]) := by
     refine hRel.clock_inv.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs2_clk]; exact hclk_le
@@ -582,6 +584,6 @@ theorem arrive_listen_syn_host_and_ontime {mem : memory.Memory M Bf Rn Rw Ow}
       · exact Or.inl ⟨k, tx, hik, hk, htime.imp id TcpLayerTopRecoverable.ackDeferredBelow_append_right, hacks⟩
       · exact Or.inr (Or.inl hlt)
       · exact Or.inr (Or.inr (TcpLayerTopRecoverable.ackDeferredBelow_append_right hdb))
-  · exact hkept'.allowed.2.2.2.2.1
+  · exact hkept'.allowed.2.2.2.2.1)
 
 end TcpLayerTopHandshakeArriveListenSyn

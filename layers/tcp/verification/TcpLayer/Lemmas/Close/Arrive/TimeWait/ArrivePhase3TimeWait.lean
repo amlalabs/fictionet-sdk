@@ -87,8 +87,10 @@ theorem arrive_phase3_timeWait_live_taken
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TimeWaitTakenRecords mem laws config key cookieKey s cs l h now b := by
+  subst noCookie
   have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, slot, _⟩ := htarg
     exact slot
@@ -131,8 +133,10 @@ theorem arrive_phase3_timeWait_live
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, hNb, hDue, hchal_cs⟩ := challengeRead
   exact (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
     unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toTaken.toArriveObl
@@ -166,10 +170,12 @@ theorem arrive_phase3_timeWait_live_records
           (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
           row.incarnation.challenge.window_ms.val)
     (hopen_all : ∀ cs inc (c' : conn.Conn Bf Rn) (x : Rx) (now1 : U64),
-      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x) :
-    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b :=
-  (arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
-    unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords
+      ActiveRowInc mem laws s cs l i row inc → TwStayRel row c' now1 inc x → TwStayOpen row c' inc x)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  subst noCookie
+  exact ((arrive_phase3_timeWait_live_taken mem laws config key now b hrel htarg htw hnot_tw hnot_ut
+    unicast farRto offerRead hR hRows hNb hDue hchal_cs hopen_all).toArriveOblRecords)
 
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live
 #print axioms TcpLayerTopCloseArriveTimeWait.arrive_phase3_timeWait_live_records

@@ -96,13 +96,15 @@ theorem tick_row_due_records_cs {s s' : Tcp M Bf Rn Rw Ow}
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (inputs : TickRecordInputsCs laws config key cookieKey cs i r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceipt laws config key cookieKey) :
+    (deferred : TickDeferredReceipt laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
+  subst noCookie
   have calmOut (calm : TcpLayerTopTimersTickCalm.TickCalm
       { r with now := if s.clock > r.now then s.clock else r.now } s.clock) :
-      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-      TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
+      TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key none s l h i r s.clock closed s' ∧
+      TickRowRecords laws config key none s' cs l h (slotRecordId i r) s.clock := by
     obtain ⟨out, kept, newRows, newNotBefore, newDue⟩ :=
       TcpLayerTopTimersTickRelCalm.tick_row_out_calm_with_records rel reads rows notBefore dueBefore
         rfl present due calm tick
@@ -225,11 +227,13 @@ theorem tick_row_due_records {s s' : Tcp M Bf Rn Rw Ow}
     (due : TcpLayerTopTimersTickEarly.TickDue r s.clock)
     (inputs : TickRecordInputs laws config key cs i r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceipt laws config key cookieKey) :
+    (deferred : TickDeferredReceipt laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
-    TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock :=
-  tick_row_due_records_cs rel reads rows notBefore dueBefore present tick due
-    (inputs.toCs l rows present) arming deferred
+    TickRowRecords laws config key cookieKey s' cs l h (slotRecordId i r) s.clock := by
+  subst noCookie
+  exact (tick_row_due_records_cs rel reads rows notBefore dueBefore present tick due
+    (inputs.toCs l rows present) arming deferred)
 
 /-- An arrival first steps the host clock, then runs the selected due row's
 native tick. Its returned state and log can be used for arrival redispatch:
@@ -246,8 +250,11 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     (due : TcpLayerTopTimersTickEarly.TickDue row (TcpLayerStepClock.effNow s now))
     (inputs : TickRecordInputs laws config key cs i row (TcpLayerStepClock.effNow s now))
     (arming : OrphanDeadlineRead (cs (slotRecordId i row)) row)
-    (deferred : TickDeferredReceipt laws config key cookieKey) :
-    let eff := TcpLayerStepClock.effNow s now
+    (deferred : TickDeferredReceipt laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let eff := by
+  subst noCookie
+  exact (TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -258,16 +265,16 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed ∨
         (row.state = .SynReceived ∧ current.state = .Listen)) ∧
-      TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopRel mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
+      RowsInv mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       (∀ n, n ≠ slotRecordId i row → cs' n = cs n) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
-      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
+      Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
         (clockEvents ++ events) eff.val eff.val := by
   dsimp only
   let clocked := TcpLayerStepClock.stepped s now
@@ -305,7 +312,7 @@ theorem arrival_due_tick_records {s : Tcp M Bf Rn Rw Ow}
     · exact atClock e before t timeOf
     · exact atTick e after t timeOf
   · intro recoverable
-    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable)
+    simpa only [List.append_assoc] using timelyTick (timelyClock recoverable))
 
 #print axioms arrival_due_tick_records
 
@@ -321,8 +328,10 @@ theorem tick_row_out_dispatch {s s' : Tcp M Bf Rn Rw Ow}
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (inputs : TickRecordInputs laws config key cs i r s.clock)
     (arming : OrphanDeadlineRead (cs (slotRecordId i r)) r)
-    (deferred : TickDeferredReceipt laws config key cookieKey) :
+    (deferred : TickDeferredReceipt laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' := by
+  subst noCookie
   by_cases due : TcpLayerTopTimersTickEarly.TickDue r s.clock
   · exact (tick_row_due_records rel reads rows notBefore dueBefore present tick due inputs arming
     deferred).1

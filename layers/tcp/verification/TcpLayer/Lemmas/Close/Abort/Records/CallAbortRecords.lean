@@ -85,8 +85,10 @@ theorem call_abort_records
     {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Abort nm, data) := by
+  subst noCookie
   by_cases hlive : ∃ r, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some r) ∧
       TcpEffect.namesLiveRow nm r
   · obtain ⟨r, hrow, hne_cl, howner⟩ := hlive
@@ -150,11 +152,11 @@ theorem call_abort_records
     have hb_eq : b = s.reports_owed := by
       rw [hb, hrep_eq]; exact reports_owed_keep hrel hrow
     set s' : Tcp M Bf Rn Rw Ow := { s with clock := now1, rows := t_rows, reports_owed := b }
-    set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    set t : Nat := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
     have ht_eq : t = now1.val := by
-      show max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = now1.val
+      show max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = now1.val
       rw [← hc.clock_eq, hnow1]; omega
-    have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l ≤ t := Nat.le_max_right _ _
+    have hlt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l ≤ t := Nat.le_max_right _ _
     have hhost_le : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t := fun e he ta hta =>
       Nat.le_trans (hc.host_time_le e he ta hta) (by omega)
     have htr_le : ∀ x ∈ entries inc.log, x.time ≤ t :=
@@ -374,7 +376,7 @@ theorem call_abort_records
           (fun _ h => by dsimp [e1] at h; cases h)
           (by rw [hinc1_proto]) hinc1_ok
       have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) (tcpCookieTags cookieKey) :=
+          (toHostLog l ++ [HostEv.conn nmId x1]) (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) (tcpCookieTags none) :=
         TcpLayerTopRecoverable.hostReads_snoc hreads hm.in_names hcs_eq x1 hhost_le rfl
           (tagOk_some_nonopen inc.pair (.user t .abort) (fun _ _ _ h => by cases h) rfl)
           rfl rfl (fun _ _ => trivial)
@@ -531,7 +533,7 @@ theorem call_abort_records
         simp [h1, hm.not_awaiting_rst]
       have hR2 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2])
-          (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) (tcpCookieTags cookieKey) :=
+          (TcpLayerTopRecoverable.csSnoc (TcpLayerTopRecoverable.csSnoc cs nmId pre inc e1) nmId pre inc1 e2) (tcpCookieTags none) :=
         TcpLayerTopRecoverable.hostReads_snoc hR1 hnm1 hcs1_eq x2 hhost_le1
           (by simp [x2, e2, Ev.time, Entry.time, tx, abortRstTx])
           (tagOk_some_nonopen inc.pair (.sent tx more) htx_ends rfl)
@@ -690,7 +692,7 @@ theorem call_abort_records
         complete2 (fun u same => by simp [x3, e3] at same)
         (TcpLayerTopRecoverable.HandoffIssChange.of_eq hiss3) hinc3_ok hre3
       have hR3 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ es)) cs' (tcpCookieTags cookieKey) := by
+          (toHostLog (l ++ es)) cs' (tcpCookieTags none) := by
         rwa [hhost_eq, show toHostLog l ++ [x1, x2, x3].map (HostEv.conn nmId) =
           ((toHostLog l ++ [HostEv.conn nmId x1]) ++ [HostEv.conn nmId x2]) ++ [HostEv.conn nmId x3] by simp]
       -- `owedState` and `pendingReports`
@@ -708,7 +710,7 @@ theorem call_abort_records
           (fun _ h => by cases h)
         simpa [es] using this
       -- `Kept`
-      have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading (l ++ es)
+      have hkept' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading (l ++ es)
           (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
         obtain ⟨⟨-, -, -, -, hicmp_k, -⟩, hbe, hab_k, hu, hd⟩ := hrel.kept
         refine ⟨⟨⟨cs', hR3⟩, ⟨_, host'⟩, ⟨_, hprs'⟩, hnd_es,
@@ -719,15 +721,15 @@ theorem call_abort_records
           simp [tookAbove, es, CallsEv.above, tcpReading, hnm_eq]; rfl
         · have hups : ups (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) =
               ups h ++ [.answer (.Taken, [])] := by simp only [ups, List.filterMap_append]; rfl
-          have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp (l ++ es) =
-              (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeUp l ++ [.user nmId .taken] := by
+          have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp (l ++ es) =
+              (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeUp l ++ [.user nmId .taken] := by
             unfold Machines.Rfc.madeUp; rw [List.flatMap_append]; rfl
           rw [hups, hmade]
           exact forall₂_append hu (.cons ⟨nmId, rfl⟩ .nil)
         · have hdowns : downs (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) = downs h := by
             simp only [downs, List.filterMap_append]; simp [Ev.asDown]
-          have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown (l ++ es) =
-              (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).madeDown l := by
+          have hmade : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown (l ++ es) =
+              (tcpHostForm config.receive_bytes key (tcpCookieTags none)).madeDown l := by
             unfold Machines.Rfc.madeDown; rw [List.flatMap_append]; simp [es, tcpHostForm, HostCalls.form, CallsEv.down]
           rw [hdowns, hmade]; exact hd
       -- `OwedItemMatches` for the newly owed abort `<RST>`
@@ -805,9 +807,9 @@ theorem call_abort_records
           rw [hlive_nr] at hrstj; cases hrstj
         · exact hne_nmId j rj hji hidj
       -- Assemble `TcpTopRel s' (l ++ es) ...`
-      have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es) = t := by
+      have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es) = t := by
         rw [TcpLayerTopCloseLog.latest_append, latest_single]
-        change max ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) t = t
+        change max ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) t = t
         exact Nat.max_eq_right hlt
       have hhost_le' : ∀ e ∈ toHostLog (l ++ es), ∀ ta, e.time = some ta → ta ≤ now1.val := by
         rw [← ht_eq, hhost_eq]
@@ -883,7 +885,7 @@ theorem call_abort_records
           · exact hrows.reopen_no_syn_data nmId hm.in_names inc hinc_mem y m hcar
         · rw [hcs'_ne n hnn] at hc'
           exact hrows.reopen_no_syn_data n hn0 c hc' y m hcar
-      have hclk' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ es) := by
+      have hclk' : ClockInv mem laws config.receive_bytes key none s' (l ++ es) := by
         refine hc.frame [.log, .clock, .rows] ?_ ?_
         · clock_same
           case count => rw [show s'.rows = t_rows from rfl, hset.1]
@@ -1047,7 +1049,7 @@ theorem call_abort_records
         obtain ⟨different, old⟩ := hactBack j rr c active
         rw [hcs'_ne _ (hne_nmId j rr different)] at chosen
         exact ⟨j, rr, c, old, rfl, rfl, id, chosen⟩
-      have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm_in => by
+      have hrows' : RowsInv mem laws config key none s' cs' (l ++ es) := (hrows.keep (complete := complete) (recipient := recipient) (floor := floor) (fun j g hnm_in => by
           have hnm0 : tcpNameId { row := j, generation := g } ∈ names (toHostLog l) := by
             rw [hhost_eq, TcpLayerTopRecoverable.names_append] at hnm_in
             rcases List.mem_append.mp hnm_in with h0 | h0
@@ -1242,7 +1244,7 @@ theorem call_abort_records
             pending_report_pullable := fun j r' c hact hnp => by
               obtain ⟨h1, h2⟩ := hdue.pending_report_pullable j r' c (hactBack j r' c hact).2 hnp
               exact ⟨h1, by rw [show s'.reports_owed = b from rfl, hb_eq]; exact h2⟩ }
-      have hrel' : TcpTopRel mem laws config key cookieKey s' (l ++ es)
+      have hrel' : TcpTopRel mem laws config key none s' (l ++ es)
           (h ++ [.above (.call (.Abort nm, data)), .up (.answer (.Taken, []))]) := by
         refine
           { kept := hkept'

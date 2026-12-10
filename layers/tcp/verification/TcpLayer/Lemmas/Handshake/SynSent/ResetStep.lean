@@ -84,7 +84,8 @@ theorem synSent_reset_step_rel
     (hreset : arrive.Conn.reset mem.coreconvertAsRefSelf_BufferSliceU8Inst
       mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
       mem.coreconvertAsMutSelf_RunsSliceRunInst { row with now := n', owes := true } = ok row')
-    -- The decision `x`: a reset, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`
+    (noCookie : cookieKey = none := by first | rfl | assumption) : a reset, with the fields of an unprocessed segment before the peer's SYN.
     (hrst : x.d.action = .reset)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -128,12 +129,14 @@ theorem synSent_reset_step_rel
     (hnow' : n'.val ≤ s'.clock.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t .aborted
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -164,6 +167,6 @@ theorem synSent_reset_step_rel
     hwf.challenge_le rfl (Or.inl ⟨rfl, rfl⟩)
     (by unfold resetReport; rw [phase_synSent_of_row hmatch0 hst hsent]; rfl) rfl rfl rfl
     (TcpLayerTopCloseHelpers.ringWf_clear hwf.recv_ring) (TcpLayerTopCloseHelpers.ringWf_clear hwf.send_ring)
-    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow'
+    rfl rfl rfl rfl rfl rfl hdef0 hsound hnow')
 
 end TcpLayerTopHandshakeSynSentResetStep

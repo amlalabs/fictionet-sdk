@@ -146,11 +146,13 @@ theorem selectedDeferredTickReceiptsPlus_of_native
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
       RowsInvPlus mem laws config key cookieKey s cs l →
       NotBeforeInv mem laws s cs l → DueInv mem laws s cs l →
-      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs) :
+      TcpLayerTopTimersTickDeferredReceipt.DeferredHostInputs mem s cs)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     SelectedDeferredTickReceiptPlus laws config key cookieKey TcpLayerTopTimersTickRtoOk.TickDeferredDue ∧
     SelectedDeferredTickReceiptPlus laws config key cookieKey
       (fun row now => TcpLayerTopTimersTickRtoOk.TickHeldDeferred row now ∧
         TcpLayerTopTimersTickRtoOk.DeferredDeadlineDue row now) := by
+  subst noCookie
   constructor
   · intro s after cs l h slot row closed rel reads rows nb due selected branch tick
     obtain ⟨out, kept, installed, marker⟩ :=

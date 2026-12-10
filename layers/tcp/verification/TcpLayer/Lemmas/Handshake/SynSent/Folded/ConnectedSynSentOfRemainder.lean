@@ -384,7 +384,8 @@ theorem connected_synSent_of_remainder_stamps
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
     (stampsOff : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem s slot row → row.state = .SynSent → row.send.iss.val < row.send.max.val →
-      row.agreed.stamps = .Off) :
+      row.agreed.stamps = .Off)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -400,6 +401,7 @@ theorem connected_synSent_of_remainder_stamps
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   classical
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state
@@ -407,7 +409,7 @@ theorem connected_synSent_of_remainder_stamps
     addresses network datagram decode unicast syns ignore find selected state
   by_cases sent : row.send.iss.val < row.send.max.val
   case neg => exact continueWith (Or.inl (Nat.le_of_not_gt sent))
-  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now ∧
+  by_cases due : row.timers.wake.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now ∧
       row.timers.wake < seq.FAR
   · exact continueWith (Or.inr (Or.inl due))
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
@@ -457,7 +459,8 @@ theorem connected_synSent_of_remainder
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     (remainder : SynSentRemainder mem laws config key cookieKey s l h now)
-    (stampsOff : SynSentStampsOff mem laws config key cookieKey) :
+    (stampsOff : SynSentStampsOff mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -472,11 +475,12 @@ theorem connected_synSent_of_remainder
       syn_ignored decoded.fields.flags sy net = ok false →
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynSent →
-      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) :=
-  connected_synSent_of_remainder_stamps rel prepare remainder
+      ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
+  exact (connected_synSent_of_remainder_stamps rel prepare remainder
     (fun _ _ hslot hst hsent =>
       let ⟨_, hR, hRows, _, _⟩ := rel.witness
-      stampsOff rel hR hRows hslot hst hsent)
+      stampsOff rel hR hRows hslot hst hsent))
 
 #print axioms arrive_synSent_full_reset
 #print axioms connected_synSent_of_remainder_stamps

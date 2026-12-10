@@ -277,8 +277,10 @@ theorem synRecv_dispatch_of_rowsInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : SynRecvProcArm) :
+    (hproc : SynRecvProcArm)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRows := hRowsPlus.1
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)
@@ -437,8 +439,10 @@ theorem synRecv_dispatch_of_tcpTopInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : SynRecvProcArm) :
+    (hproc : SynRecvProcArm)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨cs, hR, hRowsPlus, hNB, hDue⟩ := hRelPlus.witness
   exact synRecv_dispatch_of_rowsInvPlus now proto dg srcA dstA net bytes syns ce segIn decoded
     at_ row hRelPlus.toRel hR hRowsPlus hNB hDue hnet_of hdec hsyns hign hfind hslot hsr
@@ -464,7 +468,8 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       (cs (slotRecordId at_ row)).getLast? = some inc →
       RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc →
       TcpLayerTopDataGeneralEnvTrace.CrossingOffers row inc.agreed inc.proto)
-    (hproc : SynRecvProcArm) :
+    (hproc : SynRecvProcArm)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -480,6 +485,7 @@ theorem connected_synRecv_of_routes_of_tcpTopInvPlus
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state
   by_cases sent : row.send.iss.val < row.send.max.val

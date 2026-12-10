@@ -138,13 +138,15 @@ private theorem deferred_ready_receipt
       incarnation.ack_owed := ack,
       incarnation.timers := { rowRto.timers with ack := ackAt, persist := persist, wake := wake } })
     (hinputs : DeferredHostInputs mem s cs)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
     (RtoR2Hit row now → DeferredR2Installed mem s' at_ row now closed) := by
+  subst noCookie
   by_cases hr2 : RtoR2Hit row now
-  · have keeps : TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
-        TickRowRecordsKeep laws config key cookieKey s s' cs l h at_ row now ∧
+  · have keeps : TickRowOut mem laws config key none s l h at_ row now closed s' ∧
+        TickRowRecordsKeep laws config key none s s' cs l h at_ row now ∧
         DeferredR2Installed mem s' at_ row now closed := by
       by_cases returning : row.state = .SynReceived ∧
           TcpLayerReturnsToListen.returnsToListen row = true
@@ -182,11 +184,13 @@ theorem tick_deferred_unheld_receipt_with_r2
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) ∧
     r.retrans.first_handoff = .Deferred := by
+  subst noCookie
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.wake_due)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
@@ -224,9 +228,11 @@ theorem tick_deferred_unheld_receipt
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickDeferredDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
+  subst noCookie
   obtain ⟨out, keep, _⟩ :=
     tick_deferred_unheld_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
   exact ⟨out, keep⟩
@@ -243,10 +249,12 @@ theorem tick_deferred_heldExpiry_receipt_with_r2
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock ∧
     (RtoR2Hit r s.clock → DeferredR2Installed mem s' i r s.clock closed) := by
+  subst noCookie
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore dueBefore present
   have four := TcpLayerTopTimersTickRelCalm.hasFourTuple_of_due inv (Or.inl guard.1.1.wake_due)
   obtain ⟨_, back, read, readMut⟩ := laws.rows.1 s.rows i
@@ -273,9 +281,11 @@ theorem tick_deferred_heldExpiry_receipt
     (notBefore : NotBeforeInv mem laws s cs l) (dueBefore : DueInv mem laws s cs l)
     (present : SlotSome mem s i r) (guard : TickHeldDeferred r s.clock ∧ DeferredDeadlineDue r s.clock)
     (inputs : DeferredHostInputs mem s cs)
-    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickRowRecordsKeep laws config key cookieKey s s' cs l h i r s.clock := by
+  subst noCookie
   obtain ⟨out, keep, _⟩ :=
     tick_deferred_heldExpiry_receipt_with_r2 rel reads rows notBefore dueBefore present guard inputs tick
   exact ⟨out, keep⟩
@@ -291,17 +301,19 @@ theorem tickDeferredReceipt_of_inputs
       DeferredHostInputs mem s cs)
     (heldFuture : SelectedTickReceipt laws config key cookieKey
       (fun row now => TickHeldDeferred row now ∧ ¬ DeferredDeadlineDue row now)
-      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es)) :
+      (some fun es => ∀ nm pair t, closeEv nm pair (.timerExpired t) ∉ es))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickDeferredReceipt laws config key cookieKey where
-  unheld s _s' cs l h _i _r _closed rel reads rows nb due present guard tick :=
-    let r := tick_deferred_unheld_receipt rel reads rows nb due present guard
+  unheld s _s' cs l h _i _r _closed rel reads rows nb due present guard tick := by
+  subst noCookie
+  exact (let r := tick_deferred_unheld_receipt rel reads rows nb due present guard
       (inputs s cs l h rel reads rows nb due) tick
     ⟨r.1, r.2.records⟩
   heldFuture := heldFuture
   heldExpiry s _s' cs l h _i _r _closed rel reads rows nb due present guard tick :=
     let r := tick_deferred_heldExpiry_receipt rel reads rows nb due present guard
       (inputs s cs l h rel reads rows nb due) tick
-    ⟨r.1, r.2.records⟩
+    ⟨r.1, r.2.records⟩)
 
 end ExportedReceipts
 

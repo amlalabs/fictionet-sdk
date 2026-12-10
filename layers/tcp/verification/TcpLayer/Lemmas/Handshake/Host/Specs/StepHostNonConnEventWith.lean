@@ -494,7 +494,7 @@ theorem step_host_non_conn_event_with {mem : memory.Memory M Bf Rn Rw Ow}
       apply postTime b _ tb time
       rw [← List.take_append_drop i post, toHostLog_append]
       exact List.mem_append_left _ member
-    rw [unmatchedIcmpOk_append_iff, unmatchedIcmpOk_append_iff (pre := l) (post := post)]
+    rw [unmatchedIcmpOk_append_iff (cookieKey := none), unmatchedIcmpOk_append_iff (cookieKey := none) (pre := l) (post := post)]
     constructor
     · rintro ⟨before, later⟩
       refine ⟨(unmatchedIcmpOk_append_iff.mp before).1, ?_⟩

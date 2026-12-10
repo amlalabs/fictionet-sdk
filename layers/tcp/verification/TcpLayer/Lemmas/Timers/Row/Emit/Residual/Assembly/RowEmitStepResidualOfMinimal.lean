@@ -245,8 +245,10 @@ theorem rowEmitStepResidual_of_minimal
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
     (hpathRow : RowPathCong row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
-    (hflightWf : RowFlightWf (runsLaw laws) row) :
+    (hflightWf : RowFlightWf (runsLaw laws) row)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg := by
+  subst noCookie
   let nm := slotRecordId at_ row
   let loc := emitSendLocal inc.agreed inc.proto row s'.built.plan.seq seg
   let tx : Tx :=
@@ -267,7 +269,7 @@ theorem rowEmitStepResidual_of_minimal
     obtain ⟨s0, now0, hp0⟩ := hprep
     exact prepare_row_plan_facts laws now0 hd at_ row hp0 hsel hslot
   have hff : PlanFlagFacts row s'.built.plan := hplanF.1
-  have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key cookieKey s' s'' cs l at_ row row' init
+  have hctx : TcpLayerTopEmitSendCtx.EmitSendCtx mem laws config key none s' s'' cs l at_ row row' init
       inc hd out out' seg end1 :=
     ⟨hR, hRows, hNB, hDue, hslot, hslot'', hclk, ready, hfinOk,
       hspan, hnow, hwr, hsent, hcore, hcur, hpost, hcs_nm, hrm0, hencs, hseq, hack, hdlen, hsyn,

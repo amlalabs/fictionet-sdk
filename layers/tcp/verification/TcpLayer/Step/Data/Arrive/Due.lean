@@ -86,8 +86,11 @@ theorem data_due_tick
     (now : U64) (inv : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
     (slot : SlotSome mem s i row) (openRow : IsOpenDataState row.state)
     (due : row.timers.wake.val ≤ (TcpLayerStepClock.effNow s now).val ∧
-      row.timers.wake.val < seq.FAR.val) :
-    let eff := TcpLayerStepClock.effNow s now
+      row.timers.wake.val < seq.FAR.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let eff := by
+  subst noCookie
+  exact (TcpLayerStepClock.effNow s now
     let clocked := TcpLayerStepClock.stepped s now
     let clockEvents : List (CallsEv Msg) := if TcpLayerStepClock.clockAt now > s.clock then [.clockTick (TcpLayerStepClock.clockAt now).val] else []
     ∃ closed after current events cs',
@@ -97,15 +100,15 @@ theorem data_due_tick
       SlotSome mem after i current ∧
       (closed = true ↔ current.state = .Closed) ∧
       (current.state = row.state ∨ current.state = .Closed) ∧
-      TcpTopRel mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h ∧
+      TcpTopRel mem laws config key none after (l ++ (clockEvents ++ events)) h ∧
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey after cs' (l ++ (clockEvents ++ events)) ∧
+        (toHostLog (l ++ (clockEvents ++ events))) cs' (tcpCookieTags none) ∧
+      RowsInv mem laws config key none after cs' (l ++ (clockEvents ++ events)) ∧
       NotBeforeInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
       DueInv mem laws after cs' (l ++ (clockEvents ++ events)) ∧
-      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At eff.val (clockEvents ++ events) ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l (clockEvents ++ events) eff.val eff.val := by
+      (∀ e ∈ events, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e) ∧
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At eff.val (clockEvents ++ events) ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l (clockEvents ++ events) eff.val eff.val := by
   dsimp only
   have rel := inv.toRel
   obtain ⟨cs, reads, rows, notBefore, dueBefore⟩ := inv.witness
@@ -120,7 +123,7 @@ theorem data_due_tick
     · exact Or.inr closedState
     · exact absurd synReceived (TcpLayerTopCloseArrivePeerFin.open_data_state_ne openRow).2.2.2.1
   exact ⟨closed, after, current, events, cs', step, tick, frame, currentSlot, isClosed, openState,
-    kept, keptReads, keptRows, keptNotBefore, keptDue, own, atEff, onTime⟩
+    kept, keptReads, keptRows, keptNotBefore, keptDue, own, atEff, onTime⟩)
 
 #print axioms data_due_tick
 

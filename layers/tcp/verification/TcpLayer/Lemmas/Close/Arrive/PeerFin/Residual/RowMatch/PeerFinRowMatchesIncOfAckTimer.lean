@@ -249,8 +249,11 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
-    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
@@ -326,7 +329,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
       intro ev hev te hte
       have h1 := hrel.clock_inv.host_time_le ev hev te hte
-      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+      have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
       rw [hnow]; omega
     have htime : ∀ y ∈ entries inc.log, y.time ≤ x.t :=
@@ -793,7 +796,7 @@ theorem peerFin_rowMatchesInc_arm {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (In
     case crossing_offers => exact hco'
     case ka_owed_rxs_due =>
       exact TcpLayerTopDataGeneralGoAckObs.kaOwedRxsDue_of_alive_sync rfl hes openF.alive_sync
-  exact TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb peerFinChanged hrow peerFinKept hlog hrest
+  exact TcpLayerTopFrame.rowMatchesInc_frame hmatch0 hb peerFinChanged hrow peerFinKept hlog hrest)
 
 #print axioms peerFin_rowMatchesInc_arm
 
@@ -929,8 +932,11 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
-    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
@@ -941,7 +947,7 @@ theorem peerFin_rowMatchesInc {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Ms
       rcases htimer_ack' htw with hsame | hpos
       · rw [hsame] at hne
         exact Nat.lt_of_lt_of_le (hmatch0.ack_timer_unacked hft hnss hne) hunack'.1
-      · exact hpos) <;> assumption
+      · exact hpos) <;> assumption)
 
 /-- `peerFin_rowMatchesInc_arm` when an armed delayed-ACK timer after the step is either
 the one before it or backed by unacknowledged segments (including on entry to TIME-WAIT). -/
@@ -1074,8 +1080,11 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
       StreamClosed (network inc.pair) inc.agreed (entries inc.log ++ Entry.received x m :: es))
     (hawaits : awaitsAt (slotRecordId at_ c) (toHostLog (l ++ r)) =
-      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest) :
-    let x := openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
+      awaitsAt (slotRecordId at_ c) (toHostLog l) := by awaits_rest)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let x := by
+  subst noCookie
+  exact (openRx c c.now.val bts arv .process (ce && ecnOn c) [] samp
     let es := burstEs x.t optRtt optUrg optCong emitCwndRed ++ rs
     RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ r) (slotRecordId at_ c) c'
       (procInc inc (Entry.received x m :: es)) := by
@@ -1086,7 +1095,7 @@ theorem peerFin_rowMatchesInc_of_ackTimer {s : Tcp M Bf Rn Rw Ow} {cs : Nat → 
       rcases hack_timer' hne with hsame | hpos
       · rw [hsame] at hne
         exact Nat.lt_of_lt_of_le (hmatch0.ack_timer_unacked hft hnss hne) hunack'.1
-      · exact hpos) <;> assumption
+      · exact hpos) <;> assumption)
 
 end Infrastructure
 

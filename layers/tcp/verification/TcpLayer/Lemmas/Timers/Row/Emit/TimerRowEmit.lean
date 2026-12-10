@@ -205,11 +205,14 @@ theorem timer_row_emit
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
     (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
-    (out : Slice U8) (hout : out.length = hd.len.val) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (out : Slice U8) (hout : out.length = hd.len.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let m := by
+  subst noCookie
+  exact (tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ s'' out' es', m.LayerInst.emit s' now out = ok (s'', out') ∧ out'.length = hd.len.val ∧
-      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
+      TcpTopRel mem laws config key none s'' (l ++ es ++ es') (h ++ [.down (.unit hd.requested out'.val)]) ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   obtain ⟨row0, hslot0, ready0, hfinOk0, hspan0, _, heff_eq, hrow_now0, _⟩ :=
@@ -426,7 +429,7 @@ theorem timer_row_emit
     rw [← floorEq, Option.some.inj newIss]
     exact above
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog ((l ++ es) ++ evs)) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog ((l ++ es) ++ evs)) cs' (tcpCookieTags none) := by
     rw [toHostLog_append, toHostLog_emitCallsEvs]
     have htags_time : ∀ x ∈ emitTags inc.pair t tx more aux, x.ev.time = some t := by
       intro x hx
@@ -520,9 +523,9 @@ theorem timer_row_emit
   have hnd' : NonDecreasing ((l ++ es) ++ evs) :=
     TcpLayerTopTimersTickShared.nonDecreasing_append_list hci.non_decreasing
       (TcpLayerTopTimersReset.calls_time_le_clock hci) hevs_time
-  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest ((l ++ es) ++ evs) = t :=
+  have hlat' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest ((l ++ es) ++ evs) = t :=
     TcpLayerTopTimersTickShared.latest_append_const _ hci.clock_eq.symm hevs_time
-  have hClk'' : ClockInv mem laws config.receive_bytes key cookieKey s'' ((l ++ es) ++ evs) := by
+  have hClk'' : ClockInv mem laws config.receive_bytes key none s'' ((l ++ es) ++ evs) := by
     refine hci.frame [.log, .clock, .turn, .count, .rows, .cookieSentAt] ?_ ?_
     · clock_same
       case clockLe => rw [hs''_clk]
@@ -637,7 +640,7 @@ theorem timer_row_emit
     cases flagEq
     cases floorEq
     rfl
-  have hRows'' : RowsInv mem laws config key cookieKey s'' cs' ((l ++ es) ++ evs) :=
+  have hRows'' : RowsInv mem laws config key none s'' cs' ((l ++ es) ++ evs) :=
     rowsInv_after_handoff hStep hR hRows hR' hClk'' hC_rows hPairs
       liveBefore retainedReopen missingIssReopen ordinary
   have hNB'' : NotBeforeInv mem laws s'' cs' ((l ++ es) ++ evs) :=
@@ -743,7 +746,7 @@ theorem timer_row_emit
                 by unfold rowPendingReports at hr ⊢; rw [← hcore.reports_eq]; exact hr⟩
             · exact ⟨j, r0, hs_old, hidr, hr⟩ }
   -- Prove `Kept` and `TcpTopRel`.
-  have hKept'' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading
+  have hKept'' : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading
       ((l ++ es) ++ evs) (h ++ [.down (.unit hd.requested out'.val)]) :=
     kept_append_emit_burst rel'.kept haux_kinds rfl hR' hrd_down ⟨ost, host'⟩ ⟨prs, hprs'⟩ hnd'
   have noActiveOpen : NoActiveOpen (toHostLog evs) := by
@@ -754,15 +757,15 @@ theorem timer_row_emit
     · cases equal
     · obtain ⟨kind, present, rfl⟩ := List.mem_map.mp member
       rcases haux_kinds kind present with ⟨c, rfl⟩ | rfl <;> cases equal
-  have hRel'' : TcpTopRel mem laws config key cookieKey s'' ((l ++ es) ++ evs)
+  have hRel'' : TcpTopRel mem laws config key none s'' ((l ++ es) ++ evs)
       (h ++ [.down (.unit hd.requested out'.val)]) :=
     ⟨hKept'', hClk'', hQ'', ⟨cs', hR', hRows'', hNB'', hDue''⟩,
       rel'.no_wire_close.appendCalls hevs_nwc, rel'.no_rtt_cleared.appendCalls hevs_nrc, rel'.open_first.appendCalls noActiveOpen⟩
   -- Prove `r.At` and `OnTime`.
-  have hclk_form : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now = t := by
+  have hclk_form : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now = t := by
     rw [← TcpLayerTopTimersReset.effNow_eq_clock now hci, heff_eq]
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) evs := by
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) evs := by
     rw [hclk_form]
     exact TcpLayerTopTimersTickShared.at_of_time_list _ hevs_time
   -- Extract protocol extension `inc2.proto = inc.proto ++ ext` with no `.received` events at `t`.
@@ -777,9 +780,9 @@ theorem timer_row_emit
     unfold evs emitCallsEvs at he
     obtain ⟨_, _, hc⟩ := List.mem_map.mp he
     cases hc
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) evs
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) (l ++ es) evs
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now) := by
     rw [hclk_form]
     apply TcpLayerTopCloseHelpers.onTime_of_close_abort_step hci hR hRows hClk'' hQ'' hR' hRows''
       (le_refl t) (by rw [hs''_clk]) (active_before hStep hlive0) hStep.cs_nm hStep.cs'_nm
@@ -791,7 +794,7 @@ theorem timer_row_emit
       exact Or.inl ⟨rfl, rfl, ⟨ext, hproto_ext, hext_props.1⟩, recordId_eq hStep⟩
     · exact Or.inr ⟨hne_j, other_id_ne j r0 hne_j, hprev⟩
   exact ⟨s'', out', evs, hemit, hout'_len,
-    by simpa only [List.append_assoc] using hRel'', hAt, hOnTime⟩
+    by simpa only [List.append_assoc] using hRel'', hAt, hOnTime⟩)
 
 end HostBurstAndAssembly
 

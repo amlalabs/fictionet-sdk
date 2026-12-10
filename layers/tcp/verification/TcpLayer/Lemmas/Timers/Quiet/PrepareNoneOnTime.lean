@@ -54,10 +54,12 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
     (hot0 : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)) :
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now + 1)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
+  subst noCookie
   intro hrec
   have hrec' := hot0 hrec
   obtain ⟨cs', hR', hRows', _, hDue'⟩ := hRel'.witness
@@ -67,12 +69,12 @@ theorem prepare_none_onTime {mem : memory.Memory M Bf Rn Rw Ow}
   obtain ⟨_, _, _, hnone⟩ := choose_len_facts mem laws.rows s s' now none count hcnt
     hRel.clock_inv.clock_lt_far hcl
   obtain ⟨hclk'_le, _, hdef_clk', _, _⟩ := hnone rfl
-  have hrclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max s.clock.val (callTime now) := by
+  have hrclk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max s.clock.val (callTime now) := by
     unfold Machines.Rfc.clock; rw [← hRel.clock_inv.clock_eq]; omega
-  have hclk'_le_r : s'.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+  have hclk'_le_r : s'.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
     rw [hrclk]; exact hclk'_le
-  have hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ es)
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) :=
+  have hrec_lat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ es)
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es)) :=
     recoverable_mono_le (by rw [← hRel'.clock_inv.clock_eq]; exact hclk'_le_r) hrec'
   apply recoverable_of_rel_due_at_sync hRel'.clock_inv hRel'.host_queue hR' hRows' hDue'
     (by omega) hrec_lat

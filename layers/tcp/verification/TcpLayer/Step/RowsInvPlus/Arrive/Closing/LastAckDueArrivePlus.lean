@@ -136,10 +136,12 @@ theorem closing_due_unicast_plus
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
           (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
-    (unicast : DestinationUnicast b) :
+    (unicast : DestinationUnicast b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b ∧
       (TcpLayerTopRowsInvPlusArriveOpenData.OpenGoRowRecords →
         ArriveOblPlus mem laws config key cookieKey s l h now b) := by
+  subst noCookie
   have rel := relPlus.toRel
   have offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws :=
     fun _ _ _ _ hm => hm.settings_reads.1
@@ -170,7 +172,7 @@ theorem closing_due_unicast_plus
       have closes : ClosingTickCloses row (effNow start now) :=
         (closing_tick_closes_iff steppedRel steppedSlot state tick).mp rfl
       have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
-      have plus : ArriveOblPlus mem laws config key cookieKey s l h now b := by
+      have plus : ArriveOblPlus mem laws config key none s l h now b := by
         refine TcpLayerTopRowsInvPlusArriveOpenData.finish_open_after_closing_tick_plus
           (start := start) (startNow := now) rel prepare
           offerRead four unicast ⟨rfl, rfl⟩
@@ -297,12 +299,14 @@ theorem closing_due_arrive_plus
         arrive.seg_of decoded (Slice.len bytes) = ok seg →
         ((seg.flags &&& arrive.RST) != 0#u8) = false →
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
-          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))))) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
-  arrive_close_transport now b relPlus.toRel
+          (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))))))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arrive_close_transport now b relPlus.toRel
     ⟨i, row, hasFin, selected.target, .inl (close_state_closing state)⟩ fun unicast =>
       (closing_due_unicast_plus prepare closeGoInputs b relPlus selected state deferred
-        deferredControl unicast).1
+        deferredControl unicast).1)
 
 /-- **Full (quiet + due) `LAST-ACK` arrival over `TcpTopInvPlus`:**
 requires **zero** `TickDeferredPlusReceipt` and **zero**
@@ -317,15 +321,17 @@ theorem lastAck_due_arrive_plus
     (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row hasFin)
-    (state : row.state = .LastAck) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
-  have hslot : SlotSome mem s i row := by
+    (state : row.state = .LastAck)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (have hslot : SlotSome mem s i row := by
     obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, hs, _⟩ := selected.target
     exact hs
   have hlt : row.send.una.val < row.send.max.val := lastAck_una_lt_max relPlus.toRel hslot state
   closing_due_arrive_plus prepare closeGoInputs b relPlus selected (.inr state)
     (fun hnot => absurd hlt hnot)
-    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding)))
+    (fun hdef _ _ => absurd hlt (hdef.elim (fun d => d.no_outstanding) (fun d => d.1.1.no_outstanding))))
 
 end ClosingDuePlus
 

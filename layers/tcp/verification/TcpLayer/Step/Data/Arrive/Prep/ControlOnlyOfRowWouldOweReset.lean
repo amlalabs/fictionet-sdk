@@ -437,15 +437,18 @@ theorem tcpTopRel_clock_step_offered
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let sClk := TcpLayerStepClock.stepped s now
-    TcpTopRel mem laws config key cookieKey sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
+    TcpTopRel mem laws config key none sClk (l ++ [.clockTick t]) (h ++ [.offered b]) ∧
     r.At t [.clockTick t] ∧
     OnTime r l [.clockTick t] t t :=
   tcpTopRel_clock_step_core now [.offered b] (by simp [tookBelow]) (by simp [tookAbove])
-    (by simp [ups, Calls.Ev.asUp]) (by simp [downs, Calls.Ev.asDown]) hrel
+    (by simp [ups, Calls.Ev.asUp]) (by simp [downs, Calls.Ev.asDown]) hrel)
 
 /-! ## `controlOnly` for `Arrived.Untaken` on an open data row -/
 

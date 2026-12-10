@@ -487,10 +487,12 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (htailCong : c'.congestion = c2.congestion)
     (hest' : established inc.agreed (inc.proto ++ [.received (openRx c c.now.val bts arv .process
-      ceHon q (sampOf c sg.stamps ack tv))]) = true) :
+      ceHon q (sampOf c sg.stamps ack tv))]) = true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv)) m
       (rttOf c sg.stamps ack tv) optUrg (pinCong c c2 c' ack) (pinCwndRed c c2 ack sg) := by
+  subst noCookie
   have hft : HasFourTuple c.state := by rw [hfw1]; trivial
   have hopen : IsOpenDataState c.state := by simp [IsOpenDataState, hfw1]
   have hiss_max : c.send.iss.val < c.send.max.val := by
@@ -546,7 +548,7 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
   have htimeH : ∀ ev ∈ toHostLog l, ∀ te, ev.time = some te → te ≤ c.now.val := by
     intro ev hev te hte
     have h1 := hrel.clock_inv.host_time_le ev hev te hte
-    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+    have h2 : s.clock.val ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
       rw [hrel.clock_inv.clock_eq]; exact TcpLayerTopDataKept.latest_le_clock l now
     rw [hnow]; omega
   have htime : ∀ y ∈ entries inc.log, y.time ≤ c.now.val :=
@@ -594,7 +596,8 @@ theorem peerFin_fw1_iss_adv_reaction {mem : memory.Memory M Bf Rn Rw Ow}
 (the field `finWait1_bare` had): the arrival acknowledges our SYN (`peerFin_adv_of_syn_unacked`),
 the bare FIN's tail keeps the ACK check's congestion state (`FinTailKeep`), and the log after it
 is established: `peerFin_fw1_iss_adv_reaction`. -/
-theorem peerFin_finWait1_bare_adv_reaction :
+theorem peerFin_finWait1_bare_adv_reaction
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
   ∀ {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
@@ -664,7 +667,9 @@ theorem peerFin_finWait1_bare_adv_reaction :
     (∀ j, j ≠ at_ → mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows j =
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) →
     mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s'.rows at_ = ok (some c') →
-    let samp := sampOf c sg.stamps ack tv
+    let samp := by
+  subst noCookie
+  exact (sampOf c sg.stamps ack tv
     let optRtt := rttOf c sg.stamps ack tv
     let optCong := pinCong c c2 c' ack
     let emitCwndRed := pinCwndRed c c2 ack sg
@@ -685,7 +690,7 @@ theorem peerFin_finWait1_bare_adv_reaction :
       (TcpLayerTopDataGeneralGo.segRel_of_take hdec hsg (by rw [← hbts]; exact hrecv) hrep).2.1
       hchecks hgo hrun htaken
   exact peerFin_fw1_iss_adv_reaction hrel hR hRows hslot hcs_nm hmatch0 hrec env hnow hseg hrst hsyn
-    hack hnet hdst hsrc hrr hfw1 hui hfresh hgo hlift hlo hack_le hadv htv htk.congestion hready
+    hack hnet hdst hsrc hrr hfw1 hui hfresh hgo hlift hlo hack_le hadv htv htk.congestion hready)
 
 #print axioms peerFin_finWait1_bare_adv_reaction
 

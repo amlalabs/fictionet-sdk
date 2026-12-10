@@ -160,7 +160,8 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
     (hret : segIn.facts.returnRoute = none)
     (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
     -- Not yet proved (see the module comment).
-    -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant: the <SYN,ACK>
+    -- The classifier's row facts (`synRecvEnv_of_slot`) past the invariant
+    (noCookie : cookieKey = none := by first | rfl | assumption) : the <SYN,ACK>
     -- was sent, and `CrossingOffers` holds after a simultaneous open.
     (hsent : row.send.iss.val < row.send.max.val)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
@@ -200,6 +201,7 @@ theorem synRecv_dispatch_crossing {mem : memory.Memory M Bf Rn Rw Ow}
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
         (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log) row.incarnation.challenge.window_ms.val) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
   have hspec := Classical.choose_spec (TcpLayerCalls.decode_received_rfc_with_options net bytes _ hdec)

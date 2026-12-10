@@ -167,8 +167,10 @@ theorem synRecv_of_outcome_plus {mem : memory.Memory M Bf Rn Rw Ow}
       { row with now := eff } c' sg (arrOf srcA dstA segIn seg).arrival reply)
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
-          (netSwap (netOf net)).localGroup)) = false) :
+          (netSwap (netOf net)).localGroup)) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRel := H.toRel
   have hchallenge := TcpLayerTopHandshakeSynRecvDuePlus.synRecv_challenge_of_rowsInvPlus hRowsPlus
     hslot hsr (by rw [hcs_nm]; simp) hm
@@ -317,8 +319,10 @@ theorem synRecv_sent_quiet_dispatch {mem : memory.Memory M Bf Rn Rw Ow}
     (hsent : row.send.iss.val < row.send.max.val)
     (sendMax : row.send.max.val ≤ row.send.iss.val + 1)
     (pending : row.incarnation.send_cold.crossing ≠ .Awaited)
-    (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) (goRecords : GoRowRecords) :
+    (go : TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep) (goRecords : GoRowRecords)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRel := H.toRel
   have hRows := hRowsPlus.rows
   set seg := TcpLayerTopDataGeneralGoHost.takeSeg hdec with hseg_def
@@ -463,8 +467,10 @@ theorem synRecv_sent_quiet_route {mem : memory.Memory M Bf Rn Rw Ow}
     (selected : SlotSome mem s slot row) (state : row.state = .SynReceived)
     (cond : row.send.iss.val < row.send.max.val ∧
       ¬ (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
-      row.incarnation.send_cold.crossing ≠ .Awaited) :
+      row.incarnation.send_cold.crossing ≠ .Awaited)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   obtain ⟨sent, wake, pending⟩ := cond
   have rel := H.toRel
   have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=

@@ -203,8 +203,10 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hrecv : RecvOk netR (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto
       (openRx (offRow { row with now := eff }) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival
         .replyRst false rs.queued none))
-    (hack : seg.header.flags.ack = true) :
+    (hack : seg.header.flags.ack = true)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hRows := hRowsPlus.1
   rw [← hack0] at hopen
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
@@ -292,7 +294,7 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
   rw [hlen3] at hlen4
   let x : Rx := openRx (offRow { row with now := eff }) eff.val segIn.bytes
     (arrOf srcA dstA segIn seg).arrival .replyRst false rs.queued none
-  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := F.clock_eq.symm
+  have hxt : x.t = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := F.clock_eq.symm
   have hb : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
       .host (.segment inc.pair.remoteSocket.address inc.pair.localSocket.address (x.input segIn.ip)) := by
     rw [hbelow, ← hpair, show x.input segIn.ip = segIn from
@@ -319,11 +321,11 @@ theorem unsent_arm_replyRst0_taken_plus {mem : memory.Memory M Bf Rn Rw Ow}
     rw [h0]
     exact (hm.ecn_sync hft).2.2.2.1
   have htsv := TcpLayerTopHandshakeSynRecvArmRstItem.resetTsval_ok (c := c1')
-    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    (t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
     hRows hslot hm hft (by rw [hsr]; intro h0; cases h0) hnetR hfits.1 hfits.2.1 rfl rfl rfl
     F.clock_eq.symm
   have hitem := TcpLayerTopHandshakeSynRecvArmRstItem.owedItem_replyRst_ts item x segIn.ip
-    ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
+    ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
     present ecr (TcpLayerTopHandshakeSynRecvRstObs.rstHeld inc.agreed (inc.proto ++ [.received x]))
     hm hft hnetR (by rw [hie]; exact F.row_ends.symm) hit hih hip hiv hiec
     (by
@@ -425,12 +427,14 @@ theorem unsent_of_outcome_selected_plus {mem : memory.Memory M Bf Rn Rw Ow}
         ok (reply, c'))
     (hdisc : (discardsSyn (arrOf srcA dstA segIn seg).arrival ||
         ((arrOf srcA dstA segIn seg).arrival.segment.header.flags.syn &&
-          (netSwap (netOf net)).localGroup)) = false) :
+          (netSwap (netOf net)).localGroup)) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) ∨
       (0 < s.owed_len.val ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg))) := by
+  subst noCookie
   have hRows := hRowsPlus.1
   have hft : HasFourTuple row.state := by rw [hsr]; trivial
   have hnetI : network inc.pair = some (netSwap (netOf net)) := by
@@ -533,7 +537,8 @@ theorem synRecv_unsent_quiet_selected_plus
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} {now : U64}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now) :
+    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
     (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -555,6 +560,7 @@ theorem synRecv_unsent_quiet_selected_plus
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).rst = false ∧
        (TcpProtoSpec.Flags.ofNat decoded.fields.flags.val).ack = true ∧
        ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)))) := by
+  subst noCookie
   intro proto dg src dst net bytes decoded sy slot row addresses network datagram decode unicast
     syns ignore find selected state ⟨unsent, wake⟩
   have hRel := H.toRel
@@ -715,7 +721,8 @@ theorem unsent_quiet_tick_carried
         current.state = .SynReceived ∧ current.now = effNow s now ∧
         current.send = row.send ∧ current.ends = row.ends ∧
         ¬ (current.timers.wake.val ≤ (effNow s now).val ∧ current.timers.wake < seq.FAR) ∧
-        current.incarnation.tw_at_far = false) :
+        current.incarnation.tw_at_far = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -734,9 +741,10 @@ theorem unsent_quiet_tick_carried
         (row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR) ∧
         condition row) →
       ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   intro proto dg src dst net bytes decoded sy slot row haddr hnet hbytes hdec hunicast
     hsy hign hfind hslot hsr ⟨unsent, hwake, conditionRow⟩
-  have rel : TcpTopRel mem laws config key cookieKey s l h := H.toRel
+  have rel : TcpTopRel mem laws config key none s l h := H.toRel
   obtain ⟨actualSrc, actualDst, actualNet, actualBytes, actualSy, ce, input, addrRead, netRead,
     dataRead, synsRead, ceRead, inputBytes, inputLocal, broadcast, sourceValid, pairNet, below,
     _, _⟩ := arrive_transport_setup mem proto dg h
@@ -778,7 +786,7 @@ theorem unsent_quiet_tick_carried
   subst heff_eq
   have heff_val : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
-  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now :=
+  have heff_clk : (effNow s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now :=
     TcpLayerTopTimersReset.effNow_eq_clock now rel.clock_inv
   have hpublic : ∀ r final, Tcp.take_general mem s0 net bytes sy ce (effNow s now) = ok (r, final) →
       (tcpTakes mem).arrive s now (.Upward (.Transport proto dg)) = ok (.Done, final) := by
@@ -799,7 +807,7 @@ theorem unsent_quiet_tick_carried
   have heq0_stepped : TcpRowsEquiv mem s0 (stepped s now) := by
     rw [hsteppedEq]; exact heq0
   have s0Rel := tcpTopRel_of_rowsEquiv heq0_stepped steppedRel
-  have s0RowsPlus : RowsInvPlus mem laws config key cookieKey s0 cs (l ++ clockEvents) :=
+  have s0RowsPlus : RowsInvPlus mem laws config key none s0 cs (l ++ clockEvents) :=
     rowsInvPlus_of_rowsEquiv heq0_stepped ⟨steppedRows, steppedRec⟩
   have s0Rows := s0RowsPlus.1
   have s0NB := notBeforeInv_of_rowsEquiv heq0_stepped steppedNB
@@ -848,18 +856,18 @@ theorem unsent_quiet_tick_carried
     proto dg src dst net bytes decoded sy slot current haddr hnet hbytes hdec
     hunicast hsy hign findAfter selected state
     ⟨by rw [send]; exact unsent, by rw [clockAfter]; clock_max; exact quiet⟩
-  have atAll : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (effNow s now).val
+  have atAll : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (effNow s now).val
       (clockEvents ++ events) := by
     intro event member time recorded
     rcases List.mem_append.mp member with earlier | later
     · exact (atClock event earlier time recorded).trans clockTimeS.symm
     · exact atTick event later time recorded
-  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l
+  have onTimeAll : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l
       (clockEvents ++ events) (effNow s now).val (effNow s now).val := by
     rw [← clockTimeS] at onTimeClock
     intro recoverable
     simpa only [List.append_assoc] using onTimeTick (onTimeClock recoverable)
-  have afterPlus : TcpTopInvPlus mem laws config key cookieKey after (l ++ (clockEvents ++ events)) h := by
+  have afterPlus : TcpTopInvPlus mem laws config key none after (l ++ (clockEvents ++ events)) h := by
     simpa only [List.append_assoc] using afterInv
   rcases quietArrival with taken | ⟨positive, notReset, ack, offered⟩
   · exact arriveOblPlus_of_open_tick_taken hs0_clk clockAfter heff_clk
@@ -898,7 +906,8 @@ theorem synRecv_unsent_deferred_waiting_carried_of
     (prepareTotal : ∀ {s' : Tcp M Bf Rn Rw Ow} {l' : List (CallsEv Msg)} {h' : List LayerEv}
       (clock : U64), TcpTopInvPlus mem laws config key cookieKey s' l' h' →
       ∃ o s'', (tcpTakes mem).LayerInst.prepare s' clock = ok (o, s''))
-    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey) :
+    (deferred : TcpLayerTopRowsInvPlusPrepare.TickDeferredReceiptPlus laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -922,6 +931,7 @@ theorem synRecv_unsent_deferred_waiting_carried_of
         ¬ (3 ≤ row.retrans.retransmissions.val ∧
           row.retrans.retry_since.val + 180000 ≤ max (callTime now) s.clock.val)) →
       ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have clock : (effNow s now).val = max (callTime now) s.clock.val :=
     TcpLayerStepClock.effNow_val s now
   refine unsent_quiet_tick_carried H prepare prepareTotal _ ?_

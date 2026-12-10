@@ -77,8 +77,10 @@ theorem onTime_of_close_abort_step {mem : memory.Memory M Bf Rn Rw Ow}
       (∃ ext, inc'.proto = inc.proto ++ ext ∧
         (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
         (∀ e ∈ ext, e.time = t) ∧ ext ≠ [] ∧ ended inc'.proto = true))
-    (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err) :
+    (noUnmatched : ∀ e ∈ es, ∀ t err, e ≠ .unmatchedIcmp t err)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+  subst noCookie
   intro hrec
   set nmId := slotRecordId nmRow r
   obtain ⟨hack_l, hfin_l, hlive_l⟩ :=

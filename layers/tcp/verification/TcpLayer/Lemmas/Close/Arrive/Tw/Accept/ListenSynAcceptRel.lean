@@ -103,12 +103,14 @@ theorem listen_syn_accept_rel {mem : memory.Memory M Bf Rn Rw Ow}
     (hrows : RowsInv mem laws config key cookieKey s cs l)
     (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption) :
+    (hs'_ck : s2.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ es, TcpTopRel mem laws config key cookieKey s2 (l ++ es) (h ++ .below (.Upward (.Transport proto dg)) :: answer .Done) ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       RecordsStep mem laws config key cookieKey s cs s2 (l ++ es) := by
+  subst noCookie
   obtain ⟨events, _, related, atTime, onTime, witness, accepted⟩ :=
     listen_syn_records_of_step now proto dg srcA dstA net bytes syns segIn decoded seg at_ row
       hRel hnet_of hdec hign htakes hslot hlis hrst hack hsyn hfin hrec_raw hseg_hdr hmss_oc hws_oc

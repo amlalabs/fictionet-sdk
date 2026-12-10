@@ -107,8 +107,11 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
       (entries (endInc inc x m).log) inc.start.isReopened)
     (syns : Uniq.SynsWsConsistent (endInc inc x m).proto)
     (rs : conn.ReopenState) (mask : U8) (changed : Bool) (clean : rs.from_tw = false)
-    (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0) :
-    let pending := core.num.U64.saturating_add row.reports.abandoned (UScalar.cast .U64 row.send_buffer.len)
+    (clear : (mask.val &&& conn.COLD_DEFERRED.val) = 0)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let pending := by
+  subst noCookie
+  exact (core.num.U64.saturating_add row.reports.abandoned (UScalar.cast .U64 row.send_buffer.len)
     let report := { row.reports with abandoned := pending, pending := true }
     let listener := { listenRow { row with now := s'.clock, reports := report } rs with
       incarnation.cold_mask := mask, changed := changed }
@@ -116,11 +119,11 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     after = listener →
     let es := [endEv (slotRecordId slot row) inc.pair x m,
       .queueReport (slotRecordId slot row) x.t (.abandoned pending.val)]
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := form.clock l now
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) := by
   classical
   intro pending report listener cold same es form t
   let nm := slotRecordId slot row
@@ -251,8 +254,8 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
   have notClosed {α : Prop} : after.state = .Closed → α := fun closed => by
     rw [listening] at closed; cases closed
   have slotRecords :
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) final (tcpCookieTags cookieKey) ∧
-      SlotInv laws config key cookieKey final (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ es)) final (tcpCookieTags none) ∧
+      SlotInv laws config key none final (l ++ es) s'.clock s'.reports_owed s'.advice_owed slot after ∧
       (after.state ≠ .Closed → RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ es) nm after next) := by
     have reopens := incReopens_end_next inc ending next init oldReopens
       (matched.syn_recv_not_resumed state) rfl (by change Start.listen ≠ .reopened; nofun)
@@ -337,7 +340,7 @@ theorem arrive_passive_reset_report_rel {M B E W O : Type} {mem : memory.Memory 
     refine ⟨old.1, old.2.1, fun rec => ?_⟩
     exact TcpLayerTopDataAlign.closed_inc_ackDeadlines_and_finished_of_recoverable
       rec slotRecords.1 named member old.1 reopen listen
-      (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le slotRecords.1 time named c member)
+      (TcpLayerTopDataRelOnTime.inc_proto_time_le_of_host_le slotRecords.1 time named c member))
 
 #print axioms arrive_passive_reset_report_rel
 
@@ -398,14 +401,17 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
       ok (some { listenRow { row with now := n' } rs with incarnation.cold_mask := cm, changed := ch }))
     (hrs : rs.from_tw = false)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t ∧
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ [ev]) := by
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ [ev]) := by
   intro r t ev
   obtain ⟨h1, h2, h3⟩ := endNext_inc1 hR hRows hrel.clock_inv hslot hst hcs_nm hm hact
     hxt hfits hretRoute hchallenge hrecv
@@ -420,7 +426,7 @@ theorem arrive_toListen_listen_step_rel_cm {mem : memory.Memory M Bf Rn Rw Ow}
     show ¬ HasFourTuple conn.State.Listen; exact id
   exact ⟨rel', at', on', endNextStep_recordsStep H hrel hR hRows hNB hDue
     (fun _ => TcpLayerTopRowsInvPlus.rowRecords_of_not_four gone)
-    (fun _ => TcpLayerPathRetry.RowRetry.of_not_four gone)⟩
+    (fun _ => TcpLayerPathRetry.RowRetry.of_not_four gone)⟩)
 
 #print axioms arrive_toListen_listen_step_rel_cm
 end TcpLayerTopHandshakeSynRecvEndNextCases

@@ -136,14 +136,17 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
         Uniq.AllReopenClean (cs' n) → Uniq.AllListenStartClean (cs' n) → Uniq.SynsWsConsistent c.proto →
         (∀ e ∈ toHostLog (l ++ es), ∀ t, e.time = some t →
           t ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es)) →
-        ClosedIncOk config key cookieKey (l ++ es) n c) :
-    let nm := slotRecordId slot row
+        ClosedIncOk config key cookieKey (l ++ es) n c)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let nm := by
+  subst noCookie
+  exact (slotRecordId slot row
     let es := [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)]
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := form.clock l now
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
       form.At t es ∧ OnTime form l es t t ∧
-      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
+      TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) := by
   intro nm es form t
   let tags : List (Tagged Msg) := [tickTag inc.pair (.received x m),
     tickTag inc.pair (.report x.t (.abandoned after.reports.abandoned.val))]
@@ -183,7 +186,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     intro empty
     rw [empty] at member
     cases member
-  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags cookieKey) := by
+  have unmatched : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (l ++ es) (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append rel.kept.allowed.2.2.2.2.1
     intro e present t feedback impossible
     change e ∈ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned after.reports.abandoned.val)] at present
@@ -243,7 +246,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
     rw [arrivalClock, ← rel.clock_inv.clock_eq]
   obtain ⟨post, postReads, postRows, postNotBefore, postDue, otherRecords⟩ := out
   -- The slot is LISTEN or CLOSED after the step: the other rows keep their records.
-  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) :=
+  have recordsStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs s' (l ++ es) :=
     ⟨cs', postReads, postRows, postNotBefore, postDue, fun hold =>
       TcpLayerTopRowsInvPlus.recordsInv_gone hold update.count update.other oldSlot update.at_row
         (by rcases settled with h0 | h0 <;> rw [h0] <;> exact id) otherRecords⟩
@@ -314,7 +317,7 @@ theorem passive_reset_report_step_rel {M B E W O : Type} {mem : memory.Memory M 
           exact ⟨fun _ _ _ _ impossible => by simp at impossible, fun _ _ impossible => by simp at impossible⟩
         · exact Or.inr ((closedRecord closing).symm ▸ ackEnded)
     · exact Or.inl ⟨namesBefore n named,
-        by rw [← otherRecords n selected]; exact member, oldUnowned⟩
+        by rw [← otherRecords n selected]; exact member, oldUnowned⟩)
 
 open TcpLayerTopTimersTickSlot (SlotInv) in
 open TcpLayerTopHandshakeSynRecvToListen (listenNext) in

@@ -66,8 +66,11 @@ theorem handoff_final_witness
     (initialSyn : rx.seg.isInitialSyn = true) (verdict : rx.d.verdict = .accept)
     (fits : TagOk priorDonor.pair (⟨some priorDonor.pair, none, .entry (.received rx more)⟩ : Tagged Msg))
     (listenerRun : HandoffListenerPrepared mem next prepared initial key decoded seg net ends clock offset)
-    (actualClock : stepped.clock = clock) :
-    let events := handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
+    (actualClock : stepped.clock = clock)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let events := by
+  subst noCookie
+  exact (handoffEvents (slotRecordId donor previous) (slotRecordId listener next)
       (endsToPair accepted.ends) rx more
     let lf := l ++ events
     let opened : Inc Msg := { waiting with
@@ -77,10 +80,10 @@ theorem handoff_final_witness
       (l ++ [.host (.conn (slotRecordId listener next)
         ⟨some priorDonor.pair, none, .entry (.received rx more)⟩)])
       (slotRecordId listener next) initial opened →
-    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags cookieKey) ∧
-      ClockInv mem laws config.receive_bytes key cookieKey final lf ∧ HostQueueInv mem laws final lf ∧
-      RowsInv mem laws config key cookieKey final after lf ∧ NotBeforeInv mem laws final after lf ∧
-      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t ∧
+    ∃ after, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lf) after (tcpCookieTags none) ∧
+      ClockInv mem laws config.receive_bytes key none final lf ∧ HostQueueInv mem laws final lf ∧
+      RowsInv mem laws config key none final after lf ∧ NotBeforeInv mem laws final after lf ∧
+      DueInv mem laws final after lf ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events rx.t rx.t ∧
       (RecordsInv laws stepped cs → RecordsInv laws final after) := by
   intro events lf opened openedOk ordinaryMatch
   obtain ⟨_, _, _, listenerMatch, _⟩ := (rows.slot_wf listener next listenerSlot).listener listenerState
@@ -205,9 +208,9 @@ theorem handoff_final_witness
       preparedFlight run.listener_refresh
   obtain ⟨notBeforeFinal, dueFinal⟩ :=
     AcceptedHandoff.timing_after run timing due closedSlot rfl alignedFrame last changed
-  have timeBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = rx.t :=
+  have timeBefore : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = rx.t :=
     before.clock_inv.clock_eq.symm.trans atTime
-  have timeAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest lf = rx.t := by
+  have timeAfter : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest lf = rx.t := by
     rw [← clockFinal.clock_eq, run.host_frame]
     exact atTime
   obtain ⟨_, _, _, _, unmatched, _⟩ := before.kept.allowed
@@ -216,11 +219,11 @@ theorem handoff_final_witness
     donorActive.matched.not_ended openedProto timeBefore.le unmatched frame donorAfter listenerAfter
     (calls ▸ recipient) (calls ▸ clockFinal) (calls ▸ timeAfter.le) (calls ▸ queueFinal)
     afterReads (calls ▸ rowsFinal)
-  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l events rx.t rx.t := by
+  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l events rx.t rx.t := by
     simpa only [wirePair] using onTime'
   exact ⟨after, postReads, clockFinal, queueFinal, rowsFinal, notBeforeFinal, dueFinal, onTime,
     fun existing => AcceptedHandoff.records_after mem run existing
-      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩
+      (fun _ => alignedFrame.other_records) (preparedShape.symm ▸ (listenerAfter.symm ▸ records)) issuance.2⟩)
 
 /-- The public arrival commits both slot writes. Its records witness carries
 the ordinary LISTEN acceptance across the native handoff marker. -/

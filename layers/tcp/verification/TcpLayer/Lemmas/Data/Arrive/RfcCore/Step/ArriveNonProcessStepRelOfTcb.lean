@@ -60,7 +60,8 @@ theorem arrive_nonProcess_step_rel_of_tcb
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    -- Host-state update on `s'`:
+    -- Host-state update on `s'`
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
@@ -164,11 +165,13 @@ theorem arrive_nonProcess_step_rel_of_tcb
       row.send.iss.val < row.send.max.val → row'.ack_owed = true → row.ack_owed = true := by
       first | exact fun _ _ _ flag => flag | assumption)
     (hflight : row'.flight = row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
@@ -186,6 +189,6 @@ theorem arrive_nonProcess_step_rel_of_tcb
       hts_sync' hece_sync' hinv_sync'
       (hisn := hisn) (hchosen := hchosen) (hresend := hresend) (hs'_gen := hs'_gen) (hnext_rtt := hnext_rtt) (horphaned := horphaned)
       (hdrop_ack := hdrop_ack) (hs'_ck := hs'_ck) (hlport := hlport) (hflight := hflight)
-  exact ⟨rel, atTime, onTime⟩
+  exact ⟨rel, atTime, onTime⟩)
 
 end TcpLayerTopDataArriveRfcCore

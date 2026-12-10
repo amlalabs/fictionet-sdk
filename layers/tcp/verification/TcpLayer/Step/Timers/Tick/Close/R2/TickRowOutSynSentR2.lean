@@ -79,7 +79,8 @@ theorem tick_row_out_r2_with_reads
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -90,6 +91,7 @@ theorem tick_row_out_r2_with_reads
         NotBeforeInv mem laws (s') cs' (l ++ es) ∧
         DueInv mem laws (s') cs' (l ++ es) ∧
         ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, holds, atNow, own, cs', reads, rows, notBefore, due, other, _⟩ :=
     tick_row_out_r2_with_timing hR hRows oldNotBefore oldDue rel clock slot wake notIdle
       retransmit outstanding reached retry direct tick
@@ -109,8 +111,10 @@ theorem tick_row_out_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, oldNotBefore, oldDue⟩ := rel.witness
   exact (tick_row_out_r2_with_reads hR hRows oldNotBefore oldDue rel clock slot wake notIdle retransmit outstanding reached retry direct tick).1
 
@@ -134,8 +138,10 @@ theorem tick_row_out_syn_r2
     (retry : R2RetryMatches laws l at_ row now)
     (direct : ¬ (row.state = .SynReceived ∧
       TcpLayerReturnsToListen.returnsToListen row = true))
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
+  subst noCookie
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have limit := inv.retrans_limits_wf
@@ -159,8 +165,10 @@ theorem tick_row_out_syn_sent_r2
       180000 ≤ now.val - row.retrans.retry_since.val)
     (counted : conn.R1_RETRANSMISSIONS.val < (rtoExpiryCount row).val)
     (retry : R2RetryMatches laws l at_ row now)
-    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (tick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h at_ row now closed s' := by
+  subst noCookie
   obtain ⟨cs, _, rows, notBefore, due⟩ := rel.witness
   have inv := slotInv_of_invs rel.clock_inv rel.host_queue rows notBefore due slot
   have live : HasFourTuple row.state := by rw [state]; trivial

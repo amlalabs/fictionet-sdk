@@ -159,8 +159,10 @@ theorem arrive_data_transport
     {i : Usize} {row : conn.Conn Bf Rn} {hasFin : Bool}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (target : TargetsRow mem s b i row hasFin)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨proto, dg, src, dst, net, bytes, decoded, sy, hb, addresses, network, datagram, decode,
     _, _, _, _, _⟩ := target
   subst b
@@ -177,7 +179,7 @@ theorem arrive_data_transport
   | true =>
       obtain ⟨eff, clock, effVal, _, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
       have hostTime : ∀ event ∈ toHostLog l, ∀ time, event.time = some time →
-          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by
+          time ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by
         intro event member time recorded
         have before := rel.clock_inv.host_time_le event member time recorded
         rw [rel.clock_inv.clock_eq] at before

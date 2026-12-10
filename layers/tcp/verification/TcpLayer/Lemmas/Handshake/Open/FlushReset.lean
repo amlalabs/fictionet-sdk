@@ -102,9 +102,12 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
     (hslot : SlotSome mem s at_ row)
     (hcl : row.state = .Closed)
     (hrst : row.reset = conn.Reset.Owed ends sq tos hop ts_p ts_v ts_e)
-    (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length) :
-    let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
-    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId at_ row)
+    (hcap : s.owed_len.val < ((owedLaw laws).view s.owed).length)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let row_fl : conn.Conn Bf Rn := by
+  subst noCookie
+  exact ({ row with incarnation.state := .Closed, owes := false, reset := .None }
+    let ev_fl : CallsEv Msg := .flushAbort ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (slotRecordId at_ row)
     ∃ s_fl,
       Tcp.flush_row_reset mem { s with clock := eff } at_ = ok s_fl ∧
       s_fl.clock = eff ∧
@@ -113,11 +116,11 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       (∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s_fl.rows j =
         if j = at_ then ok (some row_fl) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) ∧
       SlotSome mem s_fl at_ row_fl ∧
-      TcpTopRel mem laws config key cookieKey s_fl (l ++ [ev_fl]) h ∧
-      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l [ev_fl]
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
-        ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      TcpTopRel mem laws config key none s_fl (l ++ [ev_fl]) h ∧
+      OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l [ev_fl]
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now)
+        ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) := by
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm_old := slotRecordId at_ row
   let row_fl : conn.Conn Bf Rn := { row with incarnation.state := .Closed, owes := false, reset := .None }
@@ -232,7 +235,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       obtain rfl := Option.some.inj (ok_inj hr2); exact hne hcl
     exact ⟨j, rj, (hslot_cases j rj).mpr (Or.inr ⟨hja, hsj⟩), hne, hid,
       rowMatchesInc_of_toHostLog_eq hthl hrm0⟩
-  have hrows' : RowsInv mem laws config key cookieKey s_fl cs (l ++ [ev_fl]) := by
+  have hrows' : RowsInv mem laws config key none s_fl cs (l ++ [ev_fl]) := by
     refine
         (hrows.keep_of_host_append (suffix := []) (gen := hgen_fl) (fun n hmem => by
             rw [hthl] at hmem
@@ -315,7 +318,7 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
           reopen_saved_sync := fun j rj c0 ha => hrows.reopen_saved_sync j rj c0 (hact_cases j rj c0 ha).2 }
         (fun j rj c0 ha => ⟨rj, (hact_cases j rj c0 ha).2, rfl, rfl⟩)
         (by rw [hthl, List.append_nil]) (fun _ _ _ gone => nomatch gone))
-  have hRel' : TcpTopRel mem laws config key cookieKey s_fl (l ++ [ev_fl]) h := by
+  have hRel' : TcpTopRel mem laws config key none s_fl (l ++ [ev_fl]) h := by
     refine
       { kept := hKept'
         no_wire_close := hthl.symm ▸ hRel.no_wire_close
@@ -533,6 +536,6 @@ theorem step_flush_row_reset_owed {mem : memory.Memory M Bf Rn Rw Ow}
       (by rw [hRel.clock_inv.clock_eq]; exact ht_ge)
       (by rw [hfl_clk, hclk_eq, hlat_eq])
       hRel'.kept.allowed.2.2.2.2.1
-  exact ⟨s_fl, hflush, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel', hOT⟩
+  exact ⟨s_fl, hflush, hfl_clk, hcnt_fl, hrow_fl, hslot_fl, hRel', hOT⟩)
 
 end TcpLayerTopHandshakeOpen

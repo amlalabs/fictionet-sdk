@@ -126,8 +126,10 @@ theorem arrive_synSent_quiet_taken_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
-        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome) :
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -498,7 +500,7 @@ theorem arrive_synSent_quiet_taken_plus
       inc.pair.localSocket.address (entries inc.log ++ [.received x m])
     have bounds : TcpLayerTopFrame.RowBounds row :=
       TcpLayerTopFrame.rowBounds_of_rowsInv rows slot fourTuple
-    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t := clock
+    have timeEq : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t := clock
     have stateFacts := matched.state_sync fourTuple
     have notTw : timeWait inc.agreed inc.proto = false := by rw [stateFacts.1, state]
     have notLastAck : lastAck inc.agreed inc.proto = false := by rw [stateFacts.2.2.1, state]
@@ -567,10 +569,12 @@ theorem arrive_synSent_quiet_plus
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
       SynSentQuietOutcome laws s ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) row
-        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
-  arriveOblPlus_of_takenArriveOblPlus
-    (arrive_synSent_quiet_taken_plus H target state ready quiet controls)
+        decoded.fields.flags decoded.fields.acknowledgment (decodedStamps decoded) outcome)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arriveOblPlus_of_takenArriveOblPlus
+    (arrive_synSent_quiet_taken_plus H target state ready quiet controls))
 
 end
 

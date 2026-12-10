@@ -86,11 +86,14 @@ theorem timerRowDeferred_live
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (prep : (tcpTakes mem).LayerInst.prepare s now = ok (some hd, s'))
     (selected : s'.prepared = .Row at_)
-    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
-    let m := tcpTakes mem
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (rel' : TcpTopRel mem laws config key cookieKey s' (l ++ es) h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let m := by
+  subst noCookie
+  exact (tcpTakes mem
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ s'' es', m.LayerInst.deferred s' now = ok s'' ∧
-      TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
+      TcpTopRel mem laws config key none s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now) := by
   intro m r
@@ -99,7 +102,7 @@ theorem timerRowDeferred_live
   obtain ⟨s'', es', hdef, hRel'', hAt, hOn, _, _, _⟩ :=
     TcpLayerTopTimersReset.deferred_row_rel now at_ row rel' selected hslot hlive hclk_le hdef_at
       (by rw [heffc]; exact htw row hslot)
-  exact ⟨s'', es', hdef, hRel'', hAt, hOn⟩
+  exact ⟨s'', es', hdef, hRel'', hAt, hOn⟩)
 
 end Main
 

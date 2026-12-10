@@ -69,7 +69,8 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
       { row with now := if now > row.now then now else row.now } now = ok row1)
     (hdue : ReturnListen row now)
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -81,6 +82,7 @@ theorem tick_row_out_return_listen_of_run_with_reads {s s' : Tcp M Bf Rn Rw Ow} 
           RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
     tick_row_out_return_listen_of_run_with_timing hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue retry htick
@@ -102,8 +104,10 @@ theorem tick_row_out_return_listen_of_run {s s' : Tcp M Bf Rn Rw Ow} {l : List (
     (hdue : ReturnListen row now)
     (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   exact (tick_row_out_return_listen_of_run_with_reads hRel hR hRows hnb hdueBefore hnow hslot hmut hrun hdue (retry cs hR hRows) htick).1
 
@@ -122,7 +126,8 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
     (hslot : SlotSome mem s at_ row)
     (hdue : ReturnListen row now)
     (retry : SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s' ∧
       ∃ es, TcpTopRel mem laws config key cookieKey s' (l ++ es) h ∧
         (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At now.val es ∧
@@ -134,6 +139,7 @@ theorem tick_row_out_return_listen_with_reads {s s' : Tcp M Bf Rn Rw Ow} {l : Li
           RowsInv mem laws config key cookieKey s' cs' (l ++ es) ∧
           NotBeforeInv mem laws s' cs' (l ++ es) ∧ DueInv mem laws s' cs' (l ++ es) ∧
           ∀ n, n ≠ slotRecordId at_ row → cs' n = cs n := by
+  subst noCookie
   obtain ⟨out, es, relation, atNow, own, suffix, postCs, postReads, postRows, postNb,
     postDue, sameOther, _⟩ :=
     tick_row_out_return_listen_with_timing hRel hR hRows hnb hdueBefore hnow hslot hdue retry htick
@@ -149,8 +155,10 @@ theorem tick_row_out_return_listen {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv
     (hdue : ReturnListen row now)
     (retry : ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog l) cs (tcpCookieTags cookieKey) → RowsInv mem laws config key cookieKey s cs l → SynRetryMatches (cs := cs) at_ row)
-    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s')) :
+    (htick : Tcp.tick_row_for_take mem s at_ now = ok (closed, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TickRowOut mem laws config key cookieKey s l h at_ row now closed s'  := by
+  subst noCookie
   obtain ⟨cs, hR, hRows, hnb, hdueBefore⟩ := hRel.witness
   exact (tick_row_out_return_listen_with_reads hRel hR hRows hnb hdueBefore hnow hslot hdue (retry cs hR hRows) htick).1
 

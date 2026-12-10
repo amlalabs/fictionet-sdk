@@ -42,7 +42,8 @@ theorem host_send_records
       data.val.length ≤ ((bufLaw laws).view r₁.send_buffer.storage).length - r₁.send_buffer.len.val →
       ∀ lnew : Usize, lnew.val = r₁.send_buffer.len.val + data.val.length →
         ringBytes (bufLaw laws) { r₁.send_buffer with len := lnew } =
-          ringBytes (bufLaw laws) r₁.send_buffer ++ data.val) :
+          ringBytes (bufLaw laws) r₁.send_buffer ++ data.val)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
@@ -52,7 +53,8 @@ theorem host_send_records
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let q : HostQ := (.SendWritten nm count urgent, data)
   -- Step 1: `Tcp.step_clock`

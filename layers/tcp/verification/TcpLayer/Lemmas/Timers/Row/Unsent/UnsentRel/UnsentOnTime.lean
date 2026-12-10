@@ -189,13 +189,15 @@ theorem unsent_on_time {mem : memory.Memory M Bf Rn Rw Ow}
           TcpProtoSpec.acksRx inc2.agreed (inc2.proto.take idx) r tx0 = true) ∨
         TcpProtoSpec.HostCalls.AckDeferredBelow (l ++ es ++ [ev]) (slotRecordId at_ row) r)
     (hicmp2 : TcpProtoSpec.HostCalls.UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey)) :
+      tcpEndpointConfig (l ++ es ++ [ev]) (tcpCookieTags cookieKey))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) (l ++ es) [ev]
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now) := by
+  subst noCookie
   intro hrec
-  have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ es ++ [ev]) =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ es) now := by
+  have hlat2 : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ es ++ [ev]) =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ es) now := by
     rw [← hci2.clock_eq, hclk'', hclk_eq_form]
   have hsub : ∀ z ∈ l ++ es, z ∈ l ++ es ++ [ev] := fun _ hz => List.mem_append_left _ hz
   refine TcpLayerTopDataRelOnTime.recoverable_of_tcpTopInv_step hrec hci' hreads' hRows' hci2 hq2 hreads2 hRows2

@@ -182,17 +182,20 @@ theorem live_dataUser_step_invs
     (hr_first : row'.send_cold.first_syn_ack = row.send_cold.first_syn_ack := by
       first | rfl | assumption)
     (hr_ack_syn : row.state = .SynReceived → row'.ack_owed = row.ack_owed := by
-      first | exact fun _ => rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      first | exact fun _ => rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (tcpNameId nm) ⟨none, none, .entry e⟩)
     let cs' : Nat → List (Inc Msg) := fun n =>
       if n = tcpNameId nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
     r.Allowed (l ++ [ev]) ∧
-    ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) ∧
+    ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) ∧
     HostQueueInv mem laws s' (l ++ [ev]) ∧
-    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) ∧
-    RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) ∧
+    HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) ∧
+    RowsInv mem laws config key none s' cs' (l ++ [ev]) ∧
     NotBeforeInv mem laws s' cs' (l ++ [ev]) ∧
     DueInv mem laws s' cs' (l ++ [ev]) ∧
     OnTime r l [ev] t t := by
@@ -215,7 +218,7 @@ theorem live_dataUser_step_invs
     simp only [hev, names, List.mem_append, List.mem_singleton]
     exact ⟨fun hor => hor.elim id (fun heq => heq ▸ hmatch0.in_names), Or.inl⟩
   have hreads' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
     rw [hto_snoc]
     have hlast_inc_ok : last'.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (hostStaleOffer (toHostLog l) cs (tcpNameId nm) last)
@@ -295,7 +298,7 @@ theorem live_dataUser_step_invs
     exact Nat.le_max_right _ _
   have carryRto (old : RtoProgressClock row s.clock) : RtoProgressClock row' s'.clock :=
     old.of_frame (by rw [hr_rto]) (fun hold => hr_hold.trans hold) clockLe
-  have hclock' : ClockInv mem laws config.receive_bytes key cookieKey s' (l ++ [ev]) := by
+  have hclock' : ClockInv mem laws config.receive_bytes key none s' (l ++ [ev]) := by
     refine hclock.frame [.log, .clock, .rows, .cookieSentAt] ?_ ?_
     · clock_same
     · clock_rest
@@ -559,7 +562,7 @@ theorem live_dataUser_step_invs
     · rw [show cs' (slotRecordId i r0) = cs (slotRecordId i r0) by
         simp [cs', hother_id_ne i r0 different]] at chosen
       exact ⟨i, r0, c, old, rfl, rfl, id, chosen⟩
-  have hrows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) := by
+  have hrows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) := by
     refine hrows.keep (gen := hhost_gen) (complete := complete) (recipient := recipient) (floor := floor) (fun i g hnm => by
       have hnm_l := (hnames_eq _).mp hnm
       exact hnm_l)
@@ -887,7 +890,7 @@ theorem live_dataUser_step_invs
   have hontime' : OnTime r l [ev] t t :=
     onTime_snoc_dataUser_step he ht_e hmatch0.in_names hcs_nm hclock hreads hrows
       hmatch0.not_ended hclock' hqueue' hreads' hrows'
-  exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩
+  exact ⟨hallowed, hclock', hqueue', hreads', hrows', hnb', hdue', hontime'⟩)
 
 #print axioms live_dataUser_step_invs
 

@@ -131,8 +131,10 @@ theorem arrive_synSent_crossing_taken_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentCrossingGuard mem row decoded) :
+      SynSentCrossingGuard mem row decoded)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TakenArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   refine arrive_selected_of_general_step_unicast_taken_plus H target ?_
   intro proto dg src dst net bytes sy ce base effective cs r t prelude hb addresses netRead datagram
     unicast synsRead _ baseObservation baseRel reads rows notBefore due baseRecords clock selected
@@ -453,10 +455,12 @@ theorem arrive_synSent_crossing_plus
       network_of src dst = ok (some net) →
       fictionet_interface_datagrams.DatagramSharedASliceU8.datagram dg = ok bytes →
       fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded) →
-      SynSentCrossingGuard mem row decoded) :
-    ArriveOblPlus mem laws config key cookieKey s l h now b :=
-  arriveOblPlus_of_takenArriveOblPlus
-    (arrive_synSent_crossing_taken_plus H target state sent quiet controls)
+      SynSentCrossingGuard mem row decoded)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arriveOblPlus_of_takenArriveOblPlus
+    (arrive_synSent_crossing_taken_plus H target state sent quiet controls))
 
 end
 

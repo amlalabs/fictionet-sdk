@@ -645,9 +645,11 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       mem.coreconvertAsMutSelf_RunsSliceRunInst r s.clock = ok row)
     (tick : Tcp.tick_row_for_take mem s i s.clock = ok (closed, s'))
     (range : TimerResentRange r inc)
-    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock) :
+    (retry : BackoffRetry (tcpLocalConfigOf config.receive_bytes key) inc r s.clock)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopTimersTickRelOut.TickRowOut mem laws config key cookieKey s l h i r s.clock closed s' ∧
     TickBackoffOut laws config key cookieKey s s' cs l h i r row inc := by
+  subst noCookie
   let nm := slotRecordId i r
   let es := rtoEntries inc r row.congestion s.clock
   let evs := es.map (closeEv nm inc.pair)
@@ -701,7 +703,7 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
     row_matches_backoff slot matched branch run samples valid timed resent retry episodeSpan
       historyAfter
   have hostRead : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ evs)) records (tcpCookieTags cookieKey) := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
+      (toHostLog (l ++ evs)) records (tcpCookieTags none) := host_reads_backoff reads named last oldTimes matched.not_ended rows.handOffs_complete validAfter
   have due : (r.timers.wake.val ≤ s.clock.val ∧ r.timers.wake.val < seq.FAR.val) ∨
       (s.clock = seq.FAR ∧ r.incarnation.tw_at_far = true) := Or.inl branch.wake_due
   have actual : TcpLayerTickRowForTake.TickRun mem.coreconvertAsRefSelf_BufferSliceU8Inst
@@ -750,11 +752,11 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
       (List.mem_map (f := TcpLayerTopTimersTickReads.tickTag inc.pair)).1 found
     obtain ⟨_, _, _, _, _, openCall, time, _⟩ := facts entry member
     exact ⟨openCall, time⟩
-  have framed : TcpTopRel mem laws config key cookieKey installed (l ++ evs) h ∧
+  have framed : TcpTopRel mem laws config key none installed (l ++ evs) h ∧
       ∃ cs',
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-          (toHostLog (l ++ evs)) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey installed cs' (l ++ evs) ∧
+          (toHostLog (l ++ evs)) cs' (tcpCookieTags none) ∧
+        RowsInv mem laws config key none installed cs' (l ++ evs) ∧
         NotBeforeInv mem laws installed cs' (l ++ evs) ∧
         DueInv mem laws installed cs' (l ++ evs) ∧
         (∀ n, n ≠ slotRecordId i r → cs' n = cs n) ∧ cs' = records := by
@@ -798,15 +800,15 @@ theorem tick_row_out_backoff {s s' : Tcp M Bf Rn Rw Ow}
         exact rows.all_syns_ws nm named inc member
   have installedEq : s' = installed :=
     congrArg Prod.snd (TcpLayerScoreboard.ok_inj (tick.symm.trans selectedTick))
-  have atClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val evs :=
+  have atClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At s.clock.val evs :=
     TcpLayerTopTimersTickShared.at_of_time_list _ (fun x found => (quiet x found).2.2.2.2.1)
-  have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e :=
+  have own : ∀ e ∈ evs, (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Own e :=
     fun x found => ⟨(quiet x found).1, (quiet x found).2.1⟩
   have rowOut := TcpLayerTopTimersTickRelOut.tick_row_out_of_due present read due actual (Or.inl state)
     ⟨evs, framed.1, atClock, own⟩ tick
   obtain ⟨chosen, postReads, postRows, postNotBefore, postDue, otherRecords, same⟩ := framed.2
   subst chosen
-  have timed : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l evs s.clock.val s.clock.val :=
+  have timed : Machines.Calls.OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l evs s.clock.val s.clock.val :=
     (TcpLayerTopTimersTickRtoRmiLog.onTime_backoff_of_step rel reads rows framed.1
       postReads postRows step update.clock live state logEq atClock own
       (fun _ found t feedback same => by

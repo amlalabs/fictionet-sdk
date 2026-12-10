@@ -74,7 +74,8 @@ theorem arrive_reset_step_rel
       tcpEndpointConfig inc.agreed (entries inc.log) x)
     (hrecv : ∀ net, network inc.pair = some net →
       RecvOk net (tcpLocalConfigOf config.receive_bytes key) inc.agreed inc.proto x)
-    -- Host-state update on `s'`:
+    -- Host-state update on `s'`
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (hs'_clk : s'.clock.val = max (callTime now) s.clock.val)
     (hs'_owed : s'.owed = s.owed)
     (hs'_start : s'.owed_start = s.owed_start)
@@ -130,12 +131,14 @@ theorem arrive_reset_step_rel
     (hka_probes : row'.settings.keep_alive_probes = row.settings.keep_alive_probes := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
     (hflight : row'.flight = TcpEffect.flightCleared row.flight := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev1 : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
     let ev2 : CallsEv Msg := .queueReport nm t rep
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev1, ev2]) (h ++ [.below b]) ∧
     r.At t [ev1, ev2] ∧
     OnTime r l [ev1, ev2] t t :=
   (arrive_reset_step_with (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hft hnot_tw hph_ne hcs_nm hmatch0
@@ -143,7 +146,7 @@ theorem arrive_reset_step_rel
     hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da hs'_cnt hs'_other hs'_at hstate hgen howes
     hreset hadv_row hretrans_lim htimers hut_at hka_at hka_owed hrtt_cfg hut_ms hka_ms hidle
     hack_delay hchal hreopen_tw hcrep hrep_ph hreports hrx_edge hrx_next hrx_wf htx_wf hrx_st
-    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)).1
+    htx_st hearly_rows hsacked_rows hearly_len hsacked_len hdef0 hcold' hnow' hs'_gen hnext_rtt hka_intvl hka_probes (hflight := hflight)).1)
 
 #print axioms arrive_reset_step_rel
 

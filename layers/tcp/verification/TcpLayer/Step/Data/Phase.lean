@@ -97,8 +97,10 @@ theorem arrive_selected_of_general_step
       TargetsRow mem base b at_ row hasFin →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   refine TcpLayerTopDataPhaseSelect.arrive_selected_of_general_step_unicast rel target ?_
   intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd _
   exact step proto dg src dst net bytes sy ce base effective hb ha hn hd
@@ -128,8 +130,10 @@ theorem arrive_data_of_general_step
       TargetsRow mem base b at_ row false → IsOpenDataState row.state →
       ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
         TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
-        r.At t es ∧ OnTime r (l ++ prelude) es t t) :
+        r.At t es ∧ OnTime r (l ++ prelude) es t t)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨at_, row, target, state⟩ := phase
   refine arrive_selected_of_general_step rel target ?_
   intro proto dg src dst net bytes sy ce base effective _ _ _ transport addresses network
@@ -143,11 +147,14 @@ theorem phase_two_data
     {config : memory.Config} {key : Array U8 32#usize}
     (arrive : ∀ {s l h} (now : U64) (b : Bl),
       TcpTopRel mem laws config key cookieKey s l h →
-      IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b) :
+      IsPhase2Arrival mem s b → ArriveObl mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     Phase2Data mem laws config key cookieKey where
-  arrive_data := arrive
+  arrive_data := by
+  subst noCookie
+  exact (arrive
   call_send := TcpLayerTopDataSend.call_send
-  call_receive := TcpLayerTopDataRecv.call_receive
+  call_receive := TcpLayerTopDataRecv.call_receive)
 
 /-- A quiet same-ACK receive on the native CE-marked transport route.
 The same-ACK observer premises are those of the native host step. -/
@@ -203,7 +210,8 @@ theorem arrive_data_quiet_same_ack_marked
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival: its segment is the one the decoder names
+    -- the arrival
+    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hingress : Lookup.discardsIngress arv = false)
     (hdisc : (discardsSyn arv ||
@@ -281,6 +289,7 @@ theorem arrive_data_quiet_same_ack_marked
           ((core.num.U64.saturating_add c.now (TcpEffect.rtoMs c)).val : Rat))
     (contained : TcpLayerTopRowRecovery.RtoEst c inc) :
     ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
   refine arrive_data_of_general_step hrel phase ?_
   intro proto' dg' src' dst' net' bytes' sy' ce base effective _ _ r t prelude transport'

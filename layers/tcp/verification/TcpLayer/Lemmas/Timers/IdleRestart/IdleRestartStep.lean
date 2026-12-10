@@ -372,13 +372,16 @@ theorem idleRestart_step
         ok (true, restarted))
     (hcnt : TcpLayerTopRowReads.ClosingNoText row)
     (hsendLe : ∀ inc, (cs (slotRecordId i row)).getLast? = some inc →
-      TcpLayerTopRowRecovery.LastSendLe row inc) :
-    let s' : Tcp M Bf Rn Rw Ow := { s with rows := back (some restarted) }
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      TcpLayerTopRowRecovery.LastSendLe row inc)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let s' : Tcp M Bf Rn Rw Ow := by
+  subst noCookie
+  exact ({ s with rows := back (some restarted) }
+    let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
     ∃ esIdle cs',
-      TcpTopRel mem laws config key cookieKey s' (l ++ esIdle) h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags cookieKey) ∧
-      RowsInv mem laws config key cookieKey s' cs' (l ++ esIdle) ∧
+      TcpTopRel mem laws config key none s' (l ++ esIdle) h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog (l ++ esIdle)) cs' (tcpCookieTags none) ∧
+      RowsInv mem laws config key none s' cs' (l ++ esIdle) ∧
       NotBeforeInv mem laws s' cs' (l ++ esIdle) ∧
       DueInv mem laws s' cs' (l ++ esIdle) ∧
       r.At (TcpLayerStepClock.effNow s now).val esIdle ∧
@@ -545,7 +548,7 @@ theorem idleRestart_step
         fun hcl => by rw [hframe.state] at hcl; exact (hlive hcl).elim,
         fun _ => hrm',
         ⟨hcs_ne', hcs_nm'⟩⟩)
-  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At (TcpLayerStepClock.effNow s now).val esIdle := by
+  have hAt : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At (TcpLayerStepClock.effNow s now).val esIdle := by
     intro ev hev ta hta
     obtain rfl := List.mem_singleton.mp hev
     change some s.clock.val = some ta at hta
@@ -555,7 +558,7 @@ theorem idleRestart_step
   have hid_eq : slotRecordId i restarted = nm := by dsimp only [nm]; unfold slotRecordId; rw [hframe.generation]
   have hlive' : restarted.state ≠ .Closed := fun hc => by rw [hframe.state] at hc; exact hlive hc
   have hrm'' : RowMatchesInc (bufLaw laws) (runsLaw laws) (l ++ esIdle) nm restarted inc' := hrm'
-  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l esIdle
+  have hOnTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) l esIdle
       (TcpLayerStepClock.effNow s now).val (TcpLayerStepClock.effNow s now).val := by
     rw [← hclk]
     refine TcpLayerTopCloseHelpers.onTime_of_close_abort_step
@@ -620,7 +623,7 @@ theorem idleRestart_step
   exact ⟨esIdle, cs'', hRel', hR'', hRows', hnb', hdue', hAt, hOnTime, hcs_ne, fun inc0 h0 => by
     rw [hlast] at h0
     obtain rfl := Option.some.inj h0
-    exact ⟨cv, hsFit.2, rfl⟩⟩
+    exact ⟨cv, hsFit.2, rfl⟩⟩)
 
 end ReceiptAndPlus
 

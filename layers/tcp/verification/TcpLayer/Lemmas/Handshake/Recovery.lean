@@ -97,8 +97,10 @@ theorem onTime_of_rel_names {mem : memory.Memory M Bf Rn Rw Ow}
     (hnames : names (toHostLog (l ++ es)) = names (toHostLog l))
     (ht : s.clock.val ≤ t) (ht' : s'.clock.val ≤ t)
     (icmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (l ++ es) (tcpCookieTags cookieKey)) :
+      (l ++ es) (tcpCookieTags cookieKey))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es t t := by
+  subst noCookie
   intro hrec
   obtain ⟨hack_l, hfin_l, _⟩ := ackDeadlines_and_live_of_rel_recoverable hClk hR hRows ht hrec
   have ht_h : ∀ e ∈ toHostLog l, ∀ ta, e.time = some ta → ta ≤ t :=

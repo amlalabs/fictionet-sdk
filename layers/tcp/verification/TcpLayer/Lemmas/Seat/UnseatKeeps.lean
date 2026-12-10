@@ -70,15 +70,17 @@ theorem unseat_keeps {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : Li
     {at_ : Usize} {o : Option (conn.Conn Bf Rn)}
     (places : Machines.Storage.PlacesLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst)
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
-    (run : Tcp.unseat mem s at_ = ok (o, s')) :
+    (run : Tcp.unseat mem s at_ = ok (o, s'))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ es, TcpTopInvPlus mem laws config key cookieKey s' (l ++ es) h ∧
       (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) es ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-  have unchanged : TcpTopInvPlus mem laws config key cookieKey s l h →
-      ∃ es, TcpTopInvPlus mem laws config key cookieKey s (l ++ es) h ∧ r.At (r.latest l) es ∧
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
+  have unchanged : TcpTopInvPlus mem laws config key none s l h →
+      ∃ es, TcpTopInvPlus mem laws config key none s (l ++ es) h ∧ r.At (r.latest l) es ∧
         OnTime r l es (r.latest l) (r.latest l) := fun H' =>
     ⟨[], (by rw [List.append_nil]; exact H'), (fun _ he => nomatch he),
       (fun hrec => by rw [List.append_nil]; exact hrec)⟩

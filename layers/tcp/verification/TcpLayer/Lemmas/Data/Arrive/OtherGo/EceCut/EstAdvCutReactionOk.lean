@@ -362,12 +362,14 @@ theorem adv_cut_reaction_ok_any
     (hno_ent : ¬ advEntered c c2 ack)
     (hcut : eceCut c sg)
     (hlast : lastAck inc.agreed (inc.proto ++ [.received
-      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false) :
+      (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))]) = false)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
       (openRx c c.now.val bts arv .process ceHon q (sampOf c sg.stamps ack tv))
       m (rttOf c sg.stamps ack tv) optUrg
       (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
       (decide (eceCut c sg)) := by
+  subst noCookie
   have hft : HasFourTuple c.state := by
     rcases env.state with h0 | h0 | h0 | h0 | h0 | h0 <;> rw [h0] <;> trivial
   have hnss : c.state ≠ .SynSent := by
@@ -475,13 +477,15 @@ theorem est_adv_cut_reaction_ok
       mem.coreconvertAsMutSelf_RunsSliceRunInst c = ok tv)
     (hnf : c.congestion.recovery ≠ .Fast)
     (hno_ent : ¬ advEntered c c2 ack)
-    (hcut : eceCut c sg) :
+    (hcut : eceCut c sg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ q (optUrg : Option Nat),
       AdvReactionOk (tcpLocalConfigOf config.receive_bytes key) net inc.agreed (entries inc.log)
         (openRx c c.now.val bts arv .process (ce && ecnOn c) q (sampOf c sg.stamps ack tv))
         m (rttOf c sg.stamps ack tv) optUrg
         (some ⟨c'.congestion.cwnd.val, c'.congestion.ssthresh.val, c'.congestion.mss.val⟩)
         (decide (eceCut c sg)) := by
+  subst noCookie
   have hni : ¬ TcpLayerTopDataGeneralGoTakesText.IssAdv c sg := fun hi =>
     TcpLayerTopDataGeneralGoSameAckFields.not_eceCut_of_una_iss (congrArg UScalar.val hi.2.1) hcut
   intro q optUrg

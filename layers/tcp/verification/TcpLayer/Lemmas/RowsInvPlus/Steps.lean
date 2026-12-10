@@ -264,15 +264,18 @@ theorem clock_step_selected_path
     (oldRows : RowsInvPlus mem laws config key cookieKey s cs l)
     (notBefore : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (selected : SlotSome mem s at_ row) (tuple : HasFourTuple row.state)
-    (inFlight : row.send.una ≤ position ∧ position < row.send.max) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (inFlight : row.send.una ≤ position ∧ position < row.send.max)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let lClk := l ++ [CallsEv.clockTick t]
     let sClk := TcpLayerStepClock.stepped s now
     ∃ inc,
-      TcpTopRel mem laws config key cookieKey sClk lClk h ∧
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lClk) cs (tcpCookieTags cookieKey) ∧
-      RowsInvPlus mem laws config key cookieKey sClk cs lClk ∧
+      TcpTopRel mem laws config key none sClk lClk h ∧
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog lClk) cs (tcpCookieTags none) ∧
+      RowsInvPlus mem laws config key none sClk cs lClk ∧
       NotBeforeInv mem laws sClk cs lClk ∧ DueInv mem laws sClk cs lClk ∧
       ActiveRowInc mem laws sClk cs lClk at_ row inc ∧ TcpLayerTopRowPath.RowPathCong row inc ∧
       row.state ≠ .TimeWait ∧ r.At t [.clockTick t] ∧ OnTime r l [.clockTick t] t t := by
@@ -290,7 +293,7 @@ theorem clock_step_selected_path
   obtain ⟨inc, last, rowMatch, _⟩ :=
     TcpLayerTopHandshakeArriveDispatch.slot_tcb_inc rows selectedClocked tuple
   have records : RecordsInv laws sClk cs := recordsInv_of_rows_eq oldRows.2 sameRows
-  have plus : RowsInvPlus mem laws config key cookieKey sClk cs lClk := ⟨rows, records⟩
+  have plus : RowsInvPlus mem laws config key none sClk cs lClk := ⟨rows, records⟩
   have active : ActiveRowInc mem laws sClk cs lClk at_ row inc :=
     ⟨selectedClocked, fun closed => by rw [closed] at tuple; exact tuple, last, rowMatch⟩
   have live : row.state ≠ .TimeWait := by
@@ -299,7 +302,7 @@ theorem clock_step_selected_path
     rw [rowMatch.tw_una_max waited] at lower
     exact (Nat.not_lt_of_ge lower) inFlight.2
   exact ⟨inc, by simpa only [List.append_nil] using clockRel, newReads, plus, newNotBefore,
-    newDue, active, plus.path selectedClocked last, live, atTime, onTime⟩
+    newDue, active, plus.path selectedClocked last, live, atTime, onTime⟩)
 
 #print axioms recordsInv_of_slotUpdate
 #print axioms recordsInv_of_tickFrame

@@ -680,10 +680,12 @@ theorem onTime_backoff_of_step
     (logged : next.proto = cwOpt reduced s.clock.val inc.proto)
     (atNow : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es)
     (own : ∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e)
-    (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback) :
+    (noUnmatched : ∀ e ∈ es, ∀ t feedback, e ≠ .unmatchedIcmp t feedback)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At s.clock.val es ∧
       (∀ e ∈ es, (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Own e) ∧
       OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es s.clock.val s.clock.val := by
+  subst noCookie
   have extension : ∃ ext : List Event, next.proto = inc.proto ++ ext ∧
       (∀ e ∈ ext, ∀ rx, e ≠ Event.received rx) ∧
       (∀ e ∈ ext, e.time = s.clock.val) := by

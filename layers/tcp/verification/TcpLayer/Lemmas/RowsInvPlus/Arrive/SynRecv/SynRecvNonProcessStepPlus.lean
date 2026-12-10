@@ -154,12 +154,15 @@ theorem synRecv_nonProcess_step_plus
       | none => invAt = seq.FAR
       | some t => invAt.val = t)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopInvPlus mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t nm ev
@@ -190,8 +193,8 @@ theorem synRecv_nonProcess_step_plus
     hts_sync' hece_sync' hinv_sync'
   have hclk := hrel.clock_inv
   have ht_val : t = max (callTime now) s.clock.val := by
-    show (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = _
+    show (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = _
     rw [← hclk.clock_eq]
   have hnow_le_t : s.clock.val ≤ t := by rw [ht_val]; exact Nat.le_max_right _ _
   let inc' : Inc Msg := { inc with own := inc.own ++ [.entry (.received x m)] }
@@ -275,7 +278,7 @@ theorem synRecv_nonProcess_step_plus
   have notTw : timeWait inc.agreed inc.proto = false := by
     rw [(hmatch0.state_sync hft).1, hsr]
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
     rw [toHostLog_append]
     exact TcpLayerTopDataRfcHostRx.hostReads_snoc_conn_received hR hmatch0.in_names hcs_nm
       hmatch0.not_ended hph_ne
@@ -327,7 +330,7 @@ theorem synRecv_nonProcess_step_plus
       TcpLayerTopDataRfcRx.ourSyns_snoc_received,
       TcpLayerTopDataArriveRfcCore.peerSyns_snoc_nonProcess _ _ hne hnc]
     exact hRows.all_syns_ws nm hmatch0.in_names inc hinc_mem
-  have hC : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ [ev]) at_ row' inc' := by
+  have hC : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ [ev]) at_ row' inc' := by
     refine
       { cold_mask_sound := hcold'
         live_no_reset := hRows.live_no_reset at_ row hslot
@@ -489,7 +492,7 @@ theorem synRecv_nonProcess_step_plus
           (OrphanDeadlineStep.of_state (by change row.state ≠ .FinWait2; rw [hsr]; exact conn.State.noConfusion))
           (fun r => r.of_received rfl rfl rfl rfl rfl id rfl hent_inc' hsnd_eq))
   exact ⟨⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
-    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩
+    ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩, hAt, hOT⟩)
 
 end HostStepPlusHelpers
 

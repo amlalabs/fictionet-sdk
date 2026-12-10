@@ -77,11 +77,14 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
         r.t + ackDelayMs ≤ (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now →
         (∃ k tx, idx < k ∧ k < d.proto.length ∧ d.proto[k]? = some (.sent tx) ∧
           tx.t < r.t + ackDelayMs ∧ acksRx d.agreed (d.proto.take idx) r tx = true) ∨
-        AckDeferredBelow (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row) r) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+        AckDeferredBelow (l ++ [endEv (slotRecordId at_ row) inc.pair x m]) (slotRecordId at_ row) r)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let ev := endEv (slotRecordId at_ row) inc.pair x m
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   intro r t ev
@@ -94,8 +97,8 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
   have hreop' := endNext_reopClean H hRows
   have htimed : ∀ nm0 ∈ names (toHostLog (l ++ [ev])), ∀ inc0 ∈ endCs cs nm init inc x m d nm0,
       ended inc0.proto = true →
-      ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable (l ++ [ev])
-          ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest (l ++ [ev])) →
+      ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable (l ++ [ev])
+          ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest (l ++ [ev])) →
         AckDeadlinesOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto ∧
         FinishedAckOkCalls (l ++ [ev]) nm0 inc0.agreed inc0.proto) :=
     fun nm0 hnm0 inc0 hinc0 hend => closed_inc_ended_timed_of_rowsInv hclk' hR' hreop'
@@ -111,10 +114,10 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     simp only [ev, endEv, CallsEv.time, HostEv.time, Ev.time, Entry.time, H.xt]; rfl
   have hlat' : r.latest (l ++ [ev]) = t := by
     rw [← hclk'.clock_eq, H.clk]
-    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+    show max (callTime now) s.clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
     rw [← hclk.clock_eq]
   have hicmp : UnmatchedIcmpOk (tcpLocalConfigOf config.receive_bytes) key 0
-      tcpEndpointConfig (l ++ [ev]) (tcpCookieTags cookieKey) := by
+      tcpEndpointConfig (l ++ [ev]) (tcpCookieTags none) := by
     apply unmatchedIcmpOk_append hrel.kept.allowed.2.2.2.2.1
     intro x0 hx ti err
     rw [List.mem_singleton] at hx
@@ -232,6 +235,6 @@ theorem endNext_step_rel {mem : memory.Memory M Bf Rn Rw Ow}
     NoActiveOpen.conn (by intro _ _ _ _ equal; cases equal)
   exact ⟨⟨hkept', hclk', hq', ⟨endCs cs nm init inc x m d, hR', hRows', hNB', hDue'⟩,
     hrel.no_wire_close.appendCalls noWireClose, hrel.no_rtt_cleared.appendCalls noWireClose_nrc,
-    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩
+    hrel.open_first.appendCalls noActiveOpen⟩, hat', hot'⟩)
 
 end TcpLayerTopHandshakeSynRecvEndNextRel

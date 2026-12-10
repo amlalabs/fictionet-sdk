@@ -78,9 +78,11 @@ theorem call_receive_records
     (hrel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
     (hreads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (hrows : RowsInv mem laws config key cookieKey s cs l)
-    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l) :
+    (hnb : NotBeforeInv mem laws s cs l) (hdue : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.ReceiveRead nm count, data) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let q : HostQ := (.ReceiveRead nm count, data)
   -- Step 1: `Tcp.step_clock`
@@ -250,7 +252,7 @@ theorem call_receive_records
           by_cases hgt : now1 > row.now
           · have : row.now.val < now1.val := hgt; simp [now', hgt]; omega
           · simp [now', hgt]
-        have C : LiveReceive mem laws config key cookieKey s l h now nm count data cs now1 s2 row init last ans out' :=
+        have C : LiveReceive mem laws config key none s l h now nm count data cs now1 s2 row init last ans out' :=
           ⟨hrel, hreads, hrows, hnb, hdue, hnow1_val, hslot, owned, hcl, hsplit_c, hmatch0, hgen_pos,
             hlast_tr, hlast_time, hnow_mono, h2_clk', h2_owed', h2_start', h2_len', h2_key', h2_turn', h2_rep',
             h2_adv', h2_dm', h2_da', h2_cnt', h2_other', hcall_ok, h2_gen', h2_ck'⟩

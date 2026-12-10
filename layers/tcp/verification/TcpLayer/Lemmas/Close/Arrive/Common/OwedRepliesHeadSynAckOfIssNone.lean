@@ -822,13 +822,15 @@ theorem arrive_close_transport
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h) (phase : IsPhase3Arrival mem s b)
-    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
-  arrive_close_transport_cases now b rel phase unicast
+    (unicast : DestinationUnicast b → ArriveObl mem laws config key cookieKey s l h now b)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    ArriveObl mem laws config key cookieKey s l h now b := by
+  subst noCookie
+  exact (arrive_close_transport_cases now b rel phase unicast
     fun eff proto dg src dst net bytes input seg routed effVal hostTime arrived group inputBytes
       inputLocal pairNet below received => by
       subst routed
       exact arrive_transport_group now eff proto dg src dst net bytes input seg rel effVal
-        hostTime arrived group inputBytes inputLocal pairNet below received
+        hostTime arrived group inputBytes inputLocal pairNet below received)
 
 end TcpLayerTopCloseArrivalRoute

@@ -46,10 +46,12 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 theorem call_abort_plus
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h) :
-    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey s l h now (.Abort nm, data) :=
-  TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
-    call_abort_records now nm data H.toRel reads rows notBefore due)
+    (H : TcpLayerTopRowsInvPlus.TcpTopInvPlus mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    TcpLayerTopRowsInvPlus.CallOblPlus mem laws config key cookieKey s l h now (.Abort nm, data) := by
+  subst noCookie
+  exact (TcpLayerTopRowsInvPlus.callOblPlus_of_records H (fun _ reads rows notBefore due =>
+    call_abort_records now nm data H.toRel reads rows notBefore due))
 
 end main
 

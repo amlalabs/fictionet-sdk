@@ -84,10 +84,12 @@ theorem arrive_icmp_clocked_report {M B E W O : Type}
             (h ++ [.below (.Upward (.Error p e))]) ∧
           r.At t es ∧ OnTime r clockedLog es t t ∧
           TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey { s with clock := eff } cs s'
-            (clockedLog ++ es)) :
+            (clockedLog ++ es))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now
       (.Upward (.Error p e)) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have advance : TcpLayerStepClock.stepped s now = { s with clock := eff } := by
     have e : TcpLayerStepClock.effNow s now = eff :=

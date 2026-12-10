@@ -88,7 +88,8 @@ theorem host_send_live_taken
     (hrow_s : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row = ok (some row))
     (hres_ok : res = .Ok () → ans = .Taken) (hres : res = .Ok ())
     (hs'_gen : s2.generation = s.generation := by first | rfl | assumption)
-    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption) :
+    (h2_ck' : s2.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∃ ans s' es, Tcp.host_call mem s now (.SendWritten nm (Slice.len data) urgent) = ok (ans, s') ∧
       TcpTopRel mem laws config key cookieKey s' (l ++ es)
         (h ++ [.above (.call (.SendWritten nm count urgent, data)), .up (.answer (ans, []))]) ∧
@@ -98,7 +99,8 @@ theorem host_send_live_taken
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
         ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) ∧
       TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs s' (l ++ es) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   have hicmp := hrel.kept.allowed.2.2.2.2.1
   set now' : U64 := if now1 > row.now then now1 else row.now

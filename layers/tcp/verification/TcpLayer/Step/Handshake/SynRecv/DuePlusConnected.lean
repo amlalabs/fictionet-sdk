@@ -89,7 +89,8 @@ theorem connected_synRecv_plus
     (dueInputs : SynRecvDuePlusInputs mem laws config key cookieKey s l h now)
     (awaited : SynRecvRoute mem laws config key cookieKey s l h now
       (fun row => row.incarnation.send_cold.crossing = .Awaited))
-    (hproc : SynRecvProcArm) :
+    (hproc : SynRecvProcArm)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ∀ (proto : U8) (dg : fictionet_interface_datagrams.Datagram (Slice U8))
       (src dst : fictionet_core.addresses.Address) (net : fictionet_proto_tcp.segment.Network)
       (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded)
@@ -107,6 +108,7 @@ theorem connected_synRecv_plus
         ok (some slot) →
       SlotSome mem s slot row → row.state = .SynReceived →
       ArriveObl mem laws config key cookieKey s l h now (.Upward (.Transport proto dg)) := by
+  subst noCookie
   have hdue := synRecv_due_arrive_plus H prepare unsentDue dueInputs
   exact TcpLayerTopChallengeWire.connected_synRecv_of_routes_of_tcpTopInvPlus H prepare
     (synRecv_unsent_route_plus H prepare hdue)

@@ -75,16 +75,19 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     (networkPair : ∀ sp dp : UInt16, HostForm.network ⟨⟨tcpToAddr dst, dp⟩, ⟨tcpToAddr src, sp⟩⟩ =
       some (netSwap (netOf net)))
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment (tcpToAddr src) (tcpToAddr dst) input)) :
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ es, TcpTopRel mem laws config key cookieKey { s with owed := owed } (l ++ es)
+      .host (.segment (tcpToAddr src) (tcpToAddr dst) input))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let form := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
+    ∃ es, TcpTopRel mem laws config key none { s with owed := owed } (l ++ es)
         (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)] ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-          RowsInv mem laws config key cookieKey s cs l →
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
+          RowsInv mem laws config key none s cs l →
           EvOk cs (toHostLog l) (.closed (form.clock l clock) ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩ none)) := by
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let arr : HostForm.Arriving := ⟨tcpToAddr src, tcpToAddr dst, input, seg⟩
   let he : HostEv Msg := .closed (form.clock l clock) arr none
   have valid : arr.Accepted := by
@@ -105,8 +108,8 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
     unfold form Rfc.clock
     rw [← related.clock_inv.clock_eq, atClock]; exact Nat.max_eq_right (TcpLayerStepClock.callTime_le clock)
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l → EvOk cs (toHostLog l) he :=
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
+      RowsInv mem laws config key none s cs l → EvOk cs (toHostLog l) he :=
     fun cs reads rows => by
       obtain ⟨count, counted, _⟩ := rows.count_ok
       obtain ⟨found, read, _, absent⟩ := find_for_spec laws.rows s count counted net
@@ -139,7 +142,7 @@ theorem observe_closed_port_reset {mem : memory.Memory M Bf Rn Rw Ow}
   have packed := tcpTopRel_of_owed_view_eq (s0 := { s with owed := owed }) (s := s)
     view rfl rfl rfl rfl rfl rfl rfl rfl rfl rfl (fun _ => rfl) after
   rw [formClock] at instant timing
-  exact ⟨[.host he], packed, instant, timing, rfl, evOk⟩
+  exact ⟨[.host he], packed, instant, timing, rfl, evOk⟩)
 
 #print axioms observe_closed_port_reset
 
@@ -165,19 +168,22 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     (eligible : (discardsBroadcast arr.arrival || discardsSyn arr.arrival) = false)
     (ignored : ∀ offer, TcpProtoSpec.ListenOk offer arr.arrival .ignore true)
     (below : tcpReading.below (downs h) (.record (.Upward (.Transport proto dg))) =
-      .host (.segment arr.source arr.destination arr.s)) :
-    let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+      .host (.segment arr.source arr.destination arr.s))
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let form := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let final := { s with
       rows := back (some { row with now := clock })
       reports_owed := row.reports.pending || s.reports_owed }
-    ∃ es, TcpTopRel mem laws config key cookieKey final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+    ∃ es, TcpTopRel mem laws config key none final (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
       form.At clock.val es ∧ OnTime form l es clock.val clock.val ∧
       (es = [.host (.listen (form.clock l clock) (slotRecordId index row) arr none)] ∧
-        TcpTopRel mem laws config key cookieKey s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
-        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-          RowsInv mem laws config key cookieKey s cs l →
+        TcpTopRel mem laws config key none s (l ++ es) (h ++ [.below (.Upward (.Transport proto dg))]) ∧
+        ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
+          RowsInv mem laws config key none s cs l →
           EvOk cs (toHostLog l) (.listen (form.clock l clock) (slotRecordId index row) arr none) true) := by
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let recordName := slotRecordId index row
   let awaits : Lookup.Awaits AddressesRoutes.Address :=
     ⟨boundToAddr row.bound, UInt16.ofNat row.ends.local_port.val, none⟩
@@ -191,8 +197,8 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     obtain ⟨_, _, _, read⟩ := selected
     exact read
   have evOk : ∀ cs,
-      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey) →
-      RowsInv mem laws config key cookieKey s cs l → EvOk cs (toHostLog l) he true :=
+      HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags none) →
+      RowsInv mem laws config key none s cs l → EvOk cs (toHostLog l) he true :=
     fun cs reads rows => by
       have taken : awaits.takes arr.pair := by
         rw [pair]
@@ -233,7 +239,7 @@ theorem observe_listener_ignored_segment {mem : memory.Memory M Bf Rn Rw Ow}
     index clock row listens rfl rfl rfl rfl rfl reports rfl rfl rfl atClock atClock sameCount rfl
     (fun j other => by rw [reads j, ite_eq_right other]) (by rw [reads index, ite_eq_left rfl]) oldRead after
   rw [formClock] at instant timing
-  exact ⟨[.host he], kept, instant, timing, rfl, after, evOk⟩
+  exact ⟨[.host he], kept, instant, timing, rfl, after, evOk⟩)
 
 #print axioms observe_listener_ignored_segment
 

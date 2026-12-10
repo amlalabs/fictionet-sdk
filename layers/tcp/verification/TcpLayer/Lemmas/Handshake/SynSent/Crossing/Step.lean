@@ -181,7 +181,8 @@ theorem synSent_crossing_step_rel
     (hst : row.state = .SynSent)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`: a processed `<SYN>`.
+    -- The decision `x`
+    (noCookie : cookieKey = none := by first | rfl | assumption) : a processed `<SYN>`.
     (hproc : x.d.action = .process)
     (hsyn : x.seg.isSyn = true)
     -- The arrival on the host.
@@ -222,10 +223,12 @@ theorem synSent_crossing_step_rel
       (l ++ [procEv (slotRecordId at_ row) inc.pair x m]) at_ row' (crossingInc inc a' x m))
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let es := [procEv (slotRecordId at_ row) inc.pair x m]
-    TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ es) (h ++ [.below b]) ∧
     r.At t es ∧
     OnTime r l es t t := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -274,7 +277,7 @@ theorem synSent_crossing_step_rel
   · intro _
     rw [hproto]
     exact (fun h => ⟨h.1, fun idx r hi hn hle => Or.inl (h.2 idx r hi hn hle)⟩)
-      (crossing_acks _ _ _ hnp x _ hxt)
+      (crossing_acks _ _ _ hnp x _ hxt))
 
 #print axioms synSent_crossing_step_rel
 

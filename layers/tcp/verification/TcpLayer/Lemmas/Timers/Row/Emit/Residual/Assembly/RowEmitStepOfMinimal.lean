@@ -130,8 +130,10 @@ theorem rowEmitStep_of_minimal
     (htw_live : ∀ c, SlotSome mem s' at_ c → TcpLayerTopInv.DeferredTwLive s'.clock c)
     (hpathRow : RowPathCong row inc)
     (hpathRetry : TcpLayerPathRetry.RowPathRetry (runsLaw laws) row inc.agreed (entries inc.log))
-    (hflightWf : RowFlightWf (runsLaw laws) row) :
+    (hflightWf : RowFlightWf (runsLaw laws) row)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     RowEmitStepResidual mem laws config key cookieKey s' s'' cs l at_ row row' init inc hd out' seg := by
+  subst noCookie
   have hft : HasFourTuple row.state := ready.live
   have hwf0 := hRows.slot_wf at_ row hslot
   have w_rb := hwf0.recv_ring

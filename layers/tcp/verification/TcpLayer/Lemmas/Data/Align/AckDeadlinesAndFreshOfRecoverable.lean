@@ -18,8 +18,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataAlign
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 /-- Master extraction from `(HostCalls.form ...).Recoverable l t`:
@@ -31,8 +29,8 @@ theorem ackDeadlines_and_fresh_of_recoverable {Secret : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last_l : Inc Message} {t : Nat}
-    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg cookies).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
+    (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
     (hnm : nm ∈ names (toHostLog l))
     (hcs : cs_l nm = init ++ [last_l])
     (hend : ended last_l.proto = false)
@@ -343,7 +341,7 @@ theorem closed_inc_ackDeadlines_and_finished_of_recoverable {Secret : Type}
     {l : List (CallsEv Message)} {cs_l : Nat → List (Inc Message)}
     {nm : Nat} {inc : Inc Message} {t : Nat}
     (hrec : (HostCalls.form Message cfgOf secret tolPpm cfg).Recoverable l t)
-    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l cookies)
+    (hreads : HostReads cfgOf secret tolPpm cfg (toHostLog l) cs_l)
     (hnm : nm ∈ names (toHostLog l))
     (hinc : inc ∈ cs_l nm)
     (hend : ended inc.proto = true)

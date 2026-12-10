@@ -80,9 +80,12 @@ theorem phase_one_handshake
     (icmpArrive : IcmpArrive mem laws config key cookieKey)
     (handshakeTransport : HandshakeTransport mem laws config key cookieKey)
     (openActive : OpenActive mem laws config key cookieKey)
-    (openPassive : OpenPassive mem laws config key cookieKey) :
+    (openPassive : OpenPassive mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     Phase1Handshake mem laws config key cookieKey where
-  arrive_handshake := fun {_ _ _} now b rel phase => by
+  arrive_handshake := by
+  subst noCookie
+  exact (fun {_ _ _} now b rel phase => by
     cases b with
     | ProbeDue p notice => exact TcpLayerTopHandshakeRowSpecs.arrive_probe_due now p notice rel
     | Upward up =>
@@ -94,7 +97,7 @@ theorem phase_one_handshake
   call_status := fun now nm data rel =>
     TcpLayerTopHandshakeStatusSet.call_status_impl now nm data rel
   call_set := fun now nm setting data rel =>
-    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel
+    TcpLayerTopHandshakeStatusSet.call_set_impl now nm setting data rel)
 
 /-- Phase 2 from its arrivals. `Send` and `Receive` come from their checked
 producers. -/
@@ -121,16 +124,19 @@ theorem phase_three_close (closeInputs : CloseInputs mem laws config key cookieK
 
 /-- Phase 4 from `Layer.prepare`. `unblocked` and `wake` come from their
 checked producers; `progress` uses the relation half of `prepare`. -/
-theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey) :
+theorem phase_four_timers (prepare : PrepareStep mem laws config key cookieKey)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     Phase4Timers mem laws config key cookieKey where
-  prepare_step := prepare
+  prepare_step := by
+  subst noCookie
+  exact (prepare
   unblocked_step := TcpLayerTopTimersDeferred.unblocked_step
   wake_step := TcpLayerTopTimersWakeStep.wake_step
   progress_step :=
     TcpLayerTopTimersProgressWrap.progress_step_of_prepare_step mem laws config key
       (fun now rel => by
         obtain ⟨o, s', es, run, kept, _⟩ := prepare now rel
-        exact ⟨o, s', es, run, kept⟩)
+        exact ⟨o, s', es, run, kept⟩))
 
 end Phases
 

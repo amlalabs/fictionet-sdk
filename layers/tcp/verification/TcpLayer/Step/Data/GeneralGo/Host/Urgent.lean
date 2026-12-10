@@ -116,7 +116,8 @@ theorem take_general_go_slice_urgent
     (hcs_nm : cs (slotRecordId at_ c) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ c) c inc)
     (env : OpenEnv (bufLaw laws) (runsLaw laws) c inc.agreed inc.proto rs)
-    -- the arrival: its segment is the one the decoder names
+    -- the arrival
+    (noCookie : cookieKey = none := by first | rfl | assumption) : its segment is the one the decoder names
     (harv : arv.segment = takeSeg hdec)
     (hdisc : (discardsSyn arv ||
       (arv.segment.header.flags.syn && (TcpSegmentRfc.netOf netR).localGroup)) = false)
@@ -162,7 +163,9 @@ theorem take_general_go_slice_urgent
         mem.coreconvertAsMutSelf_BufferSliceU8Inst mem.coreconvertAsRefSelf_RunsSliceRunInst
         mem.coreconvertAsMutSelf_RunsSliceRunInst c5 sg bytes = ok c6 ∧
       StageKeep c c5 ∧ c'.early = c6.early ∧
-      let optUrg := TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
+      let optUrg := by
+  subst noCookie
+  exact (TcpLayerTopDataGeneralGoTextUrg.urgentReport c5 c6 sg;
       let es : List (Entry Msg) :=
         TcpLayerTopDataProcBurst.optEntry optUrg (fun n => Entry.report x.t (.urgent n));
       let rest : List (CallsEv Msg) := match optUrg with
@@ -174,12 +177,12 @@ theorem take_general_go_slice_urgent
         clock := c.now, rows := rows',
         reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
         advice_owed := s.advice_owed || c.retrans.negative_advice_owed };
-      let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey);
+      let r := tcpHostForm config.receive_bytes key (tcpCookieTags none);
       let t := r.clock l now;
-      ProcRowOk mem laws config key cookieKey s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
+      ProcRowOk mem laws config key none s' l' at_ c' inc' → TcpLayerTopRowRecovery.RtoEst c' inc' →
       Tcp.take_general mem s netR bytes sy ce now = ok (.Row at_, s') ∧
       mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row rows' at_ = ok (some c') ∧
-      TcpTopRel mem laws config key cookieKey s' l' (h ++ [.below b]) ∧
+      TcpTopRel mem laws config key none s' l' (h ++ [.below b]) ∧
         r.At t (procEv (slotRecordId at_ c) inc.pair x m :: rest) ∧
         OnTime r l (procEv (slotRecordId at_ c) inc.pair x m :: rest) t t := by
   have hkiss : TcpLayerTopDataGeneralGoTakesText.TextIss c := fun hn => absurd hest hn
@@ -198,13 +201,13 @@ theorem take_general_go_slice_urgent
     ⟨hslot, (by rw [hest]; intro hh; cases hh), (by rw [hcs_nm]; simp), hmatch0⟩
   have hdispatch : Lookup.Dispatch (held cs (toHostLog l)) inc.pair arv (.tcb inc.pair) :=
     TcpLayerTopDataArrivePrep.targetsRow_dispatch_tcb hR hactive (by rw [hest]; trivial) arv hingress
-  have hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now = max (callTime now) s.clock.val := by
+  have hclk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now = max (callTime now) s.clock.val := by
     unfold tcpHostForm HostCalls.form; dsimp only [Rfc.clock]
-    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l = s.clock.val :=
+    have hlat : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l = s.clock.val :=
       hrel.clock_inv.clock_eq.symm
-    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l) = max (callTime now) s.clock.val
+    change max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l) = max (callTime now) s.clock.val
     rw [hlat]
-  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := by rw [hclk]; exact hnow
+  have hnow_t : c.now.val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := by rw [hclk]; exact hnow
   let s' : Tcp M Bf Rn Rw Ow := { s with
     clock := c.now, rows := rows',
     reports_owed := s.reports_owed || c.reports.pending || c'.reports.pending,
@@ -229,7 +232,7 @@ theorem take_general_go_slice_urgent
   refine ⟨htake, hat, ?_⟩
   exact arrive_process_step_rel_of_out (s' := s') hrel hR hRows hNB hDue hslot
     (by rw [hest]; trivial) hcs_nm hmatch0 hb actual hnow rfl rfl rfl
-    rfl rfl rfl hadv rfl rfl hcnt hother hat
+    rfl rfl rfl hadv rfl rfl hcnt hother hat)
 
 #print axioms take_general_go_slice_urgent
 

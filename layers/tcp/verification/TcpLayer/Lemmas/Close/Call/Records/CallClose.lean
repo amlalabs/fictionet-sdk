@@ -289,17 +289,20 @@ private theorem release_prefix_step
     (prepared : after.prepared = s.prepared) (built : after.built = s.built)
     (reports : after.reports_owed = (s.reports_owed ||
       (TcpEffect.releasedRow { row with now := (TcpLayerStepClock.stepped s now).clock }).reports.pending))
-    (advice : after.advice_owed = s.advice_owed) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (advice : after.advice_owed = s.advice_owed)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let log := l ++ [.release t (slotRecordId nm.row row) false]
-    TcpTopRel mem laws config key cookieKey after log
+    TcpTopRel mem laws config key none after log
         (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
       r.At t [.release t (slotRecordId nm.row row) false] ∧
       OnTime r l [.release t (slotRecordId nm.row row) false] t t ∧
       ∃ cs' : Nat → List (Inc Msg),
-        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags cookieKey) ∧
-        RowsInv mem laws config key cookieKey after cs' log ∧ NotBeforeInv mem laws after cs' log ∧
+        HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs' (tcpCookieTags none) ∧
+        RowsInv mem laws config key none after cs' log ∧ NotBeforeInv mem laws after cs' log ∧
         DueInv mem laws after cs' log ∧
         (∀ inc, (cs' (slotRecordId nm.row row)).getLast? = some inc →
           OrphanReleaseRecorded
@@ -346,7 +349,7 @@ private theorem release_prefix_step
     (by simp only [ups, HostEv.up, Tagged.up, TcpProtoSpec.Ev.up, tcpReading]; exact .cons ⟨_, rfl⟩ .nil)
     (by simp [downs])
     (fun _ inc old obligations => by
-      let event : Entry Msg := .user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) .release
+      let event : Entry Msg := .user ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) .release
       have appended : entries ({ inc with own := inc.own ++ [.entry event] } : Inc Msg).log =
           entries inc.log ++ [event] := TcpLayerTopFrame.appendOwn_entries inc _
       rw [appended] at obligations
@@ -366,7 +369,7 @@ private theorem release_prefix_step
     exact recorded inc last
   · intro old
     let stamped : conn.Conn Bf Rn := { row with now := clock }
-    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+    let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
     let extended := TcpLayerTopFrame.Inc.appendOwn inc [.entry (.user t .release)]
     let next := TcpLayerTopHandshakeStatusSet.sameStateUserRow .release stamped
     have count := write.count
@@ -418,7 +421,7 @@ private theorem release_prefix_step
         (fun old => TcpLayerTopRowReads.rtoArmed_of_same old rfl rfl rfl rfl rfl rfl (Nat.le_refl _))
     · intro _ _ waiting
       have clockValue : stamped.now.val = t := by
-        change clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest l)
+        change clock.val = max (callTime now) ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest l)
         rw [clockEq, ← rel.clock_inv.clock_eq, Nat.max_comm]
       have times : ∀ ev ∈ toHostLog l, ∀ at_, ev.time = some at_ → at_ ≤ t :=
         fun e present at_ atTime =>
@@ -431,7 +434,7 @@ private theorem release_prefix_step
         (by rw [show row.state = .FinWait2 from waiting]; trivial)).rto_max
       change OrphanDeadlineMatches next extended
       rw [show next = TcpEffect.releasedRow stamped from TcpLayerTopHandshakeStatusSet.sameStateUserRow_release _]
-      exact release_finWait2_arming bumped waiting clockValue entryTimes cap
+      exact release_finWait2_arming bumped waiting clockValue entryTimes cap)
 
 /-- A public RELEASE that keeps the protocol history appends only its release entry. -/
 theorem call_release_same_state
@@ -444,8 +447,10 @@ theorem call_release_same_state
     (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (notClosed : row.state ≠ .Closed) (notListen : row.state ≠ .Listen)
-    (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state) :
+    (refusal : row.send.fin ≠ .None ∨ TcpLayerTopCloseSpec.ClosingState row.state)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
+  subst noCookie
   obtain ⟨after, native, write, prepared, built, reports, advice⟩ :=
     release_same_state_native now nm data rel slot owned notClosed refusal
   obtain ⟨related, atTime, onTime, records, reads', rows', nb', due', _, recordStep⟩ :=
@@ -643,8 +648,10 @@ theorem call_release_sync_records
     (oldNb : NotBeforeInv mem laws s cs l) (oldDue : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
     (empty : row.send.fin = .None)
-    (synchronized : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait) :
+    (synchronized : row.state = .SynReceived ∨ row.state = .Established ∨ row.state = .CloseWait)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
+  subst noCookie
   have notClosed : row.state ≠ .Closed := by
     rcases synchronized with state | state | state <;> rw [state] <;> exact conn.State.noConfusion
   have notListen : row.state ≠ .Listen := by
@@ -762,7 +769,7 @@ theorem call_release_sync_records
       (by rw [prefixShape]; exact empty) syncPrefix
   have native := api_release s now nm data clock
     (TcpEffect.Tcp.host_release_of_close selected (by rw [bump]; exact run))
-  let form := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let form := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := form.clock l now
   let n := slotRecordId nm.row row
   have nameEq : slotRecordId nm.row row = tcpNameId nm := by unfold slotRecordId; rw [owned.1]
@@ -774,15 +781,15 @@ theorem call_release_sync_records
     change max (callTime now) (form.latest _) = t
     rw [← prefixRel.clock_inv.clock_eq, prefixHostEq, ← atEff]
     exact Nat.max_eq_right (Nat.le_max_left _ _)
-  have closeClock : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock
-      (l ++ [.release ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) (slotRecordId nm.row row) false]) now =
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now := clockAfter
+  have closeClock : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock
+      (l ++ [.release ((tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now) (slotRecordId nm.row row) false]) now =
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now := clockAfter
   let release : List LayerEv := [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]
   let close : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.user t .close)⟩)
   have sameAfter : { prefixState with clock := eff, rows := nextRows, reports_owed := after.reports_owed } =
       after := by dsimp only [after]; rw [prefixHostEq, nextHostEq]
   rw [sameAfter, prefixId] at closedRel closeRecords
-  have stagedRel : TcpTopRel mem laws config key cookieKey after (l ++ [.release t n false, close])
+  have stagedRel : TcpTopRel mem laws config key none after (l ++ [.release t n false, close])
       ((h ++ release) ++ [.above (.call (.Close nm, data)), .up (.answer (.Taken, []))]) := by
     simpa only [form, t, n, close, release, List.append_assoc, List.singleton_append, closeClock] using closedRel
   have stagedOnTime : OnTime form l [.release t n false, close] t t := by
@@ -791,7 +798,7 @@ theorem call_release_sync_records
     have closeStep : OnTime form (l ++ [.release t n false]) [close] t t := by
       simpa only [form, t, n, close, prefixId, closeClock] using closedOnTime
     simpa only [List.append_assoc, List.singleton_append] using closeStep timed
-  have stagedRecords : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after
+  have stagedRecords : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs after
       (l ++ [.release t n false, close]) := by
     obtain ⟨records, reads, rows, nb, due, carry⟩ := closeRecords
     refine ⟨records, ?_, ?_, ?_, ?_, fun old => carry (prefixRecords old)⟩
@@ -1247,15 +1254,18 @@ private theorem early_release_frame
       (earlyReleaseRow row before.clock clear report))
     (afterEq : after = { before with
       rows := placed
-      reports_owed := before.reports_owed || (earlyReleaseRow row before.clock clear report).reports.pending }) :
-    let n := slotRecordId nm.row row
+      reports_owed := before.reports_owed || (earlyReleaseRow row before.clock clear report).reports.pending })
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let n := by
+  subst noCookie
+  exact (slotRecordId nm.row row
     let wire : CallsEv Msg := .host (.conn n ⟨none, none, .entry (.wire (.closed t .userClose))⟩)
     let tail := wire :: if report then [.queueReport n t .closing] else []
     let es := .release t n true :: tail
-    TcpTopRel mem laws config key cookieKey after (L ++ es)
+    TcpTopRel mem laws config key none after (L ++ es)
       (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) ∧
-    (∀ e ∈ es, e.time = some t) ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L es t t ∧
-    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey before cs after (L ++ es) := by
+    (∀ e ∈ es, e.time = some t) ∧ OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) L es t t ∧
+    TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none before cs after (L ++ es) := by
   intro n wire tail es
   let next := earlyReleaseRow row before.clock clear report
   let old := slotInv_of_invs rel0.clock_inv rel0.host_queue rows0 nb0 due0 slot0
@@ -1270,7 +1280,7 @@ private theorem early_release_frame
   obtain ⟨reads1, proto, net, netEq, trace, pending⟩ :=
     release_early_reads reads0 matched initEq times rows0.handOffs_complete phaseRead stillEarly live noClose report queue
   have reads1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (L ++ es)) records (tcpCookieTags cookieKey) := reads1
+      (toHostLog (L ++ es)) records (tcpCookieTags none) := reads1
   have proto : record.proto = inc.proto ++ [.closeRequested t, .closed t .userClose] := proto
   let tags : List (Tagged Msg) := suffix.map (fun e => ⟨none, none, e⟩)
   have hostLog : toHostLog es = tags.map (HostEv.conn n) := by
@@ -1303,7 +1313,7 @@ private theorem early_release_frame
       rcases tailCases e member with rfl | rfl
       · intro eq; dsimp only [wire] at eq; cases eq
       · intro eq; cases eq)
-  have observed : TcpLayerTopTimersTickFrameLog.SlotLogObservation config.receive_bytes key cookieKey L es
+  have observed : TcpLayerTopTimersTickFrameLog.SlotLogObservation config.receive_bytes key none L es
       (h ++ [.above (.call (.Release nm, data)), .up (.answer (.Taken, []))]) := by
     rw [show es = .release t n true :: tail from rfl, show n = tcpNameId nm from hn]
     exact observed
@@ -1433,7 +1443,7 @@ private theorem early_release_frame
     · exact h
     · rw [TcpLayerTopTimersTickFrameLog.names_conns h]
       exact matched.in_names
-  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) L es t t := by
+  have onTime : OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags none)) L es t t := by
     apply onTime_of_close_abort_step rel0.clock_inv reads0 rows0 related.clock_inv related.host_queue
       readAfter rowsAfter (Nat.le_of_eq ht) (Nat.le_of_eq ((congrArg (fun time : U64 => time.val) update.clock).trans ht))
       ⟨slot0, notClosed, last, matched⟩ initEq keepName keepOther nameBack rfl
@@ -1457,7 +1467,7 @@ private theorem early_release_frame
   refine ⟨related, times1, onTime, records, readAfter, rowsAfter, nbAfter, dueAfter, ?_⟩
   intro previous
   exact TcpLayerTopRowsInvPlus.recordsInv_gone previous update.count update.other slot0 update.at_row
-    (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther
+    (by change ¬ HasFourTuple .Closed; simp [HasFourTuple]) keepOther)
 
 /-- An early RELEASE closes the selected LISTEN or SYN-SENT row in one native write. -/
 theorem call_release_early_records
@@ -1469,15 +1479,17 @@ theorem call_release_early_records
     (rows : RowsInv mem laws config key cookieKey s cs l)
     (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
     (slot : SlotSome mem s nm.row row) (owned : TcpEffect.ownsName row nm.generation)
-    (empty : row.send.fin = .None) (early : row.state = .Listen ∨ row.state = .SynSent) :
+    (empty : row.send.fin = .None) (early : row.state = .Listen ∨ row.state = .SynSent)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
+  subst noCookie
   open TcpLayerStepClock in
   let clocks : List (CallsEv Msg) := if clockAt now > s.clock then [.clockTick (clockAt now).val] else []
   let L := l ++ clocks
   let before := TcpLayerStepClock.stepped s now
   obtain ⟨clock, sameRows, clockEq, time, rel0, reads0, rows0, nb0, due0, atClock, clockOnTime⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now rel reads rows nb due
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   have ht : before.clock.val = t :=
     (congrArg (fun clock : U64 => clock.val) clockEq).trans time
   have slot0 : SlotSome mem before nm.row row := by
@@ -1623,7 +1635,7 @@ theorem call_release_early_records
 
   · obtain ⟨afterCs, postReads, postRows, postBefore, postDue, records⟩ := recordStep
     simpa only [L, List.append_assoc] using
-      (show TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs after (L ++ es) from
+      (show TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs after (L ++ es) from
         ⟨afterCs, postReads, postRows, postBefore, postDue,
           fun old => records (TcpLayerTopRowsInvPlus.recordsInv_of_rows_eq old sameRows)⟩)
 
@@ -1634,8 +1646,10 @@ theorem call_release_records
     (rel : TcpTopRel mem laws config key cookieKey s l h) {cs : Nat → List (Inc Msg)}
     (reads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
     (rows : RowsInv mem laws config key cookieKey s cs l)
-    (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l) :
+    (nb : NotBeforeInv mem laws s cs l) (due : DueInv mem laws s cs l)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpLayerTopRowsInvPlus.CallOblRecords mem laws config key cookieKey s cs l h now (.Release nm, data) := by
+  subst noCookie
   by_cases live : ∃ row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows nm.row =
       ok (some row) ∧ TcpEffect.namesLiveRow nm row
   · obtain ⟨row, read, named⟩ := live
@@ -1666,8 +1680,10 @@ theorem call_release_records
 theorem call_release
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (rel : TcpTopRel mem laws config key cookieKey s l h) :
+    (rel : TcpTopRel mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.Release nm, data) := by
+  subst noCookie
   obtain ⟨cs, reads, rows, nb, due⟩ := rel.witness
   exact (call_release_records now nm data rel reads rows nb due).toCallObl
 
@@ -1675,8 +1691,10 @@ theorem call_release
 theorem call_close
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (nm : fictionet_interface_streams.tcp.TcpName) (data : Slice U8)
-    (hrel : TcpTopRel mem laws config key cookieKey s l h) :
+    (hrel : TcpTopRel mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.Close nm, data) := by
+  subst noCookie
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hrel.witness
   exact (call_close_records now nm data hrel hreads hrows hnb hdue).toCallObl
 

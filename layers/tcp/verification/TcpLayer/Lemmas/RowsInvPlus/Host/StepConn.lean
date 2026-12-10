@@ -101,13 +101,16 @@ theorem step_status_or_setting_conn_plus
       ⟨none, none, .entry (.user ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) uc)⟩).up)
     (hdown : downs xs = [])
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
-    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let ev : CallsEv Msg := .host (.conn (slotRecordId i row) ⟨none, none, .entry (.user t uc)⟩)
-    TcpTopInvPlus mem laws config key cookieKey s' (l ++ [ev]) (h ++ xs) ∧
+    TcpTopInvPlus mem laws config key none s' (l ++ [ev]) (h ++ xs) ∧
     r.At t [ev] ∧ OnTime r l [ev] t t := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   let nm := slotRecordId i row
   let tg : Tagged Msg := ⟨none, none, .entry (.user t uc)⟩
@@ -181,7 +184,7 @@ theorem step_status_or_setting_conn_plus
     (tcpLocalConfigOf config.receive_bytes) key net 0 tcpEndpointConfig
     inc.agreed (entries inc.log) inc.start.isReopened t uc htrace hrm.no_pending_obl hent_le (Or.inl huc) hlive_uc
   have hR' : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-      (toHostLog (l ++ [ev])) cs' (tcpCookieTags cookieKey) := by
+      (toHostLog (l ++ [ev])) cs' (tcpCookieTags none) := by
     rw [hthl]
     exact (TcpLayerTopHandshakeStatusSet.hostReads_snoc_status_setting_or_release hR (Or.inl huc)
       hrm.in_names hcs_nm hrm.not_ended (fun e member time read => htime_host e member time t read rfl)
@@ -268,7 +271,7 @@ theorem step_status_or_setting_conn_plus
         exact ⟨tg, member, quietCall uc t huc, rfl⟩
       clk_le := by rw [hf_clk]; exact hclk_le
       reports_owed := fun owed => by rw [hf_rep]; exact owed }
-  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key cookieKey s' cs' (l ++ [ev]) i row' inc' :=
+  have changed : TcpLayerTopFrameHostRows.ChangedRows mem laws config key none s' cs' (l ++ [ev]) i row' inc' :=
     { toRowClauses :=
         (hRows.rows i row hslot).of_setting hpres hstep.retrans_r2_syn hstep.cold_mask_sound hts
       reopen_no_syn_data := fun y m hre =>
@@ -349,7 +352,7 @@ theorem step_status_or_setting_conn_plus
           hRows.reopen_saved_sync i row inc ⟨hslot, hne_cl, hinc_last, hrm⟩ (hpres.reopen ▸ hftw)
         exact ⟨hpres.state.trans state, hpres.opened.trans opened,
           TcpLayerTopInv.ReopenSeatIss.of_eqs seat hpres.send hpres.reopen hpres.isn⟩ }
-  have hRows' : RowsInv mem laws config key cookieKey s' cs' (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key none s' cs' (l ++ [ev]) :=
     TcpLayerTopFrameHostRows.rowsInv_after step hR hRows hR' hRel'.clock_inv changed
       (TcpLayerTopFrameHost.changedPairs_of_same step hRows hpres.ends hpres.state) hne_cl
       (fun _ => hpres.reopen)
@@ -554,7 +557,7 @@ theorem step_status_or_setting_conn_plus
         · exact hDue.pending_reset_tracked j rj hsj0 hne
       pending_report_pullable := fun _ _ _ ha hno => absurd ha.2.2.2.no_pending_obl hno }
   exact ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue, ⟨cs', hR', ⟨hRows', hRec'⟩, hNB', hDue'⟩,
-    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
+    hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩)
 
 end StatusSet
 

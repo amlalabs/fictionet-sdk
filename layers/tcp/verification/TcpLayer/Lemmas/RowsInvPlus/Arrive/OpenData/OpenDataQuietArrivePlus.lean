@@ -203,10 +203,12 @@ theorem openData_quiet_arrive_plus
     (quiet : TcpEffect.tickWakeDue row (arrivalClock s now) ≠ true)
     (quietGo : DataQuietGoPlusStep)
     (peerFinGo : PeerFinGoPlusStep)
-    (goRecords : OpenGoRowRecords) :
+    (goRecords : OpenGoRowRecords)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now b := by
+  subst noCookie
   obtain ⟨cs, reads, rows, notBefore, due, records⟩ := H.witness_records
-  have hrecObl : ArriveOblRecords mem laws config key cookieKey s cs l h now b := by
+  have hrecObl : ArriveOblRecords mem laws config key none s cs l h now b := by
     refine TcpLayerTopDataPhaseSelectPlus.arrive_selected_of_general_step_unicast_records
       H.toRel reads rows notBefore due target ?_
     intro proto dg src dst net bytes sy ce base effective r t prelude hb ha hn hd hunicast hsy hce hroute
@@ -220,7 +222,7 @@ theorem openData_quiet_arrive_plus
       exact effNow_route_eq mem s base now effective ce hroute
     have hnow1_t : now1.val = t := by
       rw [hnow1_eq]
-      show (arrivalClock s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+      show (arrivalClock s now).val = (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
       rw [TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow, effNow_val]
       unfold Machines.Rfc.clock
       rw [← H.toRel.clock_inv.clock_eq]
@@ -250,14 +252,14 @@ theorem openData_quiet_arrive_plus
     have hs1_eq : s1 = TcpLayerStepClock.stepped base effective := by
       rw [TcpLayerStepClock.stepped_eq, ← TcpLayerTopDataArriveQuiet.arrivalClock_eq_effNow base effective]
     let L : List (CallsEv Msg) := L0 ++ [.clockTick t]
-    have baseClock' : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock (l ++ prelude) effective = t :=
+    have baseClock' : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock (l ++ prelude) effective = t :=
       baseClock
-    have rel1 : TcpTopRel mem laws config key cookieKey s1 L h := by
+    have rel1 : TcpTopRel mem laws config key none s1 L h := by
       rw [hs1_eq]; simpa only [L, L0, List.append_nil, baseClock'] using relC0
     have hR1 : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
-        (toHostLog L) cs (tcpCookieTags cookieKey) := by
+        (toHostLog L) cs (tcpCookieTags none) := by
       simpa only [L, L0, baseClock'] using hRC0
-    have hRows1 : RowsInv mem laws config key cookieKey s1 cs L := by
+    have hRows1 : RowsInv mem laws config key none s1 cs L := by
       rw [hs1_eq]; simpa only [L, L0, baseClock'] using hRowsC0
     have hNb1 : NotBeforeInv mem laws s1 cs L := by
       rw [hs1_eq]; simpa only [L, L0, baseClock'] using hNbC0

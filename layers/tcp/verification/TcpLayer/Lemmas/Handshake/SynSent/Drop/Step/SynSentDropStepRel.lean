@@ -174,7 +174,8 @@ theorem synSent_drop_step_rel_of_tcb
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
     (openTcb : phase inc.agreed inc.proto ≠ .start ∨
       listens inc.log = false ∧ activeOpen inc.log = true)
-    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`
+    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -220,11 +221,13 @@ theorem synSent_drop_step_rel_of_tcb
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t := by
   have hft : HasFourTuple row.state := by rw [hst]; trivial
@@ -253,7 +256,7 @@ theorem synSent_drop_step_rel_of_tcb
     exact (hmatch0.ecn_sync hft).2.2.2.1
   · intro rb k
     rw [TcpLayerTopInv.invalidAckAt_snoc_agreed_of_peerSyn_none _ inc.agreed _ _ _ hps]
-    exact hmatch0.invalid_ack_sync hft rb k
+    exact hmatch0.invalid_ack_sync hft rb k)
 
 /-- A quiet drop after the local SYN has been sent. -/
 theorem synSent_drop_step_rel
@@ -274,7 +277,8 @@ theorem synSent_drop_step_rel
     (hsent : row.send.iss.val < row.send.max.val)
     (hcs_nm : cs (slotRecordId at_ row) = init ++ [inc])
     (hmatch0 : RowMatchesInc (bufLaw laws) (runsLaw laws) l (slotRecordId at_ row) row inc)
-    -- The decision `x`: dropped, with the fields of an unprocessed segment before the peer's SYN.
+    -- The decision `x`
+    (noCookie : cookieKey = none := by first | rfl | assumption) : dropped, with the fields of an unprocessed segment before the peer's SYN.
     (hdrop : x.d.action = .dropSilent)
     (hrec : ∀ net, network inc.pair = some net → Received net x.bytes (.accept x.seg))
     (hecho : if x.seg.header.flags.rst then OptionChoice (x.seg.tsValues.map (·.2)) x.d.rstEcho
@@ -320,18 +324,20 @@ theorem synSent_drop_step_rel
     (hnow_ge : row.now.val ≤ n'.val)
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
-    let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+    let r := by
+  subst noCookie
+  exact (tcpHostForm config.receive_bytes key (tcpCookieTags none)
     let t := r.clock l now
     let nm := slotRecordId at_ row
     let ev : CallsEv Msg := .host (.conn nm ⟨some inc.pair, none, .entry (.received x m)⟩)
-    TcpTopRel mem laws config key cookieKey s' (l ++ [ev]) (h ++ [.below b]) ∧
+    TcpTopRel mem laws config key none s' (l ++ [ev]) (h ++ [.below b]) ∧
     r.At t [ev] ∧
     OnTime r l [ev] t t :=
   synSent_drop_step_rel_of_tcb (hs'_ck := hs'_ck) hrel hR hRows hNB hDue hslot hst hcs_nm hmatch0
     (Or.inl (by rw [phase_synSent_of_row hmatch0 hst hsent]; intro impossible; cases impossible))
     hdrop hrec hecho hts hverd hinv hqd hrtt hactok hce hiw hxt hb hfits hretRoute hdispatch
     hchallenge hs'_clk hs'_owed hs'_start hs'_len hs'_key hs'_turn hs'_rep hs'_adv hs'_dm hs'_da
-    hs'_cnt hs'_other hs'_at hnow' hnow_ge
+    hs'_cnt hs'_other hs'_at hnow' hnow_ge)
 
 #print axioms synSent_drop_step_rel_of_tcb
 

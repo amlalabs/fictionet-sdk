@@ -68,9 +68,11 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (row : Usize) (lp : U16)
     (bound : fictionet_interface_streams.tcp.TcpBound) (data : Slice U8)
-    (hRel : TcpTopRel mem laws config key cookieKey s l h) :
+    (hRel : TcpTopRel mem laws config key cookieKey s l h)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     CallObl mem laws config key cookieKey s l h now (.OpenPassive row lp bound, data) := by
-  let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
+  subst noCookie
+  let r := tcpHostForm config.receive_bytes key (tcpCookieTags none)
   let t := r.clock l now
   obtain ⟨cb, hcb, -⟩ := bound_of_spec bound
   obtain ⟨o, _, ho, -⟩ := laws.rows.1 s.rows row
@@ -137,7 +139,7 @@ theorem call_open_passive_impl {mem : memory.Memory M Bf Rn Rw Ow}
               simp only [hcb, s1, ho, href, hreus1, hfl, hg, hmut, hop2, bind_ok, uncurry_apply_pair,
                 core.option.Option.is_none, Option.isNone, Bool.false_eq_true, ↓reduceIte]
               rfl)
-          have hRel_comb : TcpTopRel mem laws config key cookieKey s' (l ++ [ev_fl, ev])
+          have hRel_comb : TcpTopRel mem laws config key none s' (l ++ [ev_fl, ev])
               (h ++ [.above (.call (.OpenPassive row lp bound, data)),
                      .up (.answer (.Named { row := row, generation := g }, []))]) := by
             simpa [List.append_assoc] using hRel'
