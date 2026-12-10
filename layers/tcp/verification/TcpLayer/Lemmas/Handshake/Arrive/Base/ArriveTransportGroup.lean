@@ -36,6 +36,7 @@ import TcpLayer.Effect.Tcp.NetworkOf
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Tcp.Take
 import TcpLayer.Lemmas.Flow.TakeByFindFor
+import TcpLayer.Effect.Tcp.TakeFastAckStateDue
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -558,9 +559,58 @@ theorem matchesPeerConn_iff_endsToPair {B E : Type} (row : conn.Conn B E)
           simp only [endsToPair, hrn, tcpToAddr, AddressesRoutes.Address.v6.injEq] at hloc hrem
           exact ⟨(TcpLayerDispatch.bv128_inj _ _).mp hloc, (TcpLayerDispatch.bv128_inj _ _).mp hrem⟩
 
-/-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general` -/
+/-! ## Helper: decoded Phase 1 arrival always falls through `Tcp.take` to `Tcp.take_general`
+
+It falls through when the row `find_for` names is not ESTABLISHED and, in
+SYN-RECEIVED, FIN-WAIT-1, CLOSE-WAIT, CLOSING and LAST-ACK, has its timer due:
+otherwise `take` hands a pure ACK on that row to `take_fast_ack_state`, whose
+host equals `take_general`'s only up to `TcpObsEq`. `dueAck_of_none` and
+`dueAck_of_slot` give that premise from the row the caller found. -/
 
 variable {M Bf Rn Rw Ow : Type}
+
+/-- The five states `take_fast_ack_state` takes a pure ACK in. -/
+abbrev AckFive (st : conn.State) : Prop :=
+  st = .SynReceived ∨ st = .FinWait1 ∨ st = .CloseWait ∨ st = .Closing ∨ st = .LastAck
+
+theorem dueAck_of_none {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {now : U64}
+    (hfind : Tcp.find_for mem s net sp dp = ok none) :
+    ∀ (at_ : Usize) (row : conn.Conn Bf Rn), Tcp.find_for mem s net sp dp = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR := by
+  intro _ _ hf _ _; rw [hfind] at hf; cases ok_inj hf
+
+theorem dueAck_of_slot {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {now : U64}
+    {at0 : Usize} {row0 : conn.Conn Bf Rn}
+    (hfind : Tcp.find_for mem s net sp dp = ok (some at0)) (hslot : SlotSome mem s at0 row0)
+    (h : AckFive row0.state →
+      row0.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row0.timers.wake < seq.FAR) :
+    ∀ (at_ : Usize) (row : conn.Conn Bf Rn), Tcp.find_for mem s net sp dp = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR := by
+  intro j r hf hs
+  rw [hfind] at hf; obtain rfl := Option.some.inj (ok_inj hf)
+  obtain ⟨_, _, _, r1⟩ := hslot; obtain ⟨_, _, _, r2⟩ := hs
+  obtain rfl := Option.some.inj (ok_inj (r1.symm.trans r2))
+  exact h
+
+theorem dueAck_of_read {mem : memory.Memory M Bf Rn Rw Ow} {s : Tcp M Bf Rn Rw Ow}
+    {net : fictionet_proto_tcp.segment.Network} {sp dp : U16} {now : U64}
+    {at0 : Usize} {row0 : conn.Conn Bf Rn}
+    (hfind : Tcp.find_for mem s net sp dp = ok (some at0))
+    (hread : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows at0 = ok (some row0))
+    (h : AckFive row0.state →
+      row0.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row0.timers.wake < seq.FAR) :
+    ∀ (at_ : Usize) (row : conn.Conn Bf Rn), Tcp.find_for mem s net sp dp = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR := by
+  intro j r hf hs
+  rw [hfind] at hf; obtain rfl := Option.some.inj (ok_inj hf)
+  obtain ⟨_, _, _, r2⟩ := hs
+  obtain rfl := Option.some.inj (ok_inj (hread.symm.trans r2))
+  exact h
 
 theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
@@ -572,6 +622,10 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
     (hnot_est : ∀ at_ row,
       Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
       SlotSome mem s at_ row → row.state ≠ .Established)
+    (hdue_ack : ∀ at_ row,
+      Tcp.find_for mem s net decoded.fields.source_port decoded.fields.destination_port = ok (some at_) →
+      SlotSome mem s at_ row → AckFive row.state →
+      row.timers.wake.val ≤ max (callTime now) s.clock.val ∧ row.timers.wake < seq.FAR)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
     (hseg_hdr : seg.header =
       { srcPort := UInt16.ofNat decoded.fields.source_port.val
@@ -722,13 +776,50 @@ theorem take_eq_take_general_of_phase1 {mem : memory.Memory M Bf Rn Rw Ow}
               by_cases hja : j = at_
               · subst hja; simp [ho1]
               · simp [hja]
-            refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
+            have hfive_due : AckFive row.state →
+                seq.reached row.incarnation.timers.wake eff = ok true := by
+              intro hfive
+              obtain ⟨hle, hlt⟩ := hdue_ack at_ row hfind_s hslot hfive
+              have heff_val : eff.val = max (callTime now) s.clock.val := by
+                obtain ⟨e2, h2, he2, -, -⟩ := TcpLayerStepClock.step_clock_spec mem s now
+                rw [hclk] at h2; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj h2)
+                rw [he2, Nat.max_comm]
+              exact TcpLayerTier1.reached_true (by rw [heff_val]; exact hle) hlt
+            have hfive_take : AckFive row.state →
+                ∃ back2 : Option (conn.Conn Bf Rn) → Rw,
+                  TcpRowsEquiv mem { s1 with rows := back2 (some row) } s1 ∧
+                  Tcp.take_fast_ack_state mem { s1 with rows := back (some row) } at_ bytes eff =
+                    ok (none, { s1 with rows := back2 (some row) }) := by
+              intro hfive
+              obtain ⟨o2, back2, hrd2, hmut2⟩ := laws.rows.1 (back (some row)) at_
+              rw [hrow' at_] at hrd2
+              simp only [↓reduceIte] at hrd2
+              obtain rfl := (ok_inj hrd2).symm
+              obtain ⟨hcnt2, hget2⟩ := laws.rows.2.1 (back (some row)) at_ row back2 hmut2 row
+              have hge' : ¬ (Slice.len bytes < fictionet_proto_tcp.segment.FIXED_LEN) := by
+                unfold fictionet_proto_tcp.segment.FIXED_LEN; exact not_lt.mpr h20
+              refine ⟨back2, ?_, TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_due mem _ at_ bytes eff
+                row back2 w1 w2 w3 w4 i4 i5 hlen hge' hw1 hw2 hw3 hi4 hi5 hw4 hhlen hmut2 (hfive_due hfive)⟩
+              refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt2.trans hcnt', fun j => ?_, rfl⟩
+              rw [hget2 j, hrow' j]
+              by_cases hja : j = at_
+              · subst hja; simp [ho1]
+              · simp [hja]
             cases hst : row.state with
             | Established => exact absurd hst hne_est
             | SynReceived | FinWait1 | CloseWait | Closing | LastAck =>
-              -- false as typed: `take` sends a pure ACK on these rows to `take_fast_ack_state`
-              sorry
+              obtain ⟨back2, heq2, htf⟩ := hfive_take (by rw [hst]; simp)
+              refine ⟨{ s1 with rows := back2 (some row) }, heq2, ?_⟩
+              simp only [hst, bind_ok, uncurry_apply_pair, hwire]
+              cases hfin : row.send.fin <;> (
+                simp only [hfin, bind_ok, uncurry_apply_pair]
+                cases hidl : row.idle <;> (
+                  simp only [hidl, bind_ok, uncurry_apply_pair, hb_rch,
+                    Bool.and_false, Bool.false_and, Bool.false_eq_true, ↓reduceIte]
+                  rw [← hst, ← hfin, ← hidl, htf]
+                  simp only [bind_ok, uncurry_apply_pair]))
             | Closed | Listen | SynSent | FinWait2 | TimeWait =>
+              refine ⟨{ s1 with rows := back (some row) }, heq_row, ?_⟩
               simp only [hst, bind_ok, uncurry_apply_pair, hwire]
               cases hfin : row.send.fin <;> (
                 simp only [hfin, bind_ok, uncurry_apply_pair]

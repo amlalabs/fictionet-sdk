@@ -157,7 +157,8 @@ theorem synSent_unsent_quiet_ack_arriveObl_with
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -374,7 +375,8 @@ theorem arrive_synSent_zeroMss_full_reset_with
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -717,7 +719,8 @@ theorem arrive_synSent_crossing_taken
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual
@@ -850,7 +853,8 @@ private theorem synAck_native_after_est
     obtain rfl := slot_row_eq atRow selected
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished wire header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual

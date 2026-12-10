@@ -336,7 +336,8 @@ theorem take_listen_room {mem : memory.Memory M Bf Rn Rw Ow}
     obtain rfl := Option.some.inj (ok_inj (read.symm.trans atRow))
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
-    take_eq_take_general_of_phase1 now net bytes sy ce decoded wire rel notEstablished raw header
+    take_eq_take_general_of_phase1 now net bytes sy ce decoded wire rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_read find read (by simp [state])) raw header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ := TcpLayerStepClock.step_clock_spec mem host now
   have clockEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
   subst actual

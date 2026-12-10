@@ -766,6 +766,7 @@ theorem unsent_quiet_tick_carried
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         rw [hsr]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (fun _ => hwake))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now

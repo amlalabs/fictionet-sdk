@@ -159,7 +159,9 @@ theorem synRecv_front {mem : memory.Memory M Bf Rn Rw Ow}
     rw [hrow_at] at hr2; obtain rfl := Option.some.inj (ok_inj hr2)
     rw [hsr]; intro hc; cases hc
   obtain ⟨eff, s0, hclk, heq0, htk_eq⟩ := take_eq_take_general_of_phase1 now net bytes syns ce
-    decoded seg hRel hnot_est hrec_raw hseg_hdr
+    decoded seg hRel hnot_est
+    (by -- open: a pure ACK on a non-due row of the five states goes to take_fast_ack_state
+        sorry) hrec_raw hseg_hdr
   obtain ⟨eff', hclk', heff, hs_le, hn_le⟩ := TcpLayerStepClock.step_clock_spec mem s now
   rw [hclk] at hclk'; obtain ⟨rfl, -⟩ := Prod.mk.inj (ok_inj hclk')
   obtain ⟨ho0, hos0, hol0, hk0, ht0, -, -, hrep0, hadv0, hdm0, hda0, hclk0_eq, hcnt0, hrow0_eq, hgen0⟩ := heq0

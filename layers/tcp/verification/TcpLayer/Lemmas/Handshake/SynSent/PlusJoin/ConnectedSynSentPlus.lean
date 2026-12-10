@@ -178,7 +178,8 @@ theorem arrive_synSent_zeroMss_bare_full_reset_of_controlOnly
     simp [state]
   obtain ⟨eff, start, clock, equiv, takeEq⟩ :=
     TcpLayerTopHandshakeArriveDispatch.take_eq_take_general_of_phase1 now net bytes sy ce decoded
-      segment rel notEstablished wire header
+      segment rel notEstablished
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot find selected (by simp [state])) wire header
   obtain ⟨actual, actualClock, effVal, clockLe, _⟩ :=
     TcpLayerStepClock.step_clock_spec mem s now
   have effEq := (Prod.mk.inj (ok_inj (actualClock.symm.trans clock))).1
@@ -483,6 +484,7 @@ private theorem arrive_synSent_unsent_due_plus
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         rw [hss]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hss]))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := TcpLayerStepClock.step_clock_eq mem s now

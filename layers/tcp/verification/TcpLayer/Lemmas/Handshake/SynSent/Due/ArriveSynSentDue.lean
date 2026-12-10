@@ -449,6 +449,8 @@ theorem arrive_take_unicast_inv
         obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         exact hnotEst)
+      (by -- open: a pure ACK on a non-due row of the five states goes to take_fast_ack_state
+        sorry)
       hrec_raw hseg_hdr
   have hstep_self : Tcp.step_clock mem after eff = ok (eff, after) :=
     TcpLayerStepClock.step_clock_at_clock mem hclk
@@ -2052,6 +2054,7 @@ theorem arrive_synSent_due_sent
         rw [hfind] at hfj; obtain rfl := Option.some.inj (ok_inj hfj)
         obtain rfl := slot_row_eq hsj hslot
         rw [hss]; exact conn.State.noConfusion)
+      (TcpLayerTopHandshakeArriveDispatch.dueAck_of_slot hfind hslot (by simp [hss]))
       hrec_raw hseg_hdr
   have heff_eq : eff = effNow s now := by
     have hs1 := step_clock_eq mem s now
