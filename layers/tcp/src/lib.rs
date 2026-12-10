@@ -687,7 +687,15 @@ impl<M: Memory> Tcp<M> {
     }
 
     /// Enables SYN cookies with independently sourced entropy for this host.
-    #[cfg_attr(feature = "trace", traced(host::set_cookie_key))]
+    #[cfg(not(feature = "trace"))]
+    pub const fn set_cookie_key(&mut self, key: CookieKey) {
+        self.cookies = Some(cookie::CookieCodec::new(key));
+        self.cookie_sent_at = None;
+    }
+
+    /// Enables SYN cookies with independently sourced entropy for this host.
+    #[cfg(feature = "trace")]
+    #[traced(host::set_cookie_key)]
     pub fn set_cookie_key(&mut self, key: CookieKey) {
         self.cookies = Some(cookie::CookieCodec::new(key));
         self.cookie_sent_at = None;
