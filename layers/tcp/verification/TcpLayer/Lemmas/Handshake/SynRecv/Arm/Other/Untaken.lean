@@ -121,7 +121,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))
@@ -161,7 +161,7 @@ theorem synRecv_arm_untaken_with {mem : memory.Memory M Bf Rn Rw Ow}
     have hv := congrArg UScalar.val hfull
     rw [Slice.len_val, F.owed_len, F.owed] at hv
     exact hv
-  have howes_prep : OwesPrepare (tcpTakes mem) s now :=
+  have howes_prep : (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     hprep (by rw [hlen_eq]; exact hRel.clock_inv.owed_cap_pos)
   -- Only the control path reads the segment.
   have hwould_s : Tcp.row_would_owe_reset mem s at_ sg = ok true := by
@@ -245,7 +245,7 @@ theorem synRecv_arm_untaken {mem : memory.Memory M Bf Rn Rw Ow}
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hslot : SlotSome mem s at_ row)
     (hsr : row.state = .SynReceived)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hfull : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed))
     (hwould : Tcp.row_would_owe_reset mem s2 at_ sg = ok true)
     (hrec_raw : TcpProtoSpec.Received (netOf net) (tcpOcts bytes.val) (.accept seg))

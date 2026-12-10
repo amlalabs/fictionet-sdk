@@ -48,7 +48,7 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
     (segIn : TcpProtoSpec.SegmentIn)
     (decoded : fictionet_proto_tcp.segment.Decoded) (seg : TcpProtoSpec.Segment)
     (hRel : TcpTopRel mem laws config key cookieKey s l h)
-    (hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (hnet_of : network_of srcA dstA = ok (some net))
     (hdec : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (hsyns : syns_of dg = ok syns)

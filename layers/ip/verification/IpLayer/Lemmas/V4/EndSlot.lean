@@ -297,6 +297,8 @@ structure ExpireKey4Post
   errors6 : q0.errors6 = q.errors6
   /-- No reassembly of `key` is left past its deadline. -/
   unexpired : ∀ r, (keyOf key, r) ∈ q0.reasm → eff.val < r.first + timeout (hostOf c e4 e6 g4 g6) (keyOf key)
+  /-- The reassemblies left are some of those there were. -/
+  reasm_subset : ∀ e ∈ q0.reasm, e ∈ q.reasm
 
 /-- `Ip::expire_key` for a key of an IPv4 datagram: the slot of `key`, when its deadline has come, is ended by
 one `expireReasm4`; afterwards no reassembly of `key` is past its deadline at `eff`. -/
@@ -345,7 +347,8 @@ theorem expire_key4_spec
         limit_last := rfl,
         sent4 := rfl,
         errors6 := rfl,
-        unexpired := ?_ }⟩
+        unexpired := ?_,
+        reasm_subset := fun _ he => he }⟩
       · unfold Ip.expire_key
         refine end_bind hfind ?_
         simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
@@ -394,7 +397,8 @@ theorem expire_key4_spec
         limit_last := hlim1,
         sent4 := rfl,
         errors6 := rfl,
-        unexpired := ?_ }⟩
+        unexpired := ?_,
+        reasm_subset := fun e he => (List.mem_filter.mp he).1 }⟩
       · unfold Ip.expire_key
         refine end_bind hfind ?_
         simp only [show idx < s.reasm.count from by scalar_tac, ↓reduceIte]
@@ -419,7 +423,8 @@ theorem expire_key4_spec
       limit_last := rfl,
       sent4 := rfl,
       errors6 := rfl,
-      unexpired := ?_ }⟩
+      unexpired := ?_,
+      reasm_subset := fun _ he => he }⟩
     · unfold Ip.expire_key
       refine end_bind hfind ?_
       simp only [show ¬ (idx < s.reasm.count) from by scalar_tac, ↓reduceIte]

@@ -112,6 +112,7 @@ import TcpLayer.Top.Phases.PhaseFourTimers
 import TcpLayer.Effect.Tcp.Offer
 import TcpLayer.Lemmas.Cookie.Tag
 import LayerDeferred
+import TcpLayer.Lemmas.Timers.Progress.Wrap.HeldBackOfOwedPos
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -240,7 +241,7 @@ theorem connected_synRecv_crossing_plus_joined
     TcpLayerTopHandshakeArrivalRoute.ConnectedHandshakeArrival mem laws config key cookieKey s l h now
       .SynReceived := by
   have rel := H.toRel
-  have hprep : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now :=
+  have hprep : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now) :=
     fun pos => TcpLayerTopTimersProgressWrap.owes_prepare_of_owed_pos_of_prepare_total mem
       now rel pos (prepareTotalPlus now H)
   have hgo : (TcpLayerTopHandshakeSynRecvProcGo.SynRecvGoStep cookieKey) :=
@@ -796,7 +797,7 @@ theorem tcp_meets_rfc_plus_of_matched_arrive_leaves
           arriveOblPlus_of_matched_leaves hprepTotalPlus arriveLeaves now b hRel
         · exact ⟨a, s', ha, hh, Or.inl ⟨es, fun _ => hr, hat, hon, hhe, hrf⟩⟩
         · obtain ⟨hdone, howes, hctl, hrest⟩ := h2
-          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, Or.inl howes, hctl, hrest⟩⟩
+          exact ⟨a, s', ha, hh, Or.inr ⟨hdone, howes, hctl, hrest⟩⟩
       call := fun now q _ hRel => by
         rcases q with ⟨c, data⟩
         cases c with

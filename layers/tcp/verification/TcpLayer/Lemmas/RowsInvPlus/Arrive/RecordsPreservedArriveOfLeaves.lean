@@ -1303,7 +1303,7 @@ theorem arrive_listener_zero_mss_full_records
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
     (rel : TcpTopRel mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (synsRead : syns_of dg = ok sy)
@@ -1403,7 +1403,7 @@ theorem arrive_listener_zero_mss_full_plus
     (bytes : Slice U8) (decoded : fictionet_proto_tcp.segment.Decoded) (sy : Syns) (ce : Bool)
     (input : SegmentIn) (slot : Usize) (row : conn.Conn Bf Rn)
     (H : TcpTopInvPlus mem laws config key cookieKey host log events)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (network : network_of src dst = ok (some net))
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (synsRead : syns_of dg = ok sy)
@@ -1543,7 +1543,7 @@ theorem arrive_transport_decoded_plus
     (decode : fictionet_proto_tcp.segment.decode_received net bytes = ok (.Ok decoded))
     (unicast : (dg.directed_broadcast ||
       (match dg.link with | .Unicast => false | _ => true) || (netSwap (netOf net)).localGroup) = false)
-    (prepare : 0 < host.owed_len.val → OwesPrepare (tcpTakes mem) host now)
+    (prepare : 0 < host.owed_len.val → (OwesPrepare (tcpTakes mem) host now ∨ HeldBack (tcpTakes mem) host now))
     (listenerTimestamp : ∀ (slot : Usize) (row : conn.Conn Bf Rn),
       SlotSome mem host slot row → row.state = .Listen →
       ∀ cs, HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog log) cs (tcpCookieTags cookieKey) →
@@ -1764,7 +1764,7 @@ leaves parameterized. -/
 theorem recordsPreserved_arrive_of_leaves
     (prepare : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopInvPlus mem laws config key cookieKey s l h →
-      0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+      0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (listenerTimestamp : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv},
       TcpTopInvPlus mem laws config key cookieKey s l h →
       ∀ (slot : Usize) (row : conn.Conn Bf Rn),

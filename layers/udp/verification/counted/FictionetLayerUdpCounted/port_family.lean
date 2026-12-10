@@ -67,7 +67,7 @@ def overlaps
     | none => _root_.Counted.C.pure true
     | some a => match o1 with
                 | none => _root_.Counted.C.pure true
-                | some b => _root_.Counted.C.pure (a = b)
+                | some b => _root_.Counted.C.pure (decide (a = b))
   _root_.Counted.C.pure ((((port.port = req.port) && address) && remote) && family)
 
 def Udp.port_overlaps_loop

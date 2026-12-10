@@ -20,6 +20,7 @@ import TcpLayer.Inv.TopInv.TcpTopRel
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.Reset.TimerResetColdFallbackPlus
 import TcpLayer.Lemmas.RowsInvPlus.Prepare.StepClock.StepClockPlus
 import TcpLayer.Lemmas.RowsInvPlus.RecordsStepOfTuple
+import TcpLayer.Lemmas.RowsInvPlus.WithPrepared
 import TcpLayer.Lemmas.Scoreboard
 import TcpLayer.Lemmas.Timers.Finished.PrepareNoneContinuations
 import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareFullDeferredOwedResetStep
@@ -27,6 +28,7 @@ import TcpLayer.Lemmas.Timers.Progress.Wrap.PrepareOfRowOffersWhenEmpty
 import TcpLayer.Lemmas.Timers.Reset.OweWithResetExact
 import TcpLayer.Effect.Tcp.OwedWireLen
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Effect.Tcp.LayerPrepare
 
 /-! # TcpLayerTopRowsInvPlusPrepare: Layer.prepare records -/
 
@@ -150,7 +152,7 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
         r.At (r.clock l now) events ∧
         OnTime r (l ++ prior) events (r.clock l now) (r.clock l now)) :
     let r := tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)
-    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
+    ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
       TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
       r.At (r.clock l now) events ∧ OnTime r l events (r.clock l now) (r.clock l now) := by
   intro r
@@ -173,23 +175,27 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
         obtain ⟨prior, priorPlus, priorAt, priorOnTime⟩ := sound
         obtain ⟨length, next, events, actual, kept, timed, onTime⟩ :=
           offer current prior i priorPlus priorAt inside
-        refine ⟨length, next, actual, ⟨prior ++ events, ?_, ?_, ?_⟩, fun _ _ _ _ => trivial⟩
-        · simpa only [List.append_assoc] using kept
-        · intro e member
+        have kept' : TcpTopInvPlus mem laws config key cookieKey next (l ++ (prior ++ events)) h := by
+          simpa only [List.append_assoc] using kept
+        have timed' : r.At time (prior ++ events) := by
+          intro e member
           exact (List.mem_append.1 member).elim (priorAt e) (timed e)
-        · intro recoverable
-          simpa only [List.append_assoc] using onTime (priorOnTime recoverable))
+        have onTime' : OnTime r l (prior ++ events) time time := by
+          intro recoverable
+          simpa only [List.append_assoc] using onTime (priorOnTime recoverable)
+        exact ⟨length, next, actual, ⟨_, kept', timed', onTime'⟩,
+          fun _ _ _ => ⟨_, TcpLayerTopRowsInvPlus.TcpTopInvPlus.with_prepared kept' .Nothing, timed', onTime'⟩, fun _ _ _ _ => trivial⟩)
   have selected := TcpLayerTopTimersProgressWrap.choose_len_of_deferred_owed_of_cold_walk
     mem now H.toRel positive mask deferred scan
   have finish (len : Usize) (prepared : Prepared)
       (chosen : Tcp.choose_len mem s now = ok (some len, { scanned with prepared := prepared })) :
-      ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (some header, after) ∧
+      ∃ header after events, (tcpTakes mem).LayerInst.prepare s now = ok (header, after) ∧
         TcpTopInvPlus mem laws config key cookieKey after (l ++ events) h ∧
         r.At time events ∧ OnTime r l events time time := by
     obtain ⟨header, run, _⟩ := TcpLayerTopTimersProgressWrap.prepare_some_of_choose_len
       mem now len H.toRel chosen
     obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedPlus.witness
-    exact ⟨header, _, events, run,
+    exact ⟨some header, _, events, run,
       { kept := scannedPlus.kept
         clock_inv := { scannedPlus.clock_inv with }
         host_queue := { scannedPlus.host_queue with }
@@ -200,8 +206,23 @@ theorem prepare_records_of_deferred_owed_offers_at_prior_plus
       atNow, timely⟩
   cases choice with
   | none =>
-    obtain ⟨head, _, chosen⟩ := selected
-    exact finish (TcpEffect.wireLen head) .Reset chosen
+    rcases selected with ⟨_, waits⟩ | ⟨_, head, _, chosen⟩
+    · have run : (tcpTakes mem).LayerInst.prepare s now = ok (none, { scanned with prepared := .Nothing }) := by
+        show Tcp.Insts.Fictionet_coreLayerLayerNoUnitIpSendU32TupleSendRefusal.prepare mem s now = _
+        simp only [TcpEffect.Tcp.layer_prepare_eq]
+        rw [waits, bind_ok]
+        rfl
+      obtain ⟨cs, reads, rows, notBefore, due⟩ := scannedPlus.witness
+      exact ⟨none, _, events, run,
+        { kept := scannedPlus.kept
+          clock_inv := { scannedPlus.clock_inv with }
+          host_queue := { scannedPlus.host_queue with }
+          witness := ⟨cs, reads, ⟨{ rows.1 with }, rows.2⟩, { notBefore with }, { due with }⟩
+          no_wire_close := scannedPlus.no_wire_close
+          no_rtt_cleared := scannedPlus.no_rtt_cleared
+          open_first := scannedPlus.open_first },
+        atNow, timely⟩
+    · exact finish (TcpEffect.wireLen head) .Reset chosen
   | some row =>
     obtain ⟨i, len⟩ := row
     exact finish len (.Row i) selected
@@ -242,7 +263,7 @@ theorem prepare_records_of_offers_at_prior_plus
         prepare_records_of_deferred_owed_offers_at_prior_plus now H positive blocked.1 blocked.2 count counted
           (fun current prior i sound priorAt inside =>
             offer _ current prior i (Or.inr rfl) sound priorAt inside)
-      exact ⟨some header, after, events, run, kept, timed, onTime⟩
+      exact ⟨header, after, events, run, kept, timed, onTime⟩
     · have immediate : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8 ∨
           s.deferred_at ≠ effNow s now := by
         by_cases bit : (s.deferred_mask &&& DEFERRED_OWED) = 0#u8

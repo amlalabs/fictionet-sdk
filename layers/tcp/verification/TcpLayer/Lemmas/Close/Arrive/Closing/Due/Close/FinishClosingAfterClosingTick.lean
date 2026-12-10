@@ -411,7 +411,7 @@ theorem finish_closing_after_closing_tick
     {i : Usize} {row current : conn.Conn Bf Rn} {hasFin : Bool}
     {net : fictionet_proto_tcp.segment.Network} {bytes : Slice U8} {sy : Syns} {ce : Bool} {rows : Rw}
     (rel : TcpTopRel mem laws config key cookieKey s l h)
-    (prepare : 0 < s.owed_len.val → Machines.Calls.OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (Machines.Calls.OwesPrepare (tcpTakes mem) s now ∨ Machines.Calls.HeldBack (tcpTakes mem) s now))
     (offerRead : TcpLayerTopCloseArriveTwListener.OfferTimestampsRead laws)
     (state : row.state = .Closing ∨ row.state = .LastAck)
     (unicast : TcpLayerTopCloseArriveCommon.DestinationUnicast b)

@@ -770,7 +770,7 @@ theorem finish_open_due_untaken_plus
     (now : U64) (b : Bl)
     (rel : TcpTopRel mem laws config key cookieKey s l h)
     (full : s.owed_len = Slice.len ((owedLaw laws).view s.owed))
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+    (prepare : 0 < s.owed_len.val → (OwesPrepare (tcpTakes mem) s now ∨ HeldBack (tcpTakes mem) s now))
     (control : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record b)))
     (arrived : (tcpTakes mem).arrive s now b = ok (.Done, sf))

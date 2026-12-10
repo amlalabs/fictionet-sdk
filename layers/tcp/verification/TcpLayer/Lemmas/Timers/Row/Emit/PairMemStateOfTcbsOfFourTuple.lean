@@ -43,6 +43,7 @@ import TcpLayer.Effect.Tcp.ChooseRowsColdLoop
 import TcpLayer.Effect.Output.PlanResend
 import TcpLayer.Effect.Output.ResendWaits
 import TcpLayer.Lemmas.Cookie.Tag
+import TcpLayer.Lemmas.Timers.ColdWalk.Keeps
 
 open Aeneas Aeneas.Std Result
 open fictionet_layer_tcp
@@ -220,37 +221,13 @@ theorem choose_rows_cold_loop_origin {mem : memory.Memory M Bf Rn Rw Ow}
           flags = 1#u8 ∧
           mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s1.rows at_ = ok (some row) ∧
           s1.clock.val ≤ row.now.val ∧
-          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags
-  | 0, s, s1, now, count, at0, seen, _, _, hfuel, h => by
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    have hge : ¬ (seen < count) := fun hlt => by have : seen.val < count.val := hlt; omega
-    simp only [hge, ↓reduceIte] at h
-    cases (Prod.mk.inj (ok_inj h)).1
-  | fuel + 1, s, s1, now, count, at0, seen, at_, len, hfuel, h => by
-    rw [TcpEffect.Tcp.choose_rows_cold_loop_eq] at h
-    by_cases hlt : seen < count
-    · simp only [hlt, ↓reduceIte] at h
-      obtain ⟨⟨o, self1⟩, hof, h⟩ := bind_ok_inv h; simp only [uncurry_apply_pair] at h
-      cases o with
-      | none =>
-        obtain ⟨seen1, hseen1, h⟩ := bind_ok_inv h
-        obtain ⟨_, _, h⟩ := bind_ok_inv h
-        have hseen_v : seen1.val = seen.val + 1 := add_ok seen 1#usize seen1 hseen1
-        have hlt_v : seen.val < count.val := hlt
-        split at h <;>
-          exact choose_rows_cold_loop_origin hRows fuel self1 s1 now count _ seen1 at_ len (by omega) h
-      | some l0 =>
-        cases hp : self1.prepared with
-        | Nothing => simp only [hp] at h; cases (Prod.mk.inj (ok_inj h)).1
-        | Reset => simp only [hp] at h; cases (Prod.mk.inj (ok_inj h)).1
-        | Row ridx =>
-          simp only [hp] at h
-          obtain ⟨hpair, rfl⟩ := Prod.mk.inj (ok_inj h)
-          obtain ⟨rfl, rfl⟩ := Prod.mk.inj (Option.some.inj hpair)
-          obtain ⟨_, hclk, horig⟩ := offer_row_origin hRows s self1 at0 ridx now l0 hof hp
-          exact ⟨hp, hclk, horig⟩
-    · simp only [hlt, ↓reduceIte] at h
-      cases (Prod.mk.inj (ok_inj h)).1
+          PreparedPlanRuns mem r0 row s1.key built0 s1.built s1.clock flags := by
+  intro fuel s s1 now count at0 seen at_ len hfuel h
+  obtain ⟨-, hans⟩ := TcpLayerColdWalk.keeps mem (fun _ => True) (TcpLayerStepClock.clockAt now) count
+    (fun _ _ _ _ _ _ => trivial) (fun _ _ => trivial) fuel s s1 at0 seen _ hfuel trivial h
+  obtain ⟨hp, s0, a0, -, -, hof⟩ := hans at_ len rfl
+  obtain ⟨_, hclk, horig⟩ := offer_row_origin hRows s0 s1 a0 at_ now len hof hp
+  exact ⟨hp, hclk, horig⟩
 
 theorem choose_len_loop0_origin {mem : memory.Memory M Bf Rn Rw Ow}
     (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst) :

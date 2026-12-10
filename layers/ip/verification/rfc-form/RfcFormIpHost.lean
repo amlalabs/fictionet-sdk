@@ -43,7 +43,9 @@ takes or gives is an input or output of an event the RFC allows:
   its path allows after a Packet Too Big lowered the path's PMTU, is dropped
   (`outTooBig`, RFC 8201 4, 5.4);
 * reassembly (`frag4`, `completeReasm4`, `expireReasm4`, `frag6`,
-  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4);
+  `completeReasm6`, `expireReasm6`; RFC 1122 3.3.2, RFC 8200 4.5, RFC 5722 4),
+  and, when every reassembly resource is in use, a new datagram taking the
+  place of the unfinished one begun earliest (`evictReasm4`, `evictReasm6`);
 * a held reassembled packet let go without being handed up (`releaseHeld`):
   a Packet Too Big in it still lowers its path (`HeldReleased`, RFC 8201 4);
 * advice, a link failure and the host's own path changes as in `RfcFormIp`;
@@ -212,7 +214,7 @@ structure State where
   slots : Nat
   ring : Nat
   /-- Key of the completed reassembly slot currently held for the upper layer
-  (`Arrival::Held`), if any. Set when `frag4`/`frag6` finishes a slot put into
+  (`Arrival::Held`), if any. Set when `frag4`/`frag6` (or `evictReasm4`/`evictReasm6`) finishes a slot put into
   `Held`, and cleared when the slot is delivered (`completeReasm*`), dropped
   (`dropReasm*`), expired (`expireReasm*`), or released by the caller
   (`.releaseHeld now k`). -/
@@ -799,6 +801,10 @@ inductive Ev where
   | completeReasmIcmp4 (now : Nat) (k : Key) (full : List UInt8) (link : StackBoundary.LinkCast)
       (out : Upward) (act : Icmp4Action) (owe : List StackBoundary.Frame)
   | dropReasm4 (k : Key)
+  /-- A fragment `p` would start a new datagram while every reassembly
+  resource is in use: the unfinished reassembly whose first fragment arrived
+  earliest, `old`, is discarded, and the new datagram's takes its place. -/
+  | evictReasm4 (now : Nat) (p : List UInt8) (link : StackBoundary.LinkCast) (old : Key)
   | expireReasm4 (now : Nat) (k : Key) (owe : List StackBoundary.Frame)
   | frag6 (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat)
   | completeReasm6 (k : Key) (full : List UInt8) (group : Bool) (out : Upward)
@@ -807,6 +813,8 @@ inductive Ev where
   | completeReasmReject6 (now : Nat) (k : Key) (full : List UInt8) (group : Bool)
       (e : Ipv6Error) (owe : Option StackBoundary.Frame)
   | dropReasm6 (k : Key)
+  /-- The IPv6 form of `evictReasm4`. -/
+  | evictReasm6 (now : Nat) (p : List UInt8) (group : Bool) (position field : Nat) (old : Key)
   /-- Caller released the currently held completed reassembled datagram via
   `Holds::release(now, None)` without taking it via `Takes::held`
   (`LayerRfc.HeldThen.drop`). Takes `FromTransport.releaseHeld` from above
@@ -908,11 +916,36 @@ RFC 791 3.2:
 /-- Why an IPv4 fragment `frag4` could take may be discarded instead, the only
 reasons: it is not a multiple of 8 octets though more follow (`Aligned`); the
 datagram it belongs to would exceed the host's reassembly capacity; or it would start a new
-datagram while every reassembly resource of the host is in use. -/
+datagram while every reassembly resource of the host is in use and no unfinished
+reassembly is there to give up for it (`evictReasm4`), as when the host has none. -/
 def FragDrop4 (cfg : HostConfig) (q : State) (p : List UInt8) : Prop :=
   ¬ Aligned (piece4 p) ∨
   BeyondReassemblyData4 cfg q.reassembly_data4 (piece4 p).finish ∨
-  ((∀ r, (Host.key4 p, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length)
+  ((∀ r, (Host.key4 p, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length ∧
+    ∀ e ∈ q.reasm, ∃ n z, Finished e.2 n z)
+
+/- RFC text (verbatim):
+RFC 791 3.2:
+  If no other fragment with this buffer identifier is on hand then
+  reassembly resources are allocated.  The reassembly resources
+  consist of a data buffer, a header buffer, a fragment block bit
+  table, a total data length field, and a timer.
+
+RFC 1122 3.3.2:
+  There MUST be a reassembly timeout.  The reassembly timeout
+  value SHOULD be a fixed value, not set from the remaining TTL.
+  It is recommended that the value lie between 60 seconds and 120
+  seconds.  If this timeout expires, the partially-reassembled
+  datagram MUST be discarded and an ICMP Time Exceeded message
+  sent to the source host (if fragment zero has been received).
+-/
+/-- `old` names the unfinished reassembly whose first fragment arrived earliest: the
+one a new datagram takes the place of when every reassembly resource is in use
+(`evictReasm4`, `evictReasm6`). The RFCs bound how long a partial datagram is kept,
+not how many are kept at once; which one gives way is the host's (the earliest). -/
+def OldestUnfinished (q : State) (old : Key) : Prop :=
+  ∃ r, (old, r) ∈ q.reasm ∧ (¬ ∃ n z, Finished r n z) ∧
+    ∀ e ∈ q.reasm, (¬ ∃ n z, Finished e.2 n z) → r.first ≤ e.2.first
 
 /- RFC text (verbatim):
 RFC 1122 3.3.2:
@@ -1131,6 +1164,20 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
         ∃ r, (k, r) ∈ q.reasm ∧ now < r.first + timeout cfg k ∧
           g.PartialOverlap r.fragments ∧
           q' = { q with reasm := q.reasm.filter (fun entry => decide (entry.1 ≠ k)) }
+  | .evictReasm4 now p link old, q' =>
+      q.held = none ∧
+      WellFormed4 p ∧ (Clean4 p ch.timestampOption ∧ SourceRouteAllowed4 ch p) ∧ Addressed4 cfg p link ∧ ¬ Whole4 p ∧
+        let k := Host.key4 p
+        let g := piece4 p
+        Aligned g ∧
+        let z := zeroIf4 cfg p link g
+        (∀ r, (k, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length ∧ OldestUnfinished q old ∧
+        let rest := q.reasm.filter (fun e => decide (e.1 ≠ old))
+        let r' : Reassembly := { first := now, fragments := [g], last := if g.more then none else some g.finish,
+                                 zero := z, abandoned := false }
+        (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
+         ((∃ n z', Finished r' n z') ∧
+          q' = { q with reasm := rest ++ [(k, r')], held := some k }))
   | .completeReasm4 k full link out, q' =>
       ∃ r n z body code, (k, r) ∈ q.reasm ∧ (∃ s d pr i, k = .v4 s d pr i) ∧
         Finished r n z ∧ FitsReassembly4 cfg q.reassembly_data4 z.header.length n ∧
@@ -1200,6 +1247,21 @@ def Step (cfg : HostConfig) (ch : Choices) (q : State) : Ev → State → Prop
             (¬ bad ∧ r' = { r with fragments := r.fragments ++ [g],
                                    last := if g.more then r.last else some g.finish,
                                    zero := match r.zero with | some z0 => some z0 | none => z }))) ∧
+        (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
+         ((∃ n z', Finished r' n z') ∧
+          q' = { q with reasm := rest ++ [(k, r')], held := some k }))
+  | .evictReasm6 now p group position field old, q' =>
+      q.held = none ∧
+      WellFormed6 p ∧ Addressed6 cfg p ∧
+        walkFrom cfg p (limit6 p) (byteAt p 6) 40 6 true = .fragment position field ∧
+        Queueable cfg p (limit6 p) position ∧
+        let k := Key.v6 (source6 p) (destination6 p) (fragId p position)
+        let g := piece6 p (limit6 p) position
+        let z := zeroIf6 cfg p (limit6 p) position field group g
+        (∀ r, (k, r) ∉ q.reasm) ∧ q.slots ≤ q.reasm.length ∧ OldestUnfinished q old ∧
+        let rest := q.reasm.filter (fun e => decide (e.1 ≠ old))
+        let r' : Reassembly := { first := now, fragments := [g], last := if g.more then none else some g.finish,
+                                 zero := z, abandoned := false }
         (((¬ ∃ n z', Finished r' n z') ∧ q' = { q with reasm := rest ++ [(k, r')] }) ∨
          ((∃ n z', Finished r' n z') ∧
           q' = { q with reasm := rest ++ [(k, r')], held := some k }))
@@ -1342,9 +1404,11 @@ reassembly deadline was kept (`OnTimeLog`). -/
 def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down :=
   let base := Rfc.ofSteps State.Initial (Step cfg ch) (fun q => q.owed = [] ∧ q.reasm = [] ∧ q.held = none)
       (fun
-        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link =>
+        | .recv4 p link _ | .icmp4 _ p link .. | .frag4 _ p link | .discardOverlap4 _ p link
+        | .evictReasm4 _ p link _ =>
             [.input (.ipv4 p link)]
-        | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group .. =>
+        | .recv6 p group _ | .reject6 _ p group .. | .icmp6 _ p group .. | .frag6 _ p group ..
+        | .evictReasm6 _ p group .. =>
             [.input (.ipv6 p group)]
         | .linkFailure f => [.input (.failure f)]
         | .linkUnreachable nh => [.unreachable nh]
@@ -1384,6 +1448,7 @@ def whole (cfg : HostConfig) (ch : Choices) : Rfc Ev Below Up FromTransport Down
         | .reject6 now .. | .icmp4 now .. | .icmp6 now .. | .handBack4 now .. | .handBack6 now ..
         | .send4 now _ _ (.sent _ _) _ _ | .send6 now _ (_ :: _) _
         | .out now .. | .outTooBig now .. | .frag4 now .. | .discardOverlap4 now ..
+        | .evictReasm4 now .. | .evictReasm6 now ..
         | .completeReasmIcmp4 now ..
         | .expireReasm4 now ..
         | .frag6 now .. | .completeReasmIcmp6 now .. | .completeReasmReject6 now ..
