@@ -382,17 +382,11 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
     unless isRule do continue
     let s ← saveState
     let r ← g.withContext do
-      let (ms, _, _) ← forallMetaTelescope (← inferType (mkFVar d.fvarId))
+      let (ms, _, _) ← forallMetaTelescope (← instantiateMVars d.type)
       let some last := ms.back? | return none
       let lt ← inferType last
       let ht ← inferType (mkFVar h)
-      let some (t1, _, _) ← runEq? lt | return none
-      let some (t2, _, _) ← runEq? ht | return none
-      if d.userName == `ih then
-        throwError "explore: DEBUG {toString t1.getAppFn.constName?} {toString t2.getAppFn.constName?} {t1.getAppFn.ctorName} {t2.getAppFn.ctorName}"
-      if t1.getAppFn.constName? == t2.getAppFn.constName? && t1.getAppFn.constName?.isSome then
-        unless ← withReducible (isDefEq lt ht) do
-          throwError "explore: DEBUG {t1.getAppFn} {t2.getAppFn} {t1.getAppNumArgs} {t2.getAppNumArgs}{indentExpr lt}{indentExpr ht}"
+      let some _ ← runEq? lt | return none
       unless ← withReducible (isDefEq lt ht) do return none
       last.mvarId!.assign (mkFVar h)
       for m in ms do
@@ -413,7 +407,23 @@ def localRules (g : MVarId) (h : FVarId) : TacticM MVarId := do
 def saturateCall (keep : Bool) (g : MVarId) (h : FVarId) (t : Expr) (n : Name) :
     TacticM (MVarId × KVec) := do
   let δ ← g.withContext (deltaOf n t.getAppArgs)
+  let ng ← g.withContext do return (← getLCtx).decls.toList.filterMap id |>.length
   let mut g ← localRules g h
+  if (toString n).endsWith "_loop" then
+    let ng' ← g.withContext do return (← getLCtx).decls.toList.filterMap id |>.length
+    let rs ← g.withContext do
+      let mut out : Array MessageData := #[]
+      for d in (← getLCtx).decls.toList.filterMap id do
+        if d.isImplementationDetail || d.fvarId == h then continue
+        let ty ← instantiateMVars d.type
+        unless ty.isForall do continue
+        let (ms, _, _) ← forallMetaTelescope ty
+        let some last := ms.back? | continue
+        let lt ← inferType last
+        let ht ← inferType (mkFVar h)
+        out := out.push m!"{d.userName}: {← runEq? lt |>.map Option.isSome} {← withReducible (isDefEq lt ht)}"
+      return out
+    throwError "explore: DEBUG {ng} {ng'} {rs}"
   if (← getEnv).contains (n ++ `keeps) then
     g ← g.withContext do
       let c ← mkConstWithFreshMVarLevels (n ++ `keeps)
