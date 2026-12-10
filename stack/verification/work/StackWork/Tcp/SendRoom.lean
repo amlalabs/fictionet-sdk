@@ -14,8 +14,8 @@ namespace StackWork.Tcp
 variable {M Bf Rn Rw Ow : Type} (mem : memory.Memory M Bf Rn Rw Ow)
 
 /-- `send_room` reads one row's send room: a numeral, for any state. -/
-theorem tcp_send_room_work (s : Tcp M Bf Rn Rw Ow) (name : fictionet_interface_streams.tcp.TcpName) :
-    Bounded (fictionet_layer_tcp.Counted.stream.Tcp.send_room mem s name) sendRoomBound :=
-  (fictionet_layer_tcp.Counted.stream.Tcp.send_room.bounded mem s name).mono (by unfold sendRoomBound; bound_le)
+theorem tcp_send_room_work (s : Tcp M Bf Rn Rw Ow) («name» : fictionet_interface_streams.tcp.TcpName) :
+    Bounded (fictionet_layer_tcp.Counted.stream.Tcp.send_room mem s «name») sendRoomBound :=
+  (fictionet_layer_tcp.Counted.stream.Tcp.send_room.bounded mem s «name»).mono (by unfold sendRoomBound; bound_le)
 
 end StackWork.Tcp
