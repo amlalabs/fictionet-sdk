@@ -40,8 +40,6 @@ theorem icmp.Icmp.reroute4_loop_len
       repeat first
       | exact recurse _ _ _ (Counted.run_lift_ok (by assumption)) hRun
       | obtain ⟨_, _, _, hr, hRun, -⟩ := Counted.run_bind_inv_explicit hRun
-      | simp only [Counted.c_pure_bind_value] at hRun
-      | split at hRun
     · rw [(Counted.run_pure_ok hRun).1]
       rfl
 

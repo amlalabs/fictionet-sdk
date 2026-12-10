@@ -62,16 +62,8 @@ theorem reasm.Reassembly.free_count
     obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases p with ⟨_, _⟩
-    obtain ⟨q, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    rcases q with ⟨_, _⟩
-    obtain ⟨_, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    simp only [Counted.c_pure_bind_value] at h
-    obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    rcases p with ⟨_, _⟩
-    obtain ⟨q, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
-    rcases q with ⟨_, _⟩
-    have hc := reasm.Reassembly.recount_count memoryMemoryInst _ h
-    exact hc
+    rw [(Counted.run_pure_ok h).1]
+    rfl
   · simp only [Counted.c_pure_bind_value] at h
     obtain ⟨p, _, _, -, h, -⟩ := Counted.run_bind_inv_explicit h
     rcases p with ⟨_, _⟩
@@ -109,6 +101,5 @@ theorem Ip.end_slot_count
     | rw [(Counted.run_pure_ok h).1]
       exact reasm.Reassembly.free_count memoryMemoryInst self.reasm «at» (by assumption)
     | obtain ⟨_, _, _, hr, h, -⟩ := Counted.run_bind_inv_explicit h
-    | split at h
 
 end fictionet_layer_ip.Counted

@@ -22,7 +22,7 @@ theorem routes.lookup4.work (table : Slice routes.Route4)
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
     scalar_tac
 
 theorem routes.lookup6.work (table : Slice routes.Route6)
@@ -32,7 +32,7 @@ theorem routes.lookup6.work (table : Slice routes.Route6)
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
     scalar_tac
 
 theorem routes.earliest_expiry6.work (table : Slice routes.Route6)
@@ -42,7 +42,7 @@ theorem routes.earliest_expiry6.work (table : Slice routes.Route6)
   bound_walk_split
   bound_prep
   all_goals
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
+    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero] at *
     scalar_tac
 
 end fictionet_layer_ip.Counted
