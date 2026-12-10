@@ -670,43 +670,39 @@ theorem peerFinKeptPlus_of_goPlus
 
 /-- **Discharge `PeerFinKeptPlusArm` directly from `PeerFinGoInputsResidual`:**
 zero `challengeCountOk`, zero `unaIssCrossingOffers`, zero full `PeerFinGoInputs`. -/
-theorem peerFinKeptPlus_of_inputsResidual [noCookie : NoCookieKey cookieKey]
+theorem peerFinKeptPlus_of_inputsResidual
     (res : PeerFinGoInputsResidual cookieKey)
     (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
     (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey)) :
     PeerFinKeptPlusArm mem laws config key cookieKey :=
-  match cookieKey, noCookie with
-  | _, ⟨rfl⟩ =>
-    (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
+  (peerFinKeptPlus_of_goPlus (peerFinGoPlusStep_of_inputsResidual res untaken keptJoin))
 
 /-- **Drop-in full (quiet + due) peer-`<FIN>` arrival over `TcpTopInvPlus`:**
 composes `TcpLayerTopCloseArrivePeerFinInputs.peerFin_arrival_plus` with
 `peerFin_due_arrive_plus` and `peerFinKeptPlus_of_inputsResidual`, **eliminating `peerFinDue`**,
 `PrepareTotal`, `challengeCountOk`, `unaIssCrossingOffers`, `timerTickRecordInputs`, and
 `timerTickDeferredReceipt` completely. -/
-theorem peerFin_arrival_plus_of_residuals [noCookie : NoCookieKey cookieKey]
-    {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-    {now : U64}
-    (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
-    (finRes : PeerFinGoInputsResidual cookieKey)
-    (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
-    (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
-    (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
-    (b : Bl)
-    (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
-    {i : Usize} {row : conn.Conn Bf Rn}
-    (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
-    (openRow : IsOpenDataState row.state)
-    (deferred : ¬ row.send.una.val < row.send.max.val →
-      TickDeferredPlusReceipt laws config key cookieKey) :
-    ArriveObl mem laws config key cookieKey s l h now b :=
-  match cookieKey, noCookie with
-  | _, ⟨rfl⟩ =>
-    (peerFin_arrival_plus now b relPlus selected openRow
-    (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
-    (fun hdue =>
-      peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
-        b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred))
+theorem peerFin_arrival_plus_of_residuals
+  {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+  {now : U64}
+  (prepare : 0 < s.owed_len.val → OwesPrepare (tcpTakes mem) s now)
+  (finRes : PeerFinGoInputsResidual cookieKey)
+  (untaken : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinUntakenStep cookieKey))
+  (keptJoin : (TcpLayerTopCloseArrivePeerFinInputs.PeerFinKeptJoinStep cookieKey))
+  (deferredControl : PeerFinDeferredControl mem laws config key cookieKey)
+  (b : Bl)
+  (relPlus : TcpTopInvPlus mem laws config key cookieKey s l h)
+  {i : Usize} {row : conn.Conn Bf Rn}
+  (selected : SelectedCloseArrival mem laws config key cookieKey s l b i row true)
+  (openRow : IsOpenDataState row.state)
+  (deferred : ¬ row.send.una.val < row.send.max.val →
+    TickDeferredPlusReceipt laws config key cookieKey) :
+  ArriveObl mem laws config key cookieKey s l h now b :=
+  (peerFin_arrival_plus now b relPlus selected openRow
+  (peerFinGoPlusStep_of_inputsResidual finRes untaken keptJoin)
+  (fun hdue =>
+    peerFin_due_arrive_plus prepare deferredControl (peerFinKeptPlus_of_inputsResidual finRes untaken keptJoin)
+      b relPlus selected openRow ⟨hdue.1, hdue.2⟩ deferred))
 
 end PeerFinDuePlus
 
@@ -715,3 +711,4 @@ end PeerFinDuePlus
 #print axioms peerFin_arrival_plus_of_residuals
 
 end TcpLayerTopCloseArriveDuePlus
+

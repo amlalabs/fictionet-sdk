@@ -810,7 +810,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 /-- `dataQuietOther_live` with `unaIssCrossingOffers` discharged unconditionally via
 `TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live` and `DataQuietGoInputs`
 reduced to `DataQuietGoInputsResidual`. -/
-theorem dataQuietOther_of_inputsResidual [noCookie : NoCookieKey cookieKey]
+theorem dataQuietOther_of_inputsResidual
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -841,32 +841,28 @@ theorem dataQuietOther_of_inputsResidual [noCookie : NoCookieKey cookieKey]
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t :=
-  match cookieKey, noCookie with
-  | _, ⟨rfl⟩ =>
-    ((dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
+  ((dataQuietOther_live challengeCountOk (dataQuietGoInputs_of_inputsResidual res)
+  (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
 
 /-- **Drop-in `DataArrive` producer over `TcpTopRel`**: discharges `unaIssCrossingOffers`
 unconditionally via `unaIssCrossingOffers_live` and reduces `DataQuietGoInputs` to
 `DataQuietGoInputsResidual`. -/
-theorem dataArrive_of_due_and_inputsResidual [noCookie : NoCookieKey cookieKey]
-    (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
-      (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
-      ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
-      (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
-      ArriveObl mem laws config key cookieKey s l h now b)
-    (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
-      RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
-      row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
-        (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
-        row.incarnation.challenge.window_ms.val)
-    (res : (DataQuietGoInputsResidual cookieKey)) :
-    DataArrive mem laws config key cookieKey :=
-  match cookieKey, noCookie with
-  | _, ⟨rfl⟩ =>
-    ((dataArrive_of_due_and_go dataDue challengeCountOk
-    (dataQuietGoInputs_of_inputsResidual res)
-    (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
+theorem dataArrive_of_due_and_inputsResidual
+  (dataDue : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
+    (now : U64) (b : Bl), TcpTopRel mem laws config key cookieKey s l h →
+    ∀ at_ row, TargetsRow mem s b at_ row false → IsOpenDataState row.state →
+    (row.timers.wake.val ≤ (effNow s now).val ∧ row.timers.wake.val < seq.FAR.val) →
+    ArriveObl mem laws config key cookieKey s l h now b)
+  (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
+    RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
+    row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
+      (tcpLocalConfigOf config.receive_bytes key) inc.agreed (entries inc.log)
+      row.incarnation.challenge.window_ms.val)
+  (res : (DataQuietGoInputsResidual cookieKey)) :
+  DataArrive mem laws config key cookieKey :=
+  ((dataArrive_of_due_and_go dataDue challengeCountOk
+  (dataQuietGoInputs_of_inputsResidual res)
+  (TcpLayerTopCloseArriveUnaIssOffers.unaIssCrossingOffers_live (mem := mem) (laws := laws))))
 
 end Producers
 
@@ -878,3 +874,4 @@ end Producers
 #print axioms dataArrive_of_due_and_inputsResidual
 
 end TcpLayerTopDataArriveQuietInputs
+

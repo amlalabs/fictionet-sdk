@@ -441,12 +441,11 @@ theorem otherGoKeptJoinFw1Iss_kept : OtherGoKeptStepOf cookieKey
   · exact TcpLayerTopDataArriveOtherGoKeptFinWaitIss.otherGoKeptJoinFw1IssNonAdv_kept ⟨hslice, hadv⟩
 
 /-- `otherGoKeptJoinFw1Iss_kept` for the `other_go` FIN premise (`FinOk`). -/
-theorem otherGoKeptJoinFw1Iss [noCookie : NoCookieKey cookieKey] : (TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep cookieKey) :=
-  match cookieKey, noCookie with
-  | _, ⟨rfl⟩ =>
-    (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Iss_kept)
+theorem otherGoKeptJoinFw1Iss : (TcpLayerTopDataArriveQuietResidual.OtherGoKeptJoinFw1IssStep cookieKey) :=
+  (TcpLayerTopDataArriveQuietResidual.OtherGoKeptStepOf.of_keptStep otherGoKeptJoinFw1Iss_kept)
 
 #print axioms otherGoKeptJoinFw1Iss
 
 
 end TcpLayerTopDataArriveOtherGoKeptFinWaitIssStep
+
