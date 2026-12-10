@@ -110,7 +110,7 @@ open TcpLayerTopTimersTickReads (tickTag tagOk_tickTag extendMany extendMany_log
 open TcpLayerTopTimersTickReturnReads (csEnd endIncWith) in
 /-- A passive reset and its abandoned SEND report end the old host record
 before its listener resumes. -/
-theorem hostReads_passive_reset_listen [noCookie : NoCookieKey cookieKey] {B E : Type}
+theorem hostReads_passive_reset_listen {B E : Type}
     {bR : core.convert.AsRef B (Slice U8)} {bM : core.convert.AsMut B (Slice U8)}
     {eR : core.convert.AsRef E (Slice assemble.Run)} {eM : core.convert.AsMut E (Slice assemble.Run)}
     {lwB : PoolProofs.Lawful bR bM} {lwE : PoolProofs.Lawful eR eM}
@@ -139,8 +139,6 @@ theorem hostReads_passive_reset_listen [noCookie : NoCookieKey cookieKey] {B E :
     HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
       (toHostLog (l ++ [endEv nm inc.pair x m, .queueReport nm x.t (.abandoned octets)]))
       (csEnd cs nm init after [listenNext inc x m]) (tcpCookieTags cookieKey) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro report after
   let next := listenNext inc x m
   let final := csEnd cs nm init after [next]

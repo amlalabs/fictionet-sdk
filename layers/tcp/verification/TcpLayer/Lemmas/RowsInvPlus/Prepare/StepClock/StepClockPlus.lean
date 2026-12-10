@@ -67,7 +67,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- `Tcp.step_clock` preserves `RecordsStep` and `RowsInvPlus` at the same witness `cs`. -/
-theorem step_clock_rel_with_reads_plus [noCookie : NoCookieKey cookieKey] {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
+theorem step_clock_rel_with_reads_plus {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)}
     {h : List LayerEv} {cs : Nat → List (Inc Msg)}
     (now : U64) (hRel : TcpTopRel mem laws config key cookieKey s l h)
     (hR : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l) cs (tcpCookieTags cookieKey))
@@ -89,13 +89,11 @@ theorem step_clock_rel_with_reads_plus [noCookie : NoCookieKey cookieKey] {s : T
     OnTime (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) l es
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now)
       ((tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   dsimp only
   obtain ⟨hstep, hrows_eq, hclk_eq, heff, hRel', hR', hRows', hnb', hdue', hAt, hOn⟩ :=
     TcpLayerTopTimersReset.step_clock_rel_with_reads now hRel hR hRows.1 hnb hdue
   have hRec' : RecordsInv laws (stepped s now) cs := recordsInv_of_rows_eq hRows.2 hrows_eq
-  have hPlus : TcpTopInvPlus mem laws config key none (stepped s now) _ h :=
+  have hPlus : TcpTopInvPlus mem laws config key cookieKey (stepped s now) _ h :=
     ⟨hRel'.kept, hRel'.clock_inv, hRel'.host_queue,
       ⟨cs, hR', ⟨hRows', hRec'⟩, hnb', hdue'⟩, hRel'.no_wire_close, hRel'.no_rtt_cleared, hRel'.open_first⟩
   exact ⟨hstep, hrows_eq, hclk_eq, heff, hPlus, hR', ⟨hRows', hRec'⟩, hnb', hdue', hAt, hOn⟩

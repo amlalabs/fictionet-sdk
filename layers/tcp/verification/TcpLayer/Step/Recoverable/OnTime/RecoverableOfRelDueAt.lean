@@ -50,7 +50,7 @@ variable {M Bf Rn Rw Ow : Type}
 If `TcpTopRel` holds with `Recoverable l (latest l)`, and at target time `t ≥ s.clock.val`
 every active row with an armed ACK deadline satisfies `¬ (row.ack_owed ∧ row.owes)` and
 `(row.timers.ack ≠ FAR → t ≤ row.timers.ack.val)`, then `Recoverable l t` holds! -/
-theorem recoverable_of_rel_due_at [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem recoverable_of_rel_due_at {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {cs : Nat → List (Inc Msg)} {t : Nat}
     (hClk : ClockInv mem laws config.receive_bytes key cookieKey s l)
@@ -65,9 +65,7 @@ theorem recoverable_of_rel_due_at [noCookie : NoCookieKey cookieKey] {mem : memo
       ¬ (row.ack_owed = true ∧ row.owes = true) ∧
       (row.timers.ack ≠ seq.FAR → t ≤ row.timers.ack.val)) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l t := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
-  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable l s.clock.val := by
+  have hrec_clk : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable l s.clock.val := by
     rw [hClk.clock_eq]; exact hrec_lat
   obtain ⟨hack_all, hfin_closed, hlive_clk⟩ :=
     ackDeadlines_and_live_of_rel_recoverable hClk hR hRows (Nat.le_refl _) hrec_clk

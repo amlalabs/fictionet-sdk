@@ -221,7 +221,7 @@ abbrev PrepareTotalPlus (mem : memory.Memory M Bf Rn Rw Ow) (laws : TcpStorageLa
 /-! ## The processed row's records -/
 
 /-- Route 1: the records of the processed SYN-RECEIVED row (`TcpLayerTopRowsInvPlusArriveSynRecvGoRows`). -/
-theorem synRecvGoRowRecords [noCookie : NoCookieKey cookieKey] : (SynRecvGoRowRecords cookieKey) :=
+theorem synRecvGoRowRecords : (SynRecvGoRowRecords cookieKey) :=
   TcpLayerTopRowsInvPlusArriveSynRecvGoRows.goRowRecords_of
     TcpLayerTopRowsInvPlusArriveSynRecvGoRecovery.goRowRecovery
     TcpLayerTopRowsInvPlusArriveSynRecvGoReads.goRowReads

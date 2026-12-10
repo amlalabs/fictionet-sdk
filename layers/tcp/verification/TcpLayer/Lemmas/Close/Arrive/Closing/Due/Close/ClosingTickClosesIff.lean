@@ -152,7 +152,7 @@ on the pre-arrival log whenever the row's current incarnation has an RTO
 position (`earliestRtoPosition ... .isSome = true`, covering both wire-outstanding
 data/FIN and a lower-layer-deferred first send) or has both user-timeout and
 keep-alive configured. -/
-theorem closing_due_controlOnly_of_log [noCookie : NoCookieKey cookieKey]
+theorem closing_due_controlOnly_of_log
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -181,8 +181,6 @@ theorem closing_due_controlOnly_of_log [noCookie : NoCookieKey cookieKey]
     (noReset : ((seg.flags &&& arrive.RST) != 0#u8) = false) :
     (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).controlOnly l
       (tcpReading.below (downs h) (.record (.Upward (.Transport proto dg)))) := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨cs, reads, rows, _, _⟩ := rel.witness
   have four : HasFourTuple row.state := by rcases state with h0 | h0 <;> rw [h0] <;> trivial
   obtain ⟨inc, last, matched, _⟩ := ((rows.slot_wf i row selected).connected four).matched

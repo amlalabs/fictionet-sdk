@@ -98,7 +98,7 @@ theorem RowsInv.keep_same_history {mem : memory.Memory M Bf Rn Rw Ow}
     (by rw [List.append_nil]) (fun _ _ _ gone => nomatch gone) gen
 
 /-- A fresh name does not change the completed handoffs of existing rows. -/
-theorem RowsInv.fresh_name_handoff_frame [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem RowsInv.fresh_name_handoff_frame {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {cs cs' : Nat → List (Inc Msg)}
     {l l' : List (CallsEv Msg)} {nm : Nat} {tg : Tagged Msg}
@@ -114,8 +114,6 @@ theorem RowsInv.fresh_name_handoff_frame [noCookie : NoCookieKey cookieKey] {mem
     (∀ j row inc, ActiveRowInc mem laws s' cs' l' j row inc → row.reopen.from_tw = true →
       hostHandedOff (toHostLog l') cs' (slotRecordId j row) inc = true) ∧
     HandoffIsnFloor mem laws s' cs' l' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   have noHandoff : ∀ n x t, HostEv.conn n x ∈ ([.conn nm tg] : List (HostEv Msg)) →
       x.ev ≠ .entry (.wire (.closed t .handOff)) := by
     intro n x t listed

@@ -116,13 +116,11 @@ def SelectedDeferredTickReceiptPlus (laws : TcpStorageLaws mem) (config : memory
       TcpLayerTopTimersTickDeferredReceipt.DeferredR2Installed mem after slot row s.clock closed) ∧
     row.retrans.first_handoff = .Deferred
 
-theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus [noCookie : NoCookieKey cookieKey]
+theorem SelectedDeferredTickReceiptPlus.toSelectedTickReceiptPlus
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {guard : conn.Conn Bf Rn → U64 → Prop}
     (receipt : SelectedDeferredTickReceiptPlus laws config key cookieKey guard) :
     SelectedTickReceiptPlus laws config key cookieKey guard := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   intro s after cs l h slot row closed rel reads rows nb due selected branch tick
   obtain ⟨out, records, _, _⟩ := receipt s after cs l h slot row closed rel reads rows nb due
     selected branch tick

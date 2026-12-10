@@ -83,7 +83,7 @@ single-slot open (`ev = .host (.conn nm' tg)`, `nm' ∉ names (toHostLog l)`, sl
 replaces `.Closed` `row` with `row'` where `slotRecordId at_ row' = nm'`, and `cs_rel' nm' = [inc']`),
 splicing `cs_comb n := if n = nm' then [inc'] else cs n` lifts `hRel'` to `TcpTopInvPlus`
 given `HostReads` on `cs_comb` and `LastRecords` on `(row', [inc'])`. -/
-theorem tcpTopInvPlus_of_fresh_open_splice [noCookie : NoCookieKey cookieKey]
+theorem tcpTopInvPlus_of_fresh_open_splice
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h h' : List LayerEv}
     {at_ : Usize} {row row' : conn.Conn Bf Rn} {nm' : Nat} {tg : Tagged Msg}
     (H : TcpTopInvPlus mem laws config key cookieKey s l h)
@@ -110,13 +110,11 @@ theorem tcpTopInvPlus_of_fresh_open_splice [noCookie : NoCookieKey cookieKey]
           (fun n => if n = nm' then [inc'] else if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) ∧
         LastRecords (runsLaw laws) row' [inc']) :
     TcpTopInvPlus mem laws config key cookieKey s' (l ++ [.host (.conn nm' tg)]) h' := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   let ev : CallsEv Msg := .host (.conn nm' tg)
   obtain ⟨cs, hR, ⟨hRows, hRec⟩, hNB, hDue⟩ := H.witness
   obtain ⟨cs_rel', hR_rel', hRows_rel', hNB_rel', hDue_rel'⟩ := hRel'.witness
   have hR_clean : HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig (toHostLog l)
-      (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags none) :=
+      (fun n => if n ∈ names (toHostLog l) then cs n else []) (tcpCookieTags cookieKey) :=
     TcpLayerTopHandshakeOnTime.hostReads_clean hR
   obtain ⟨inc', hcs_rel'_nm, hR_comb, hlast_new⟩ := hsplice cs cs_rel' hR_clean hRows hR_rel' hRows_rel'
   let cs_comb : Nat → List (Inc Msg) := fun n =>
@@ -270,7 +268,7 @@ theorem tcpTopInvPlus_of_fresh_open_splice [noCookie : NoCookieKey cookieKey]
     · intro i after donor x t at0 row0 inc0 y _ _ _ bound
       rw [hthl, List.length_append, List.length_singleton] at bound
       omega
-  have hRows' : RowsInv mem laws config key none s' cs_comb (l ++ [ev]) :=
+  have hRows' : RowsInv mem laws config key cookieKey s' cs_comb (l ++ [ev]) :=
     (hRows_rel'.keep (complete := hRows_rel'.handOffs_complete) (recipient := hrecipient')
       (floor := hfloor') (fun _ _ hg => hg)
     { count_ok := hRows_rel'.count_ok

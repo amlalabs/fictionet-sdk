@@ -93,8 +93,7 @@ theorem take_general_lastAck_closed
       mem.coreconvertAsMutSelf_RunsSliceRunInst row s.key decoded sg bytes net
       decoded.fields.source_port decoded.fields.destination_port ce (TcpEffect.rowSynOffer row sg) row.now =
         ok (arrive.Reply.None, closed))
-    (hclose : LastAckCloseRel laws config i row closed row.now)
-    (noKey : s.cookies = none := by cookie_none) :
+    (hclose : LastAckCloseRel laws config i row closed row.now) :
     ∃ rows_final, Tcp.take_general mem s net bytes sy ce now =
         ok (.Row i, { s with
           clock := row.now

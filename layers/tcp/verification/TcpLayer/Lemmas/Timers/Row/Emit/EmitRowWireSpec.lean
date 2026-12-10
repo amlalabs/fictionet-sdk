@@ -331,7 +331,7 @@ variable {cookieKey : Option TcpCookieKey}
 
 variable {M Bf Rn Rw Ow : Type}
 
-theorem prepared_sent_total_of_slot [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem prepared_sent_total_of_slot {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {events : List (CallsEv Msg)} {history : List LayerEv}
     {i len : Usize} {row : conn.Conn Bf Rn}
@@ -348,8 +348,6 @@ theorem prepared_sent_total_of_slot [noCookie : NoCookieKey cookieKey] {mem : me
       SentCorePreserved row after ∧
       SentFlightPost (runsLaw laws) mem.coreconvertAsRefSelf_BufferSliceU8Inst
         mem.coreconvertAsMutSelf_BufferSliceU8Inst row after s.built.plan := by
-  have noCookieEq := noCookie.eq
-  subst noCookieEq
   obtain ⟨records, _, rows, _, _⟩ := rel.witness
   have rowWf := rows.slot_wf i row present
   have connected := rowWf.connected ready.live
