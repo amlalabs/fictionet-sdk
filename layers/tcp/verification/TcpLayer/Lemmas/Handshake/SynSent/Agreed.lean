@@ -194,13 +194,13 @@ theorem endpointTraceUntimed_agreed_of_peerSyn_none {Secret : Type}
     (cfg : EndpointConfig) (a a' : Agreed) {tr : List (Entry Message)} (reopened : Bool)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (H : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (HN : NoPendingEndpointObligations cfg a tr reopened)
+    (HN : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (hps : peerSyn (proj tr) = none)
     (hclk : a'.tsOk = true →
       (txs (proj tr)).any (fun t => t.seg.tsValues.any (fun q => !t.seg.header.flags.rst || q.1 != 0)) = true →
       TsClockOk (cfgOf secret).clock tolPpm (bytesSent (proj tr)) mslMs) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a' tr reopened staleOffer handedOff cookie ∧
-      NoPendingEndpointObligations cfg a' tr reopened := by
+      NoPendingEndpointObligations cfg a' tr reopened (cookie := cookie) := by
   have h : NoProc (proj tr) := noProc_of_peerSyn_none H.events_ok hps
   exact ⟨endpointTraceUntimed_agreed_noProc cfgOf secret net tolPpm cfg a a' reopened h H hclk,
     noPendingEndpointObligations_agreed_noProc cfg a a' reopened h HN⟩

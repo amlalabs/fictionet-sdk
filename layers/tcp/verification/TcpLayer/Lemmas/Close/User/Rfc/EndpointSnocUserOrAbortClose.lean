@@ -48,7 +48,7 @@ theorem endpoint_snoc_user_or_abort_close
     (he_kind : e = .user t .close ∨ e = .user t .abort ∨ e = .wire (.closed t .abort))
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hvalid' : ValidTraceUntimed cfgOf secret net tolPpm a (proj (tr ++ [e])))
     (hclose_ok : e = .user t .close →
@@ -60,7 +60,7 @@ theorem endpoint_snoc_user_or_abort_close
         ∀ i t0 ie, j_ab < i → tr[i]? ≠ some (.icmp t0 ie)) :
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [e]) reopened
       staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [e]) reopened (cookie := cookie) := by
   let tr' : List (Entry M) := tr ++ [e]
   have he_time : e.time = t := by rcases he_kind with rfl | rfl | rfl <;> rfl
   have hnr : e.isReaction = false := by rcases he_kind with rfl | rfl | rfl <;> rfl

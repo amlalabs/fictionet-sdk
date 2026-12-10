@@ -210,7 +210,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- `EndNextStep`'s facts about the ended log: the SYN-RECEIVED log of a row
 opened passively or reopened from TIME-WAIT, with the `toListen` arrival. -/
-theorem endNext_inc1 [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
+theorem endNext_inc1 {cookie : Bool}[noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {now : U64} {at_ : Usize} {row : conn.Conn Bf Rn}
@@ -236,7 +236,7 @@ theorem endNext_inc1 [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M B
       (hostStaleOffer (toHostLog l) cs (slotRecordId at_ row) inc)
       (hostHandedOff (toHostLog l) cs (slotRecordId at_ row) inc) ∧
     NoPendingEndpointObligations tcpEndpointConfig inc.agreed
-      (entries (endInc inc x m).log) inc.start.isReopened ∧
+      (entries (endInc inc x m).log) inc.start.isReopened (cookie := cookie) ∧
     (TcpProtoSpec.crossingSyns (endInc inc x m).proto = false →
       (∀ s1 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
         ∀ s2 ∈ TcpProtoSpec.ourSyns (endInc inc x m).proto,
