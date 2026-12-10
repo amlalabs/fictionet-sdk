@@ -198,11 +198,11 @@ theorem tcp_meets_rfc_of_phases
   subst noCookie
   classical
   let laws : TcpStorageLaws mem := ⟨hBuf, hRuns, hRows, hOwed⟩
-  refine ⟨TcpTopRel mem laws config key cookieKey, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
+  refine ⟨TcpTopRel mem laws config key none, tcp_new_inv mem hBuf hRuns hRows hOwed config arenas key s₀ start, ?_⟩
   refine
     { kept := fun hRel => hRel.kept
       arrive := fun {s l h} now b hRel => by
-        have hObl : ArriveObl mem laws config key cookieKey s l h now b := by
+        have hObl : ArriveObl mem laws config key none s l h now b := by
           by_cases h2 : IsPhase2Arrival mem s b
           · exact p2.arrive_data now b hRel h2
           · by_cases h3 : IsPhase3Arrival mem s b

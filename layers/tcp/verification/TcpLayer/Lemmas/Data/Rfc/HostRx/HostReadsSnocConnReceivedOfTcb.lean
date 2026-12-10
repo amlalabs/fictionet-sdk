@@ -16,8 +16,6 @@ set_option autoImplicit false
 
 namespace TcpLayerTopDataRfcHostRx
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 /-- Read a non-stale received packet using the host observations of the
@@ -27,7 +25,7 @@ theorem incOk_snoc_received_non_stale {Secret : Type} {cfgOf : Secret → LocalC
     {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
-    (reads : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (reads : HostReads cfgOf secret tolPpm cfg log cs)
     (named : nm ∈ names log) (records : cs nm = init ++ [last])
     (complete : TcpLayerTopFrameToListen.HandOffsComplete log)
     (notStale : isTwSynDrop last.agreed last.proto x = false)
@@ -101,7 +99,7 @@ theorem hostReads_snoc_conn_received_of_tcb {Secret : Type}
     {cfg : EndpointConfig} {log : List (HostEv Message)}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {x : Rx} {m : RecvMore}
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (hend : ended last.proto = false)
@@ -125,7 +123,7 @@ theorem hostReads_snoc_conn_received_of_tcb {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨some last.pair, none, .entry (.received x m)⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.received x m)] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   intro ev cs'
   let tag : Tagged Message := ⟨some last.pair, none, .entry (.received x m)⟩
   have proto : ({ last with own := last.own ++ [tag.ev] } : Inc Message).proto =

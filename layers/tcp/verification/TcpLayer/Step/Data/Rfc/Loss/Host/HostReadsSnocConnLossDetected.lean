@@ -22,8 +22,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRfcLossHost
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 private theorem incReopens_snoc_last_none_ev {Secret : Type}
@@ -196,7 +194,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     {log : List (HostEv Message)} {cs : Nat → List (Inc Message)}
     {nm : Nat} {init : List (Inc Message)} {last : Inc Message}
     {t : Nat} {y : UInt32}
-    (hhr : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hhr : HostReads cfgOf secret tolPpm cfg log cs)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ e0 ∈ log, ∀ te, e0.time = some te → te ≤ t)
@@ -210,7 +208,7 @@ theorem hostReads_snoc_conn_lossDetected {Secret : Type}
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry (.lossDetected t y)] }]
       else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry (.lossDetected t y)⟩
   have reads := hhr.1 nm hmem

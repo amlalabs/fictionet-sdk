@@ -24,8 +24,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopCloseReopen
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 /-! # `RecReads` pair/address consistency and `IncReopens` preservation across close/abort (Phase 3)
 
 Pure `TcpProtoSpec` + `HostForm` lemmas (zero Aeneas/Rust dependence):
@@ -103,7 +101,7 @@ then every `.sent` or `.received` event in `c.proto` carries `c.pair`'s `(localP
 theorem hostReads_proto_ports_match_pair {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm,
       phase c.agreed c.proto ≠ .start →
@@ -261,7 +259,7 @@ theorem hostReads_proto_ports_match_pair {Secret M : Type}
 theorem hostReads_entries_ends_match_pair {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs)
     {nm : Nat} (hnm : nm ∈ names L) :
     ∀ c ∈ cs nm, ∀ en ∈ entries c.log,
       (∀ x m, en = .sent x m →
@@ -291,7 +289,7 @@ preserves `IncReopens` (via `ReopenOkUntimed`). -/
 theorem incReopens_extendLast_nonToListen {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (_ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)
@@ -437,7 +435,7 @@ event `e` preserves `IncReopens`. -/
 theorem incReopens_extendLast_closeAbort {Secret M : Type}
     {cfgOf : Secret → LocalConfig} {secret : Secret} {tolPpm : Nat} {cfg : EndpointConfig}
     {L : List (HostEv M)} {cs : Nat → List (Inc M)}
-    (hR : HostReads cfgOf secret tolPpm cfg L cs cookies) {nm : Nat} (hnm : nm ∈ names L)
+    (hR : HostReads cfgOf secret tolPpm cfg L cs) {nm : Nat} (hnm : nm ∈ names L)
     {pre : List (Inc M)} {c : Inc M} (hcs : cs nm = pre ++ [c])
     {t : Nat} {e : Ev M}
     (ht : ∀ ev ∈ L, ∀ ta, ev.time = some ta → ta ≤ t)

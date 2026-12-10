@@ -350,7 +350,7 @@ theorem call_set_refused {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hs1, hset])
     obtain ⟨hcnt', hrow'⟩ := laws.rows.2.1 s1.rows nm.row row back hmut row
     have heq : TcpRowsEquiv mem { s1 with rows := back (some row) } s1 := by
-      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl⟩
+      refine ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, hcnt', fun j => ?_, rfl, rfl, rfl⟩
       rw [hrow' j]
       by_cases hjn : j = nm.row
       · subst hjn; simp [ho]

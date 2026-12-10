@@ -350,9 +350,11 @@ theorem echoesUnsentAt_eq_synSentUnsentEcho {M Bf Rn Rw Ow : Type}
     (sent : row.send.iss.val < row.send.max.val)
     (hts : d.options.timestamps.map (fun t => (UInt32.ofNat t.value.val, UInt32.ofNat t.echo.val)) =
       x.seg.tsValues.head?)
-    (hseg : arrive.seg_of d len = ok sg) :
+    (hseg : arrive.seg_of d len = ok sg)
+    (noCookie : cookieKey = none := by first | rfl | assumption) :
     TcpEffect.echoesUnsentAt row x.t sg.stamps =
       synSentUnsentEcho (tcpLocalConfigOf config.receive_bytes key) inc.proto x := by
+  subst noCookie
   have hft : HasFourTuple row.state := by rw [state]; trivial
   have huna : row.send.una = row.send.iss := (rows.syn_una_iss_sync at_ row slot hft).1 (Or.inl state)
   have hphase : phase inc.agreed inc.proto = .synSent := by

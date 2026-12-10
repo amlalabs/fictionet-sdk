@@ -21,8 +21,6 @@ set_option linter.unusedSimpArgs false
 
 namespace TcpLayerTopDataRfc
 
-variable {cookies : Option TcpProtoSpec.Cookie.Tag}
-
 variable {Message : Type}
 
 /-! ## `RecReads` and `HostReads` snoc preservation for data user calls -/
@@ -101,7 +99,7 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
     {cs : Nat → List (Inc Message)} {nm : Nat}
     {init : List (Inc Message)} {last : Inc Message} {e : Entry Message}
     (he : IsDataUserEntry e)
-    (hreads : HostReads cfgOf secret tolPpm cfg log cs cookies)
+    (hreads : HostReads cfgOf secret tolPpm cfg log cs)
     (hmem : nm ∈ names log)
     (hcs_nm : cs nm = init ++ [last])
     (htime : ∀ ev ∈ log, ∀ te, ev.time = some te → te ≤ e.time)
@@ -112,7 +110,7 @@ theorem hostReads_snoc_conn_dataUser {Secret : Type}
     let ev : HostEv Message := .conn nm ⟨none, none, .entry e⟩
     let cs' : Nat → List (Inc Message) := fun n =>
       if n = nm then init ++ [{ last with own := last.own ++ [.entry e] }] else cs n
-    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' cookies := by
+    HostReads cfgOf secret tolPpm cfg (log ++ [ev]) cs' := by
   intro ev cs'
   let tag : Tagged Message := ⟨none, none, .entry e⟩
   obtain ⟨_, _, _, reopens, lastStart, _, _, _, _⟩ := hreads.1 nm hmem
