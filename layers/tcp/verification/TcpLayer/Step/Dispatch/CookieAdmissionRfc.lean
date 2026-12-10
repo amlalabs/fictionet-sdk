@@ -129,31 +129,31 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
   | noKey noCodec =>
     rw [keyed] at noCodec; cases noCodec
   | unbound _ slot =>
-    refine ⟨⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
-      ⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
-      ⟨fun h => by cases h, fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩, fun _ => rfl⟩
+    refine ⟨⟨fun h => (by cases h), fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
+      ⟨fun h => (by cases h), fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩,
+      ⟨fun h => (by cases h), fun ⟨_, ⟨at_, h⟩, _⟩ => (slotSome at_ slot h).elim⟩, fun _ => rfl⟩
   | @held codec' at_ ends mss keyed' slot endsOf notSyn cookie =>
     rw [keyed] at keyed'; cases keyed'
     obtain ⟨sentAt, sent, fresh, flags, m, validate⟩ :=
       (cookie_of_isSome mem keyed cookie).mp rfl
-    refine ⟨⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
-      ⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
+    refine ⟨⟨fun h => (by cases h), fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
+      ⟨fun h => (by cases h), fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
       ⟨fun _ => ⟨notSyn, ⟨at_, slot⟩, sentAt, sent, (freshEq sentAt).mp fresh, flags, ends, m,
-        endsOf, validate⟩, fun _ => rfl⟩, fun h => by cases h⟩
+        endsOf, validate⟩, fun _ => rfl⟩, fun h => (by cases h)⟩
   | @stray codec' at_ ends keyed' slot endsOf notSyn cookie =>
     rw [keyed] at keyed'; cases keyed'
-    refine ⟨⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
-      ⟨fun h => by cases h, fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
-      ⟨fun h => by cases h, fun ⟨_, _, sentAt, sent, fresh, flags, ends', m, endsOf', validate⟩ => ?_⟩,
+    refine ⟨⟨fun h => (by cases h), fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
+      ⟨fun h => (by cases h), fun ⟨syn, _⟩ => (notSyn syn).elim⟩,
+      ⟨fun h => (by cases h), fun ⟨_, _, sentAt, sent, fresh, flags, ends', m, endsOf', validate⟩ => ?_⟩,
       fun _ => rfl⟩
     obtain rfl := endsSame ends ends' endsOf endsOf'
     have some_ := (cookie_of_isSome mem keyed cookie).mpr
       ⟨sentAt, sent, (freshEq sentAt).mpr fresh, flags, m, validate⟩
     cases some_
   | @noRoute codec' at_ ends route keyed' slot endsOf syn deviceMss small =>
-    refine ⟨⟨fun h => by cases h, fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
-      ⟨fun h => by cases h, fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
-      ⟨fun h => by cases h, fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun _ => rfl⟩
+    refine ⟨⟨fun h => (by cases h), fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
+      ⟨fun h => (by cases h), fun ⟨_, _, ⟨r', h, big⟩, _⟩ => ?_⟩,
+      ⟨fun h => (by cases h), fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun _ => rfl⟩
     · obtain rfl := routeSame route r' deviceMss h
       exact absurd small (by scalar_tac)
     · obtain rfl := routeSame route r' deviceMss h
@@ -162,33 +162,33 @@ theorem cookie_admission_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     rw [keyed] at keyed'; cases keyed'
     have none_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at none_
-    refine ⟨⟨fun h => by cases h, fun ⟨_, _, _, bucket, _⟩ => ?_⟩,
-      ⟨fun h => by cases h, fun ⟨_, _, _, bucket, _⟩ => ?_⟩,
-      ⟨fun h => by cases h, fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun _ => rfl⟩
+    refine ⟨⟨fun h => (by cases h), fun ⟨_, _, _, bucket, _⟩ => ?_⟩,
+      ⟨fun h => (by cases h), fun ⟨_, _, _, bucket, _⟩ => ?_⟩,
+      ⟨fun h => (by cases h), fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun _ => rfl⟩
     · rw [bucket] at none_; cases none_
     · rw [bucket] at none_; cases none_
   | @queued codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue =>
     rw [keyed] at keyed'; cases keyed'
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_
-    cases (queue_owed_effect mem s _ _).mp queue with
+    cases (TcpEffect.queue_owed_effect mem s _ _).mp queue with
     | @queued places places1 back tail slot' len asMut hroom sum wrap write grow =>
       refine ⟨⟨fun _ => ⟨syn, ⟨at_, slot⟩, ⟨route, deviceMss, by scalar_tac⟩, some_.symm,
           places, back, asMut, hroom⟩, fun _ => rfl⟩,
-        ⟨fun h => by cases h, fun ⟨_, _, _, _, places', back', asMut', full⟩ => ?_⟩,
-        ⟨fun h => by cases h, fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun h => by cases h⟩
+        ⟨fun h => (by cases h), fun ⟨_, _, _, _, places', back', asMut', full⟩ => ?_⟩,
+        ⟨fun h => (by cases h), fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun h => (by cases h)⟩
       obtain rfl := as_mut_same mem asMut asMut'
       exact absurd full (by scalar_tac)
   | @full codec' at_ ends route reply s1 keyed' slot endsOf syn deviceMss room synAck queue =>
     rw [keyed] at keyed'; cases keyed'
     have some_ := synAck_isSome synAck (advertised_ne_zero room)
     rw [bucketEq ends endsOf] at some_
-    cases (queue_owed_effect mem s _ _).mp queue with
+    cases (TcpEffect.queue_owed_effect mem s _ _).mp queue with
     | @full places back asMut noRoom =>
-      refine ⟨⟨fun h => by cases h, fun ⟨_, _, _, _, places', back', asMut', hroom⟩ => ?_⟩,
+      refine ⟨⟨fun h => (by cases h), fun ⟨_, _, _, _, places', back', asMut', hroom⟩ => ?_⟩,
         ⟨fun _ => ⟨syn, ⟨at_, slot⟩, ⟨route, deviceMss, by scalar_tac⟩, some_.symm,
           places, back, asMut, noRoom⟩, fun _ => rfl⟩,
-        ⟨fun h => by cases h, fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun h => by cases h⟩
+        ⟨fun h => (by cases h), fun ⟨notSyn, _⟩ => (notSyn syn).elim⟩, fun h => (by cases h)⟩
       obtain rfl := as_mut_same mem asMut asMut'
       exact absurd hroom (by scalar_tac)
 
