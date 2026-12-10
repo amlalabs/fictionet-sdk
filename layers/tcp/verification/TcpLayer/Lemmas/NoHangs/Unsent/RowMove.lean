@@ -86,12 +86,12 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
     all_goals rw [h]; trivial
   have conn1 := (rowsPlus''.1.slot_wf at_ r ⟨n, hcnt', hlt, hrow'⟩).connected liveR
   have post : r.incarnation.send.next.val ≤ c.incarnation.send.una.val + FLIGHT := by
-    have unaR : r.incarnation.send.una = c.incarnation.send.una := core.send_una_eq
-    have a1 := conn1.next_le_max
-    have a2 := conn1.send_room.1
-    change r.send.una.val = c.incarnation.send.una.val at unaR
+    have unaR : r.incarnation.send.una.val = c.incarnation.send.una.val :=
+      congrArg UScalar.val core.send_una_eq
+    have a1 : r.incarnation.send.next.val ≤ r.incarnation.send.max.val := conn1.next_le_max
+    have a2 : r.incarnation.send.max.val - r.incarnation.send.una.val +
+        finRoom r.incarnation.send.fin ≤ 1073741826 := conn1.send_room.1
     unfold FLIGHT
-    change r.incarnation.send.next.val ≤ r.send.max.val at a1
     omega
   -- The row's timers.
   have e_eq : effAt now s₁ = (effNow s₁ now).val := effAt_eq now s₁
@@ -121,12 +121,12 @@ theorem unsent_row_silent_lt {s s₁ s' : Tcp M Bf Rn Rw Ow} {l es : List (Calls
   have recov := rowsPlus.recovery slotC hgl
   have lostAtMax : c.incarnation.resend = .Lost → c.incarnation.send.next = c.incarnation.send.max := by
     intro hl
-    have un := conn0.una_le_next
-    have nm := conn0.next_le_max
+    have un : c.incarnation.send.una.val ≤ c.incarnation.send.next.val := conn0.una_le_next
+    have nm : c.incarnation.send.next.val ≤ c.incarnation.send.max.val := conn0.next_le_max
     by_cases out : c.incarnation.send.una.val < c.incarnation.send.max.val
     · have fast := recov.lost_owed ready.live out hl
       exact ((recov.fast_gate ready.live).2.2.2 fast).1
-    · exact UScalar.eq_of_val_eq (by change c.send.next.val = c.send.max.val; omega)
+    · exact UScalar.eq_of_val_eq (by omega)
   have lostSack := hlost_of_rowsInv rows slotC
   have shrinks := flightPost.repairShrinks
   -- The row falls.
