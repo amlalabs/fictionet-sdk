@@ -696,20 +696,28 @@ fn twin(f: &Fun, funs: &[Fun], index: &BTreeMap<String, usize>) -> String {
     let (entry, body) = if f.loop_ {
         match tick_rounds(&body, &f.name) {
             Some(b) => ("", b),
-            None => ("  _root_.Counted.tick\n", body),
+            None => ("  _root_.Counted.tick.{0}\n", body),
         }
     } else if f.name.rsplit('.').next() == Some("body") {
         match tick_rounds(&body, "cont") {
             Some(b) => ("", b),
-            None => ("  _root_.Counted.tick\n", body),
+            None => ("  _root_.Counted.tick.{0}\n", body),
         }
     } else if body.trim_start().starts_with("_root_.Counted.loop") {
         ("", body)
     } else {
-        ("  _root_.Counted.tick\n", body)
+        ("  _root_.Counted.tick.{0}\n", body)
     };
+    // Lower only the generated notation. The macro expands to explicit
+    // heterogeneous binds; the translated parameter and result types stay.
+    let body = retoken(&body, |tok| match tok {
+        "do" => Some("counted_do".into()),
+        "pure" => Some("_root_.Counted.C.pure".into()),
+        "_root_.Counted.tick" => Some("_root_.Counted.tick.{0}".into()),
+        _ => None,
+    });
     format!(
-        "def {}{}:\n  C {}\n  := do\n{}{}{}\n{}",
+        "def {}{}:\n  C {}\n  := counted_do\n{}{}{}\n{}",
         f.name,
         f.binders,
         f.ret.trim(),
@@ -1185,6 +1193,23 @@ mod tests {
         assert!(result.contains("_root_.Counted.tick"));
         assert!(result.contains("pure (UScalar.cast .Usize core.num.U16.MAX)"));
         assert!(!result.contains("_root_.Counted.lift"));
+    }
+
+    #[test]
+    fn counted_notation_is_emitted_for_nested_sequences() {
+        let parsed = parse_def(
+            "def choose (flag : Bool) : Result Std.Usize := do\n  let value ← if flag then do\n    ok 1#usize\n  else ok 2#usize\n  ok value",
+            "fictionet_example",
+            "FictionetExample.Choose",
+            false,
+        )
+        .expect("a translated branch");
+        let result = twin(&parsed, &[], &BTreeMap::new());
+        assert!(result.contains(":= counted_do"));
+        assert!(result.contains("then counted_do"));
+        assert!(result.contains("_root_.Counted.tick.{0}"));
+        assert!(result.contains("_root_.Counted.C.pure value"));
+        assert!(!result.contains(":= do"));
     }
 
     #[test]
