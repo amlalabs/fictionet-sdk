@@ -13,15 +13,15 @@ private noncomputable def installTail : Nat :=
   nd.Nd.draw.cost + discovery.active_at.cost + Link.schedule.cost +
     discovery.Link.new_own.cost + 1 + 5
 
-private noncomputable def installWork (N : Nat) : Nat :=
+noncomputable def discovery.Link.configured_install_cost (N : Nat) : Nat :=
   1 + (Link.ipv6_disabled.cost + (nd.is_multicast.cost + (8 + (1 +
     ((2 + N * (9 + 3 * N)) + ((1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))) +
       (nd.Nd.own_capacity.cost + installTail)))))))
 
 theorem discovery.Link.install_configured_work (self : ArrayLink) (now : U64)
     (address : U128) (anycast : Bool) (N : Nat) (held : self.owed_len.val ≤ N) :
-    Bounded (discovery.Link.install Mem self now address anycast) (installWork N) := by
-  unfold installWork discovery.Link.install
+    Bounded (discovery.Link.install Mem self now address anycast) (discovery.Link.configured_install_cost N) := by
+  unfold discovery.Link.configured_install_cost discovery.Link.install
   apply Bounded.bind_tick
   apply Bounded.bind (Link.ipv6_disabled.bounded Mem self)
   intro disabled
@@ -53,9 +53,29 @@ theorem discovery.Link.install_configured_work (self : ArrayLink) (now : U64)
 theorem discovery.Link.request_install_configured_work (self : ArrayLink) (now : U64)
     (address : U128) (anycast : Bool) (N : Nat) (held : self.owed_len.val ≤ N) :
     Bounded (discovery.Link.request Mem self now (.Install address anycast none none))
-      (1 + installWork N) := by
+      (1 + discovery.Link.configured_install_cost N) := by
   unfold discovery.Link.request
   apply Bounded.bind_tick
   exact discovery.Link.install_configured_work self now address anycast N held
+
+noncomputable def discovery.Link.configured_withdraw_cost (N : Nat) : Nat :=
+  1 + ((2 + N * (9 + 3 * N)) + (1 + (8 + (12 + (1 + discovery.Link.configured_due_cost)))))
+
+theorem discovery.Link.request_configured_work (self : ArrayLink) (now : U64)
+    (request : fictionet_interface_packets.AddressRequest) (N : Nat)
+    (held : self.owed_len.val ≤ N) :
+    Bounded (discovery.Link.request Mem self now request)
+      (1 + max (discovery.Link.configured_install_cost N) (discovery.Link.configured_withdraw_cost N)) := by
+  unfold discovery.Link.request
+  apply Bounded.bind_tick
+  cases request with
+  | Install address anycast preferred valid =>
+    dsimp only
+    bound_ite
+    · exact Bounded.pure_le _ _
+    · exact (discovery.Link.install_configured_work self now address anycast N held).mono
+        (Nat.le_max_left _ _)
+  | Withdraw address =>
+    exact (discovery.Link.withdraw_configured_work self address N held).mono (Nat.le_max_right _ _)
 
 end fictionet_layer_link.Counted
