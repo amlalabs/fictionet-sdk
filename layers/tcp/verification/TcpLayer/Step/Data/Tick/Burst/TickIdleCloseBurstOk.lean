@@ -111,7 +111,7 @@ theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
   set r1Adv   : List (Entry Message) := if emitR1Adv then [.negativeAdvice t] else []
   -- Step 1: `.timerExpired t`
   set tr1 := tr ++ [.timerExpired t]
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened cookie :=
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened (cookie := cookie) :=
     endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp
       (by simpa [Entry.time] using htime)
       (fun t0 ht0 i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry => by
@@ -129,7 +129,7 @@ theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
     (fun _ _ h => by cases h) (fun _ _ h => by cases h)
     (fun t0 ht0 => by obtain rfl := Entry.timerExpired.inj ht0; exact hno_r2)
     (fun t0 ht0 => by obtain rfl := Entry.timerExpired.inj ht0; exact hno_ut)
-  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened cookie := by
+  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened (cookie := cookie) := by
     refine endpointTraceUntimed_snoc_nonWireReact (e := .congestion t c')
       (Or.inr (Or.inl ⟨t, c', rfl⟩)) htr1 (by simpa [Entry.time] using htime1)
       (fun i hi => ⟨fun x m h hi' => False.elim ((htail1.1 i hi).1 x m h hi'),
@@ -186,7 +186,7 @@ theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
     time_le_append_const htime1 (by simp [Entry.time])
   -- Step 3: optional `.wire (.cwndReduced t)`
   set tr3 := tr2 ++ cwndRed
-  have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened cookie := by
+  have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr3 reopened (cookie := cookie) := by
     cases hcw_b : emitCwndRed with
     | false =>
       have : tr3 = tr2 := by simp [tr3, cwndRed, hcw_b]
@@ -240,7 +240,7 @@ theorem tick_rto_nonClose_burst_ok {cookie : Bool}{Secret : Type}
     subst hx; rfl
   -- Step 4: optional `.report t .excessiveRetransmission`
   set tr4 := tr3 ++ r1Rep
-  have htr4 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened cookie := by
+  have htr4 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr4 reopened (cookie := cookie) := by
     cases hr1_b : emitR1Rep with
     | false =>
       have : tr4 = tr3 := by simp [tr4, r1Rep, hr1_b]
@@ -399,7 +399,7 @@ theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
     NoPendingEndpointObligations cfg a
       (tr ++ [.timerExpired t, .wire (.closed t .timeout), .report t .aborted]) reopened (cookie := cookie) := by
   set tr1 := tr ++ [.timerExpired t]
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened cookie :=
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened (cookie := cookie) :=
     endpointTraceUntimed_snoc_timerOrAdvice (Or.inl ⟨t, rfl⟩) htr hnp
       (by simpa [Entry.time] using htime)
       (fun t0 ht0 i x m lt received processed ece mayMark _ c recorded oneSmss noExpiry => by
@@ -550,7 +550,7 @@ theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
         by rw [inResponse_snoc_of_le tr _ j k (Nat.le_of_lt hltk)]; exact hr2⟩
   -- Step 2: `.wire (.closed t .timeout)`
   set tr2 := tr1 ++ [.wire (.closed t .timeout)]
-  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened cookie := by
+  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr2 reopened (cookie := cookie) := by
     refine endpointTraceUntimed_snoc_closed_timeout htr1 hno_abort1 htime1 hvalid2
       hnp1_1 hnp1_2 hnp1_3 hnp1_4 hnp1_5 (fun _ _ h _ _ _ _ _ _ _ => h)
       hnp1_7 hnp1_8 hnp1_9 hnp1_10 hnp1_11 hnp1_12 ?_
@@ -578,7 +578,7 @@ theorem tick_r2_close_burst_ok {cookie : Bool}{Secret : Type}
   have htime2 : ∀ x ∈ tr2, x.time ≤ t := time_le_append_const htime1 (by simp [Entry.time, Event.time])
   have hut1 : userTimeoutExpiredAt a tr1 t = false := by
     rw [userTimeoutExpiredAt_snoc_timerExpired]; exact hno_ut
-  have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr2 ++ [.report t .aborted]) reopened cookie := by
+  have htr3 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr2 ++ [.report t .aborted]) reopened (cookie := cookie) := by
     refine endpointTraceUntimed_snoc_nonWireReact (e := .report t .aborted)
       (Or.inr (Or.inr ⟨t, .aborted, rfl⟩)) htr2 (by simpa [Entry.time] using htime2)
       (fun i hi => ⟨fun x m h _ => by
@@ -693,7 +693,7 @@ theorem tick_idle_close_burst_ok {cookie : Bool}{Secret : Type}
       htw
   rcases hnp with ⟨h1, h2, h3, h4, h5, h6, h7, h8, h9, h10, h11, h12⟩
   set tr1 := tr ++ [.wire (.closed t .timeout)]
-  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened cookie := by
+  have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr1 reopened (cookie := cookie) := by
     refine endpointTraceUntimed_snoc_closed_timeout htr hno_abort htime hvalid1
       h1 h2 h3 h4 h5 (fun _ _ h _ _ _ _ _ _ _ => h)
       h7 h8 h9 h10 (fun i t0 _ hi hexp => h11 i t0 hi hexp) h12 ?_
@@ -701,7 +701,7 @@ theorem tick_idle_close_burst_ok {cookie : Bool}{Secret : Type}
     · exact Or.inr (Or.inl h_ut)
     · exact Or.inr (Or.inr h_ka)
   have htime1 : ∀ x ∈ tr1, x.time ≤ t := time_le_append_const htime (by simp [Entry.time, Event.time])
-  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr1 ++ [.report t rep]) reopened cookie := by
+  have htr2 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr1 ++ [.report t rep]) reopened (cookie := cookie) := by
     refine endpointTraceUntimed_snoc_nonWireReact (e := .report t rep)
       (Or.inr (Or.inr ⟨t, rep, rfl⟩)) htr1 (by simpa [Entry.time] using htime1)
       (fun i hi => ⟨fun x m h _ => by

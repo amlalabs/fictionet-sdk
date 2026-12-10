@@ -116,7 +116,7 @@ private theorem abortRst_drain_owed {cookie : Bool}{Secret : Type}
       exact validTraceUntimed_snoc_abortRst htr.2.2.2.2.1 hend haw hpa hab hports htime_p
     have hsync : synced a (proj tr) = true := by
       unfold abortMayRst at hab; simp only [Bool.and_eq_true] at hab; exact hab.1.1.1
-    have htr' : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened cookie :=
+    have htr' : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened (cookie := cookie) :=
       endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inl rfl)) htr hnp hend htime hvalid'
         hloc (fun i t0 c l hi hl _ => open_loc_of_synced htr hloc hsync i t0 c l hi hl)
         (fun _ => hrec) (fun _ => hrst)
@@ -197,7 +197,7 @@ private theorem abortRst_drain_owed {cookie : Bool}{Secret : Type}
       exact validTraceUntimed_snoc_abortRst htr.2.2.2.2.1 hend haw hpa hab hports htime_p
     have hsync : synced a (proj tr) = true := by
       unfold abortMayRst at hab; simp only [Bool.and_eq_true] at hab; exact hab.1.1.1
-    have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened cookie :=
+    have htr1 : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx more]) reopened (cookie := cookie) :=
       endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inl rfl)) htr hnp hend htime hvalid'
         hloc (fun i t0 c l hi hl _ => open_loc_of_synced htr hloc hsync i t0 c l hi hl)
         (fun _ => hrec) (fun _ => hrst)
@@ -393,7 +393,7 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
       exact ⟨suf, .timeWaitDone, by decide, hvf, htr', hdead', how', hpa', hfinAck', hnp', hend', hlast⟩
     · have hproj_rec : proj (tr ++ [Entry.reclaimed t]) = proj tr := by
         rw [proj_append]; simp [proj, Entry.event?]
-      have htr_rec : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.reclaimed t]) reopened cookie :=
+      have htr_rec : EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [Entry.reclaimed t]) reopened (cookie := cookie) :=
         endpointTraceUntimed_snoc_reclaimStep (Or.inl rfl) htr hnp hend htime
           (by rw [hproj_rec]; exact htr.2.2.2.2.1) hloc
           (fun _ _ _ _ _ _ h => by rcases h with ⟨_, _, h⟩; cases h)
@@ -444,14 +444,14 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
             (fun htw hle => absurd ⟨htw, hle⟩ h2)
             (fun h => by rw [hab] at h; cases h) htime_p
         have htr_cl : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-            (tr1 ++ [.wire (.closed t .abort)]) reopened cookie :=
+            (tr1 ++ [.wire (.closed t .abort)]) reopened (cookie := cookie) :=
           endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inr ⟨.abort, rfl, Or.inl rfl⟩))
             htr_rec hnp_rec (by rw [hproj_rec]; exact hend) htime_rec hvalid_cl hloc_rec
             (fun _ _ _ _ _ _ h => by rcases h with ⟨_, _, h⟩; cases h)
             (fun _ => hrec_after)
             (fun _ => rfl)
         have htr_cl' : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-            (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened cookie := by
+            (tr ++ [.reclaimed t, .wire (.closed t .abort)]) reopened (cookie := cookie) := by
           simpa [tr1, List.append_assoc] using htr_cl
         have hproj_cl' : proj (tr ++ [.reclaimed t, .wire (.closed t .abort)]) = proj tr ++ [.closed t .abort] := by
           simpa [tr1, List.append_assoc] using hproj_cl
@@ -502,7 +502,7 @@ theorem endpoint_reclaim_finish_with {cookie : Bool}{Secret : Type}
             (fun _ => rfl) (fun h _ => by rw [hla_r] at h; cases h)
             (fun h _ => by rw [htw_r] at h; cases h) (fun _ => hpa_r) htime_p2
         have htr_cl : EndpointTraceUntimed cfgOf secret net tolPpm cfg a
-            (tr2 ++ [.wire (.closed t .abort)]) reopened cookie :=
+            (tr2 ++ [.wire (.closed t .abort)]) reopened (cookie := cookie) :=
           endpointTraceUntimed_snoc_reclaimStep (Or.inr (Or.inr ⟨.abort, rfl, Or.inl rfl⟩))
             htr_r hnp_r hend_r htime_r hvalid_cl hloc_r
             (fun _ _ _ _ _ _ h => by rcases h with ⟨_, _, h⟩; cases h)
