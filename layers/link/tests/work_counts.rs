@@ -294,3 +294,22 @@ fn configured_bare_header_at_two_sizes() {
         assert_eq!((reads, writes), (0, 0));
     }
 }
+
+#[test]
+fn configured_bare_wrap_preserves_the_unit_at_two_sizes() {
+    use fictionet_core::Address;
+    use fictionet_core::layer::Layer;
+    use fictionet_interface_packets::Frame;
+
+    let request = Frame {
+        next_hop: Address::v4(0xc000_0201),
+        bytes: 64,
+        tos: 0,
+    };
+    for size in [4, 12] {
+        let mut link = make_link(size);
+        let mut unit = [7; 64];
+        assert_eq!(count(|| link.wrap(0, &request, &mut unit)), ((), 0, 0));
+        assert_eq!(unit, [7; 64]);
+    }
+}
