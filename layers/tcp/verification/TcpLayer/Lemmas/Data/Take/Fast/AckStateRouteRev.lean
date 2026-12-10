@@ -282,7 +282,9 @@ theorem ack_state_route_rev {mem : memory.Memory M Bf Rn Rw Ow}
     (fun h => hq.advice_owed_sound (by rw [← hs1adv]; exact h) at_ row hslot0)
   have hs3e := TcpLayerFlow.afterFast_flows hs3
   rw [hs3e, hsg']
-  exact hobsX)
+  cases hp : X'.reports.pending <;>
+    simp only [hp, Bool.false_eq_true, ↓reduceIte, Bool.or_false, Bool.or_true] at hobsX ⊢ <;>
+    exact hobsX)
 
 #print axioms ack_state_route_rev
 
