@@ -37,7 +37,8 @@ theorem ndwire.envelope_loop_work (p : Slice U8) (limit : Usize)
     intro active c check
     cases active
     · exact Bounded.pure_le _ _
-    · apply Bounded.bind_tick
+    · simp only [↓reduceIte]
+      apply Bounded.bind_tick
       apply Bounded.bind_dep (skipCost next at_)
       intro pair d run
       rcases pair with ⟨n, a⟩
