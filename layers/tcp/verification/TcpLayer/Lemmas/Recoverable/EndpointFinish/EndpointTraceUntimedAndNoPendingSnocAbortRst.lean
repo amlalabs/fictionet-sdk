@@ -1507,7 +1507,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     (a : Agreed) (tr : List (Entry Message)) (reopened : Bool) (t : Nat) (j_recl : Nat)
     {staleOffer : Nat → List (Option Bool)} {handedOff cookie : Bool}
     (htr : EndpointTraceUntimed cfgOf secret net tolPpm cfg a tr reopened staleOffer handedOff cookie)
-    (hno : NoPendingEndpointObligations cfg a tr reopened)
+    (hno : NoPendingEndpointObligations cfg a tr reopened (cookie := cookie))
     (ht : ∀ x ∈ tr, x.time ≤ t)
     (hrecl_lt : j_recl < tr.length)
     (hrecl_at : tr[j_recl]? = some (.reclaimed t))
@@ -1519,7 +1519,7 @@ theorem endpointTraceUntimed_and_noPending_snoc_abortRst
     let tx := abortTx net pair (sndState a (proj tr)).nxt t
     let m := abortMore cfg tr pair
     EndpointTraceUntimed cfgOf secret net tolPpm cfg a (tr ++ [.sent tx m]) reopened staleOffer handedOff cookie ∧
-    NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened := by
+    NoPendingEndpointObligations cfg a (tr ++ [.sent tx m]) reopened (cookie := cookie) := by
   let tx := abortTx net pair (sndState a (proj tr)).nxt t
   let m := abortMore cfg tr pair
   let e : Entry Message := .sent tx m
