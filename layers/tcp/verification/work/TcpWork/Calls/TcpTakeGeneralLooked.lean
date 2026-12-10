@@ -41,8 +41,8 @@ theorem Tcp.take_general_looked.work {M Bf Rn Rw Ow : Type}
   bound_walk
   all_goals (try held_forward [r_tick, r_open])
   all_goals (try held_close rw)
-  all_goals (try unfold Tcp.take_general_looked.handTailWork
-    Tcp.take_general_looked.rowTailWork at *)
+  all_goals (try unfold Tcp.take_general_looked.handTailWork at *)
+  all_goals (try unfold Tcp.take_general_looked.rowTailWork at *)
   bound_prep
   all_goals scalar_tac
 
