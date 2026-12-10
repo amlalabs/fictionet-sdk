@@ -106,6 +106,9 @@ fn copy(l: &Link<Arrays>) -> Link<Arrays> {
         now: l.now,
         due: l.due,
         arp_due: l.arp_due,
+        deferred: l.deferred,
+        last_deferral: l.last_deferral,
+        prior_deferral: l.prior_deferral,
     }
 }
 
@@ -185,6 +188,9 @@ fn fields(l: &Link<Arrays>) -> Vec<(&'static str, String)> {
         ("now", format!("{}", l.now)),
         ("due", format!("{}", l.due)),
         ("arp_due", format!("{}", l.arp_due)),
+        ("deferred", format!("{:?}", l.deferred)),
+        ("last_deferral", format!("{:?}", l.last_deferral)),
+        ("prior_deferral", format!("{:?}", l.prior_deferral)),
     ]
 }
 
