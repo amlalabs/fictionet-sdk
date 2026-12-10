@@ -88,41 +88,62 @@ elab "keep_walk_all" : tactic => do
         todo := rest
   setGoals (done ++ todo)
 
+/-- What a lemma or hypothesis `lem : ∀ …, (run) → P` says of the run
+hypothesis `d`: `P` with `lem`'s other premises from unification or, for a
+proposition, a hypothesis. -/
+def keepApply (lem : Expr) (d : LocalDecl) : MetaM (Option (Expr × Expr)) := do
+  let (args, _, body) ← forallMetaTelescopeReducing (← inferType lem)
+  let some last := args.back? | return none
+  unless ← isDefEq (← inferType last) d.type do return none
+  last.mvarId!.assign (mkFVar d.fvarId)
+  for a in args.pop do
+    if ← a.mvarId!.isAssigned then continue
+    let aty ← instantiateMVars (← inferType a)
+    unless ← isProp aty do continue
+    for d' in (← getLCtx) do
+      if d'.isImplementationDetail then continue
+      if ← isDefEq d'.type aty then
+        a.mvarId!.assign (mkFVar d'.fvarId)
+        break
+  let pf ← instantiateMVars (mkAppN lem args)
+  if pf.hasExprMVar then return none
+  return some (pf, ← instantiateMVars body)
+
 /-- For each run of a twin `f` with a lemma `f.keep`, add what `f.keep` says
-of it. -/
+of it; for each run of a function variable `F`, what a hypothesis
+`∀ …, (F …).run = ok _ → P` says of it. -/
 elab "keep_saturate" : tactic => do
   let gs ← getGoals
   let mut out := []
   for g0 in gs do
     let g1 ← g0.withContext do
       let mut g := g0
-      for d in (← getLCtx) do
+      let lctx ← getLCtx
+      for d in lctx do
         if d.isImplementationDetail then continue
         let some t ← keepRunOf? d.type | continue
-        let .const c _ := t.getAppFn | continue
-        let n := c ++ `keep
-        unless (← getEnv).contains n do continue
-        let lem ← mkConstWithFreshMVarLevels n
-        let (args, _, body) ← forallMetaTelescopeReducing (← inferType lem)
-        let some last := args.back? | continue
-        unless ← isDefEq (← inferType last) d.type do continue
-        last.mvarId!.assign (mkFVar d.fvarId)
-        -- Premises other than the run (a storage law): from a hypothesis.
-        for a in args.pop do
-          if ← a.mvarId!.isAssigned then continue
-          let aty ← instantiateMVars (← inferType a)
-          unless ← isProp aty do continue
-          for d' in (← getLCtx) do
-            if d'.isImplementationDetail then continue
-            if ← isDefEq d'.type aty then
-              a.mvarId!.assign (mkFVar d'.fvarId)
-              break
-        let pf ← instantiateMVars (mkAppN lem args)
-        if pf.hasExprMVar then continue
-        let body ← instantiateMVars body
-        let g' ← g.assert `kept body pf
-        let (_, g'') ← g'.intro1P
-        g := g''
+        let mut lems : Array Expr := #[]
+        match t.getAppFn with
+        | .const c _ =>
+          let n := c ++ `keep
+          if (← getEnv).contains n then lems := lems.push (← mkConstWithFreshMVarLevels n)
+        | .fvar f =>
+          for d' in lctx do
+            if d'.isImplementationDetail || d'.fvarId == d.fvarId then continue
+            let ty ← instantiateMVars d'.type
+            unless ty.isForall do continue
+            let mentions ← forallTelescopeReducing ty fun xs _ => do
+              let some x := xs.back? | return false
+              let xty ← inferType x
+              return xty.containsFVar f
+            if mentions then lems := lems.push (mkFVar d'.fvarId)
+        | _ => pure ()
+        for lem in lems do
+          let s ← saveState
+          let some (pf, body) ← keepApply lem d | s.restore; continue
+          let g' ← g.assert `kept body pf
+          let (_, g'') ← g'.intro1P
+          g := g''
       return g
     out := out ++ [g1]
   setGoals out
@@ -197,12 +218,13 @@ elab "keep_states" : tactic => do
         let mv ← mkFreshExprSyntheticOpaqueMVar goalTy
         let hv := (← getLCtx).findFromUserName? hn
         let toKeep := match hv with | some x => #[x.fvarId] | none => #[]
-        let mv' ← mv.mvarId!.cleanup (toPreserve := toKeep)
+        let mv' ← mv.mvarId!.cleanup (toPreserve := toKeep) (indirectProps := false)
         let h := mkIdent hn
         let rest ← Term.withoutErrToSorry <| Tactic.run mv' do
           evalTactic (← `(tactic| split at $h:ident <;>
             (obtain ⟨keep_e, -⟩ := Counted.run_pure_value_ok $h:ident
-             simp_all)))
+             rw [keep_e]
+             exact Eq.symm ‹_›)))
         unless rest.isEmpty do throwError "keep_states: not closed"
         let g ← getMainGoal
         let g' ← g.assert (Name.mkSimple s!"keep_st{n}") goalTy (← instantiateMVars mv)
@@ -244,15 +266,18 @@ elab "keep_unfold" : tactic => do
     let h := mkIdent hn
     let s ← saveState
     try
+      let names := #[mkIdent `fictionet_layer_tcp.Counted.Shrinks,
+        mkIdent `fictionet_layer_tcp.Counted.RowWork, mkIdent `fictionet_layer_tcp.Counted.openSpan]
       if isFact then
-        evalTactic (← `(tactic| simp only [fictionet_layer_tcp.Counted.Shrinks,
-          fictionet_layer_tcp.Counted.RowWork, fictionet_layer_tcp.Counted.openSpan] at $h:ident))
+        evalTactic (← `(tactic| simp only [$(names[0]!):ident, $(names[1]!):ident,
+          $(names[2]!):ident] at $h:ident))
       else
         evalTactic (← `(tactic| simp only [Prod.mk.injEq] at $h:ident))
     catch _ => s.restore
   try evalTactic (← `(tactic| subst_vars)) catch _ => pure ()
-  try evalTactic (← `(tactic| simp only [fictionet_layer_tcp.Counted.Shrinks,
-    fictionet_layer_tcp.Counted.RowWork, fictionet_layer_tcp.Counted.openSpan]))
+  try evalTactic (← `(tactic| simp only [$(mkIdent `fictionet_layer_tcp.Counted.Shrinks):ident,
+    $(mkIdent `fictionet_layer_tcp.Counted.RowWork):ident,
+    $(mkIdent `fictionet_layer_tcp.Counted.openSpan):ident]))
   catch _ => pure ()
 
 end Counted

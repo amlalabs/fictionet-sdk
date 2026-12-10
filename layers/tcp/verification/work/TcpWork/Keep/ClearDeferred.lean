@@ -23,6 +23,7 @@ theorem Tcp.clear_deferred_loop.keep {t : Rw} {count «at» : Std.Usize} {t' : R
     (h : (Tcp.clear_deferred_loop mem t count «at»).run = ok (t', c)) : TableKeeps mem t t' := by
   have h' := (Tcp.clear_deferred_loop.erase mem t count «at» t').mpr ⟨c, h⟩
   have run := (TcpEffect.clear_deferred_loop_effect mem count «at» t t').mp h'
+  clear h h'
   induction run with
   | done => exact TableKeeps.refl _
   | step _ st _ _ ih =>

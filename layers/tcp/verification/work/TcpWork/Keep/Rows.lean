@@ -17,11 +17,15 @@ namespace fictionet_layer_tcp.Counted
 
 variable {M Bf Rn Rw Ow : Type _}
 
-/-- Every row of `s`'s table has `RowWork R E F S`. -/
-def RowsWork (mem : memory.Memory M Bf Rn Rw Ow) (R E F S : Nat) (s : Tcp M Bf Rn Rw Ow) :
-    Prop :=
-  ∀ j row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j = ok (some row) →
+/-- Every row of table `t` has `RowWork R E F S`. -/
+def TableWork (mem : memory.Memory M Bf Rn Rw Ow) (R E F S : Nat) (t : Rw) : Prop :=
+  ∀ j row, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row t j = ok (some row) →
     RowWork R E F S row
+
+/-- Every row of `s`'s table has `RowWork R E F S`. -/
+abbrev RowsWork (mem : memory.Memory M Bf Rn Rw Ow) (R E F S : Nat) (s : Tcp M Bf Rn Rw Ow) :
+    Prop :=
+  TableWork mem R E F S s.rows
 
 variable {mem : memory.Memory M Bf Rn Rw Ow}
   (hRows : Machines.Storage.RowsLawful mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst)
@@ -176,11 +180,35 @@ theorem TableKeeps.back_pair_self {t : Rw} {i : Usize}
   | some row => exact TableKeeps.back hRows hm (Shrinks.refl row)
 
 /-- A table of rows with `RowWork` keeps it in a table that keeps it. -/
-theorem RowsWork.table {s s' : Tcp M Bf Rn Rw Ow} (hW : RowsWork mem R E F S s)
-    (hk : TableKeeps mem s.rows s'.rows) : RowsWork mem R E F S s' := by
+theorem TableWork.keeps {t t' : Rw} (hT : TableWork mem R E F S t)
+    (hk : TableKeeps mem t t') : TableWork mem R E F S t' := by
   intro j r' hj
   obtain ⟨r, hr, hs⟩ := hk.2 j r' hj
-  exact (hW j r hr).shrink hs
+  exact (hT j r hr).shrink hs
+
+theorem RowsWork.table {s s' : Tcp M Bf Rn Rw Ow} (hW : RowsWork mem R E F S s)
+    (hk : TableKeeps mem s.rows s'.rows) : RowsWork mem R E F S s' :=
+  TableWork.keeps hW hk
+
+include hRows in
+/-- A row read for writing from a table with `RowWork`, and anything that
+shrinks from it, has `RowWork`. -/
+theorem TableWork.read {t : Rw} (hT : TableWork mem R E F S t) {i : Usize}
+    {row row' : conn.Conn Bf Rn} {back : Option (conn.Conn Bf Rn) → Rw}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i =
+      ok (some row, back)) (hs : Shrinks row row') : RowWork R E F S row' :=
+  (hT i row (row_of_row_mut hRows hm)).shrink hs
+
+include hRows in
+/-- `TableWork.read` for a read kept as a pair `p`. -/
+theorem TableWork.read_pair {t : Rw} (hT : TableWork mem R E F S t) {i : Usize}
+    {p : Option (conn.Conn Bf Rn) × (Option (conn.Conn Bf Rn) → Rw)} {row row' : conn.Conn Bf Rn}
+    (hm : mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut t i = ok p)
+    (ho : p.1 = some row) (hs : Shrinks row row') : RowWork R E F S row' := by
+  obtain ⟨o, back⟩ := p
+  simp only at ho
+  subst ho
+  exact TableWork.read hRows hT hm hs
 
 end fictionet_layer_tcp.Counted
 
@@ -211,7 +239,7 @@ elab "table_chain " hr:ident : tactic => do
         let ty ← whnfR (← instantiateMVars d.type)
         if ty.isAppOf ``fictionet_layer_tcp.Counted.TableKeeps then
           let targs := ty.getAppArgs
-          if ← withReducible (isDefEq targs[targs.size - 1]! b) then
+          if ← isDefEq targs[targs.size - 1]! b then
             let hstx ← Term.exprToSyntax (mkFVar d.fvarId)
             evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_ $hstx))
             return false
@@ -256,5 +284,5 @@ elab "table_chain " hr:ident : tactic => do
             evalTactic (← `(tactic| refine fictionet_layer_tcp.Counted.TableKeeps.trans ?_
               (fictionet_layer_tcp.Counted.TableKeeps.back_pair $hr $hstx (by assumption) ?_)))
           return false
-      throwError "table_chain: no step from {b}"
+      throwError "table_chain: no step from {b} in {← ppGoal g}"
     if done then break

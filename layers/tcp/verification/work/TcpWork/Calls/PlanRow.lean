@@ -23,14 +23,10 @@ namespace fictionet_layer_tcp.Counted
 `F` places and SND.MAX within `S + 2` of SND.UNA. -/
 def planWorkOf (R F S : Nat) : Nat := 110 + 3 * R + (S + 3) * (13 + 15 * F + 2 * R)
 
-/-- The fixed steps of `plan_row` besides its plan and its build. -/
-abbrev planRowFixed : Nat :=
-  1 + user.Conn.syn_unsent.cost +
-    (2 + addresses_of.cost + isnHashWork + seq.sub0.cost + 2 * seq.wire.cost + seq.lt32.cost +
-      1 + seq.sub0.cost) +
-    seq.sub0.cost + conn.Conn.rto_ms.cost + output.Conn.restart_after_idle.cost +
-    arrive.Conn.retransmission_allowed.cost + seq.reached.cost + conn.Timers.settle.cost +
-    output.Conn.plan_ack.cost + output.Conn.hold.cost + 80
+/-- `plan_row` for a row with `RowWork R E F S`: its fixed steps (the ISS seated
+with its SipHash, the steps after the plan, the persist timer) at most `436`,
+one plan and one build of at most `80 + 8 * E` (in the `436`). -/
+def planRowWorkOf (R E F S : Nat) : Nat := 436 + planWorkOf R F S + 8 * E
 
 variable {B E : Type _}
 
@@ -56,8 +52,8 @@ theorem plan_row.work (i1 : core.convert.AsRef B (Slice Std.U8))
     (i4 : core.convert.AsMut E (Slice assemble.Run)) (row : conn.Conn B E)
     (key : Array Std.U8 32#usize) (built : output.Built) (now : Std.U64) {R E' F S : Nat}
     (hrow : RowWork R E' F S row) :
-    Bounded (plan_row i1 i2 i3 i4 row key built now)
-      (planRowFixed + planWorkOf R F S + 8 * E') := by
+    Bounded (plan_row i1 i2 i3 i4 row key built now) (planRowWorkOf R E' F S) := by
+  unfold planRowWorkOf
   have hplan := fun r => output.Conn.plan.rowWork i1 i2 i3 i4 (R := R) (E' := E') (F := F) (S := S) r
   unfold plan_row
   generalize output.Conn.plan i1 i2 i3 i4 = planF at hplan ⊢
