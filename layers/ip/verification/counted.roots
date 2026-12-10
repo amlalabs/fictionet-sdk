@@ -1,4 +1,8 @@
 # The entrances whose counted twins `cargo xtask counted` writes, one full Lean name a line.
+fictionet_layer_ip.Host.addresses4
+fictionet_layer_ip.Host.addresses6
+fictionet_layer_ip.Host.mtu6
+fictionet_layer_ip.Host.pmtu6_entries
 fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerHoldsOptionRefused.release
 fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.deferred
 fictionet_layer_ip.Ip.Insts.Fictionet_coreLayerLayerIpSendU32TupleFrameU32SendRefusal.emit

@@ -135,3 +135,40 @@ fn empty_slot_scan_reads_each_slot_once() {
         assert_eq!(calls, n, "one read per empty slot at size {n}");
     }
 }
+
+#[test]
+fn configured_payload_queries_use_cached_limits() {
+    for n in SIZES {
+        let ip = layer(n);
+        let ((receive, send), calls) = counted(|| ip.max_sizes4(0, (0, 0xc000_0201, 0)));
+        assert_eq!((receive, send), (1480, 1480));
+        assert_eq!(calls, 0);
+        let ((receive, send), calls) =
+            counted(|| ip.max_sizes6(0x2001_0db8_0000_0000_0000_0000_0000_0001));
+        assert!(receive >= send);
+        assert_eq!(send, 1460);
+        assert_eq!(calls, 0);
+    }
+}
+
+#[test]
+fn configured_table_views_read_once() {
+    for n in SIZES {
+        let ip = layer(n);
+        assert_eq!(counted(|| ip.host.mtu6()), (1500, 0));
+        assert_eq!(counted(|| ip.host.addresses4().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.addresses6().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.routes4().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.routes6().len()), (0, 1));
+        assert_eq!(counted(|| ip.host.pmtu6_entries().len()), (n, 1));
+    }
+}
+
+#[test]
+fn acquiring_configuration_does_not_access_storage() {
+    for n in SIZES {
+        let mut ip = layer(n);
+        assert_eq!(counted(|| ip.set_acquiring4(true)), ((), 0));
+        assert_eq!(counted(|| ip.set_acquiring4(false)), ((), 0));
+    }
+}
