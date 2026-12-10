@@ -1160,9 +1160,17 @@ impl Monitor {
         let side = self.sides.entry(key).or_default();
         let back = side.last_ack.is_some_and(|last| seq_lt(t.ack, last));
         if side.heard_end.is_some_and(|end| seq_lt(end, t.ack)) && !side.maybe.is_empty() {
-            // The receiver took data RFC 5961 5.2 let it discard.
+            // The receiver took data RFC 5961 5.2 or PAWS (RFC 7323 5.3)
+            // let it discard: the part this ACK covers. A segment that starts
+            // at or past it may still have been dropped (300001416998: a
+            // reordered segment with a TSval below TS.Recent), so it stays
+            // unknown until an ACK covers it.
             let owed = side.owed_acks.len();
-            for (start, end, fin) in std::mem::take(&mut side.maybe) {
+            let (taken, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut side.maybe)
+                .into_iter()
+                .partition(|&(start, _, _)| seq_lt(start, t.ack));
+            side.maybe = kept;
+            for (start, end, fin) in taken {
                 take_bounded(side, now, start, end, fin, false);
             }
             side.owed_acks.truncate(owed);
@@ -2890,6 +2898,105 @@ mod tests {
         };
         assert_eq!(owed(false), 1, "control");
         assert_eq!(owed(true), 0);
+    }
+
+    #[test]
+    #[allow(
+        clippy::too_many_lines,
+        reason = "the handshake, three deliveries and three ACKs, in order"
+    )]
+    fn an_ack_past_one_droppable_segment_leaves_a_later_one_unknown() {
+        // 300001416998 (ours>smol): reordering delivers segments the
+        // receiver may drop (in the seed by PAWS, RFC 7323 5.3: a TSval
+        // below TS.Recent; here as fragments with an overlap). Its ACK
+        // covers the first only. The other, past a hole, may have been
+        // dropped: when a resend fills the hole, the receiver owes no ACK
+        // for it until an ACK covers it (it acknowledged it 1 s later,
+        // after the sender's timeout, and the monitor read a late ACK).
+        let late = |second_may_drop: bool| {
+            let (syn, ip) = syn_packet();
+            let back = wire::Ip {
+                src: ip.dst,
+                dst: ip.src,
+                ..ip.clone()
+            };
+            let syn_ack = Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 500,
+                ack: syn.seq + 1,
+                flags: flag::SYN | flag::ACK,
+                ..syn.clone()
+            };
+            let ack = Tcp {
+                seq: syn.seq + 1,
+                ack: 501,
+                flags: flag::ACK,
+                ..syn.clone()
+            };
+            // 301..401, the hole 401..501, then 501..601.
+            let first = Tcp {
+                payload: vec![7; 100],
+                flags: flag::ACK | flag::PSH,
+                ..ack.clone()
+            };
+            let hole = Tcp {
+                seq: first.seq + 100,
+                ..first.clone()
+            };
+            let second = Tcp {
+                seq: first.seq + 200,
+                ..first.clone()
+            };
+            let reply = |at: u32| Tcp {
+                sport: syn.dport,
+                dport: syn.sport,
+                seq: 501,
+                ack: at,
+                flags: flag::ACK,
+                ..syn.clone()
+            };
+            let mut monitor = Monitor::default();
+            monitor
+                .may_drop
+                .push((300, first.sport, first.dport, first.seq));
+            if second_may_drop {
+                monitor
+                    .may_drop
+                    .push((310, second.sport, second.dport, second.seq));
+            }
+            monitor.sent_tcp(0, Direction::Out, &ip, &syn);
+            monitor.delivered(100, &ip, &syn);
+            monitor.sent_tcp(100, Direction::In, &back, &syn_ack);
+            monitor.delivered(200, &back, &syn_ack);
+            monitor.sent_tcp(200, Direction::Out, &ip, &ack);
+            monitor.delivered(250, &ip, &ack);
+            monitor.sent_tcp(300, Direction::Out, &ip, &first);
+            monitor.delivered(300, &ip, &first);
+            monitor.sent_tcp(310, Direction::Out, &ip, &second);
+            monitor.delivered(310, &ip, &second);
+            monitor.sent_tcp(330, Direction::In, &back, &reply(first.seq + 100));
+            monitor.delivered(340, &back, &reply(first.seq + 100));
+            monitor.sent_tcp(1000, Direction::Out, &ip, &hole);
+            monitor.delivered(1000, &ip, &hole);
+            monitor.sent_tcp(1010, Direction::In, &back, &reply(hole.seq + 100));
+            monitor.delivered(1020, &back, &reply(hole.seq + 100));
+            monitor.sent_tcp(1_600_000, Direction::Out, &ip, &second);
+            monitor.delivered(1_600_000, &ip, &second);
+            monitor.sent_tcp(1_600_010, Direction::In, &back, &reply(second.seq + 100));
+            monitor.delivered(1_600_020, &back, &reply(second.seq + 100));
+            monitor
+                .violations
+                .iter()
+                .filter(|v| v.rule == "ack-delay")
+                .count()
+        };
+        assert_eq!(
+            late(false),
+            1,
+            "control: the receiver had 501..601 and acknowledged it late"
+        );
+        assert_eq!(late(true), 0);
     }
 
     #[test]
