@@ -31,7 +31,7 @@ namespace TcpLayerTopHandshakeArriveBase
 
 open TcpLayerArrive (ok_inj bind_ok_inv)
 
-variable {M Bf Rn Rw Ow : Type} {Ab Rf : Type}
+variable {M Bf Rn Rw Ow : Type}
 
 theorem rowsEquiv_symm' {mem : memory.Memory M Bf Rn Rw Ow} {a b : Tcp M Bf Rn Rw Ow}
     (h : TcpRowsEquiv mem a b) : TcpRowsEquiv mem b a := by
@@ -67,7 +67,10 @@ theorem arrive_take_unicast_inv
     {src dst : fictionet_core.addresses.Address} {net : fictionet_proto_tcp.segment.Network}
     {bytes : Slice U8} {decoded : fictionet_proto_tcp.segment.Decoded}
     {sy : Syns} {ce : Bool}
-    {slot : Usize} {current : conn.Conn Bf Rn} {a : fictionet_core.layer.Arrival Ab Rf}
+    {slot : Usize} {current : conn.Conn Bf Rn} {a : fictionet_core.layer.Arrival
+      (fictionet_interface_streams.Notice fictionet_interface_streams.tcp.TcpRowReport
+        fictionet_interface_streams.tcp.TcpError)
+      (fictionet_interface_datagrams.PortUnreachable (fictionet_interface_datagrams.Datagram (Slice U8)))}
     (hRel : TcpTopRel mem laws config key after l' h)
     (hclk : after.clock = eff)
     (haddr : fictionet_interface_datagrams.DatagramSharedASliceU8.addresses dg = ok (src, dst))
@@ -144,7 +147,7 @@ theorem arrive_take_unicast_inv
     refine ⟨res, after, final_after, tcpRowsEquiv_refl mem after, htk, tcpRowsEquiv_refl mem final_after⟩
   | false =>
     simp only [Bool.false_eq_true, ↓reduceIte] at htk
-    obtain ⟨-, -, hrows, hnb, -⟩ := hRel.witness
+    obtain ⟨cs_w, -, hrows, hnb, -⟩ := hRel.witness
     have hne : ∀ j rj, Tcp.find_for mem after net decoded.fields.source_port
         decoded.fields.destination_port = ok (some j) → SlotSome mem after j rj → rj.state ≠ .Established := by
       intro j rj hfj hsj
