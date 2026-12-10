@@ -271,7 +271,9 @@ theorem row_unsent_lt
         unfold resendP
         rw [hlost]
         rcases hLost hlost with hn | ⟨hal, tne, _, _, seqLt⟩
-        · rw [hn]; dsimp only; omega
+        · rw [hn]; dsimp only
+          have lt : c.incarnation.send_cold.rxt.val < c.incarnation.send.max.val := by omega
+          exact Nat.lt_min.mpr ⟨by omega, by unfold FLIGHT; omega⟩
         · rw [hal]
           obtain ⟨mEq, _, hu, hm⟩ := lostData hlost tne seqLt
           have rxtA : a.incarnation.send_cold.rxt.val = built.plan.seq.val + built.plan.text.val := by
@@ -332,7 +334,7 @@ theorem row_unsent_lt
         exact repairPart_lt_fin rp.retryActive pending (retryFin empty fcond)
           (shrinks rp.noResend selected)
   -- Sum up.
-  apply rowSilent_lt_of eCold (fun o => sil.owes (eOwes ▸ o)) tp (eReset.trans sil.reset)
+  apply rowSilent_lt_of eCold (fun o => sil.owes (eOwes ▸ o)) tp (eReset.trans (by unfold resetBit; rw [sil.reset]))
   rw [flightPart_live _ _ r liveR, flightPart_live _ _ c liveC, eResend, eRepair, eAck, eKa, eSyn]
   obtain ⟨hR1, hR2⟩ := hR
   omega
