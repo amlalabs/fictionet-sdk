@@ -574,6 +574,24 @@ def normRunHyp (g : MVarId) (hn : Name) : MetaM MVarId := g.withContext do
   let ty' := mkAppN ty.getAppFn #[ty.getArg! 0, lhs', ty.getArg! 2]
   g.replaceLocalDeclDefEq d.fvarId ty'
 
+/-- Whether every call in `e` that gives a row or a table has a `keeps`. -/
+def keepsKnown (e : Expr) : MetaM Bool := do
+  let env ← getEnv
+  let carries (ty : Expr) : Bool := (ty.find? fun x =>
+    x.isAppOf ``fictionet_layer_tcp.conn.Conn || x.isAppOf ``fictionet_layer_tcp.assemble.Runs ||
+      x.isAppOf ``fictionet_layer_tcp.flight.Flight).isSome
+  let bad := e.find? fun x =>
+    match x.getAppFn with
+    | .const n _ =>
+      if env.contains (n ++ `keeps) then false
+      else if !(env.contains (n ++ `work) || env.contains (n ++ `bounded) ||
+          env.contains (n.appendAfter "_rounds_le")) then false
+      else match env.find? n with
+        | some info => carries info.type.getForallBody
+        | none => false
+    | _ => false
+  return bad.isNone
+
 mutual
 
 /-- Walk the runs `todo` (a part of a bind first) in `g`; the goals left. -/
@@ -680,24 +698,6 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       let (g, δ) ← saturateCall keep g fv t n
       walk keep g rest (k + δ)
     | .other => walk keep g rest k
-
-/-- Whether every call in `e` that gives a row or a table has a `keeps`. -/
-def keepsKnown (e : Expr) : MetaM Bool := do
-  let env ← getEnv
-  let carries (ty : Expr) : Bool := (ty.find? fun x =>
-    x.isAppOf ``fictionet_layer_tcp.conn.Conn || x.isAppOf ``fictionet_layer_tcp.assemble.Runs ||
-      x.isAppOf ``fictionet_layer_tcp.flight.Flight).isSome
-  let bad := e.find? fun x =>
-    match x.getAppFn with
-    | .const n _ =>
-      if env.contains (n ++ `keeps) then false
-      else if !(env.contains (n ++ `work) || env.contains (n ++ `bounded) ||
-          env.contains (n.appendAfter "_rounds_le")) then false
-      else match env.find? n with
-        | some info => carries info.type.getForallBody
-        | none => false
-    | _ => false
-  return bad.isNone
 
 /-- A part of a bind that branches: walk it once, against a bound and the
 sizes of the rows it gives, then go on from what it proved. -/
