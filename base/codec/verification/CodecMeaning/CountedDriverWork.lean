@@ -64,14 +64,14 @@ theorem pullRounds_counted {P I : Type} {parser : parse.Bytewise P} {source : ma
       rw [fictionet_codec.Counted.parse.pull_loop]
       simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
         Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty, Slice.length, empty,
-        notFull, read, parsed, fullResult, run, Std.bind_ok] <;> congr 1 <;> omega
+        notFull, read, parsed, fullResult, run, Std.bind_ok] <;> simp only [← Nat.add_assoc] <;> rfl
     | taken exposed nonempty parsedChunk bounded skipped =>
       refine ⟨8 + work, ?_, by omega⟩
       rw [fictionet_codec.Counted.parse.pull_loop]
       cases did <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick,
         Counted.storage, Counted.costed, Counted.lift, exposed, core.slice.Slice.is_empty,
         Slice.length, nonempty, parsedChunk, skipped, notFull, read, parsed, fullResult,
-        run, Std.bind_ok] <;> congr 1 <;> omega
+        run, Std.bind_ok] <;> simp only [← Nat.add_assoc] <;> rfl
 
 /-- The counted driver inherits the existing FIFO and parser-law trace bound. -/
 theorem pull_counted_work {P I : Type} (parser : parse.Bytewise P)
@@ -91,7 +91,7 @@ theorem pull_counted_work {P I : Type} (parser : parse.Bytewise P)
       Counted.costed (ok (if lastDid then some now else none, last, rest)) (2 + work) := by
     unfold fictionet_codec.Counted.parse.pull
     cases lastDid <;> simp [Counted.C.bind, Counted.C.pure, Counted.tick, Counted.storage,
-      Counted.costed, initial, loopRun, Std.bind_ok] <;> congr 1 <;> omega
+      Counted.costed, initial, loopRun, Std.bind_ok] <;> simp only [← Nat.add_assoc] <;> rfl
   rw [run]
   exact (Bounded.costed _ _).mono (by omega)
 
