@@ -624,10 +624,12 @@ fn stalls(monitor: &mut Monitor, o: &Outcome, end: i64) {
 /// at least one octet of new data (if available), or retransmit to the
 /// receiving TCP peer even if the send window is zero", and "Probing of
 /// zero (offered) windows MUST be supported (MUST-36)". At the limit, the
-/// side `who` holds `queued` octets, its send window (as section 3.10.7.4
-/// sets it from what was delivered to it) is zero, and it has no timer
-/// left (`poll_at` none): it will never send again, so no probe comes
-/// within any RTO limit. Flagged on `who`: the peer's is a peer failure.
+/// side `who` reports `queued` octets and no timer left (`poll_at` none),
+/// and its send window is zero by what was delivered to it (as section
+/// 3.10.7.4 keeps it, or as the last segment offered it, which a stack
+/// that takes every update holds): it will never send again, so no probe
+/// comes within any RTO limit. Flagged on `who`: the peer's is a peer
+/// failure.
 fn stalled(
     monitor: &mut Monitor,
     who: Direction,
@@ -641,9 +643,10 @@ fn stalled(
     if wake.is_some() {
         return;
     }
-    let Some((una, last_sent)) = monitor.zero_send_window(who) else {
+    let Some(window) = monitor.send_window(who).filter(|w| w.zero) else {
         return;
     };
+    let (una, last_sent) = (window.una, window.last_sent_us);
     monitor.violations.push(Violation {
         rule: "zero-window-stall",
         sender: who,

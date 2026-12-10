@@ -51,6 +51,47 @@ impl Kind {
     }
 }
 
+impl Kind {
+    /// Whether this build of the stack runs congestion control. The
+    /// difftest builds smoltcp without its `socket-tcp-reno` and
+    /// `socket-tcp-cubic` features (they would change the controller of
+    /// every build that shares the crate, the benches' included), so its
+    /// sockets take no controller and send as the window allows.
+    #[must_use]
+    pub const fn congestion_control(self) -> bool {
+        !matches!(self, Self::Smol)
+    }
+}
+
+/// The rules of congestion control (RFC 5681 3.1, 4.1).
+const CONGESTION_RULES: [&str; 7] = [
+    "initial-window",
+    "initial-window-segments",
+    "initial-window-syn-lost",
+    "initial-window-unknown-smss",
+    "loss-window",
+    "loss-window-inferred",
+    "idle-restart-window",
+];
+
+/// `v` as it applies to a stack: a rule of congestion control broken by a
+/// build with none ([`Kind::congestion_control`]) is not applicable, a
+/// note that names the rule.
+#[must_use]
+pub fn applicable(v: Violation, congestion_control: bool) -> Violation {
+    if congestion_control || !CONGESTION_RULES.contains(&v.rule) {
+        return v;
+    }
+    Violation {
+        rule: "not-applicable",
+        detail: format!(
+            "{}: {} (not applicable: this build has no congestion control)",
+            v.rule, v.detail
+        ),
+        ..v
+    }
+}
+
 /// Which stacks a column pairs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Pairing {
@@ -446,11 +487,12 @@ fn rank(c: &Cell) -> u8 {
 
 fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Options) -> Cell {
     let problems = scenarios::verdict(scenario, outcome);
+    let subject_cc = pairing.subject().congestion_control();
     let mut violations: Vec<Violation> = outcome
         .violations
         .iter()
         .filter(|v| v.sender == Direction::Out)
-        .cloned()
+        .map(|v| applicable(v.clone(), subject_cc))
         .collect();
     if outcome.timed_out && outcome.still_moving {
         violations.push(Violation {
@@ -470,11 +512,12 @@ fn cell(scenario: &Scenario, pairing: Pairing, outcome: &Outcome, options: &Opti
             ),
         });
     }
+    let peer_cc = pairing.peer().congestion_control();
     let peer_violations: Vec<Violation> = outcome
         .violations
         .iter()
         .filter(|v| v.sender == Direction::In)
-        .cloned()
+        .map(|v| applicable(v.clone(), peer_cc))
         .collect();
     let peer_failure = peer_failure(outcome, &peer_violations);
     let mut cell = Cell {
