@@ -133,10 +133,9 @@ theorem discovery.Link.request_withdraw_progress (self : ArrayLink) (now : U64)
     (Array.index_usize_spec self.nd.own at_ indexBound)
   rw [read] at held
   have same := Library.ok_inj held
-  subst actual
   have row : self.nd.own.val[at_.val]? = some own := by
     rw [List.getElem?_eq_getElem listBound]
-    rw [← value]
+    rw [← value, same]
   have beforeEnd : idx ≠ out.nd.own_len := by
     intro eq
     have prior : at_.val < idx.val := by rw [eq, ndEq]; exact active
