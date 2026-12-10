@@ -308,7 +308,7 @@ theorem ack_state_route {mem : memory.Memory M Bf Rn Rw Ow}
     hsegq hsegw hack_lt hopen hoff hz hy hw (by rcases hX with h | ⟨h, -⟩; exact Or.inl h; exact Or.inr h)
   have htk' := bind_eq_of htk (m' := ok (some (Arrived.Row at_), host)) (by
     convert htl using 30
-    all_goals (try simp only [e, bind_ok, lift]))
+    all_goals (try (simp only [e, bind_ok, lift, hsegs]; try rfl)))
   rw [bind_ok, hk_some] at htk'
   obtain ⟨n1, hn1⟩ := hcnt1
   obtain ⟨s3, hs3⟩ := TcpLayerFlow.afterFast_ok laws.rows hn1 host
