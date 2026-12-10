@@ -319,11 +319,16 @@ theorem mul_step {a b n : Nat} (R : Nat) (h : b = a + 1) (hlt : a < n) :
   rw [this, Nat.add_mul, Nat.one_mul]
 
 /-- `pure x >>= k` is `k x`. -/
-theorem c_pure_bind {α : Type u} {β : Type v} (x : α) (k : α → C β) : (C.bind (Pure.pure x) k) = k x := by
+theorem c_pure_bind_explicit {α : Type u} {β : Type v} (x : α) (k : α → C β) :
+    C.bind (Pure.pure x) k = k x := by
   show (Std.bind (Result.ok (x, 0)) fun p => Std.bind (k p.1) fun q => Result.ok (q.1, p.2 + q.2) :
     Result (β × Nat)) = k x
   simp only [bind_ok, Nat.zero_add, Prod.mk.eta]
   exact Std.bind_pure _
+
+/-- Legacy monad notation for the same left identity. -/
+theorem c_pure_bind {α β : Type u} (x : α) (k : α → C β) : (Pure.pure x >>= k) = k x :=
+  c_pure_bind_explicit x k
 
 /-! ## Loops Aeneas writes with `loop` -/
 
@@ -839,7 +844,7 @@ elab "bound_bind_match" : tactic => withMainContext do
   let mut out := []
   for sg in gs.toList do
     setGoals [sg.mvarId]
-    try evalTactic (← `(tactic| simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind]))
+    try evalTactic (← `(tactic| simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit]))
     catch _ => pure ()
     out := out ++ (← getGoals)
   replaceMainGoal out
@@ -917,7 +922,7 @@ elab "bound_back_len" : tactic => withMainContext do
 /-- One step of the walk. -/
 macro "bound_step" : tactic => `(tactic| first
   | bound_pair
-  | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_assoc, Counted.c_pure_bind_explicit])
   | bound_bind
   | bound_ite
   | bound_leaf
@@ -971,7 +976,7 @@ macro "bound_prep" : tactic =>
 /-- `bound_step`, casing first on the variable a bound `match` reads. -/
 macro "bound_step_split" : tactic => `(tactic| first
   | bound_bind_match
-  | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind, Counted.c_bind_assoc])
+  | (simp only [Counted.c_bind_std, Counted.c_bind_ite, Counted.c_pure_bind_explicit, Counted.c_bind_assoc])
   | bound_step)
 
 /-- `bound_walk` with `bound_step_split`. -/
