@@ -173,7 +173,8 @@ theorem udp_ip_prepare_grown
         have := Result.ok_injective hc
         simp only [Prod.mk.injEq] at this
         obtain ⟨-, rfl, rfl⟩ := this
-        exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, hp, h₃, h₄, i₁, i₂', i₃, i₄₂, j, t₁,
+        exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, _, h₃, _, i₁, i₂', i₃, i₄₂.1,
+          joins_second_deferred j _, t₁,
           stamped_grow t₂ at₂ on₂, t₃, stamped_grow t₄' at'' on''⟩, ⟨rfl, rfl⟩, rfl,
           ko.want _ _ _ _ hw⟩
       | Never why =>
@@ -208,7 +209,8 @@ theorem udp_ip_prepare_grown
         have := Result.ok_injective hc
         simp only [Prod.mk.injEq] at this
         obtain ⟨-, rfl, rfl⟩ := this
-        exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, hp, h₃, h₄, i₁, i₂', i₃, i₄₂, j, t₁,
+        exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, _, h₃, _, i₁, i₂', i₃, i₄₂.1,
+          joins_second_deferred j _, t₁,
           stamped_grow t₂ at₂ on₂, t₃, stamped_grow t₄' at'' on''⟩, ⟨rfl, rfl⟩, rfl,
           ko.want _ _ _ _ hw⟩
       | Never why =>

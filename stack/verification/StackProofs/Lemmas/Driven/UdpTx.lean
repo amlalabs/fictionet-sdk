@@ -179,6 +179,17 @@ theorem joins_unit_down (j : DJoins h₁ h₂ hp h₃ h₄ H) (rq : IpReq) (o₄
   ⟨_, by simpa [Item.lift, Item.asked] using
     (((j.secondDown (.unit rq o₄)).ipDown (.unit rq' o₂)).linkDown (.unit d o₁))⟩
 
+/-- The joins after UDP's `deferred` call recorded a deferral (`.deferred`):
+it crosses no join and no outer side; the pair's log carries it as UDP's. -/
+theorem joins_second_deferred (j : DJoins h₁ h₂ hp h₃ h₄ H) (t : Nat) :
+    DJoins h₁ h₂ (hp ++ [.deferred t]) h₃ (h₄ ++ [.deferred t]) H := by
+  have mg := Merge.second (n₁ := fictionet_layer_tcp.PROTOCOL) (n₂ := fictionet_layer_udp.PROTOCOL)
+    (num := upRouted) (h₁ := ([] : List (TcpEv Q₃ X₃)))
+    [(.deferred t : UdpEv Q₄ X₄)] Merge.nil (by simp)
+  simpa using j.append (e₁ := []) (e₂ := []) (ep := [.deferred t]) (e₃ := []) (e₄ := [.deferred t])
+    (E := []) ⟨Passed.nil, ⟨by simp, by simp⟩, by simpa [Ev.lift] using mg, by simp, by simp,
+      by simp, by simp, by simp⟩
+
 end RefusedJoins
 
 end StackDriven

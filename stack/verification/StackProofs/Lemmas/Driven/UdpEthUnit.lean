@@ -165,7 +165,8 @@ theorem udp_eth_unit_grown
     have := Result.ok_injective hc
     simp only [Prod.mk.injEq] at this
     obtain ⟨-, rfl, rfl⟩ := this
-    exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, hp, h₃, h₄, i₁, i₂', i₃, i₄₂, j, t₁,
+    exact ⟨H, ⟨l₁, l₂ ++ es₂, l₃, l₄ ++ es ++ es', h₁, h₂, _, h₃, _, i₁, i₂', i₃, i₄₂.1,
+          joins_second_deferred j _, t₁,
       stamped_grow t₂ at₂ on₂, t₃, stamped_grow t₄' at'' on''⟩, ⟨rfl, rfl⟩, rfl,
       LinkOwnKept.refl _ _, ko.want _ _ _ _ hw, id⟩
   | Never why =>
@@ -210,8 +211,8 @@ theorem udp_eth_unit_grown
       · have := Result.ok_injective hc
         simp only [Prod.mk.injEq] at this
         obtain ⟨-, rfl, rfl⟩ := this
-        refine ⟨H, ⟨l₁ ++ es₁, l₂, l₃, l₄ ++ es ++ es', h₁, h₂, hp, h₃, h₄, by rw [sl]; exact i₁',
-          by rw [si]; exact i₂, i₃, i₄₂, j, stamped_grow t₁ at₁ on₁, t₂, t₃, stamped_grow t₄' at'' on''⟩,
+        refine ⟨H, ⟨l₁ ++ es₁, l₂, l₃, l₄ ++ es ++ es', h₁, h₂, _, h₃, _, by rw [sl]; exact i₁',
+          by rw [si]; exact i₂, i₃, i₄₂.1, joins_second_deferred j _, stamped_grow t₁ at₁ on₁, t₂, t₃, stamped_grow t₄' at'' on''⟩,
           ⟨rfl, rfl⟩, sn, by rw [sl]; exact lk.want _ _ _ _ hw, by rw [si]; exact IpOwnKept.refl _ _,
           fun _ => sd⟩
     | Never why =>
