@@ -45,9 +45,7 @@ def rowReports {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=
 
 theorem rowReports_le {Bf Rn : Type} (row : conn.Conn Bf Rn) : rowReports row ≤ 5 := by
   unfold rowReports TcpLayerTopCloseSpec.reportCount
-  have : (match row.reports.close with | .None => 0 | _ => 1) ≤ 1 := by
-    cases row.reports.close <;> simp
-  split_ifs <;> omega
+  cases row.reports.close <;> simp only [] <;> split_ifs <;> omega
 
 /-- 1 for a row marked deferred that owes again. -/
 def coldOwesBit {Bf Rn : Type} (row : conn.Conn Bf Rn) : Nat :=

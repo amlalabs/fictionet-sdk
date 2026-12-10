@@ -27,7 +27,7 @@ theorem rowVal_none (t : Rw) (f : conn.Conn Bf Rn → Nat) (u : Usize)
     obtain ⟨u', r, hu, hr'⟩ := h
     have : u' = u := UScalar.eq_of_val_eq hu
     subst this
-    rw [hr] at hr'
+    rw [hr, ok.injEq] at hr'
     cases hr'
   · rfl
 
