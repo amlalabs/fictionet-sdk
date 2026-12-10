@@ -108,10 +108,23 @@ def unfoldFacts (e : Expr) : MetaM Expr :=
       n == ``fictionet_layer_tcp.Counted.FlightGrows ||
       (match n with | .str _ "cost" => true | _ => false)
 
+/-- Projections as applications of their functions (`x.2.1` is written both
+ways by the steps of a walk; `omega` reads the two as different atoms). -/
+def projApps (e : Expr) : MetaM Expr :=
+  Meta.transform e (post := fun e => do
+    match e with
+    | .proj s i b =>
+      let fields := getStructureFields (← getEnv) s
+      match fields[i]? with
+      | some f =>
+        try return .done (← mkAppM (s ++ f) #[b]) catch _ => return .done e
+      | none => return .done e
+    | _ => return .done e)
+
 def dsimpType (e : Expr) : MetaM Expr := do
   let ctx ← Simp.mkContext (config := { }) (simpTheorems := #[])
     (congrTheorems := ← getSimpCongrTheorems)
-  return (← Meta.dsimp e ctx).1
+  projApps (← Meta.dsimp e ctx).1
 
 /-- A conjunction's parts, with their proofs. -/
 partial def splitAnd (pf ty : Expr) : MetaM (List (Expr × Expr)) := do
@@ -488,13 +501,23 @@ partial def walk (keep : Bool) (g : MVarId) (todo : List (Name × Bool)) (k : KV
       walk keep g ((h1, true) :: (h2, false) :: rest) k
     | .branch =>
       if part && !(← g.withContext (isCountIte t v)) then nested keep g fv hn t v rest k else
-      let gs ← (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
+      let tb := t.headBeta
+      let hc ← fresh "hc"; let h' ← fresh "h"
+      let gs ← if tb.isAppOfArity ``ite 5 then
+          runTac g (← `(tactic| (obtain ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩ :=
+            Counted.run_ite_inv $h; try clear $h:ident)))
+        else if tb.isAppOfArity ``dite 5 then
+          runTac g (← `(tactic| (obtain ⟨$(mkIdent hc), $(mkIdent h')⟩ | ⟨$(mkIdent hc), $(mkIdent h')⟩ :=
+            Counted.run_dite_inv $h; try clear $h:ident)))
+        else
+          (try runTac g (← `(tactic| split at $h:ident)) catch _ => pure [])
       if gs.isEmpty then return #[g]
       let mut left := #[]
       for g' in gs do
-        let [g'] ← runTac g' (← `(tactic| try dsimp only at $h:ident))
+        let hn' := if tb.isAppOfArity ``ite 5 || tb.isAppOfArity ``dite 5 then h' else hn
+        let [g'] ← runTac g' (← `(tactic| try dsimp only at $(mkIdent hn'):ident))
           | throwError "explore: branch"
-        left := left ++ (← walk keep g' ((hn, false) :: rest) k)
+        left := left ++ (← walk keep g' ((hn', false) :: rest) k)
       return left
     | .letE =>
       if part then nested keep g fv hn t v rest k else

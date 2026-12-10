@@ -3,6 +3,7 @@
 //! `layers/tcp/verification/work/TcpWork/Loops` and the call bounds of
 //! `stack/verification/work/StackWork/Tcp/Bounds.lean`.
 
+mod arrive_row;
 mod counting;
 mod flight;
 mod hosts;
