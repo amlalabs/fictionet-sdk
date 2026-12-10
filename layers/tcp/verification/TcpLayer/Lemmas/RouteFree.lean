@@ -253,7 +253,7 @@ theorem tagged_routeFree_keyed {l : List (CallsEv Msg)} {h : List LayerEv}
       cases hx
       rw [harr]
       exact ackFree.1 y my rfl
-    · exact ⟨fun x m hx => by cases hx, fun t la rb r hu => by cases hu⟩
+    · exact ⟨fun x m hx => (by cases hx), fun t la rb r hu => (by cases hu)⟩
   | _ =>
     rw [← hev]
     exact tagged_routeFree below above hmem htag (fun en' h' => by rw [hev] at h'; cases h')
