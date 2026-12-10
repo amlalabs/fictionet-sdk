@@ -15,7 +15,21 @@ import FictionetLayerTcpCounted.Tcp_flush_row_reset
 
 open Lean Meta Elab Command
 
-elab "probe_bound fictionet_layer_tcp.Counted.user.Conn.open_active_on_device.work
+elab "probe_bound " id:ident : command => liftTermElabM do
+  let n ← realizeGlobalConstNoOverloadWithInfo id
+  let info ← getConstInfo n
+  let isCost : Name → Bool := fun m => match m with | .str _ "cost" => true | _ => false
+  if isCost n then
+    let v ← Counted.evalCost (mkConst n)
+    logInfo m!"{n} = {v}"
+    return
+  forallTelescope info.type fun _ b => do
+    let K := b.getArg! 2
+    let K' ← deltaExpand K isCost
+    let K'' ← Meta.reduce K' (skipTypes := true) (skipProofs := true)
+    logInfo m!"{n} : {K'}\n  reduced: {K''}"
+
+probe_bound fictionet_layer_tcp.Counted.user.Conn.open_active_on_device.work
 probe_bound fictionet_layer_tcp.Counted.user.Conn.start_sending.work
 probe_bound fictionet_layer_tcp.Counted.network_of.cost
 probe_bound fictionet_layer_tcp.Counted.user.Conn.open_active_refusal.cost
