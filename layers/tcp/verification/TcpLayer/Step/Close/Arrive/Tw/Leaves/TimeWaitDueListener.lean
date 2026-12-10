@@ -169,7 +169,6 @@ theorem time_wait_due_full [noCookie : NoCookieKey cookieKey]
       exact TcpLayerTopCloseArriveTwListener.finish_listener_reset_ack now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found
         slot listening noRst ackSet room clockAfter clockBefore kept atTime onTime publicRun
-        (seat := seat)
     · intro noRst noAck synSet noFin usable
       exact TcpLayerTopCloseArriveTwListener.finish_listener_accept now (effNow start now) proto dg
         addresses network data syns decode segment keepSeg broadcastFree step findStepped tick found

@@ -315,7 +315,7 @@ theorem finish_after_closing_tick_listener_plus [noCookie : NoCookieKey cookieKe
       · exact finish_open_due_listener_reset_ack_plus now clock startNow proto dg
           addresses network data syns decode segment admitted unicast advance find tick
           next slot listens noRst ackSet (roomOf (by simp [bne_iff_ne.mpr ackSet]))
-          clockAfter clockBefore prior priorAt priorOnTime publicRun (seat := seat)
+          clockAfter clockBefore prior priorAt priorOnTime publicRun
       · have noAck : (seg.flags &&& arrive.ACK) = 0#u8 := not_not.mp ackSet
         have ⟨synSet, noFin⟩ : (seg.flags &&& arrive.SYN) ≠ 0#u8 ∧ (seg.flags &&& arrive.FIN) = 0#u8 := by
           rcases flagged with ack | syn
