@@ -161,7 +161,9 @@ theorem arrive_transport_no_row {mem : memory.Memory M Bf Rn Rw Ow}
       | full _ _ _ _ _ _ _ q =>
         by_contra hroom
         have room0 : s0.owed_len.val < ((owedLaw laws).view s0.owed).length := by
-          rw [ho0, hol0]; have := hci.owed_len_le; omega
+          rw [ho0, hol0]
+          show s.owed_len.val < ((owedLaw laws).view s.owed).length
+          have := hci.owed_len_le; omega
         obtain ⟨_, q', -⟩ := queue_owed_exact (laws := laws) s0 _
           (by rw [ho0]; exact hci.owed_cap_ok) (by rw [ho0, hos0]; exact hci.owed_start_lt) room0
         cases (Prod.mk.inj (ok_inj (q.symm.trans q'))).1
