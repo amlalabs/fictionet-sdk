@@ -67,6 +67,7 @@ theorem v6.report_table_sizes
     | rw [(Counted.run_pure_value_ok hRun).1]
       exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
     | skip
+  all_goals split at hRun
   all_goals run_walk hRun
   all_goals
     first
