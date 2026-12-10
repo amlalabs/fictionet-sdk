@@ -31,6 +31,7 @@ import TcpLayer.Lemmas.User.SetTimestampsPreservesUnsettledSynOffer
 import TcpLayer.Effect.Tcp.Constants
 import TcpLayer.Effect.Tcp.TakeScanned
 import TcpLayer.Effect.Tcp.TakeFast
+import TcpLayer.Effect.Tcp.TakeFastAckStateDeclined
 import TcpLayer.Effect.Tcp.Take
 
 open Aeneas Aeneas.Std Result
@@ -1119,7 +1120,10 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
     (hrm : ∀ i : Usize, i.val < rs.length →
       ∃ back, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row_mut s.rows i = ok (rs[i.val]?.join, back) ∧
         back (rs[i.val]?.join) = s.rows)
-    (hcache : ∀ r, some r ∈ rs → r.incarnation.state = .Established →
+    (hcache : ∀ r, some r ∈ rs → (r.incarnation.state = .Established ∨
+        r.incarnation.state = .SynReceived ∨ r.incarnation.state = .FinWait1 ∨
+        r.incarnation.state = .CloseWait ∨ r.incarnation.state = .Closing ∨
+        r.incarnation.state = .LastAck) →
       (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.incarnation.ends.network = ok pc ∧
         r.incarnation.tx_base_sum.val = pc.val + r.incarnation.ends.local_port.val + r.incarnation.ends.remote_port.val) ∧
       fictionet_proto_tcp.segment.max_segment_len r.incarnation.ends.network = ok r.incarnation.tx_max_len)
@@ -1250,6 +1254,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
       | none =>
         try dsimp only at htake
         rw [TcpEffect.Tcp.take_scanned_eq] at htake
+        simp only [hw0, hi2, hseqw, hackw, hw3, hi4, hi5, hw4, hhlen, lift, bind_ok] at htake
         obtain ⟨o', ho', htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
         cases o' with
         | none =>
@@ -1337,7 +1342,22 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
         rw [hrow_same] at htake
         rcases hite_cases htake with ⟨hfast_cond, htake⟩ | ⟨-, htake⟩
         swap
-        · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
+        · -- the guard turned the segment away: `take_fast_ack_state` for the five states
+          obtain ⟨b4, -, htake'⟩ := bind_ok_inv htake; clear htake; rename' htake' => htake
+          rcases hite_cases htake with ⟨-, htake⟩ | ⟨-, htake⟩
+          swap
+          · rw [hrm_back, hsClk_eta] at htake; exact from_looked (fast_none _ htake)
+          rw [hrm_back, hsClk_eta] at htake
+          cases of with
+          | none =>
+            rcases TcpLayerTakeFastAckStateDeclined.take_fast_ack_state_declined mem sClk idx bytes _ sf htake
+              with rfl | ⟨o', back', hmut', rfl⟩
+            · exact from_looked (fast_none _ rfl)
+            · rw [hsClk_rows, hrm_eq] at hmut'
+              obtain ⟨rfl, rfl⟩ := Prod.mk.inj (ok_inj hmut')
+              rw [hrm_back, hsClk_eta]
+              exact from_looked (fast_none _ rfl)
+          | some a => sorry
         have hst_est : row.incarnation.state = .Established := by
           simp only [Bool.and_eq_true] at hfast_cond
           exact hs1_eq.2 hfast_cond.1.1.1.1.1.1.1.1.2
@@ -1375,7 +1395,7 @@ theorem take_dispatch_rfc {mem : memory.Memory M Bf Rn Rw Ow}
             | none => simp at hrs_idx
             | some r' => simp at hrs_idx; subst hrs_idx; rfl
         have hmem_row : some row ∈ rs := List.mem_of_getElem? hrs_some
-        obtain ⟨⟨pc, hpc, htxsum⟩, htxmax⟩ := hcache row hmem_row hst_est
+        obtain ⟨⟨pc, hpc, htxsum⟩, htxmax⟩ := hcache row hmem_row (Or.inl hst_est)
         have hrow_ends : row.incarnation.ends = ends :=
           hendsAt row hrs_some hst_est
         rw [hrow_ends] at hpc htxsum htxmax

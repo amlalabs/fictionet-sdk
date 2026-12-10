@@ -30,6 +30,7 @@ import TcpLayer.Lemmas.Data.Ring.RingReadAtSpec
 import TcpLayer.Lemmas.Data.Take.Fast.Decode
 import TcpLayer.Lemmas.Data.Take.Fast.Host
 import TcpLayer.Lemmas.Data.Take.Fast.Obs
+import TcpLayer.Lemmas.Data.Take.Fast.AckStateRoute
 import TcpLayer.Lemmas.Data.Take.Fast.Ring
 import TcpLayer.Lemmas.Data.Take.Fast.Row.FastAckTail
 import TcpLayer.Lemmas.Data.Take.Fast.Row.TakeWindowReports
@@ -51,8 +52,10 @@ import TcpLayer.Effect.Conn.Room
 `Tcp::take` (layers/tcp/src/lib.rs) has its own header-predicted branch for
 an ESTABLISHED row: it reads the header words, copies the payload into the
 receive ring's free room while folding it into the checksum, and writes the
-row itself when the checksum checks; every other segment, and every segment
-the branch's guards turn away, goes to `take_general`.
+row itself when the checksum checks. A pure ACK on a row in SYN-RECEIVED,
+FIN-WAIT-1, CLOSE-WAIT, CLOSING or LAST-ACK goes to `take_fast_ack_state`
+(`TcpLayerTopDataTakeFastAckState.ack_state_route`); every other segment, and
+every segment the branches' guards turn away, goes to `take_general`.
 
 * `take_route`: on octets `decode_received` accepts, from a host meeting the
   invariant, there is a host `s0` observationally equal to the clock-stepped
@@ -193,6 +196,136 @@ theorem take_route {mem : memory.Memory M Bf Rn Rw Ow}
     intro r' h; subst h; exact obs_back mem laws s1 at_ r' back hmut
   simp only [hwire, TcpLayerTier1.reached_eq_le_lt, bind_ok, uncurry_apply_pair] at htk
   cases hst : row.state <;> simp only [hst, bind_ok, uncurry_apply_pair] at htk
+  case SynReceived =>
+    have hhdr' := hhdr
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
+    obtain ⟨⟨hdo_cases', -⟩, hflg'⟩ := hhdr'
+    have hconn' : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) := by
+      rcases hmatch with hc | ⟨hl, -⟩
+      · exact hc
+      · unfold TcpLayerTopHandshakeSpecs.MatchesPeerListen at hl; rw [hst] at hl; cases hl.1
+    have hck' : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true := by
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+      rw [hdec] at hr; obtain rfl := ok_inj hr
+      obtain ⟨seg0, hrec, -⟩ := hrf
+      exact hrec.2.2.2.2.1
+    have hstate : TcpLayerTopDataTakeFastHostAckState.AckState row.incarnation.state := by
+      unfold TcpLayerTopDataTakeFastHostAckState.AckState
+      rw [show row.incarnation.state = row.state from rfl, hst]; simp
+    cases hfin : row.send.fin <;> cases hidl : row.idle <;>
+      simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at htk <;>
+      rw [← hst, ← hfin, ← hidl] at htk <;>
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+        hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
+        hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
+        hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
+        (fun _ => rfl) (fun _ _ => rfl) htk
+  case FinWait1 =>
+    have hhdr' := hhdr
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
+    obtain ⟨⟨hdo_cases', -⟩, hflg'⟩ := hhdr'
+    have hconn' : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) := by
+      rcases hmatch with hc | ⟨hl, -⟩
+      · exact hc
+      · unfold TcpLayerTopHandshakeSpecs.MatchesPeerListen at hl; rw [hst] at hl; cases hl.1
+    have hck' : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true := by
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+      rw [hdec] at hr; obtain rfl := ok_inj hr
+      obtain ⟨seg0, hrec, -⟩ := hrf
+      exact hrec.2.2.2.2.1
+    have hstate : TcpLayerTopDataTakeFastHostAckState.AckState row.incarnation.state := by
+      unfold TcpLayerTopDataTakeFastHostAckState.AckState
+      rw [show row.incarnation.state = row.state from rfl, hst]; simp
+    cases hfin : row.send.fin <;> cases hidl : row.idle <;>
+      simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at htk <;>
+      rw [← hst, ← hfin, ← hidl] at htk <;>
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+        hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
+        hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
+        hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
+        (fun _ => rfl) (fun _ _ => rfl) htk
+  case CloseWait =>
+    have hhdr' := hhdr
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
+    obtain ⟨⟨hdo_cases', -⟩, hflg'⟩ := hhdr'
+    have hconn' : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) := by
+      rcases hmatch with hc | ⟨hl, -⟩
+      · exact hc
+      · unfold TcpLayerTopHandshakeSpecs.MatchesPeerListen at hl; rw [hst] at hl; cases hl.1
+    have hck' : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true := by
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+      rw [hdec] at hr; obtain rfl := ok_inj hr
+      obtain ⟨seg0, hrec, -⟩ := hrf
+      exact hrec.2.2.2.2.1
+    have hstate : TcpLayerTopDataTakeFastHostAckState.AckState row.incarnation.state := by
+      unfold TcpLayerTopDataTakeFastHostAckState.AckState
+      rw [show row.incarnation.state = row.state from rfl, hst]; simp
+    cases hfin : row.send.fin <;> cases hidl : row.idle <;>
+      simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at htk <;>
+      rw [← hst, ← hfin, ← hidl] at htk <;>
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+        hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
+        hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
+        hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
+        (fun _ => rfl) (fun _ _ => rfl) htk
+  case Closing =>
+    have hhdr' := hhdr
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
+    obtain ⟨⟨hdo_cases', -⟩, hflg'⟩ := hhdr'
+    have hconn' : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) := by
+      rcases hmatch with hc | ⟨hl, -⟩
+      · exact hc
+      · unfold TcpLayerTopHandshakeSpecs.MatchesPeerListen at hl; rw [hst] at hl; cases hl.1
+    have hck' : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true := by
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+      rw [hdec] at hr; obtain rfl := ok_inj hr
+      obtain ⟨seg0, hrec, -⟩ := hrf
+      exact hrec.2.2.2.2.1
+    have hstate : TcpLayerTopDataTakeFastHostAckState.AckState row.incarnation.state := by
+      unfold TcpLayerTopDataTakeFastHostAckState.AckState
+      rw [show row.incarnation.state = row.state from rfl, hst]; simp
+    cases hfin : row.send.fin <;> cases hidl : row.idle <;>
+      simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at htk <;>
+      rw [← hst, ← hfin, ← hidl] at htk <;>
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+        hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
+        hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
+        hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
+        (fun _ => rfl) (fun _ _ => rfl) htk
+  case LastAck =>
+    have hhdr' := hhdr
+    simp only [Bool.and_eq_true, Bool.or_eq_true, decide_eq_true_eq] at hhdr'
+    obtain ⟨⟨hdo_cases', -⟩, hflg'⟩ := hhdr'
+    have hconn' : TcpLayerTopHandshakeSpecs.MatchesPeerConn row net (UScalar.cast UScalarTy.U16 i1)
+        (UScalar.cast UScalarTy.U16 (w0 &&& 65535#u32)) := by
+      rcases hmatch with hc | ⟨hl, -⟩
+      · exact hc
+      · unfold TcpLayerTopHandshakeSpecs.MatchesPeerListen at hl; rw [hst] at hl; cases hl.1
+    have hck' : TcpProtoSpec.checksumOk (TcpSegmentRfc.netOf net) (TcpSegmentRfc.tb bytes.val) = true := by
+      obtain ⟨r, hr, hrf⟩ := TcpLayerCalls.decode_received_total_rfc net bytes
+      rw [hdec] at hr; obtain rfl := ok_inj hr
+      obtain ⟨seg0, hrec, -⟩ := hrf
+      exact hrec.2.2.2.2.1
+    have hstate : TcpLayerTopDataTakeFastHostAckState.AckState row.incarnation.state := by
+      unfold TcpLayerTopDataTakeFastHostAckState.AckState
+      rw [show row.incarnation.state = row.state from rfl, hst]; simp
+    cases hfin : row.send.fin <;> cases hidl : row.idle <;>
+      simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,
+        Bool.false_eq_true, ↓reduceIte] at htk <;>
+      rw [← hst, ← hfin, ← hidl] at htk <;>
+      exact TcpLayerTopDataTakeFastAckState.ack_state_route hRows hq net bytes sy now1 hs1rows hs1clk
+        hs1rep hs1adv d hdec hge20 hge w0 seq_wire ack_wire w3 w4 i1 i3 i4 header_len hw0 hseqw hackw hw3 hw4
+        hi1 hi3 hi4 hhlen hdo_cases' hflg' at_ row back hslotr (hslot1 at_ row hslotr) hmut hfind hconn'
+        hstate hw0v hi1v hsqm hakm hw3m hw4m hi3_eq (by simpa using hhlenv) hck' ⟨n_cnt, hcnt1⟩
+        (fun _ => rfl) (fun _ _ => rfl) htk
   all_goals try
     (cases hfin : row.send.fin <;> cases hidl : row.idle <;>
         simp only [hfin, hidl, bind_ok, uncurry_apply_pair, Bool.and_false, Bool.false_and,

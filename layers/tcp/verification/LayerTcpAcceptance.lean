@@ -1322,7 +1322,10 @@ theorem take_empty_dropped :
 theorem plain_syns_of : syns_of plainDatagram = ok .Taken := by
   simp [TcpEffect.syns_of_eq, plainDatagram]
 
-theorem row_cache : ∀ r, some r ∈ [some row] → r.state = .Established →
+theorem row_cache : ∀ r, some r ∈ [some row] → (r.incarnation.state = .Established ∨
+    r.incarnation.state = .SynReceived ∨ r.incarnation.state = .FinWait1 ∨
+    r.incarnation.state = .CloseWait ∨ r.incarnation.state = .Closing ∨
+    r.incarnation.state = .LastAck) →
     (∃ pc, fictionet_proto_tcp.segment.pseudo_const r.ends.network = ok pc ∧
       r.tx_base_sum.val = pc.val + r.ends.local_port.val + r.ends.remote_port.val) ∧
     fictionet_proto_tcp.segment.max_segment_len r.ends.network = ok r.tx_max_len := by
