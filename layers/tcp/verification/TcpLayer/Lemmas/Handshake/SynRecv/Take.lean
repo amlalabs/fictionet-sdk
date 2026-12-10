@@ -29,6 +29,7 @@ import TcpLayer.Lemmas.Data.General.RowWith
 import TcpLayer.Effect.Tcp.OweWithTs
 import TcpLayer.Effect.Conn.TxTos
 import TcpLayer.Lemmas.Cookie.NoKeyTactic
+import TcpLayer.Lemmas.Cookie.ConfirmQuiet
 
 /-! # Phase 1 (`Handshake`) host-arrival `*_spec` lemmas for a row taking a segment
 
@@ -322,7 +323,7 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+    :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
@@ -357,6 +358,10 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     rw [TcpLayerTier1.opening_syn_would_owe_reset_spec mem s2 at_ row2 sg
       decoded.options.mss selected notSynSent]
     simp only [hstate, Bool.and_false]
+  -- A SYN-RECEIVED row seats no cookie connection, whatever the key (RFC 4987 §3.6).
+  have quiet : cookie.Tcp.open_cookie_listener mem s2 at_ net decoded sg now1 0#u32 = ok s2 :=
+    TcpLayerCookieQuiet.open_cookie_listener_quiet mem selected
+      (TcpLayerCookieQuiet.quiet_of_state (by rw [hstate]; nofun))
   have reach : ∀ r s', TcpLayerTakeGeneral.AtRow mem s2 at_ net bytes decoded sg ce now1 r s' →
       Tcp.take_general mem s net bytes sy ce now = ok (r, s') := by
     intro r s' atRow
@@ -364,8 +369,8 @@ theorem take_general_after_tick_row_spec (mem : memory.Memory M Bf Rn Rw Ow)
     cases closed
     · have same : initial = at_ := hselect
       subst same
-      exact .row hfind htick (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow
-    · exact .moved hfind htick hselect (TcpEffect.open_cookie_listener_no_key mem _ _ _ _ _ _ _ (TcpLayerCookie.key_after_tick mem (TcpLayerCookie.key_after_clock mem noKey hclk) htick)) atRow
+      exact .row hfind htick quiet atRow
+    · exact .moved hfind htick hselect quiet atRow
   exact take_of_reach mem laws reach hmarks hmut (by rw [hstate]; nofun) hends hrw
     (fun _ => noOpeningReset)
 
@@ -395,7 +400,7 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hends : ends_of net decoded.fields.source_port decoded.fields.destination_port = ok ends)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
-    (noKey : s.cookies = none := by cookie_none) :
+    :
     ((s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
       Tcp.take_general mem s net bytes sy ce now = ok (.Untaken, s2)) ∧
     (¬ (s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) ∧ wr = true) →
@@ -420,7 +425,7 @@ theorem take_general_synReceived_spec (mem : memory.Memory M Bf Rn Rw Ow)
           Tcp.take_general mem s net bytes sy ce now = ok (.Row at_, s4))) :=
   take_general_after_tick_row_spec mem laws s net bytes sy ce now now1 decoded sg
     at_ at_ { s with clock := now1 } s2 false row2 back ends wr present ecr hclk hdec hseg
-    hign hmarks hfind htick rfl hmut hst2 hends hrw noKey
+    hign hmarks hfind htick rfl hmut hst2 hends hrw
 
 #print axioms take_general_after_tick_row_spec
 
