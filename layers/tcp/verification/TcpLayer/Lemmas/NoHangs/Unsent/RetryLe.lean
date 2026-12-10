@@ -50,7 +50,7 @@ theorem RetryKept.le {E : Type _} {f g : flight.Flight E} (h : RetryKept f g) : 
 private theorem cancel_end {E : Type _} {f out : flight.Flight E}
     (h : flight.Flight.cancel_retry f = ok out) : out.retry_end = 0#u64 := by
   rw [flight_cancel_retry_eq, Result.ok.injEq] at h
-  rw [← h]; rfl
+  rw [← h]
 
 private theorem discard_acked_kept {E : Type _}
     {eR : core.convert.AsRef E (Slice assemble.Run)}
