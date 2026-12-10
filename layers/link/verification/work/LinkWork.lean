@@ -32,3 +32,4 @@ import LinkWork.Loops.FixedOutput
 import LinkWork.Loops.RefreshDeadlines
 import LinkWork.Loops.ArpMaintenance
 import LinkWork.Loops.TimerWork
+import LinkWork.Loops.OptionScan
