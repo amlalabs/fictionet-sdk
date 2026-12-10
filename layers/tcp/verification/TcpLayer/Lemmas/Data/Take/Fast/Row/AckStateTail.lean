@@ -345,20 +345,33 @@ theorem take_fast_ack_state_tail (mem : memory.Memory M Bf Rn Rw Ow)
       ⟨_, _, tsAfter_frame w seg.stamps⟩
     have hts := ts_block w seg.stamps
     rw [hx] at hts hu
-    simp only [↓reduceIte]
-    refine bind_ok_of _ hts.1 ?_
-    refine bind_ok_of _ hts.2 ?_
-    refine bind_ok_of u hu ?_
     rw [hx]
-    unfold owedAfter TcpEffect.moreOwed TcpEffect.finPending TcpEffect.resendOwed TcpEffect.keepAliveOwed
-    cases hf : w.incarnation.send.fin <;> cases hrs : w.incarnation.resend <;>
-      cases hka : w.incarnation.keep_alive_owed <;>
-      simp only [bind_ok, uncurry_apply_pair, Bool.or_false, Bool.or_true, Bool.false_or, Bool.true_or,
-        Bool.not_true, Bool.not_false, decide_true, decide_false, Bool.false_eq_true, ↓reduceIte] <;>
-      split_ifs <;> rfl
+    have hX : owedAfter ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u =
+        { w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv,
+          owes := if TcpEffect.moreOwed ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u
+            then true else w.owes } := by
+      unfold owedAfter; split <;> rfl
+    rw [hX]
+    simp only [↓reduceIte]
+    refine bind_ok_of (w.incarnation.resend, w.incarnation.keep_alive_owed, tr, w.incarnation.agreed,
+      w.incarnation.send, w.incarnation.recv, rcv,
+      if TcpEffect.moreOwed ({ w with incarnation.ts_recent := tr, incarnation.recv_cold := rcv } : conn.Conn Bf Rn) u
+        then true else w.owes) ?_ ?_
+    · refine bind_ok_of _ hts.1 ?_
+      refine bind_ok_of _ hts.2 ?_
+      refine bind_ok_of u hu ?_
+      unfold TcpEffect.moreOwed TcpEffect.finPending TcpEffect.resendOwed TcpEffect.keepAliveOwed
+      dsimp only
+      cases w.incarnation.send.fin <;> cases w.incarnation.resend <;>
+        cases w.incarnation.keep_alive_owed <;>
+        simp only [bind_ok, uncurry_apply_pair, Bool.or_false, Bool.or_true, Bool.false_or, Bool.true_or,
+          Bool.not_true, Bool.not_false, Bool.not_eq_true', decide_true, decide_false, Bool.false_eq_true,
+          ↓reduceIte, Bool.or_assoc]
+    · cases w.reports.pending <;> rfl
   · refine bind_ok_of false rfl ?_
     simp only [Bool.false_eq_true, ↓reduceIte]
-    cases hao : w.incarnation.ack_owed <;> simp only [Bool.false_eq_true, ↓reduceIte, bind_ok, Bool.true_or, Bool.false_or] <;>
-      split_ifs <;> rfl
+    refine bind_ok_of (w.incarnation.ack_owed || w.owes) ?_ ?_
+    · cases w.incarnation.ack_owed <;> rfl
+    · cases w.reports.pending <;> rfl
 
 end TcpLayerTopDataTakeFastAckStateTail
