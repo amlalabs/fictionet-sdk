@@ -90,7 +90,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- Plain `ArriveObl` for a matched in-flight ICMP `TooBig` arrival on the PMTU
 no-reduction branch (`noCut`), given `TcpTopRel` and the selected row's `RowPathCong`. -/
-theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_path_mtu_no_reduce [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -146,6 +146,8 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     ArriveObl mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue⟩ := hRel.witness
   have hne_cl : row.state ≠ .Closed := by intro hcl; rw [hcl] at hft; exact hft
   exact (arrive_icmp_path_mtu_no_reduce_records (hs'_ck := hs'_ck) now eff p e at_ row reduced msg v6 mtu
@@ -157,7 +159,7 @@ theorem arrive_icmp_path_mtu_no_reduce {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- Carried `ArriveOblPlus` over `TcpTopInvPlus` for a matched in-flight ICMP `TooBig`
 arrival on the PMTU no-reduction branch (`noCut`). -/
-theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_path_mtu_no_reduce_plus [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -211,6 +213,8 @@ theorem arrive_icmp_path_mtu_no_reduce_plus {mem : memory.Memory M Bf Rn Rw Ow}
     (hs'_gen : s'.generation = s.generation := by first | rfl | assumption)
     (hs'_ck : s'.cookies = s.cookies := by first | rfl | assumption) :
     ArriveOblPlus mem laws config key cookieKey s l h now (.Upward (.Error p e)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   obtain ⟨cs, hreads, hrows, hnb, hdue, hrec⟩ := H.witness_records
   exact ArriveOblOver.mono (fun _ _ _ hr => TcpTopInvPlus.of_step hr.1 hr.2 hrec)
     (arrive_icmp_path_mtu_no_reduce_records (hs'_ck := hs'_ck) now eff p e at_ row reduced msg v6 mtu

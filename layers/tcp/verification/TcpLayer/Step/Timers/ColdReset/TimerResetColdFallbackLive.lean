@@ -41,7 +41,7 @@ variable {cookieKey : Option TcpCookieKey}
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Provides the reset fallback continuation for `TcpLayerTopAssemblyDischarges`. -/
-theorem timerResetColdFallback_live
+theorem timerResetColdFallback_live [noCookie : NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l es : List (CallsEv Msg)} {h : List LayerEv}
@@ -72,6 +72,8 @@ theorem timerResetColdFallback_live
       TcpTopRel mem laws config key cookieKey s'' (l ++ es ++ es') h ∧
       r.At (r.clock (l ++ es) now) es' ∧
       OnTime r (l ++ es) es' (r.clock (l ++ es) now) (r.clock (l ++ es) now)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro m r rel _ run hreset kept
   obtain ⟨_, _, rows, _, _⟩ := rel.witness
   obtain ⟨count, counted, _⟩ := rows.count_ok

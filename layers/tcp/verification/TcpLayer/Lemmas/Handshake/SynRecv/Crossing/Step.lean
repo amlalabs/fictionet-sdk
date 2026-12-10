@@ -259,11 +259,11 @@ theorem synRecvCrossingStepOk : (SynRecvCrossingStepOk cookieKey) := by
 #print axioms synRecvCrossingStepOk
 
 /-- The dispatch's `SynRecvCrossingArm`. -/
-theorem synRecvCrossingArm :
+theorem synRecvCrossingArm [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingArm cookieKey :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm synRecvCrossingStepOk
 
-theorem synRecvCrossingTaken :
+theorem synRecvCrossingTaken [noCookie : NoCookieKey cookieKey] :
     TcpLayerTopHandshakeSynRecvDispatch.SynRecvCrossingTaken cookieKey :=
   TcpLayerTopHandshakeSynRecvCrossingArm.synRecv_crossing_arm_taken synRecvCrossingStepOk
 

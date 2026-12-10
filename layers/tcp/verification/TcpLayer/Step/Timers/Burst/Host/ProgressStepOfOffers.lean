@@ -325,12 +325,14 @@ abbrev TimerProgress (cookieKey : Option TcpCookieKey) : Prop :=
         bs s'' < bs s)
 
 /-- Assemble timer progress using preservation of the host relation across preparation. -/
-theorem progress_step_of_prepare_step
+theorem progress_step_of_prepare_step [noCookie : NoCookieKey cookieKey]
     (hprep_rel : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopRel mem laws config key cookieKey s l h →
       ∃ o s' es, (tcpTakes mem).LayerInst.prepare s now = ok (o, s') ∧
         TcpTopRel mem laws config key cookieKey s' (l ++ es) h) :
     TimerProgress mem laws config key cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   refine ⟨rank, retryBurst mem,
     fun now _ hRel hpull => progress_clause1 now hRel hpull,
     fun now _ hRel hpull => progress_clause2 now hRel hpull,
@@ -365,7 +367,7 @@ theorem progress_step_of_prepare_step
 
 /-- Slot-level preservation supplies both preparations needed by the
 progress proof, including the preparation scheduled at the next wake. -/
-theorem progress_step_of_offers
+theorem progress_step_of_offers [noCookie : NoCookieKey cookieKey]
     (offer : ∀ {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv} (now : U64),
       TcpTopRel mem laws config key cookieKey s l h →
       ∀ count, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.count s.rows = ok count →

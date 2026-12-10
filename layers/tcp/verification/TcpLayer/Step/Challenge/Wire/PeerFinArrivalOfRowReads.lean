@@ -155,7 +155,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_quiet_of_challengeCountFour
+theorem peerFin_arrival_quiet_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -174,7 +174,7 @@ theorem peerFin_arrival_quiet_of_challengeCountFour
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival_quiet` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_quiet_of_rowReads
+theorem peerFin_arrival_quiet_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -193,7 +193,7 @@ theorem peerFin_arrival_quiet_of_rowReads
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `ChallengeCountFour`. -/
-theorem peerFin_arrival_of_challengeCountFour
+theorem peerFin_arrival_of_challengeCountFour [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}
@@ -214,7 +214,7 @@ theorem peerFin_arrival_of_challengeCountFour
 
 /-- `TcpLayerTopCloseArrivePeerFin.peerFin_arrival` with `challenge` discharged
 from `RowReadsFour`. -/
-theorem peerFin_arrival_of_rowReads
+theorem peerFin_arrival_of_rowReads [noCookie : NoCookieKey cookieKey]
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now : U64) (b : Bl) (rel : TcpTopRel mem laws config key cookieKey s l h)
     {i : Usize} {row : conn.Conn Bf Rn}

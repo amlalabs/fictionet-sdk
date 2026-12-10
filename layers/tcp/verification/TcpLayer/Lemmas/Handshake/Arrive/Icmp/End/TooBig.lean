@@ -119,7 +119,7 @@ variable {M Bf Rn Rw Ow : Type}
 floor: the clock step selects the row's path, and the native path-MTU cut (or its
 absence) gives the records step. Split out of `arrive_icmp_records`, which sits at its
 heartbeat limit; its hypotheses are the facts that proof has at this branch. -/
-theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_too_big_records [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now eff : U64) (p : U8) (e : fictionet_interface_datagrams.Errored (Slice U8))
@@ -181,6 +181,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     (controlBounds : e.start.val + 8 ≤ e.«end».val ∧ e.«end».val ≤ e.packet.val.length)
     (below : ¬ (if (tcpErroredOf e).ipv6 then mtu < icmp.MTU_MIN_V6 else mtu ≠ 0#u32 ∧ mtu < icmp.MTU_MIN_V4)) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   let v6 : Bool := (tcpErroredOf e).ipv6
   have hreading : icmp.reading msg v6 = ok (.TooBig mtu) := hreading
   have legacyQuote (ipv4 : v6 = false) :
@@ -223,7 +225,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       (by have := hf_i.iss_min; have := hf_i.iss_le_una; omega)
       (by have := hf_i.una_le_next; have := hf_i.next_le_max; have := hf_i.max_lt_limit; omega)
       (span_of_room hf_i.send_room) hlift huna_le hpos_lt
-  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).clock l now
+  let t := (tcpHostForm config.receive_bytes key (tcpCookieTags none)).clock l now
   let pathOffer := hostStaleOffer (toHostLog (l ++ [.clockTick t])) cs (slotRecordId at_ row) incPath
   let pathHanded := hostHandedOff (toHostLog (l ++ [.clockTick t])) cs (slotRecordId at_ row) incPath
   have timeRead : t = eff.val := by
@@ -587,7 +589,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (toHostLog (l ++ [.clockTick t]) ++ (reductionTailTags reported current).map
           (HostEv.conn (slotRecordId at_ row)))
         (Function.update cs (slotRecordId at_ row)
-          (init ++ [incAfterReductionTail reported current])) (tcpCookieTags cookieKey) := by
+          (init ++ [incAfterReductionTail reported current])) (tcpCookieTags none) := by
     let tags := reductionTailTags reported current
     let notice : Entry Msg := .icmp t (tcpErroredOf e)
     let reduction : Entry Msg := .wire (.pathMtuReduced t
@@ -627,7 +629,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
         (toHostLog (l ++ [.clockTick t]) ++ tags.map
           (HostEv.conn (slotRecordId at_ row)))
-        (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags cookieKey)
+        (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags none)
     change readsOf (incAfterReductionTail reported current)
     suffices reads : readsOf (TcpLayerTopDataOnTime.extendOwn incPath (tags.map Tagged.ev)) from
       (congrArg readsOf shape).mp reads
@@ -807,7 +809,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     rw [← List.singleton_append, ← List.append_assoc, toHostLog_append]
     cases current <;> rfl
   have reductionTailCallsTime (reported : U32) (current : Option CongestionVars) :
-      (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t (reductionTailCalls reported current) := by
+      (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At t (reductionTailCalls reported current) := by
     intro event member time read
     cases current <;>
       simp only [reductionTailCalls, reductionTailBatch, reductionTailTags, congestionTail,
@@ -834,8 +836,8 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         let next := incAfterReductionTail reported current
         HostReads (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig
           (toHostLog (l ++ reductionTailCalls reported current))
-          (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags cookieKey) ∧
-        (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).At t (reductionTailCalls reported current) ∧
+          (Function.update cs (slotRecordId at_ row) (init ++ [next])) (tcpCookieTags none) ∧
+        (tcpHostForm config.receive_bytes key (tcpCookieTags none)).At t (reductionTailCalls reported current) ∧
         next.Ok (tcpLocalConfigOf config.receive_bytes) key 0 tcpEndpointConfig pathOffer pathHanded ∧
         TcpLayerTopRowPath.RowPathCong row1 next ∧
         (∀ event ∈ next.proto, ∀ time limit,
@@ -1074,7 +1076,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       rw [← List.singleton_append, ← List.append_assoc]
     have batchReads : HostReads (tcpLocalConfigOf config.receive_bytes) key 0
         tcpEndpointConfig
-        (toHostLog ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)) csNext (tcpCookieTags cookieKey) := by
+        (toHostLog ((l ++ [.clockTick t]) ++ reductionTailBatch reported current)) csNext (tcpCookieTags none) := by
       rw [← logSplit]
       exact nextReads
     have changedPairs := TcpLayerTopFrameHost.changedPairs_of_same step pathRows.1
@@ -1097,11 +1099,11 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       · rfl
       · obtain ⟨tag, tagged, rfl⟩ := List.mem_map.mp member
         exact (quietTag tag tagged).2
-    have latest : (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).latest
+    have latest : (tcpHostForm config.receive_bytes key (tcpCookieTags none)).latest
         (l ++ reductionTailCalls reported current) = t :=
       latest_append_const l (reductionTailCalls reported current) now
         (by simp [reductionTailCalls]) callTimes
-    have postClock : ClockInv mem laws config.receive_bytes key cookieKey final
+    have postClock : ClockInv mem laws config.receive_bytes key none final
         (l ++ reductionTailCalls reported current) := by
       refine hRel.clock_inv.frame [.log, .clock, .rows] ?_ ?_
       · clock_same
@@ -1922,7 +1924,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have rowChecks :=
       path_reduction_row_checks step pathRows.1 rowShape hft selectedLive
         nextSyns congestionWellFormed storedWf postMatch
-    have postRows : RowsInv mem laws config key cookieKey final csNext
+    have postRows : RowsInv mem laws config key none final csNext
         (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostRows.rowsInv_after step pathReads pathRows.1
@@ -1949,12 +1951,12 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
       unfold pendingReports
       rw [pendingReportsFrom_append]
       cases current <;> cases pendingReportsFrom [] l <;> rfl
-    have postKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)) tcpReading
+    have postKept : Kept (tcpHostForm config.receive_bytes key (tcpCookieTags none)) tcpReading
         (l ++ reductionTailCalls reported current)
         (h ++ [.below (.Upward (.Error p e))]) := by
       apply kept_after_path_reduction hRel.kept p e (slotRecordId at_ row) t
         (reported.val - TcpLayerTopRowPathNative.rowIpHeader row) incPath.pair current
-      change (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Allowed
+      change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Allowed
         (l ++ reductionTailCalls reported current)
       refine ⟨⟨csNext, nextReads⟩,
         by rw [owedLog]; exact hRel.kept.allowed.2.1,
@@ -1996,7 +1998,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
     have postDue : DueInv mem laws final csNext (l ++ reductionTailCalls reported current) := by
       rw [logSplit]
       exact TcpLayerTopFrameHostDue.due_after step pathRows.1 pathDue dueChecks
-    have postRel : TcpTopRel mem laws config key cookieKey final
+    have postRel : TcpTopRel mem laws config key none final
         (l ++ reductionTailCalls reported current)
         (h ++ [.below (.Upward (.Error p e))]) := by
       refine
@@ -2116,7 +2118,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         (fun entry member => by
           obtain ⟨record, _, rfl⟩ := List.mem_map.mp member
           rfl)
-    have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key cookieKey s cs final
+    have cutStep : TcpLayerTopRowsInvPlus.RecordsStep mem laws config key none s cs final
         (l ++ reductionTailCalls reported current) :=
       ⟨csNext, nextReads, postRows, postBefore, postDue, fun hold =>
         TcpLayerTopRowsInvPlus.recordsInv_after step
@@ -2134,7 +2136,7 @@ theorem arrive_icmp_too_big_records {mem : memory.Memory M Bf Rn Rw Ow}
         exact Nat.le_of_eq ((congrArg UScalar.val finalClock).trans timeRead.symm)
       have oldClock : sClock.clock.val ≤ t := step.clk_le.trans newClock
       intro recoverable
-      change (tcpHostForm config.receive_bytes key (tcpCookieTags cookieKey)).Recoverable
+      change (tcpHostForm config.receive_bytes key (tcpCookieTags none)).Recoverable
         (l ++ reductionTailCalls reported current) t
       rw [logSplit]
       exact onTime_path_reduction clockedRel pathReads pathRows.1 oldActive selected

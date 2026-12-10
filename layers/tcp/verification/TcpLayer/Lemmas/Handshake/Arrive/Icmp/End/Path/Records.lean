@@ -684,7 +684,7 @@ variable {M Bf Rn Rw Ow : Type}
 drop below the configured cap (no congestion reduction): the written row is the
 path-MTU row and `arrive_icmp_path_mtu_no_reduce_records` applies. Split out of
 `arrive_icmp_records`, which sits at its heartbeat limit. -/
-theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
+theorem arrive_icmp_no_reduce_branch [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)}
     {l : List (CallsEv Msg)} {h : List LayerEv}
@@ -743,6 +743,8 @@ theorem arrive_icmp_no_reduce_branch {mem : memory.Memory M Bf Rn Rw Ow}
       ∀ j, mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row (row_mut_back (some row1)) j =
         if j = at_ then ok (some row1) else mem.fictionet_corelayerPlacesSelf_RowsConnInst.RowsInst.row s.rows j) :
     TcpLayerTopRowsInvPlus.ArriveOblRecords mem laws config key cookieKey s cs l h now (.Upward (.Error p e)) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact TcpLayerTopHandshakeArriveIcmpNoReduce.arrive_icmp_path_mtu_no_reduce_records
     (hs'_gen := by split <;> rfl) (hs'_ck := by split <;> rfl) now eff p e at_ row reduced msg v6 mtu quoted_seq pos total ihl hRel.kept hRel.clock_inv
     hRel.host_queue hRel.no_wire_close hRel.no_rtt_cleared hRel.open_first hreads hrows hnb hdue

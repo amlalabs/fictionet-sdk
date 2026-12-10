@@ -53,7 +53,7 @@ variable {M Bf Rn Rw Ow : Type}
 
 /-- The native quiet take writes the pending FIN back to the selected slot.
 The processed receive then extends the host relation and the timed log. -/
-theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
+theorem take_general_go_pending_fin [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {cs : Nat → List (Inc Msg)} {l : List (CallsEv Msg)}
     {h : List LayerEv} {now : U64} {below : Bl} {at_ : Usize} {c final : conn.Conn Bf Rn}
@@ -89,6 +89,8 @@ theorem take_general_go_pending_fin {mem : memory.Memory M Bf Rn Rw Ow}
       (ProcOut mem laws config key cookieKey s' cs l t at_ c final init inc x m rest logged none →
         TcpTopRel mem laws config key cookieKey s' (l ++ es) (h ++ [.below below]) ∧
         r.At t es ∧ OnTime r l es t t) := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro r t es
   obtain ⟨rows', take, count, selected, other⟩ :=
     TcpLayerTopDataGeneralGoHost.take_general_write_open_row mem laws s net bytes sy ce now

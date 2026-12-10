@@ -295,7 +295,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
   {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietEst`** from the proved arms. -/
-theorem dataQuietEst_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+theorem dataQuietEst_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
     (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
     (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
     (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
@@ -328,6 +328,8 @@ theorem dataQuietEst_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey)) (
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by simp [IsOpenDataState, hst]
@@ -338,7 +340,7 @@ theorem dataQuietEst_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey)) (
 
 /-- **Direct `TcpTopInvPlus` discharge of `dataQuietOther`** (`FinWait1`, `FinWait2`,
 `CloseWait`) from the proved arms. -/
-theorem dataQuietOther_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
+theorem dataQuietOther_plus_of_arms [noCookie : NoCookieKey cookieKey] (keptJoin : (OtherGoKeptJoinStep cookieKey)) (closeWait : (OtherGoCloseWaitStep cookieKey))
     (sackEntry : (OtherGoEstSackEntryStep cookieKey)) (zeroWindow : (OtherGoEstZeroWindowStep cookieKey))
     (finWaitSame : (OtherGoFinWaitSameStep cookieKey))
     (estCut : (OtherGoEstAdvCutStep cookieKey)) (quietCut : (OtherGoEstQuietCutStep cookieKey))
@@ -372,6 +374,8 @@ theorem dataQuietOther_plus_of_arms (keptJoin : (OtherGoKeptJoinStep cookieKey))
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro _ l h now b _ proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce relPlus hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by

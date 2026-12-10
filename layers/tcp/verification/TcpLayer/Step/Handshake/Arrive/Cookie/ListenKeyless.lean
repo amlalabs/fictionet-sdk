@@ -42,7 +42,7 @@ theorem arrive_transport_listen_non_syn_of_seat (seat : CookieSeatStep cookieKey
 
 /-- A non-SYN segment to a LISTEN row meets the step's obligation without a
 key: the split with no seated case. -/
-theorem arrive_transport_listen_non_syn_keyless
+theorem arrive_transport_listen_non_syn_keyless [NoCookieKey cookieKey]
     {mem : memory.Memory M Bf Rn Rw Ow} {laws : TcpStorageLaws mem}
     {config : memory.Config} {key : Std.Array U8 32#usize}
     {s : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}

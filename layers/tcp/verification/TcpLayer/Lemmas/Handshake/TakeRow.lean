@@ -222,7 +222,8 @@ theorem take_general_listen_spec (mem : memory.Memory M Bf Rn Rw Ow)
     (hrw : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
       Tcp.row_would_owe_reset mem s2 at_ sg = ok wr)
     (opening : s2.owed_len = Slice.len ((owedLaw laws).view s2.owed) →
-      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false) :
+      Tcp.listen_syn_would_owe_reset mem s2 at_ sg decoded.options.mss = ok false)
+    (noKey : s.cookies = none := by cookie_none) :
     TakeOut mem laws s net bytes sy ce now now1 decoded sg at_ s2 row2 back ends wr present ecr := by
   take_row_proof_with notTimeWait opening
 

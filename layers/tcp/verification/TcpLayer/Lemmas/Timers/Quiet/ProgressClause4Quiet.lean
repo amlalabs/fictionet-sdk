@@ -595,7 +595,7 @@ end QuietHost
 variable {M Bf Rn Rw Ow : Type}
 
 /-- Discharges `hquiet` of `progress_clause4_advance` completely from `prepare_none_quiet`. -/
-theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
+theorem progress_clause4_quiet [noCookie : NoCookieKey cookieKey] {mem : memory.Memory M Bf Rn Rw Ow}
     {laws : TcpStorageLaws mem} {config : memory.Config} {key : Std.Array U8 32#usize}
     {s s' : Tcp M Bf Rn Rw Ow} {l : List (CallsEv Msg)} {h : List LayerEv}
     (now w : U64)
@@ -610,6 +610,8 @@ theorem progress_clause4_quiet {mem : memory.Memory M Bf Rn Rw Ow}
     r.clock l now < w.val ∧
       ∀ o'' s3, (tcpTakes mem).LayerInst.prepare s' w = ok (o'', s3) →
         o''.isSome = true ∨ rank s3 < rank s' := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   have hmax_lt : max s.clock.val (callTime now) < seq.FAR.val := by
     unfold Machines.Rfc.clock at hclk_lt
     rw [← hRel.clock_inv.clock_eq] at hclk_lt

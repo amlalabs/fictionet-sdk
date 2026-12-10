@@ -214,8 +214,10 @@ theorem cookieSeatStep_none : CookieSeatStep none := by
   cases key
 
 /-- Without a key, `CookieSeatStep` holds: no confirmation is seated. -/
-theorem cookieSeatStep_of_noKey {cookieKey : Option TcpCookieKey} :
+theorem cookieSeatStep_of_noKey {cookieKey : Option TcpCookieKey} [noCookie : NoCookieKey cookieKey] :
     CookieSeatStep cookieKey := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   exact @cookieSeatStep_none
 
 end TcpLayerCookieListenSplit

@@ -73,7 +73,7 @@ variable {M Bf Rn Rw Ow : Type} {mem : memory.Memory M Bf Rn Rw Ow}
 `FinWait2` and `CloseWait` discharge `CrossingOffers` unconditionally; only
 `FinWait1` with `SND.UNA = ISS` invokes `unaIssCrossingOffers` (rewritten along
 `effNow base effective = effNow s now`). -/
-theorem dataQuietOther_live
+theorem dataQuietOther_live [noCookie : NoCookieKey cookieKey]
     (challengeCountOk : ∀ (L : List (CallsEv Msg)) (nm : Nat) (row : conn.Conn Bf Rn) (inc : Inc Msg),
       RowMatchesInc (bufLaw laws) (runsLaw laws) L nm row inc →
       row.incarnation.challenge.count.val ≤ TcpLayerTopDataRfcRx.challengeCountSince
@@ -112,6 +112,8 @@ theorem dataQuietOther_live
         ∃ i after es, Tcp.take_general mem base net bytes sy ce effective = ok (.Row i, after) ∧
           TcpTopRel mem laws config key cookieKey after ((l ++ prelude) ++ es) (h ++ [.below b]) ∧
           r.At t es ∧ OnTime r (l ++ prelude) es t t := by
+  have noCookieEq := noCookie.eq
+  subst noCookieEq
   intro s l h now b rel0 proto dg src dst net bytes sy ce base effective at_ row _ _ _
     hb ha hn hd huni hsy hce hroute rel hclk htarg hst hnotDue
   have hopen : IsOpenDataState row.state := by
