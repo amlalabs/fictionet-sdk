@@ -10,6 +10,8 @@ import FictionetLayerIpCounted.reasm_Reassembly_abandon
 
 open Aeneas Aeneas.Std Result Counted
 
+counted_work fictionet_proto_ip.Counted.ipv6.fragment_at
+
 set_option autoImplicit false
 
 namespace fictionet_layer_ip.Counted
@@ -40,26 +42,75 @@ theorem v6.gather_capacity_work
     Bounded (v6.gather memoryMemoryInst ip now cast p h at_f)
       (v6.gatherBound N p.length ip.reasm.count.val ip.host.icmp.size.val ip.host.v4_len.val
         ip.host.routes4_len.val ip.host.groups4_len.val ip.host.v6_len.val ip.host.routes6_len.val) := by
-  have hExpire := fun key => Ip.expire_key_actual_work memoryMemoryInst ip key now N hRead hMut
-  have hExpireFrame := Ip.expire_key_capacity_sizes memoryMemoryInst ip
   have hComplete := fun r j => reasm.Reassembly.complete.work memoryMemoryInst r j N hRead
   have hKeep := fun r j headers => reasm.Reassembly.keep_headers.work memoryMemoryInst r j headers N hMut
   have hPlace := fun r j start data overlaps => reasm.Reassembly.place.work memoryMemoryInst r j start data overlaps N hRead hMut
   have hFree := fun r j => reasm.Reassembly.free.work memoryMemoryInst r j (hMut r.memory)
   have hReassembled := fun st t j => v6.reassembled_capacity_work memoryMemoryInst st t j N hRead hMut
-  have hSlotCount := v4.slot_for_count memoryMemoryInst
-  have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
-  have hPlaceCount := reasm.Reassembly.place_count memoryMemoryInst
-  have hMarkCount := reasm.Reassembly.mark_ecn_count memoryMemoryInst
-  have hEndsCount := reasm.Reassembly.ends_count memoryMemoryInst
-  have hFreeCount := reasm.Reassembly.free_count memoryMemoryInst
-  have hAbandonCount := reasm.Reassembly.abandon_count memoryMemoryInst
   unfold v6.gather
-  bound_walk_split
-  bound_prep
-  all_goals
-    simp only [v6.gatherBound, v6.reassembledBound, maintenanceHostBound, v6.reportBound, Nat.mul_add]
-    try simp only [show (0#usize : Usize).val = 0 from rfl, Nat.sub_zero, Nat.zero_max, Nat.max_zero] at *
-    scalar_tac
+  apply Bounded.bind_tick_sub
+  · apply Bounded.bind_sub (fictionet_proto_ip.Counted.ipv6.fragment_at.work p at_f)
+    · intro option _ _
+      cases option with
+      | none => exact Bounded.pure_le _ _
+      | some frag =>
+        dsimp only
+        apply Bounded.bind_lift
+        intro i hi
+        apply Bounded.bind_lift
+        intro start hStart
+        apply Bounded.bind_lift
+        intro i1 hi1
+        apply Bounded.bind_lift
+        intro data hData
+        apply Bounded.bind_lift
+        intro b hb
+        split
+        · exact Bounded.pure_le _ _
+        · split
+          · exact Bounded.pure_le _ _
+          · split
+            · exact Bounded.pure_le _ _
+            · apply Bounded.bind_lift
+              intro i4 hi4
+              split
+              · exact Bounded.pure_le _ _
+              · apply Bounded.bind_sub (K₁ := 0)
+                · split <;> exact Bounded.pure _
+                · intro eff _ _
+                  apply Bounded.bind_lift
+                  intro stop hStop
+                  apply Bounded.bind_sub (Ip.expire_key_actual_work memoryMemoryInst ip _ now N hRead hMut)
+                  · intro ip1 c hKey
+                    have hk := Ip.expire_key_capacity_sizes memoryMemoryInst ip _ now hKey
+                    rcases hk with ⟨hc, hs, hl, hv4, hr4, hg4, hv6, hr6, hg6⟩
+                    apply Bounded.bind_sub (v4.slot_for.work memoryMemoryInst ip1.reasm _ _ _)
+                    · intro slot cSlot hSlot
+                      have hSlotCount := v4.slot_for_count memoryMemoryInst ip1.reasm _ _ _ slot cSlot hSlot
+                      rcases slot with ⟨j, r⟩
+                      dsimp only at hSlotCount
+                      dsimp only
+                      split
+                      · exact Bounded.pure_le _ _
+                      · have hKeepCount := reasm.Reassembly.keep_headers_count memoryMemoryInst
+                        have hPlaceCount := reasm.Reassembly.place_count memoryMemoryInst
+                        have hMarkCount := reasm.Reassembly.mark_ecn_count memoryMemoryInst
+                        have hEndsCount := reasm.Reassembly.ends_count memoryMemoryInst
+                        have hFreeCount := reasm.Reassembly.free_count memoryMemoryInst
+                        have hAbandonCount := reasm.Reassembly.abandon_count memoryMemoryInst
+                        bound_walk_split
+                        bound_prep
+                        all_goals
+                          simp only [v6.gatherBound, v6.reassembledBound, maintenanceHostBound, v6.reportBound, Nat.mul_add]
+                          scalar_tac
+                    · simp only [v6.gatherBound, v6.reassembledBound, maintenanceHostBound, v6.reportBound, Nat.mul_add]
+                      scalar_tac
+                  · unfold v6.gatherBound
+                    omega
+                · omega
+    · unfold v6.gatherBound
+      bound_le
+  · unfold v6.gatherBound
+    omega
 
 end fictionet_layer_ip.Counted
