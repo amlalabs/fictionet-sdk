@@ -46,6 +46,7 @@ fictionet_layer_link.discovery.Link.ready_ns_loop
 fictionet_layer_link.discovery.Link.refresh_deadlines_loop0
 fictionet_layer_link.discovery.Link.refresh_deadlines_loop1
 fictionet_layer_link.discovery.Link.remove_router_loop
+fictionet_layer_link.discovery.Link.report
 fictionet_layer_link.discovery.Link.resolve_owed_na_loop
 fictionet_layer_link.discovery.Link.router_place_loop
 fictionet_layer_link.discovery.Link.router_victim_loop
