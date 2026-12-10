@@ -7,11 +7,23 @@ each hypothesis `h : A` (the rule's first premise, a step's run), close the
 other premises `Bⱼ` with hypotheses and add `C`; repeated until nothing new is
 added (at most eight rounds). A host bound reads the state its steps leave
 this way: `RowsHeld` of each table an arrival writes, `P` of each row it
-reads. Only the rule's own metavariables are assigned. -/
+reads. Only the rule's own metavariables are assigned. A goal that is a
+comparison is left as it is: its facts are the counts' (`bound_prep`). -/
 
 open Lean Meta Elab Tactic
 
 namespace TcpWork
+
+/-- What a premise is about: for `x = y`, the function `x` applies (the twin
+a run runs, through `C.run`); else the proposition's own head. -/
+partial def factKey (e : Expr) : Option Name :=
+  let e := e.cleanupAnnotations
+  if e.isAppOfArity ``Eq 3 then
+    let lhs := (e.getArg! 1).cleanupAnnotations
+    let lhs := if lhs.getAppFn.constName? == some `Counted.C.run && lhs.getAppNumArgs ≥ 2 then
+      lhs.getArg! 1 else lhs
+    lhs.getAppFn.constName?
+  else e.getAppFn.constName?
 
 /-- The rule `rule` with its first proposition premise `h` and the others
 closed by hypotheses; `none` when it does not apply. -/
@@ -24,13 +36,18 @@ def forwardWith (rule : Expr) (h : LocalDecl) (hyps : Array LocalDecl) :
     for m in ms do
       if ← isProp (← inferType m) then props := props.push m
     let some p0 := props[0]? | return none
-    unless ← isDefEq (← inferType p0) h.type do return none
+    let p0ty ← instantiateMVars (← inferType p0)
+    let hty ← instantiateMVars h.type
+    unless factKey p0ty == factKey hty && (factKey p0ty).isSome do return none
+    unless ← isDefEq p0ty hty do return none
     p0.mvarId!.assign (mkFVar h.fvarId)
     for p in props[1:] do
       if ← p.mvarId!.isAssigned then continue
       let pty ← instantiateMVars (← inferType p)
+      let key := factKey pty
       let mut found := false
       for d in hyps do
+        if key.isSome && factKey (← instantiateMVars d.type) != key then continue
         if ← isDefEq pty d.type then
           p.mvarId!.assign (mkFVar d.fvarId)
           found := true
@@ -42,6 +59,8 @@ def forwardWith (rule : Expr) (h : LocalDecl) (hyps : Array LocalDecl) :
 
 elab "held_forward " "[" rs:ident,* "]" : tactic => withMainContext do
   let mut g ← getMainGoal
+  let tgt ← instantiateMVars (← g.getType)
+  if tgt.isAppOfArity ``LE.le 4 || tgt.isAppOfArity ``LT.lt 4 then return
   for _ in [0:8] do
     let mut added := false
     let (rules, hyps) ← g.withContext do
@@ -49,6 +68,7 @@ elab "held_forward " "[" rs:ident,* "]" : tactic => withMainContext do
         let d ← getLocalDeclFromUserName r.getId
         pure (mkFVar d.fvarId)
       let hyps := ((← getLCtx).decls.toList.filterMap id).filter (!·.isImplementationDetail)
+      let hyps ← hyps.filterM fun d => isProp d.type
       pure (rules, hyps.toArray)
     let mut known : Array Expr := ← g.withContext (hyps.mapM fun d => instantiateMVars d.type)
     for rule in rules do
