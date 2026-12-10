@@ -92,8 +92,7 @@ theorem take_general_syn_sent_unsent_ack_full
     (noRst : ((sg.flags &&& arrive.RST) != 0#u8) = false)
     (ackSet : ((sg.flags &&& arrive.ACK) != 0#u8) = true)
     (readRing : mem.coreconvertAsRefSelf_OwedSliceOwedInst.as_ref stepped.owed = ok ring)
-    (full : stepped.owed_len = Slice.len ring)
-    (noKey : tcp.cookies = none := by cookie_none) :
+    (full : stepped.owed_len = Slice.len ring) :
     Tcp.take_general mem tcp net bytes sy ce now = ok (.Untaken, stepped) := by
   obtain ⟨ack, _, reset⟩ := TcpLayerTopHandshakeSynSentTake.row_would_owe_reset_synSent_spec
     mem stepped slot row sg selected state unaBound
