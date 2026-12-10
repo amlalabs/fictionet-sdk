@@ -20,6 +20,7 @@ theorem assemble.insert_len (rows : Slice assemble.Run) (len i : Std.Usize) (sta
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     subst he
     bound_sat
+    dsimp only
     scalar_tac
 
 theorem assemble.remove_len (rows : Slice assemble.Run) (len i count : Std.Usize)
@@ -32,6 +33,7 @@ theorem assemble.remove_len (rows : Slice assemble.Run) (len i count : Std.Usize
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     subst he
     bound_sat
+    dsimp only
     scalar_tac
 
 theorem assemble.merge_from_len (rows : Slice assemble.Run) (len i : Std.Usize) («end» : Std.U64)
@@ -45,6 +47,7 @@ theorem assemble.merge_from_len (rows : Slice assemble.Run) (len i : Std.Usize) 
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     subst he
     bound_sat
+    dsimp only
     scalar_tac
 
 theorem assemble.add_at_len (rows : Slice assemble.Run) (len : Std.Usize) (start «end» : Std.U64)
@@ -61,6 +64,7 @@ theorem assemble.add_at_len (rows : Slice assemble.Run) (len : Std.Usize) (start
     | (obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
        subst he
        bound_sat
+       dsimp only
        scalar_tac)
 
 theorem assemble.Runs.add_at_len {E : Type _}
@@ -76,6 +80,7 @@ theorem assemble.Runs.add_at_len {E : Type _}
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     subst he
     bound_sat
+    dsimp only
     scalar_tac
 
 theorem assemble.Runs.add_len {E : Type _}
@@ -84,13 +89,14 @@ theorem assemble.Runs.add_len {E : Type _}
     (self : assemble.Runs E) (start «end» : Std.U64) (out : Bool × assemble.Runs E)
     (c : Nat) (h : (assemble.Runs.add i1 i2 self start «end»).run = ok (out, c)) :
     out.2.len.val ≤ self.len.val + 1 := by
-  have added := assemble.Runs.add_at_len
+  have added := @assemble.Runs.add_at_len E i1 i2
   unfold assemble.Runs.add at h
   run_walk h
   all_goals
     obtain ⟨he, -⟩ := Counted.run_pure_value_ok h
     subst he
     bound_sat
+    dsimp only
     scalar_tac
 
 end fictionet_layer_tcp.Counted
