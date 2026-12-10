@@ -180,6 +180,22 @@ fn proof_rank(l: &Link<Arrays>) -> u128 {
 fn burst(l: &Link<Arrays>) -> u128 {
     let own = &l.nd.own[..l.nd.own_len];
     let tentative = |o: &&crate::nd::Own| matches!(o.state, OwnState::Tentative);
+    let retry: u128 = own
+        .iter()
+        .filter(tentative)
+        .filter(|o| o.dad.sent == 0)
+        .map(|o| match o.refused {
+            When::Never => 1u128 << 64,
+            When::At(t) => (1u128 << 64) - 1 - u128::from(t),
+        })
+        .sum();
+    (link_burst(l) << 67) + retry
+}
+
+/// `LinkLayerWakeProgress.linkBurst`.
+fn link_burst(l: &Link<Arrays>) -> u128 {
+    let own = &l.nd.own[..l.nd.own_len];
+    let tentative = |o: &&crate::nd::Own| matches!(o.state, OwnState::Tentative);
     let unsent = own
         .iter()
         .filter(tentative)
@@ -196,17 +212,21 @@ fn burst(l: &Link<Arrays>) -> u128 {
         .filter(|n| matches!(n.kept, Kept::Unresolved) && matches!(n.want, crate::Want::Yes))
         .map(|n| 3u128.saturating_sub(u128::from(n.sent)))
         .sum();
-    let link_burst = core_wake_rank(l) + l.owed_len as u128 + unsent + rs + arp;
-    let retry: u128 = own
+    core_wake_rank(l) + l.owed_len as u128 + unsent + rs + arp
+}
+
+/// `LinkNoHangs.silentMeasure`: `5 * linkBurst` plus the tentative
+/// addresses whose solicitation was not refused at the clock a call at
+/// `now` moves the link to. Every `unsent` at one time lowers it.
+fn silent_measure(l: &Link<Arrays>, now: u64) -> u128 {
+    let t = at_clock(l, now).now;
+    let unrefused = l.nd.own[..l.nd.own_len]
         .iter()
-        .filter(tentative)
-        .filter(|o| o.dad.sent == 0)
-        .map(|o| match o.refused {
-            When::Never => 1u128 << 64,
-            When::At(t) => (1u128 << 64) - 1 - u128::from(t),
+        .filter(|o| {
+            matches!(o.state, OwnState::Tentative) && !matches!(o.refused, When::At(x) if x == t)
         })
-        .sum();
-    (link_burst << 67) + retry
+        .count() as u128;
+    5 * link_burst(l) + unrefused
 }
 
 /// Whether the layer below deferred a frame at the clock a call at `now`
@@ -298,6 +318,7 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
         let (before, rank_before, due_here) = (work(l, now), rank(l), l.wake() <= now);
         let (burst_before, deferred_before, proof_rank_before) =
             (burst(l), deferred_at_clock(l, now), proof_rank(l));
+        let measure_before = silent_measure(l, now);
         let m = if let Some(h) = l.prepare(now) {
             match if takes_all { 2 } else { rng.below(4) } {
                 0 => {
@@ -394,6 +415,20 @@ fn settle(l: &mut Link<Arrays>, now: u64, rng: &mut Rng, seen: &mut Seen, takes_
                 seen,
                 checked,
                 format!("the proof's work did not fall ({m:?})"),
+            );
+        }
+        if m == Move::Unsent && silent_measure(l, now) >= measure_before {
+            note(
+                seen,
+                checked,
+                String::from("an unsent kept the silent measure"),
+            );
+        }
+        if deferred_before && matches!(m, Move::Unsent | Move::Deferred | Move::Emitted) {
+            note(
+                seen,
+                checked,
+                String::from("prepare offered a frame after a deferral at the clock"),
             );
         }
         if work(l, now) >= before {

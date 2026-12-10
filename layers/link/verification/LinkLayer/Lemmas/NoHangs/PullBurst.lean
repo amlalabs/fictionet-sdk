@@ -91,7 +91,7 @@ theorem pull_up_burst {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
       rw [post.run, ok.injEq] at h2
       subst h2
       have b := linkBurst_timers_le inva hdue post.run
-      exact ⟨ha ▸ b.1, hr ▸ b.2.2.2, post.deferred_eq, post.now_eq, q', post.inv⟩
+      exact ⟨ha ▸ b.1, hr ▸ (b.2.2.2 _ dadRetryWeight_tentOnly : dadRetryRank _ ≤ dadRetryRank _), post.deferred_eq, post.now_eq, q', post.inv⟩
     · rw [ok.injEq] at h2
       subst h2
       exact ⟨le_refl _, le_refl _, rfl, rfl, _, inva⟩
