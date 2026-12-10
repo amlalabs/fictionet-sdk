@@ -38,7 +38,8 @@ def loop3Fields (link : StackLink) :=
     link.nd.enabled, link.nd.enabled_at, link.nd.rs_delay, link.nd.last_rs,
     link.nd.ns_unheld, link.nd.dest_next, link.owed, link.owed_start,
     link.owed_len, link.owed_up, link.owed_up_start, link.owed_up_len,
-    link.upward_notices, link.now, link.due, link.arp_due)
+    link.upward_notices, link.now, link.due, link.arp_due,
+    link.deferred, link.last_deferral, link.prior_deferral)
 
 /-- A property of the link that every `request(now, Withdraw _)` keeps
 holds of the link `configure_loop3` answers. -/
