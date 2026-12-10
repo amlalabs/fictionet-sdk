@@ -5,7 +5,7 @@
 //! segments) and after the host's own sends.
 #![allow(missing_docs, clippy::pedantic, clippy::nursery)]
 
-use crate::common::{Host, made_rows as made};
+use crate::common::{Host, Opens, made_rows as made};
 use fictionet_layer_tcp::{Arrived, Bound, Syns};
 use fictionet_proto_tcp::segment::{self, Network, Outgoing, Summary};
 
