@@ -392,7 +392,7 @@ theorem DisabledV6EthInv.mark {c : _root_.Link.Calls.Config} {s : ArrayLink} {q 
   fresh := inv.fresh
 
 /-- Helper: rebuild `DisabledV6EthInv` after an ARP-only transition from `(s, q)` to `(s', q')`. -/
-protected theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
+theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLink}
     {q q' : _root_.Link.Calls.State}
     (inv : DisabledV6EthInv c s q)
     (hd : s'.device_mtu = s.device_mtu) (hnd : s'.nd = s.nd) (hdue : s'.due = s.due)
@@ -436,7 +436,7 @@ protected theorem mk_disabled_inv {c : _root_.Link.Calls.Config} {s s' : ArrayLi
     cap := hcap
     fresh := hfresh }
 
-protected theorem disabled_kept_extend {c : _root_.Link.Calls.Config}
+theorem disabled_kept_extend {c : _root_.Link.Calls.Config}
     {q q' : _root_.Link.Calls.State} {l es : List _root_.Link.Calls.Ev}
     {h xs : List (Machines.Calls.Ev (fictionet_interface_frames.Wire (Slice U8))
       (fictionet_interface_packets.ToIp (Slice U8))
@@ -458,7 +458,7 @@ protected theorem disabled_kept_extend {c : _root_.Link.Calls.Config}
   rw [← linkReading_eq_core] at hkept hb ha hu hd ⊢
   exact kept_extend hrun hes hkept hb ha hu hd
 
-protected theorem disabled_refused {c : _root_.Link.Calls.Config} {s : ArrayLink}
+theorem disabled_refused {c : _root_.Link.Calls.Config} {s : ArrayLink}
     {l : List _root_.Link.Calls.Ev} {h} (now : U64) (why : fictionet_interface_packets.Taken)
     (hrel : DisabledV6EthRel c s l h) :
     ∃ s'' es', linkTakes.refused s now why = ok s'' ∧

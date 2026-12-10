@@ -16,7 +16,7 @@ namespace LinkLayerDisabledV6Eth
 theorem wake_eq_shadow (s : ArrayLink) :
     linkLayer.wake s = linkLayer.wake (shadowLink s) := rfl
 
-protected theorem nd_ready_idle_raw {s : ArrayLink} {now : U64}
+theorem nd_ready_idle_raw {s : ArrayLink} {now : U64}
     (hown0 : s.nd.own_len = 0#usize)
     (hce : ∀ nb ∈ s.nd.cache.val, nb.address = 0#u128)
     (hsol : s.nd.solicit_at = core.num.U64.MAX) :
@@ -67,7 +67,7 @@ theorem ready_dad_zero {s : ArrayLink} {now : U64} {q : _root_.Link.Calls.State}
     discovery.Link.ready_dad Mem s now = ok 0#usize :=
   (nd_ready_idle_raw hne.own_len_zero hne.cache_empty hne.solicit_at_max).1
 
-protected theorem ring_at_mem {s : ArrayLink} {k idx : Usize} {item : Owed}
+theorem ring_at_mem {s : ArrayLink} {k idx : Usize} {item : Owed}
     (hklt : k.val < s.owed_len.val)
     (hidxv : idx.val = (s.owed_start.val + k.val) % 8)
     (hitem : Slice.index_usize s.owed.to_slice idx = ok item) :

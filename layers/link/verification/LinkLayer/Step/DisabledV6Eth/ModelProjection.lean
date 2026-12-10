@@ -297,7 +297,7 @@ theorem unshadow_address4 {c : _root_.Link.Calls.Config} {s : ArrayLink}
 
 /-! ## Section 2b: Projecting `shadowCfg` ARP/IPv4 runs to `c` -/
 
-protected theorem nd_wire_len_gt_60 {maxMtu : Nat} {s : Sender} {cause : Cause} {body : Body}
+theorem nd_wire_len_gt_60 {maxMtu : Nat} {s : Sender} {cause : Cause} {body : Body}
     {opts : List RawOption} {ip : IpFields} {icmp : _root_.Link.Bytes}
     {r : _root_.Link.Eth.Request} {w : _root_.Link.Bytes}
     (h : EncodesInEthernetUpTo maxMtu s cause body opts ip icmp r w) :
@@ -848,7 +848,7 @@ theorem project_arp_runs {c : _root_.Link.Calls.Config}
       | bareIpOut _ => exact absurd hst.1 (by simp [shadowCfg, hbare])
   exact haux hrun habove hup hbelow_ok hdown_ok howedUp_v4
 
-protected theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
+theorem stateInv_replace_nd {c : _root_.Link.Calls.Config} {s1 s2 : ArrayLink}
     {q1 q2 : _root_.Link.Calls.State}
     (inv1 : StateInv c s1 q1) (inv2 : StateInv c s2 q2)
     (hnd : s2.nd = s1.nd) (hnow : s2.now = s1.now)
