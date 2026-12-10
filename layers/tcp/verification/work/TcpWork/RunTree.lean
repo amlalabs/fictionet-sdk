@@ -89,6 +89,10 @@ elab "run_tree " h:ident : tactic => do
           g.replaceLocalDeclDefEq decl.fvarId (mkAppN ty.getAppFn #[ty.getArg! 0, lhs', rhs])
         return some (g', act')
       let some (g, act) := found | out := out.push g; continue
+      -- The run before this step, cleared from the goals the step makes (a
+      -- large run hypothesis kept in every branch slows what reads them).
+      let old ← g.withContext do
+        return ((← getLCtx).findFromUserName? hn).map (·.fvarId)
       let env ← getEnv
       -- The term whose `match` to case, if the step is one.
       let (kind, matchTerm) : String × Expr :=
@@ -109,6 +113,7 @@ elab "run_tree " h:ident : tactic => do
         continue
       setGoals [g]
       let s ← saveState
+      let before := todo.length
       try
         match kind with
         | "bind" =>
@@ -173,6 +178,12 @@ elab "run_tree " h:ident : tactic => do
                 todo := todo ++ [sg']
               done := true
           unless done do throwError "no discriminant to case"
+        -- Clear the old run from the goals this step added (at the end of `todo`).
+        if let some fv := old then
+          let (keep, added) := todo.splitAt before
+          let added ← added.mapM fun g' => do
+            try g'.clear fv catch _ => pure g'
+          todo := keep ++ added
       catch _ =>
         s.restore
         out := out.push g
