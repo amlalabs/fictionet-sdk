@@ -55,7 +55,7 @@ theorem Host.add4.work
   unfold Host.add4
   bound_walk_split
   bound_prep
-  all_goals first | scalar_tac | omega
+  all_goals first | scalar_tac | omega | (simp only [Slice.len_val] at *; nlinarith)
 
 theorem Host.add6.work
     (mem : memory.Memory M A4 A6 R4 R6 Sl Re Ms Mb P4 P6)
