@@ -26,6 +26,7 @@ theorem address_report_work (link : ArrayLink) (address : U128)
       ((Counted.down_iff_okThen _ _).mp (nd.Nd.owned.down Mem link.nd)) (s, c) run
     rw [slRun] at native
     have eq := Result.ok_injective native
+    change sl = s at eq
     subst s
     unfold nd.own_place_in
     apply (Bounded.bind_tick (K := 4))
