@@ -522,7 +522,8 @@ theorem synRecvGoStep_of [noCookie : NoCookieKey cookieKey] (withSyn : (SynRecvG
     have fields := TcpLayerTopHandshakeSynRecvGoOpen.synRecv_go_open_fields
       (l' := (l ++ procEv (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) inc.pair (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp) segIn.ip :: (advRest (slotRecordId at_ ({ row with now := eff } : conn.Conn Bf Rn)) (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp).t optRtt optUrg optCong emitCwndRed []))) (nm' := slotRecordId at_ c') (c := ({ row with now := eff } : conn.Conn Bf Rn)) (x := (openRx ({ row with now := eff } : conn.Conn Bf Rn) eff.val segIn.bytes (arrOf srcA dstA segIn seg).arrival .process (ceHonOf segIn.facts.ce ({ row with now := eff } : conn.Conn Bf Rn) seg) q samp)) (m := segIn.ip)
       (optRtt := optRtt) (optUrg := optUrg)
-      htrR hsr timedSlot hm1 readsC hrec env hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1
+      htrR hsr timedSlot hm1.butKarn readsC.synrecv_max readsC.syn_recv_fresh readsC.ecn_may_mark
+      (TcpLayerTopHandshakeSynRecvGoOpen.synAckOwed_of_reads readsC hsr env.una_iss hiss_max) hrec.rto_sync env hshift hlo env.recv_win hruns hroomR hnotB hseg hflags.1
       hsyn hflags.2 hgv hrfin hnoKept F.text_fit hgoA hgen rfl rfl rfl rfl rfl hcex hpostA.2.1 huna'
       (fun ack' hl' _ tv' htv' => by
         have hl2 : seq.lift_seq row.send.una sg.ack = ok ack' := hl'

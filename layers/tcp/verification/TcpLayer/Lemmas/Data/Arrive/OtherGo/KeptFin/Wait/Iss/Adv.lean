@@ -551,7 +551,7 @@ theorem fw1_iss_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
     exact TcpLayerTopDataGeneralGoRttInputs.w_rtt_native_of hadv htv tv htv
   have hrtoE := TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync
     (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := c.now.val)
-    hmatch0 hft hnest hready hes2B hes2B_rtt began cfg obs htvx hnative
+    hmatch0.butKarn hft hnest hready hes2B hes2B_rtt began cfg obs htvx hnative
     (hNB.rtt_min_floor at_ c hslot).2 hrb0.w_rtt_contained
   rw [← hsplitB] at hrtoE
   obtain ⟨hrto', hrtoEst'⟩ : Fld.rto_sync.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
@@ -870,7 +870,7 @@ theorem fw1_iss_kept_adv_procRowOk [noCookie : NoCookieKey cookieKey]
       rw [hseg.window, UInt16.toNat_ofNat']
       have hb : sg.window.val < 65536 := sg.window.hBounds
       exact (Nat.mod_eq_of_lt hb).symm
-    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0 hrec.1 hft hnss
+    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft hnss
       hcong0I.mss_eq hcong0I.prev_loss_zero noLoss noCong hui
       (by have := env.flight_le; omega) rfl hack hnew (by rw [huna_eq]; exact huna_rx)
       (by rw [huna_eq]; exact hadv) (by rw [huna_eq, g_max]; exact hack_le) g_max g_agr

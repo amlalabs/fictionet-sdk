@@ -1825,7 +1825,7 @@ theorem close_go_rto_sync_synack (lwB : PoolProofs.Lawful iR iM) (lwE : PoolProo
       fun sample => sample.acknowledged_at.val - sample.sent_at.val := by
     rw [TcpLayerTopHandshakeSynRecvGoRtt.ackRttSample_congr sg.stamps ack tv xnow xkarn xagr]
     exact w_rtt_native ack hlift hadv tv htv
-  exact TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync hm hft hnest hest hes2 hes2_rtt
+  exact TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync hm.butKarn hft hnest hest hes2 hes2_rtt
     began cfg obs htvx hnative config contained
 
 #print axioms close_go_rto_sync_synack

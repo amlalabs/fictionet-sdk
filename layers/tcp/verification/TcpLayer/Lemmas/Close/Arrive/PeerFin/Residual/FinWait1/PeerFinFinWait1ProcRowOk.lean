@@ -589,7 +589,7 @@ theorem peerFin_finWait1_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tc
         refine And.imp id (fun h _ => h) ?_
         exact (TcpLayerTopHandshakeSynRecvGoRtt.establishing_ack_rto_sync
           (l' := l ++ r_evs) (nm' := slotRecordId at_ c) (x := x) (m := m) (t := x.t) (es2 := es2)
-          hmatch0 hft hnest hestAfter hes2_react hes2_nortt began cfg obs htvx hnative
+          hmatch0.butKarn hft hnest hestAfter hes2_react hes2_nortt began cfg obs htvx hnative
           (hNB.rtt_min_floor at_ c hslot).2 (hrec.1.rto_est_sync hft))
       -- `last_send_rto`: every last send's RTO is at most the RTO now (`lastSend_rto_le`)
       have hlast' : Fld.last_send_rto.holds (bufLaw laws) (runsLaw laws) (l ++ r_evs)
@@ -1617,7 +1617,7 @@ theorem peerFin_finWait1_procRowOk [noCookie : NoCookieKey cookieKey] {s s' : Tc
       have hb : sg.window.val < 65536 := sg.window.hBounds
       exact (Nat.mod_eq_of_lt hb).symm
     rw [hes_eq]
-    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0 hrec.1 hft
+    exact TcpLayerTopHandshakeSynRecvGoCong.synRecv_go_cong_sync hmatch0.butKarn hrec.1.rto_sync hft
       (by rw [hfw1]; intro h0; cases h0) hcongR.mss_eq hcongR.prev_loss_zero noLoss noCong hui
       (by have := env.flight_le; omega) rfl hack hnew huna_rx
       (by rw [huna_syn hadv]; exact hadv) (Nat.le_trans g_un g_nm) g_max g_agr g_ends
